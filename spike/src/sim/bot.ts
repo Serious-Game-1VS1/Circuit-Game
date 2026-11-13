@@ -73,7 +73,9 @@ export class Bot {
       this.sendMsg({ t: "medir", seq, t0: performance.now(), zone: z.zona, pieza: "ninguna", modo: "continuidad", punto: `t${k}` });
       const m = await this.until((x) => (x.t === "medida" || x.t === "reject") && x.seq === seq);
       await new Promise((ok) => setTimeout(ok, 1000));
-      if (m.t === "medida" && m.pasa === false) { muerta = k; break; }
+      // Diagnóstico: también delata a la resistencia el óhmetro que no lee su rótulo (en corto 0 Ω, o ×10 / ÷10)
+      const rotulo = (z.circuito as string) === "diagnostico" && z.cadena[k - 1]!.startsWith("r") ? Number(z.cadena[k - 1]!.slice(1)) : undefined;
+      if (m.t === "medida" && (m.pasa === false || (rotulo !== undefined && m.ohmios !== rotulo))) { muerta = k; break; }
     }
     return { ...z, muerta } as ZonaView;
   }

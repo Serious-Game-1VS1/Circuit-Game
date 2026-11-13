@@ -6,5 +6,5 @@
     "3": { "sinCables": [["led"], ["cabina"], ["led"], ["fusible3"]], "conCables": [["led"], ["cabina", "placa3"], ["led", "protegido"], ["fusible3", "led"]] }
   },
   "cobertura": { "1": ["luces", "interruptor"], "2": ["luces", "fusible", "cadena"], "3": ["led", "cabina", "fusible3", "placa3"] },
-  "dificultad": { "led": 1, "cabina": 1, "luces": 2, "interruptor": 2, "fusible": 2, "invertido": 1, "abierto": 1, "cadena": 1, "combinar": 1, "divisor": 2, "protegido": 2, "fusible3": 2, "placa3": 2 }
+  "dificultad": { "led": 1, "cabina": 1, "luces": 2, "interruptor": 2, "fusible": 2, "invertido": 1, "abierto": 1, "cadena": 1, "combinar": 1, "divisor": 2, "protegido": 2, "fusible3": 2, "placa3": 2, "diagnostico": 2 }
 }

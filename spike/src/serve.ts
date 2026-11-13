@@ -1,17 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { MEDIR_COMPETITIVO_MS, RAZON_ABANDONO, RAZON_SALA_OCIOSA, type Arbiter } from "./arbiter/arbiter.js";
-import { borrarVivo, guardarPartida, guardarVivo } from "./docente/almacen.js";
-import { partidaDe, vivoDe } from "./docente/registro.js";
-import { encolarPartida, iniciarEnvio } from "./docente/enviar.js";
+import { existsSync } from "node:fs";
+import { MEDIR_COMPETITIVO_MS, type Arbiter } from "./arbiter/arbiter.js";
+import { borrarVivo } from "./docente/almacen.js";
+import { iniciarEnvio } from "./docente/enviar.js";
 import { iniciarRetencion } from "./docente/retencion.js";
+import { docente, vigilar } from "./vigilar.js";
 import type { Demo, Perfil } from "./engine/generador.js";
 import { hostRoom, createRoom, pausaReapertura } from "./transport/room.js";
 import { LocalTransport, startLocalRelay } from "./transport/local.js";
 import { PhotonTransport } from "./transport/photon.js";
 import type { Transport } from "./transport/transport.js";
-
-/** Tras el fin la sala sigue abierta este tiempo para reenviar el resultado a quien vuelva; no depende de la ventana de reconexión (5 min), que ocuparía una de las salas. */
-const CIERRE_TRAS_FIN_MS = 30_000;
 
 /**
  * npm run serve: relé local en ws://localhost:8787 + árbitro con una sala (una por proceso).
@@ -53,49 +50,15 @@ const demoTxt = process.argv.includes("--demo") ? (opcion("--demo", "DEMO") === 
 const demo: Demo = demoTxt === "radar" ? "radar" : demoTxt === "1" ? "cableado" : false;
 // Cada sala Photon usa 3 CCU (árbitro + 2 jugadores); el plan gratuito admite 20 CCU.
 const MAX_SALAS = Number(process.env.MAX_SALAS) || 6;
-const VIVO_MS = 5000;
+// Interruptores del duelo (apagados por defecto; ver README «Mejoras en duelo» y «Revancha»).
+const mejorasDuelo = process.env.CIRCUITSYNC_MEJORAS_DUELO === "1";
+const revanchaTxt = process.env.CIRCUITSYNC_REVANCHA_S?.trim();
+const revanchaS = revanchaTxt ? Number(revanchaTxt) : 0;
+if (revanchaTxt && !(/^\d+$/.test(revanchaTxt) && (revanchaS === 0 || (revanchaS >= 10 && revanchaS <= 300)))) throw new Error(`CIRCUITSYNC_REVANCHA_S debe ser 0 o de 10 a 300 segundos (llegó "${revanchaTxt}")`);
+const revanchaMs = revanchaS * 1000;
 
 iniciarRetencion(); // S-11: purga a los 12 meses al arrancar y cada 24 h
 iniciarEnvio(); // reenvía al API docente lo pendiente y barre cada minuto (apagado sin DOCENTE_API_URL)
-
-/** Escribe para el panel docente sin tumbar el juego si el disco falla. */
-const docente = (que: string, f: () => void) => { try { f(); } catch (e) { console.error(`docente: no se pudo ${que}: ${(e as Error).message}`); } };
-
-/** Vigila la fase; al terminar guarda el CSV y llama a `fin` (con pausa para que salga el mensaje final y se pueda reconectar). */
-function vigilar(code: string, arbiter: Arbiter, fin: () => void): () => void {
-  let last = arbiter.phase;
-  let inicio = 0, vivoAt = 0;
-  const vivo = () => { vivoAt = Date.now(); if (!arbiter.practica) docente("guardar el vivo", () => guardarVivo(vivoDe(arbiter, code, vivoAt))); };
-  const timer = setInterval(() => {
-    if (arbiter.phase === last) {
-      if (last === "jugando" && Date.now() - vivoAt >= VIVO_MS) vivo();
-      return;
-    }
-    last = arbiter.phase;
-    if (last === "jugando") inicio = Date.now();
-    console.log(`[${code}] fase: ${last}`);
-    vivo();
-    if (last === "fin" || last === "anulada") {
-      clearInterval(timer);
-      if (arbiter.outcome?.reason === RAZON_SALA_OCIOSA) { // sala ociosa: sin partida que registrar, solo se libera
-        console.log(`[${code}] sala inactiva liberada`);
-        setTimeout(() => { docente("borrar el vivo", () => borrarVivo(code)); fin(); }, 1000);
-        return;
-      }
-      // El CSV conserva su formato; nivel y semilla van en el nombre para poder reproducir la partida.
-      const file = `bench-out/intentos-${code}${arbiter.demo ? "-demo" : ""}-nivel${arbiter.nivel}-semilla${arbiter.semilla}.csv`;
-      let csv = "";
-      docente("guardar el CSV", () => { csv = arbiter.toCsv(); mkdirSync("bench-out", { recursive: true }); writeFileSync(file, csv); }); // un fallo de disco no debe tumbar el proceso ni dejar la sala sin liberar
-      if (!arbiter.practica && csv) docente("guardar la partida", () => { const p = partidaDe(arbiter, code, inicio || Date.now(), Date.now()); guardarPartida(p, csv); encolarPartida(p, csv); });
-      const o = arbiter.outcome; // sin alias ni semilla en el log (S-11b)
-      console.log(`[${code}] resultado: ${o ? `${o.phase}, ganador ${o.winner ?? "ninguno"}, motivo: ${o.reason}` : "sin resultado"} · CSV guardado`);
-      // Tras el fin la sala sigue abierta la ventana de reconexión: quien recargue recibe el mismo resultado.
-      // Abandono: el rival ya recibió el resultado; la sala se libera enseguida en vez de esperar la ventana de reconexión.
-      setTimeout(() => { docente("borrar el vivo", () => borrarVivo(code)); fin(); }, arbiter.phase === "fin" && o?.reason !== RAZON_ABANDONO ? CIERRE_TRAS_FIN_MS : 1000);
-    }
-  }, 200);
-  return () => clearInterval(timer);
-}
 
 /** Reabre la sala con el mismo código (relé local): el relé tarda un instante en soltar el código al cerrar el anfitrión. */
 async function crearConCodigo(t: Transport, code: string) {
@@ -114,14 +77,14 @@ async function abrir(t: Transport, alTerminar: () => void, codigo?: string, alCa
     throw e;
   }
   let parar = () => {};
-  const room = hostRoom(t, { nivel: nivelSala, semilla, demo, limitMs, medirMs: MEDIR_COMPETITIVO_MS }, () => {
+  const room = hostRoom(t, { nivel: nivelSala, semilla, demo, limitMs, medirMs: MEDIR_COMPETITIVO_MS, mejorasDuelo, revanchaMs }, () => {
     parar();
     console.error(`[${code}] se perdió la conexión del árbitro: sala cerrada`);
     docente("borrar el vivo", () => borrarVivo(code));
     alCaer?.();
   });
   parar = vigilar(code, room.arbiter, () => { room.stop(); void t.close().then(alTerminar); });
-  console.log(`[${code}] nivel: ${room.arbiter.nivel}${demo === "radar" ? " · MODO DEMO (solo Radar)" : demo ? " · MODO DEMO (cableado: Cabina y Turbina)" : ""}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`}`);
+  console.log(`[${code}] nivel: ${room.arbiter.nivel}${demo === "radar" ? " · MODO DEMO (solo Radar)" : demo ? " · MODO DEMO (cableado: Cabina y Turbina)" : ""}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`}${mejorasDuelo ? " · mejoras en duelo" : ""}${revanchaMs ? ` · revancha ${revanchaS} s` : ""}`);
   return { code, arbiter: room.arbiter };
 }
 

@@ -4,9 +4,10 @@
  * Cada zona se valida con el motor al generarla; `validarPartida` repite la validación completa
  * (lo usa `npm run validar:sorteos`, 10 000 sorteos por nivel).
  */
-import type { Circuito, Nivel, ZonaNombre } from "../protocol.js";
+import type { Circuito, Familia, Nivel, ZonaNombre } from "../protocol.js";
 import { PIEZAS, amperios, evaluar, jugadas } from "./pods.js";
 import { sortearProblema, validarProblema } from "./placa3.js";
+import { AVERIAS, R_DIAGNOSTICO, SINTOMA, marcar, sintoma, validarDiagnostico, type Averia } from "./diagnostico.js";
 
 export const ZONAS: readonly ZonaNombre[] = ["radar", "cabina", "turbina", "reactor"];
 export const PODS_POR_PARTIDA = 5;
@@ -26,13 +27,15 @@ const R1_DIVISOR = [220, 470, 1000] as const;
 /** Margen: la solución sigue siendo la única correcta con la batería ±5 %. */
 const MARGEN = [1, 0.95, 1.05];
 
-export interface ZonaPod { zona: number; nombre: ZonaNombre; circuito: Circuito; volts: number; opciones: string[]; solucion: string; r1?: number;
+export interface ZonaPod { zona: number; nombre: ZonaNombre; /** Puede ser "diagnostico" (tipo `Circuito` para no romper al cliente; ver `Familia` y `esDiag`). */ circuito: Circuito; volts: number; opciones: string[]; solucion: string; r1?: number;
   /** Cadena: piezas en serie ("cable", "led", "r220"), cuál (1..n) está muerta por dentro y por lo tanto la solución «hueco:repuesto». */
   cadena?: string[]; muerta?: number;
   /** fusible3: consumo normal (A) impreso en el pod y si la carga es un motor (arranque). */
   consumo?: number; arranque?: boolean;
   /** placa3: plantilla del problema (su enunciado sí viaja) y montajes trampa que nunca deben validar (no viajan). `solucion` = montaje de referencia. */
-  plantilla?: string; trampas?: string[] }
+  plantilla?: string; trampas?: string[];
+  /** Diagnóstico: `cadena` = rótulos (viajan), `muerta` = pieza averiada, `averia` y `real` (Ω, solo «valor») NO viajan; `enunciado` = síntoma del LED (viaja). */
+  averia?: Averia; real?: number; enunciado?: string }
 /** `encadenada` (solo Oleadas): segunda falla escondida en una de las zonas; sale al reparar la primera. */
 export interface Pod { numero: number; zonas: ZonaPod[]; encadenada?: ZonaPod }
 
@@ -46,11 +49,26 @@ export function familias(zona: number, nivel: Nivel, cables: boolean): readonly 
   return FAMILIAS.zonas[nivel][cables ? "conCables" : "sinCables"][zona]! as Circuito[];
 }
 
+/**
+ * Mecánica Diagnóstico (diagnostico.ts): con ella encendida, cada partida trae EXACTAMENTE una zona Diagnóstico en el pod 5 (o el 4), puesta DESPUÉS del
+ * sorteo de siempre (`ponerDiagnostico`) con un PRNG aparte: los pods 1-3 y las demás zonas quedan idénticos, así que las semillas de los tutoriales
+ * no cambian. Interruptor: CIRCUITSYNC_SIN_DIAGNOSTICO=1 o el argumento `diagnostico` = false; apagada, el sorteo es EXACTAMENTE el de antes
+ * (spike/test/diagnostico.test.ts lo fija con huellas).
+ */
+// shortcut: apagada por defecto mientras el cliente no tenga la pantalla Diagnóstico (encendida rompería Práctica/Jugar solo y los tutoriales de los pods 4-5);
+// para encenderla en todo: DIAGNOSTICO_POR_DEFECTO = true.
+export const DIAGNOSTICO_POR_DEFECTO = false;
+const envDe = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] ?? "";
+const si = (v: string) => /^(1|true|si|sí)$/i.test(v);
+/** CIRCUITSYNC_SIN_DIAGNOSTICO=1 la apaga siempre; CIRCUITSYNC_DIAGNOSTICO=1 la enciende (solo Node: en el navegador manda `DIAGNOSTICO_POR_DEFECTO` o el argumento). */
+export const diagnosticoPorDefecto = (): boolean =>
+  !si(envDe("CIRCUITSYNC_SIN_DIAGNOSTICO")) && (si(envDe("CIRCUITSYNC_DIAGNOSTICO")) || DIAGNOSTICO_POR_DEFECTO);
+
 /** Familias que deben aparecer en toda partida del nivel (cobertura de conceptos). */
 export const COBERTURA = FAMILIAS.cobertura as Record<Nivel, Circuito[]>;
 
 // supuesto: presupuesto de dificultad = 1 por zona de resistencia, LED invertido o circuito abierto, y 2 por zona de cableado o fusible.
-const DIFICULTAD = FAMILIAS.dificultad as Record<Circuito, number>;
+const DIFICULTAD = FAMILIAS.dificultad as Record<Familia, number>;
 export const presupuesto = (p: Pod) => p.zonas.reduce((s, z) => s + DIFICULTAD[z.circuito], 0);
 
 /** PRNG mulberry32: 32 bits de estado, misma secuencia en Node y en el navegador. */
@@ -108,7 +126,7 @@ export type Perfil = Nivel | "mixto";
 /** Nivel del pod `i` (desde 0) según el perfil. */
 export const nivelDePod = (perfil: Perfil, i: number): Nivel => (perfil !== "mixto" ? perfil : i >= 3 ? 2 : 1);
 /** Familias que solo existen en el nivel 2; el perfil "mixto" pide al menos `MIN_N2` distintas en los pods 4 y 5. */
-const SOLO_N2: readonly Circuito[] = ["luces", "interruptor", "fusible", "invertido", "abierto", "combinar", "divisor", "protegido", "cadena"];
+const SOLO_N2: readonly Familia[] = ["luces", "interruptor", "fusible", "invertido", "abierto", "combinar", "divisor", "protegido", "cadena", "diagnostico"];
 const MIN_N2 = 3;
 /** null si los circuitos por pod cumplen la cobertura del perfil; si no, el motivo. */
 function faltaCobertura(perfil: Perfil, cs: Circuito[][]): string | null {
@@ -119,7 +137,8 @@ function faltaCobertura(perfil: Perfil, cs: Circuito[][]): string | null {
 }
 
 /** Sortea una zona válida: voltaje, 3 de las 4 resistencias (o todo el cableado/fusibles) en orden aleatorio. En demo, las 4. `excluir`: solución que no puede repetirse (falla encadenada). */
-function sortearZona(rnd: Rnd, zona: number, circuito: Circuito, demo = false, excluir?: string): ZonaPod {
+function sortearZona(rnd: Rnd, zona: number, circuito: Circuito, demo = false, excluir?: string, igual?: ZonaPod): ZonaPod {
+  if (esDiag({ circuito })) return sortearDiagnostico(rnd, zona, igual);
   if (circuito === "cadena") return sortearCadena(rnd, zona);
   if (circuito === "fusible3") return sortearFusible3(rnd, zona);
   if (circuito === "placa3") { const p = sortearProblema(rnd); return { zona, nombre: ZONAS[zona]!, circuito, ...p }; }
@@ -178,8 +197,29 @@ function sortearCadena(rnd: Rnd, zona: number): ZonaPod {
   throw new Error("sin zona válida para cadena");
 }
 
-/** Los 5 pods de una partida. Pods 1 a 3: una zona sin cables; pods 4 y 5: de 1 a 4 zonas. Ver `Demo` para los modos demo. */
-export function generar(semilla: number, nivel: Perfil, demo: Demo = false): Pod[] {
+/**
+ * Diagnóstico: cadena en serie de 3 o 4 piezas (1-2 resistencias distintas que dejan el LED bien, el LED y a veces un cable) con UNA avería
+ * (abierto: cualquier pieza; corto o valor ×10/÷10: una resistencia) que se nota en el LED. `igual` (rival del duelo): mismo número de piezas y
+ * misma avería en otra posición, con otros valores.
+ */
+export function sortearDiagnostico(rnd: Rnd, zona: number, igual?: ZonaPod): ZonaPod {
+  const averia = igual?.averia ?? pick(rnd, AVERIAS); // primero la avería: un tercio de cada una
+  for (let i = 0; i < MAX_INTENTOS; i++) {
+    const volts = pick(rnd, VOLTS_SORTEO), n = igual?.cadena?.length ?? 3 + Math.floor(rnd() * 2);
+    const nR = n - 1 - Math.floor(rnd() * 2); // 3 piezas: 1-2 R (+ cable); 4 piezas: 2-3 R (+ cable). Se repiten valores: con 2 R iguales el corto no se delata solo
+    const cadena = shuffle(rnd, [...Array.from({ length: nR }, () => `r${pick(rnd, R_DIAGNOSTICO)}`), "led", ...(n - nR > 1 ? ["cable"] : [])]);
+    const muerta = pick(rnd, cadena.flatMap((p, k) => (averia === "abierto" || p.startsWith("r") ? [k + 1] : [])));
+    if (igual && muerta === igual.muerta && i < MAX_INTENTOS / 2) continue; // el rival: otra posición
+    const r = Number(cadena[muerta - 1]!.slice(1)), real = averia === "valor" ? (rnd() < 0.5 ? r * 10 : r / 10) : undefined;
+    const d = { volts, cadena, muerta, averia, ...(real !== undefined && { real }) };
+    const cand: ZonaPod = { zona, nombre: ZONAS[zona]!, circuito: "diagnostico" as Circuito, ...d, opciones: cadena.map((_, k) => marcar(k + 1)), solucion: marcar(muerta), enunciado: SINTOMA[sintoma(d)] };
+    if (!validarZona(cand)) return cand;
+  }
+  throw new Error("sin zona válida para diagnostico");
+}
+
+/** Los 5 pods de una partida. Pods 1 a 3: una zona sin cables; pods 4 y 5: de 1 a 4 zonas. Ver `Demo` para los modos demo y `diagnosticoPorDefecto`. */
+export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto()): Pod[] {
   const rnd = mulberry32(semilla);
   if (demo === "radar") return Array.from({ length: PODS_POR_PARTIDA }, (_, p) => ({ numero: p + 1, zonas: [sortearZona(rnd, 0, "led", true)] }));
   if (demo === "cableado") {
@@ -200,12 +240,44 @@ export function generar(semilla: number, nivel: Perfil, demo: Demo = false): Pod
     ];
     const circuitos = zonasPorPod.map((zs, p) => zs.map((z) => familiaDe(rnd, z, nivelDePod(nivel, p), p >= 3)));
     if (faltaCobertura(nivel, circuitos)) continue; // se vuelve a sortear; sigue siendo determinista
-    return zonasPorPod.map((zs, p) => ({
+    const pods = zonasPorPod.map((zs, p) => ({
       numero: p + 1,
       zonas: zs.map((z, k) => sortearZona(rnd, z, circuitos[p]![k]!)),
     }));
+    return diagnostico ? ponerDiagnostico(pods, semilla, nivel) : pods;
   }
   throw new Error("sin partida con cobertura completa");
+}
+
+const SAL_DIAGNOSTICO = 0xd1a6c0de;
+export const esDiag = (z: { circuito: string }) => z.circuito === "diagnostico";
+/**
+ * Pone UNA zona Diagnóstico en los pods con cables (prefiere el pod 5, luego el 4) con su propio PRNG (semilla ^ SAL): 1) en lugar de una zona de
+ * dificultad 2 (mismo presupuesto) si la cobertura del perfil sigue completa; 2) si no, en una zona libre del pod (presupuesto + 2, tope 7).
+ * `igual` (rival del duelo): la zona Diagnóstico del otro jugador (mismo pod preferido, misma cantidad de piezas y avería; otra posición y valores).
+ */
+function ponerDiagnostico(pods: Pod[], semilla: number, perfil: Perfil, igual?: { pod: number; zona: ZonaPod }): Pod[] {
+  const rnd = mulberry32((semilla ^ SAL_DIAGNOSTICO ^ (igual ? 0x7e57ab1e : 0)) >>> 0);
+  const orden = igual ? [igual.pod, 7 - igual.pod] : [4, 3];
+  const con = (p: number, zonas: ZonaPod[]) => pods.map((q, i) => (i === p ? { ...q, zonas: zonas.sort((a, b) => a.zona - b.zona) } : q));
+  for (const p of orden) {
+    const pod = pods[p]!, diag = (zona: number) => sortearDiagnostico(rnd, zona, igual?.zona);
+    for (const z of shuffle(rnd, pod.zonas.filter((x) => DIFICULTAD[x.circuito] === 2))) {
+      const nuevos = con(p, pod.zonas.map((x) => (x === z ? diag(z.zona) : x)));
+      if (!faltaCobertura(perfil, nuevos.map((q) => q.zonas.map((x) => x.circuito)))) return nuevos;
+    }
+  }
+  for (const p of orden) {
+    const pod = pods[p]!, libres = [0, 1, 2, 3].filter((z) => !pod.zonas.some((x) => x.zona === z));
+    if (libres.length && presupuesto(pod) + DIFICULTAD.diagnostico <= 7) return con(p, [...pod.zonas, sortearDiagnostico(rnd, pick(rnd, libres), igual?.zona)]);
+  }
+  for (const p of orden) { // 3) en lugar de una zona de dificultad 1 (presupuesto + 1)
+    const pod = pods[p]!, z = pod.zonas.find((x) => DIFICULTAD[x.circuito] === 1 && presupuesto(pod) + 1 <= 7);
+    if (!z) continue;
+    const nuevos = con(p, pod.zonas.map((x) => (x === z ? sortearDiagnostico(rnd, z.zona, igual?.zona) : x)));
+    if (!faltaCobertura(perfil, nuevos.map((q) => q.zonas.map((x) => x.circuito)))) return nuevos;
+  }
+  throw new Error("sin sitio para la zona Diagnóstico");
 }
 
 const CON_VARIOS_VALORES: readonly Circuito[] = ["led", "cabina", "divisor", "protegido", "combinar"];
@@ -216,7 +288,7 @@ const podsFijos = (perfil: Perfil) => (perfil === 3 ? 0 : 3);
 /** Misma zona y familia que en `base`: otra solución solo donde el sorteo puede variarla (luces, interruptor y fusible tienen una sola, fija; cadena, fusible3 y placa3 son aleatorias). */
 const zonaRival = (rnd: Rnd, base: ZonaPod[], zona: number, c: Circuito) => {
   const igual = base.find((x) => x.zona === zona && x.circuito === c);
-  return sortearZona(rnd, zona, c, false, igual && CON_VARIOS_VALORES.includes(c) ? igual.solucion : undefined);
+  return sortearZona(rnd, zona, c, false, igual && CON_VARIOS_VALORES.includes(c) ? igual.solucion : undefined, igual);
 };
 
 /**
@@ -254,6 +326,13 @@ function otrasZonas(base: Pod[], rnd: Rnd, perfil: Perfil, distinto: boolean): P
  * Determinista por (semilla, perfil).
  */
 export function podsRival(base: Pod[], semilla: number, perfil: Perfil): Pod[] {
+  // Con Diagnóstico: el rival se sortea sobre los pods de siempre (base sin Diagnóstico, misma semilla) y luego recibe su zona Diagnóstico «gemela».
+  const p = base.findIndex((q) => q.zonas.some(esDiag));
+  if (p >= 0) return ponerDiagnostico(rivalSinDiagnostico(generar(semilla, perfil, false, false), semilla, perfil), semilla, perfil, { pod: p, zona: base[p]!.zonas.find(esDiag)! });
+  return rivalSinDiagnostico(base, semilla, perfil);
+}
+
+function rivalSinDiagnostico(base: Pod[], semilla: number, perfil: Perfil): Pod[] {
   const rnd = mulberry32((semilla ^ 0x7e57ab1e) >>> 0);
   for (let i = 0; i < 40; i++) { const pods = otrasZonas(base, rnd, perfil, i < 30); if (pods) return pods; }
   const sortear = (cambiar: number) => base.map((p, i) => ({
@@ -275,10 +354,13 @@ export function podsRival(base: Pod[], semilla: number, perfil: Perfil): Pod[] {
  * Pod `numero` (desde 1) del modo Oleadas, determinista por (semilla, nivel, numero): cada 3 pods sube un escalón
  * (1 zona, 2, 3 y tope de 4). Cada zona se valida igual que en `generar`; no hay cobertura ni presupuesto de partida.
  */
-export function generarOleada(semilla: number, nivel: Nivel, numero: number): Pod {
+export function generarOleada(semilla: number, nivel: Nivel, numero: number, diagnostico = diagnosticoPorDefecto()): Pod {
   const rnd = mulberry32(semilla + Math.imul(numero, 0x9e3779b1));
   const zonas = shuffle(rnd, [0, 1, 2, 3]).slice(0, Math.min(4, 1 + Math.floor((numero - 1) / 3))).sort((a, b) => a - b);
   const pod: Pod = { numero, zonas: zonas.map((z) => sortearZona(rnd, z, familiaDe(rnd, z, nivel, numero > 3))) };
+  // Diagnóstico (después del sorteo, PRNG aparte): en los pods con cables múltiplos de 3 (6, 9, 12…), en lugar de su primera zona de dificultad 2.
+  const z2 = diagnostico && numero % 3 === 0 ? pod.zonas.find((z) => DIFICULTAD[z.circuito] === 2) : undefined;
+  if (z2) pod.zonas = pod.zonas.map((z) => (z === z2 ? sortearDiagnostico(mulberry32((semilla ^ SAL_DIAGNOSTICO) + numero), z.zona) : z));
   if (encadena(semilla, numero)) {
     // supuesto: solo las zonas de resistencia (Radar y Cabina simple) se encadenan: su solución cambia con la batería; el cableado y el fusible tienen una sola solución.
     const base = pod.zonas.filter((z) => z.circuito === "led" || z.circuito === "cabina");
@@ -304,9 +386,10 @@ export function encadena(semilla: number, numero: number): boolean {
 }
 
 /** null si el pod de Oleadas es válido (sus zonas y, si trae, la falla encadenada); si no, el motivo. */
-export function validarPodOleada(p: Pod, nivel: Nivel): string | null {
+export function validarPodOleada(p: Pod, nivel: Nivel, diagnostico = diagnosticoPorDefecto()): string | null {
   for (const z of p.zonas) {
-    if (!familias(z.zona, nivel, p.numero > 3).includes(z.circuito)) return `pod ${p.numero}: familia ${z.circuito}`;
+    const diag = diagnostico && p.numero % 3 === 0 && esDiag(z) && p.zonas.filter(esDiag).length === 1;
+    if (!diag && !familias(z.zona, nivel, p.numero > 3).includes(z.circuito)) return `pod ${p.numero}: familia ${z.circuito}`;
     const e = validarZona(z);
     if (e) return `pod ${p.numero}: ${e}`;
   }
@@ -322,6 +405,7 @@ export function validarPodOleada(p: Pod, nivel: Nivel): string | null {
 /** null si la zona es válida; si no, el motivo. */
 export function validarZona(z: ZonaPod): string | null {
   if (z.circuito === "placa3") return validarProblema(z); // vale cualquier montaje que cumpla el objetivo: la referencia cumple y las trampas no
+  if (esDiag(z)) return z.cadena ? validarDiagnostico({ ...z, cadena: z.cadena }) : "diagnóstico: sin cadena"; // una sola jugada correcta: marcar la `muerta`
   if (z.opciones.length < 2 || new Set(z.opciones).size !== z.opciones.length) return "opciones repetidas o insuficientes";
   if (!z.opciones.every((p) => PIEZAS[z.circuito].includes(p))) return "pieza fuera de catálogo";
   // Cadena: la jugada es «hueco:repuesto»; se prueban todas (y no poner nada) y debe quedar una sola correcta.
@@ -338,7 +422,7 @@ export function validarZona(z: ZonaPod): string | null {
 }
 
 /** null si la partida cumple estructura, unicidad, márgenes, cobertura y presupuesto; si no, el motivo. */
-export function validarPartida(pods: Pod[], nivel: Perfil, demo: Demo = false): string | null {
+export function validarPartida(pods: Pod[], nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto()): string | null {
   if (pods.length !== PODS_POR_PARTIDA) return "no son 5 pods";
   if (demo === "cableado") {
     for (const [i, p] of pods.entries()) {
@@ -373,11 +457,13 @@ export function validarPartida(pods: Pod[], nivel: Perfil, demo: Demo = false): 
     if (new Set(zs).size !== zs.length || zs.some((z) => !ZONAS[z])) return `pod ${p.numero}: zonas inválidas`;
     if (presupuesto(p) > (i < 3 ? 2 : 7)) return `pod ${p.numero}: presupuesto ${presupuesto(p)}`;
     for (const z of p.zonas) {
-      if (!familias(z.zona, nivelDePod(nivel, i), i >= 3).includes(z.circuito) || z.nombre !== ZONAS[z.zona]) return `pod ${p.numero}: familia ${z.circuito}`;
+      if (!(diagnostico && i >= 3 && esDiag(z)) && !familias(z.zona, nivelDePod(nivel, i), i >= 3).includes(z.circuito) || z.nombre !== ZONAS[z.zona]) return `pod ${p.numero}: familia ${z.circuito}`;
       const e = validarZona(z);
       if (e) return `pod ${p.numero}: ${e}`;
     }
   }
+  const diag = pods.flatMap((p) => p.zonas).filter(esDiag).length;
+  if (diag !== (diagnostico ? 1 : 0)) return `${diag} zonas Diagnóstico`;
   return faltaCobertura(nivel, pods.map((p) => p.zonas.map((z) => z.circuito)));
 }
 

@@ -34,6 +34,11 @@
  *  MedirMsg.punto son dos agujeros «h1~h2» (punta roja ~ negra). Verdict suma "mal" («mal conectado»: no cumple el objetivo, sin decir qué
  *  conexión falla), que penaliza como «poco». No viajan la solución de referencia, las trampas ni el objetivo estructurado.
  *
+ * «Diagnóstico» (aditivo, sin subir PROTOCOL_VERSION; engine/diagnostico.ts; apagada por defecto, se enciende con CIRCUITSYNC_DIAGNOSTICO=1 u opción `diagnostico`): familia "diagnostico", un circuito en serie
+ *  ya armado con una pieza averiada. ZonaView trae `cadena` (rótulos desde el +: "r220", "led", "cable"), `opciones` = "marcar:1".."marcar:n", `enunciado` (síntoma del
+ *  LED) y `medidasRestantes` (3 por zona y pod). MedirMsg: pieza "ninguna", modo tensión o continuidad, punto "t1".."tn"; la Medida suma `restantes`; sin medidas,
+ *  Reject "sin medidas". TestMsg.pieza = "marcar:k": «correcto» repara la zona (y ZonaView suma `averia`); una sana da «mal» con el enfriamiento normal (nunca quema).
+ *
  * Despacho explícito (anteproyecto, RF-03). NO compatible con el cliente anterior:
  *  - Reparar la última zona ya no despacha: el Result trae el pod con todas sus zonas `reparada` y
  *    `despachados` sin cambiar. El jugador manda Dispatch ("despachar") y solo entonces cuenta el pod.
@@ -70,6 +75,8 @@ export type Station = "A" | "B";
 export type Phase = "esperando" | "listo" | "cuenta" | "jugando" | "fin" | "anulada";
 export type RivalStatus = "reparando" | "penalizado" | "sin-conexion";
 export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3";
+/** `Circuito` + "diagnostico" (aditivo; aparte para que los `Record<Circuito, …>` del cliente compilen hasta que tenga la pantalla Diagnóstico). */
+export type Familia = Circuito | "diagnostico";
 export type ZonaNombre = "radar" | "cabina" | "turbina" | "reactor";
 export type Nivel = 1 | 2 | 3;
 export type Verdict = Label | "corto" | "mal";
@@ -87,16 +94,29 @@ export type ModoMedir = "continuidad" | "tension";
 export interface MedirMsg { t: "medir"; seq: number; t0: number; zone: number; pieza: string; modo: ModoMedir; punto: string; fuera?: boolean }
 /** Aditivo (sin subir PROTOCOL_VERSION): el jugador abandona la partida en curso. Un árbitro anterior lo ignora. */
 export interface Abandonar { t: "abandonar" }
-export type ClientMsg = Hello | Ready | TestMsg | Dispatch | MedirMsg | Abandonar;
+/**
+ * Mejoras en duelo (aditivo; solo con el árbitro en `mejorasDuelo`, CIRCUITSYNC_MEJORAS_DUELO=1). Catálogo de duelo: solo las que alivian al propio
+ * jugador y que el árbitro aplica («Doble puntos» queda fuera: son puntos del cliente que el árbitro no puede validar). Duran UN pod (hasta el próximo despacho).
+ */
+export type MejoraDuelo = "enfriamiento" | "multimetro" | "escudo";
+/** El jugador elige una de las `opciones` de la última `mejora-oferta`. Un árbitro anterior lo ignora. */
+export interface ElegirMejora { t: "elegir-mejora"; id: MejoraDuelo; seq?: number; t0?: number }
+/** Revancha (aditivo; árbitro con `revanchaMs`): `si` false retira la aceptación (por defecto true). Un árbitro anterior lo ignora. */
+export interface RevanchaMsg { t: "revancha"; si?: boolean }
+export type ClientMsg = Hello | Ready | TestMsg | Dispatch | MedirMsg | Abandonar | ElegirMejora | RevanchaMsg;
 
 /** Lo que el jugador ve de una zona dañada: nunca cuál de las opciones es la correcta. */
-export interface ZonaView { zona: number; nombre: ZonaNombre; circuito: Circuito; volts: number; opciones: string[]; reparada: boolean;
+export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "diagnostico" (ver `Familia`): un cliente sin esa pantalla debe tratarla como desconocida. */ circuito: Circuito; volts: number; opciones: string[]; reparada: boolean;
   /** Dato fijo del circuito que se imprime en la placa, p. ej. «R1 470 Ω» (divisor). Nunca revela la solución. */
   fija?: string;
   /** Cadena (nivel 2): las piezas en serie desde el + ("cable", "led", "r220"…), todas con su valor impreso; cuál está muerta por dentro no viaja. */
   cadena?: string[];
-  /** placa3 (nivel 3): el problema que hay que resolver en la placa. */
-  enunciado?: string }
+  /** placa3 (nivel 3): el problema que hay que resolver en la placa. Diagnóstico: el síntoma visible del LED («El LED no enciende.»…). */
+  enunciado?: string;
+  /** Diagnóstico: medidas del multímetro que quedan en esta zona (de 3; se repone al despachar el pod). */
+  medidasRestantes?: number;
+  /** Diagnóstico, solo con `reparada`: qué tenía la pieza que marcó bien (abierta, en corto o con otro valor). */
+  averia?: "abierto" | "corto" | "valor" }
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
 export interface RivalView { alias: string; despachados: number; estado: RivalStatus }
 
@@ -107,7 +127,9 @@ export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
 export interface Countdown { t: "countdown"; n: number }
 /** Inicio de partida o estado completo al reconectar. `limpios`: pods limpios seguidos (0-3); `sabotaje`: el que sigue activo contra ti (`ms` restantes). */
-export interface Snapshot { t: "start"; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null }
+export interface Snapshot { t: "start"; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
+  /** Mejoras en duelo: pods limpios seguidos que dan un sabotaje (2; sin el campo, 3) y, al reconectar, la oferta pendiente y la mejora activa. */
+  sabotajeLimpios?: number; oferta?: MejoraDuelo[]; mejora?: MejoraDuelo }
 /**
  * `escudo`: la mejora «Escudo» (solo práctica) absorbió la quemada: sin bloqueo de 4 s ni quemada contada.
  * `hayMas`: falla encadenada (solo Oleadas): el veredicto es «correcto» pero la zona sigue sin reparar; `pod` ya trae su segunda falla (otra batería y opciones).
@@ -121,11 +143,11 @@ export interface Reject { t: "reject"; seq: number; t0: number; reason: string; 
 export type Tramo = "nada" | "parte" | "toda";
 /** Zona del dial del multímetro: lo que hace la pieza puesta (poco = ámbar, correcto = verde, demasiado = rojo). */
 export type Dial = "poco" | "correcto" | "demasiado";
-export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; ohmios?: number; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial }
+export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; ohmios?: number; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial; /** Diagnóstico: medidas que quedan en la zona tras esta. */ restantes?: number }
 export interface Rival extends RivalView { t: "rival"; t0?: number }
 export interface Score { alias: string; despachados: number; quemadas: number }
 /** Zona/circuito con fallos del jugador, para «Qué repasar» del podio. */
-export interface Repaso { zona: ZonaNombre; circuito: Circuito; fallos: number; quemadas: number }
+export interface Repaso { zona: ZonaNombre; /** Puede ser "diagnostico" (ver `Familia`). */ circuito: Circuito; fallos: number; quemadas: number }
 /** Carrera final y podio de un jugador. Solo celebra: el ganador ya lo decidió el árbitro. */
 export interface Carril {
   /** Número (1-5) del pod que corre; lo elige el azar del árbitro entre los despachados. */
@@ -139,6 +161,12 @@ export interface Carril {
 }
 /** `carrera` solo viene con phase "fin" (carrera final y podio, propuesta A+D). */
 export interface End { t: "end"; phase: "fin" | "anulada"; winner: Station | null; reason: string; score: Partial<Record<Station, Score>>; carrera?: Partial<Record<Station, Carril>> }
-export type ServerMsg = Welcome | Full | Lobby | Countdown | Snapshot | Result | Dispatched | Reject | Rival | End | Medida | Sabotaje;
+/** Mejoras en duelo: oferta tras un despacho limpio (o yendo por detrás del rival); caduca al siguiente despacho. */
+export interface MejoraOferta { t: "mejora-oferta"; opciones: MejoraDuelo[] }
+/** Mejora activa del jugador (`null`: se gastó o caducó al despachar). */
+export interface MejoraActiva { t: "mejora-activa"; id: MejoraDuelo | null }
+/** Revancha tras el End: quién aceptó y cuánto queda de ventana; `restanteMs` 0 = revancha cerrada (la sala se cerrará). */
+export interface RevanchaEstado { t: "revancha-estado"; aceptan: Station[]; restanteMs: number }
+export type ServerMsg = Welcome | Full | Lobby | Countdown | Snapshot | Result | Dispatched | Reject | Rival | End | Medida | Sabotaje | MejoraOferta | MejoraActiva | RevanchaEstado;
 
 export const validAlias = (a: unknown): a is string => typeof a === "string" && a.trim().length >= 1 && a.trim().length <= 12;

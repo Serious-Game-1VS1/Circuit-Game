@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generar, type Perfil } from "../src/engine/generador";
 import { PIEZAS, evaluar, jugadas, montar } from "../src/engine/pods";
 import { medir } from "../src/engine/medir";
-import type { Circuito, Dial } from "../src/protocol";
+import type { Familia, Dial } from "../src/protocol";
 
 /** Zona del veredicto del árbitro: el rojo agrupa «demasiado», «se quema» y el cortocircuito. */
 const zonaVeredicto = (v: string): Dial => (v === "poco" || v === "correcto" ? v : "demasiado");
@@ -16,7 +16,7 @@ describe("dial del multímetro == veredicto del árbitro", () => {
   const SEMILLAS = 1500;
   it(`${SEMILLAS} semillas por perfil (niveles 1, 2, 3 y mixto), todas las familias, todas las jugadas`, () => {
     let total = 0, coinciden = 0;
-    const distintas: string[] = [], indistinguibles = new Map<string, number>(), familias = new Map<Circuito, number>();
+    const distintas: string[] = [], indistinguibles = new Map<string, number>(), familias = new Map<Familia, number>();
     for (const perfil of PERFILES) {
       for (let semilla = 0; semilla < SEMILLAS; semilla++) {
         for (const pod of generar(semilla, perfil)) {

@@ -21,6 +21,10 @@ Copia `.env.example` a `spike/.env` (ignorado por git; no lo subas):
 - `MAX_SALAS` (opcional): salas Photon simultáneas como máximo, por defecto 6. Cada sala usa 3 CCU (árbitro + 2 jugadores).
 - `NIVEL`, `SEMILLA` y `DEMO=1` / `DEMO=radar` (opcionales): equivalen a `--nivel`, `--semilla`, `--demo` y `--demo radar` de `serve`.
 
+- `CIRCUITSYNC_DIAGNOSTICO=1` / `CIRCUITSYNC_SIN_DIAGNOSTICO=1` (opcionales): encienden / apagan la mecánica Diagnóstico (ver abajo).
+- `CIRCUITSYNC_MEJORAS_DUELO=1` (opcional, apagado por defecto): mejoras y sabotajes más frecuentes en el duelo en línea (ver «Mejoras en duelo»).
+- `CIRCUITSYNC_REVANCHA_S=60` (opcional, `0`/vacío = apagado; de 10 a 300): ventana de revancha tras el fin (ver «Revancha»).
+
 `npm test` no lee `.env`: la prueba contra Photon Cloud solo corre si `PHOTON_APP_ID` está en el entorno.
 
 ## Envío de datos al API
@@ -123,6 +127,32 @@ Cada jugador abre `http://localhost:5173`, escribe el código y su alias. La ló
 **Dónde editar a mano (demo):** zonas y familias del demo de cableado en `ZONAS_CABLEADO` y el bloque `demo === "cableado"` de `generar()` (cuántas zonas por pod) y de `validarPartida()`; voltajes del demo Radar en `VOLTS_DEMO`; cómo se lee la opción en `src/serve.ts` (`demoTxt`).
 
 La semilla se imprime en consola y va en el nombre del CSV, pero nunca se envía a los clientes. Con `--semilla` en Photon todas las salas usan la misma. Todo lo que generan los scripts queda en `bench-out/` (ignorado por git); los bancos nunca escriben el App ID.
+
+## Mecánica Diagnóstico
+
+Familia `diagnostico` (`src/engine/diagnostico.ts`; rótulo provisional «Diagnóstico»): un circuito en serie ya armado (batería → 3 o 4 piezas: 1-3 resistencias, el LED y a veces un cable) con UNA avería: pieza cortada (cualquiera), resistencia en corto o resistencia de otro valor (×10 o ÷10). El jugador ve los rótulos y el síntoma del LED, mide (tensión o continuidad en `t1..tn`, 1 s cada una, **3 medidas por zona y pod**) y marca la pieza con `test` `pieza: "marcar:k"`. Acertar repara la zona; marcar una sana es un fallo normal (2/4/8 s, racha), nunca quema. Qué pieza y qué avería solo las conoce el árbitro.
+
+- **Interruptor:** apagada por defecto (`DIAGNOSTICO_POR_DEFECTO = false` en `generador.ts`, mientras el cliente no tenga la pantalla). Se enciende con `CIRCUITSYNC_DIAGNOSTICO=1`, el argumento `generar(semilla, perfil, demo, true)` o `new Arbiter(send, { diagnostico: true })`; `CIRCUITSYNC_SIN_DIAGNOSTICO=1` la apaga siempre. Apagada, los pods son EXACTAMENTE los de antes (huellas en `test/diagnostico.test.ts`).
+- **Sorteo:** encendida, cada partida (todos los perfiles; nunca en demo) trae exactamente UNA zona Diagnóstico en el pod 5 (o el 4), puesta después del sorteo de siempre con un PRNG aparte: en lugar de una zona de dificultad 2 si la cobertura sigue completa; si no, en una zona libre. Los pods 1-3 no cambian. El rival del duelo la recibe en el mismo pod (casi siempre) con las mismas piezas y avería, en otra posición y con otros valores. Oleadas: en los pods 6, 9, 12…
+- **Validación:** `npm run validar:sorteos` revisa cada nivel sin y con Diagnóstico y N zonas sueltas (ley de Ohm a mano, pieza deducible con ≤ 3 medidas frente a todas las averías del catálogo con el mismo síntoma, y que el síntoma solo nunca delate la pieza).
+
+## Mejoras en duelo
+
+Apagado por defecto. Se enciende con `CIRCUITSYNC_MEJORAS_DUELO=1` (serve) o `new Arbiter(send, { mejorasDuelo: true })`; en práctica se ignora (allí las mejoras siguen como siempre, en el cliente + `Arbiter.ajustar`). Apagado, el duelo es idéntico al de antes (pruebas de regresión en `test/duelo-mejoras-revancha.test.ts`).
+
+- **Catálogo de duelo** (`MEJORAS_DUELO` en `arbiter.ts`): `enfriamiento` (fallos esperan la mitad), `multimetro` (medir cuesta 0,5 s) y `escudo` (la próxima quemada cuenta como fallo normal). «Doble puntos» queda fuera: son puntos del cliente que el árbitro no puede validar.
+- **Cuándo**: al despachar un pod limpio, o con fallos si sigues por detrás del rival (remontada); nunca tras el último pod. El árbitro ofrece 2 de las 3 (azar derivado de la semilla) y eliges 1. Dura **ese pod**: caduca al despachar (el escudo, también al gastarse). Una sola activa; la oferta no elegida caduca al despachar. Solo te alivian a ti: nunca tocan al rival.
+- **Sabotajes**: ya existían, pero salían al 3.er pod limpio seguido y nunca en el último pod, así que en 5 pods casi nunca aparecían. Con el interruptor salen a los **2** pods limpios seguidos, con los mismos topes: 1 por pod y 3 por partida recibidos, inmunidad de 20 s, nada si el rival va 2 o más pods por detrás o está penalizado. El `start` trae `sabotajeLimpios: 2` para que el cliente pinte la barra.
+- **Mensajes**: árbitro → `{ "t": "mejora-oferta", "opciones": ["escudo", "multimetro"] }`; jugador → `{ "t": "elegir-mejora", "id": "escudo", "seq": 7, "t0": 0 }`; árbitro → `{ "t": "mejora-activa", "id": "escudo" }` y, al gastarse o caducar, `{ "t": "mejora-activa", "id": null }`. Elegir sin oferta, una no ofrecida, dos veces o fuera de juego: `reject` con `reason: "mejora no válida"` y `detalle`. Un árbitro sin el interruptor ignora `elegir-mejora` sin responder.
+
+## Revancha
+
+Apagada por defecto. Se enciende con `CIRCUITSYNC_REVANCHA_S=60` (serve) o `new Arbiter(send, { revanchaMs: 60_000 })`. Tras un `end` con `phase: "fin"` (no por abandono ni anulada) la sala sigue abierta esa ventana y llega `{ "t": "revancha-estado", "aceptan": [], "restanteMs": 60000 }`. Cada jugador manda `{ "t": "revancha" }` (o `{ "t": "revancha", "si": false }` para retirarse); cada cambio reenvía `revancha-estado`. Con los dos conectados aceptando (y al menos 1 s tras el End) el árbitro reinicia la partida en la **misma sala**: mismos alias y estaciones, semilla y pods nuevos (con `--semilla` fija, derivada por ronda), marcador a cero; manda `lobby` (ambos listos), `countdown` 3-2-1 y `start` como siempre, con el reloj completo (vale `LIMITE_MIN`).
+
+- Si nadie (o solo uno) acepta: al agotarse la ventana llega `revancha-estado` con `restanteMs: 0` y la sala se cierra (como antes, a los `max(30 s, ventana)` del fin).
+- Si uno se cae o se va: el otro recibe `rival` con `estado: "sin-conexion"` y se borra la aceptación del que se fue; si vuelve con el mismo alias dentro de la ventana recibe `welcome`, el mismo `end` y `revancha-estado`, y puede aceptar. Durante la nueva partida vale la reconexión normal (5 min).
+- Cada partida se guarda aparte (CSV de `bench-out/` con su semilla; JSON/CSV del panel y envío al API con id `<fecha>-<código>-r<ronda>`).
+- Durante la ventana la sala se publica como `jugando` (no cuenta como sala libre del nivel) y sigue ocupando su cupo de `MAX_SALAS`; un tercero con el código recibe `full`. Un árbitro anterior ignora `revancha`; un cliente anterior ignora `revancha-estado` y sale al menú como siempre.
 
 ## Flujo de la partida
 
