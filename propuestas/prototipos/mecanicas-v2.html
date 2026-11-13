@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mecánicas v2</title>
+<style>
+  :root { --fondo:#120e1c; --panel:#1f1830; --borde:#3a2f55; --texto:#e8e2f4; --suave:#9d92b8; --verde:#3fbf5f; --ambar:#e8a33a; --rojo:#e04848; --azul:#4a8fe0; --cian:#46d0e0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#07050c; color:var(--texto); font:13px/1.35 "Courier New", ui-monospace, monospace; display:flex; justify-content:center; }
+  #app { width:360px; min-height:640px; background:var(--fondo); border:2px solid var(--borde); padding:8px; }
+  h1 { font-size:14px; margin:0 0 6px; letter-spacing:1px; color:var(--cian); }
+  .fila { display:flex; gap:6px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:bold; color:var(--texto); background:var(--panel); border:2px solid var(--borde); padding:6px 8px; cursor:pointer; min-height:36px; }
+  button.on { background:#2f6f8f; border-color:var(--cian); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  .pestanas button { flex:1; }
+  .panel { background:var(--panel); border:2px solid var(--borde); padding:8px; margin-top:6px; }
+  .meta { color:var(--suave); font-size:12px; }
+  .msg { min-height:54px; margin-top:6px; padding:6px; border-left:4px solid var(--borde); background:#170f26; }
+  .msg.ok { border-color:var(--verde); } .msg.mal { border-color:var(--rojo); } .msg.info { border-color:var(--cian); }
+  svg { display:block; shape-rendering:crispEdges; }
+  .pieza { cursor:pointer; }
+  .pieza:hover rect.caja { stroke:var(--cian); }
+  .lect { font-size:12px; margin-top:4px; }
+  .lect span { display:inline-block; margin:2px 6px 2px 0; padding:1px 4px; background:#120c1e; border:1px solid var(--borde); }
+  .fus { display:flex; gap:6px; margin-top:6px; }
+  .fus .carta { flex:1; text-align:center; background:#170f26; border:2px dashed var(--borde); padding:4px 0; cursor:pointer; }
+  .fus .carta.sel { border:2px solid var(--cian); background:#1d2a3c; }
+  .grande { font-size:15px; font-weight:bold; }
+  .rotulo { display:inline-block; background:#e8e2c8; color:#1a1424; padding:3px 6px; font-weight:bold; border:2px solid #140f1f; }
+  .lcd { font-size:20px; font-weight:bold; color:#9af0a0; background:#0b1a10; border:2px solid #2a4a30; padding:4px 8px; display:inline-block; min-width:120px; text-align:right; }
+  .oculto { display:none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>MECÁNICAS V2 · PROTOTIPO</h1>
+  <div class="fila pestanas">
+    <button id="tabDiag" class="on">4 · DIAGNÓSTICO</button>
+    <button id="tabFus">3 · PROTEGE</button>
+  </div>
+
+  <!-- ===== Diagnóstico ===== -->
+  <section id="diag">
+    <div class="panel">
+      <div class="fila"><button data-n="0" class="niv on">Nivel 1</button><button data-n="1" class="niv">Nivel 2</button><button data-n="2" class="niv">Nivel 3</button></div>
+      <div id="dTitulo" class="grande" style="margin-top:6px"></div>
+      <div id="dEnun" class="meta"></div>
+    </div>
+    <svg id="dSvg" width="340" height="170" viewBox="0 0 340 170"></svg>
+    <div class="fila">
+      <button id="bMedir" class="on">MEDIR (V)</button>
+      <button id="bMarcar">MARCAR AVERIADA</button>
+      <button id="bPista">PISTA</button>
+    </div>
+    <div class="meta" id="dCont" style="margin-top:4px"></div>
+    <div class="lect" id="dLect"></div>
+    <div class="msg info" id="dMsg">Toca MEDIR y luego una pieza: verás cuántos voltios caen en ella.</div>
+  </section>
+
+  <!-- ===== Protege (fusibles) ===== -->
+  <section id="fus" class="oculto">
+    <div class="panel">
+      <div class="fila"><button data-n="0" class="fniv on">Ej. 1</button><button data-n="1" class="fniv">Ej. 2</button><button data-n="2" class="fniv">Ej. 3</button></div>
+      <div id="fTitulo" class="grande" style="margin-top:6px"></div>
+      <div id="fEnun" class="meta"></div>
+    </div>
+    <svg id="fSvg" width="340" height="130" viewBox="0 0 340 130"></svg>
+    <div id="fRotulo" style="margin:4px 0"></div>
+    <div id="fMedir" class="fila">
+      <button id="bAmp">PONER AMPERÍMETRO EN EL HUECO</button>
+      <button id="bFalla" disabled>PROBAR LA FALLA</button>
+    </div>
+    <div style="margin-top:6px"><span class="lcd" id="fLcd">-- A</span> <span class="meta" id="fCuenta"></span></div>
+    <div class="fus" id="fCartas"></div>
+    <div class="fila" style="margin-top:6px"><button id="bProbar" disabled>PROBAR (ENCENDER Y FALLA)</button></div>
+    <div class="msg info" id="fMsg"></div>
+    <div class="meta">Cartuchos de vidrio con tapas grises (como en el juego): el amperaje se lee en el número impreso. Hilo más grueso = más amperios (propuesta de dibujo). Hilo recto = F (rápido); zigzag = T (lento).</div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const fmt = (n, d = 2) => n.toFixed(d).replace(".", ",");
+const $ = (id) => document.getElementById(id);
+const LED_V = 2; // convención del juego: el LED encendido cae 2 V
+
+/* ===================== DIAGNÓSTICO ===================== */
+// Circuito en serie: batería + piezas. falla: "abierto" | "corto" | "valor" (real = ohmios verdaderos).
+const NIVELES = [
+  { titulo: "Nivel 1 · El LED no enciende", enun: "Batería 9 V en serie. Una pieza está cortada por dentro. Mide y marca cuál.", V: 9, medidas: 3,
+    piezas: [ { id: "SW", tipo: "sw", rot: "Interruptor" }, { id: "R", tipo: "r", ohms: 470, rot: "R 470 Ω", falla: "abierto" }, { id: "LED", tipo: "led", rot: "LED" } ],
+    pista: "Sano pasarían (9 − 2) ÷ 470 = 14,9 mA. Si algo se corta, no pasa corriente y TODA la batería aparece en el corte.",
+    bien: "¡Bien! R marca 9 V: es el corte. Sin corriente, las sanas marcan 0 V." },
+  { titulo: "Nivel 2 · El LED se quema", enun: "Batería 9 V. Una resistencia está en corto (como un cable). Encuéntrala.", V: 9, medidas: 3,
+    piezas: [ { id: "R1", tipo: "r", ohms: 220, rot: "R1 220 Ω" }, { id: "R2", tipo: "r", ohms: 470, rot: "R2 470 Ω", falla: "corto" }, { id: "LED", tipo: "led", rot: "LED" } ],
+    pista: "Sano: I = (9 − 2) ÷ (220 + 470) = 10,1 mA → R1 = 2,2 V y R2 = 4,8 V (V = I × R). Una resistencia con corriente que marca 0 V está en corto.",
+    bien: "¡Bien! R2 marca 0 V aunque pasa corriente: está en corto. Por eso R1 se lleva 7 V y el LED recibe 31,8 mA (más de 30: se quema)." },
+  { titulo: "Nivel 3 · El LED casi no enciende", enun: "Batería 9 V. Una resistencia tiene un valor distinto del rotulado. Calcula lo esperado y compara.", V: 9, medidas: 3,
+    piezas: [ { id: "R1", tipo: "r", ohms: 220, rot: "R1 220 Ω" }, { id: "R2", tipo: "r", ohms: 470, rot: "R2 470 Ω", falla: "valor", real: 4700, bandas: ["#e8c840", "#8a4ad0", "#d84040"] }, { id: "LED", tipo: "led", rot: "LED" } ],
+    pista: "Esperado: I = 7 V ÷ 690 Ω = 10,1 mA → R1 2,2 V y R2 4,8 V. Compara lo que marca cada resistencia con lo esperado; las bandas de color también cuentan.",
+    bien: "¡Bien! R2 se lleva 6,69 V en vez de 4,8 V: por sus bandas es de 4,7 kΩ (amarillo-violeta-rojo), no de 470 Ω. I = 7 ÷ 4920 = 1,42 mA." },
+];
+
+/** Resuelve el circuito en serie: corriente (A) y voltios en cada pieza (por id). */
+function resolver(nv) {
+  const abierta = (p) => p.falla === "abierto" || (p.tipo === "sw" && p.abierto);
+  const ohm = (p) => (p.tipo !== "r" || p.falla === "corto" ? 0 : p.falla === "valor" ? p.real : p.ohms);
+  const cortes = nv.piezas.filter(abierta);
+  const leds = nv.piezas.filter((p) => p.tipo === "led" && p.falla !== "corto").length;
+  const sumR = nv.piezas.reduce((s, p) => s + ohm(p), 0);
+  const v = {};
+  if (cortes.length || nv.V - LED_V * leds <= 0 || sumR === 0) {
+    // sin corriente: la batería entera cae en el corte (si hay uno solo)
+    nv.piezas.forEach((p) => (v[p.id] = cortes.length === 1 && p === cortes[0] ? nv.V : 0));
+    return { I: 0, v };
+  }
+  const I = (nv.V - LED_V * leds) / sumR;
+  nv.piezas.forEach((p) => (v[p.id] = p.tipo === "r" ? I * ohm(p) : p.tipo === "led" && p.falla !== "corto" ? LED_V : 0));
+  return { I, v };
+}
+// Umbrales del motor del juego (spike/src/engine/circuit.ts, ledLabel): <10 poco, 10-20 correcto, 20-30 demasiado, >30 se quema. «apagado» = sin corriente (el motor no lo etiqueta).
+const brillo = (I) => { const mA = I * 1000; return mA < 0.5 ? "apagado" : mA < 10 ? "poco" : mA <= 20 ? "correcto" : mA <= 30 ? "demasiado" : "se quema"; };
+const COLOR_LED = { apagado: "#3a1a1a", poco: "#7a2a2a", correcto: "#ff4040", demasiado: "#ffb0b0", "se quema": "#222" };
+
+let dN = 0, dModo = "medir", dUsadas = 0, dFallos = 0, dBloq = false, dHecho = false, dLect = [];
+
+function dibujarDiag() {
+  const nv = NIVELES[dN], r = resolver(nv), b = brillo(r.I);
+  let s = `<rect x="0" y="0" width="340" height="170" fill="#1a1428"/>`;
+  // cables: arriba (y=40) y abajo (y=140), batería a la izquierda
+  s += `<path d="M30 70 V40 H320 V140 H30 V110" stroke="#d84040" stroke-width="3" fill="none"/>`;
+  s += `<path d="M320 90 V140 H30 V110" stroke="#4a8fe0" stroke-width="3" fill="none"/>`;
+  // batería
+  s += `<g class="pieza" data-id="BAT"><rect class="caja" x="12" y="70" width="36" height="40" fill="#2a2a3a" stroke="#140f1f" stroke-width="2"/>
+        <line x1="20" y1="82" x2="40" y2="82" stroke="#fff" stroke-width="3"/><line x1="25" y1="92" x2="35" y2="92" stroke="#fff" stroke-width="3"/>
+        <text x="30" y="106" fill="#e8e2f4" font-size="10" text-anchor="middle">${nv.V} V</text></g>`;
+  const xs = [90, 180, 270];
+  nv.piezas.forEach((p, i) => {
+    const x = xs[i], y = 40;
+    let g = `<rect class="caja" x="${x - 34}" y="${y - 22}" width="68" height="44" fill="#1f1830" stroke="#3a2f55" stroke-width="2"/>`;
+    if (p.tipo === "r") {
+      g += `<rect x="${x - 20}" y="${y - 7}" width="40" height="14" fill="#d8b878" stroke="#140f1f" stroke-width="2"/>`;
+      const bands = p.bandas || (p.ohms === 220 ? ["#d84040", "#d84040", "#7a4a20"] : ["#e8c840", "#8a4ad0", "#7a4a20"]);
+      bands.forEach((c, k) => (g += `<rect x="${x - 14 + k * 7}" y="${y - 7}" width="4" height="14" fill="${c}"/>`));
+      g += `<rect x="${x + 10}" y="${y - 7}" width="3" height="14" fill="#d4af37"/>`;
+    } else if (p.tipo === "led") {
+      g += `<circle cx="${x}" cy="${y - 2}" r="11" fill="${COLOR_LED[b]}" stroke="#140f1f" stroke-width="2"/>`;
+      if (b === "correcto" || b === "demasiado") g += `<circle cx="${x}" cy="${y - 2}" r="${b === "demasiado" ? 19 : 15}" fill="none" stroke="${COLOR_LED[b]}" stroke-dasharray="3 3"/>`;
+      g += `<line x1="${x - 4}" y1="${y + 9}" x2="${x - 4}" y2="${y + 20}" stroke="#bbb" stroke-width="2"/><line x1="${x + 4}" y1="${y + 9}" x2="${x + 4}" y2="${y + 16}" stroke="#bbb" stroke-width="2"/>`;
+    } else if (p.tipo === "sw") {
+      g += `<circle cx="${x - 14}" cy="${y + 4}" r="3" fill="#bbb"/><circle cx="${x + 14}" cy="${y + 4}" r="3" fill="#bbb"/>
+            <line x1="${x - 14}" y1="${y + 4}" x2="${x + 14}" y2="${y + 1}" stroke="#ddd" stroke-width="3"/><circle cx="${x + 12}" cy="${y}" r="3" fill="#d84040"/>`;
+    }
+    const marca = dLect.find((l) => l.id === p.id);
+    g += `<text x="${x}" y="${y + 36}" fill="#e8e2f4" font-size="10" text-anchor="middle">${p.rot}</text>`;
+    if (marca) g += `<text x="${x}" y="${y + 50}" fill="#9af0a0" font-size="11" text-anchor="middle" font-weight="bold">${fmt(marca.v)} V</text>`;
+    s += `<g class="pieza" data-id="${p.id}">${g}</g>`;
+  });
+  s += `<text x="180" y="125" fill="#9d92b8" font-size="10" text-anchor="middle">LED: ${b.toUpperCase()}</text>`;
+  $("dSvg").innerHTML = s;
+  $("dTitulo").textContent = nv.titulo;
+  $("dEnun").textContent = nv.enun;
+  $("dCont").textContent = `Medidas: ${dUsadas} de ${nv.medidas} · Fallos: ${dFallos}`;
+  $("dLect").innerHTML = dLect.map((l) => `<span>${l.rot}: ${fmt(l.v)} V</span>`).join("");
+  $("bMedir").classList.toggle("on", dModo === "medir");
+  $("bMarcar").classList.toggle("on", dModo === "marcar");
+  [ "bMedir", "bMarcar" ].forEach((id) => ($(id).disabled = dBloq || dHecho));
+  document.querySelectorAll("#dSvg .pieza").forEach((el) => el.addEventListener("click", () => tocarDiag(el.dataset.id)));
+}
+function msgDiag(t, clase) { const m = $("dMsg"); m.textContent = t; m.className = "msg " + clase; }
+function tocarDiag(id) {
+  if (dBloq || dHecho) return;
+  const nv = NIVELES[dN], r = resolver(nv);
+  if (dModo === "medir") {
+    if (dUsadas >= nv.medidas) return msgDiag("Sin medidas. Usa PISTA o marca la pieza.", "mal");
+    dUsadas++;
+    const v = id === "BAT" ? nv.V : r.v[id];
+    const rot = id === "BAT" ? "Batería" : nv.piezas.find((p) => p.id === id).rot;
+    dLect = dLect.filter((l) => l.id !== id).concat([{ id, rot, v }]);
+    const frac = v / nv.V;
+    msgDiag(`${rot}: ${fmt(v)} V — ${frac < 0.02 ? "aquí no cae tensión" : frac > 0.98 ? "cae TODA la batería" : "cae parte de la batería"}.`, "info");
+    return dibujarDiag();
+  }
+  if (id === "BAT") return msgDiag("La batería está bien: marca sus 9 V. Busca en las piezas.", "info");
+  const p = nv.piezas.find((q) => q.id === id);
+  if (p.falla) { dHecho = true; msgDiag(nv.bien, "ok"); return dibujarDiag(); }
+  const espera = [2, 4, 8][Math.min(dFallos, 2)];
+  dFallos++; dBloq = true;
+  msgDiag(`${p.rot} está sana. Fallo: espera ${espera} s (en el duelo es tiempo perdido).`, "mal");
+  dibujarDiag();
+  setTimeout(() => { dBloq = false; dibujarDiag(); }, espera * 1000);
+}
+function nivelDiag(n) {
+  dN = n; dModo = "medir"; dUsadas = 0; dFallos = 0; dBloq = false; dHecho = false; dLect = [];
+  document.querySelectorAll(".niv").forEach((b) => b.classList.toggle("on", Number(b.dataset.n) === n));
+  msgDiag("Toca MEDIR y luego una pieza: verás cuántos voltios caen en ella.", "info");
+  dibujarDiag();
+}
+$("bMedir").onclick = () => { dModo = "medir"; dibujarDiag(); };
+$("bMarcar").onclick = () => { dModo = "marcar"; msgDiag("Toca la pieza que crees averiada.", "info"); dibujarDiag(); };
+$("bPista").onclick = () => msgDiag(NIVELES[dN].pista, "info");
+document.querySelectorAll(".niv").forEach((b) => (b.onclick = () => nivelDiag(Number(b.dataset.n))));
+
+/* ===================== PROTEGE (fusibles) ===================== */
+// normal/falla en amperios; pico = arranque corto (s) que solo aguanta un fusible T.
+const EJEMPLOS = [
+  { titulo: "Ej. 1 · Lee el rótulo", enun: "Foco de 6 V. Elige el fusible que aguanta lo normal y corta el corto.", V: 6, carga: "FOCO",
+    rotulo: "Consumo 0,4 A · En corto 2 A", normal: 0.4, falla: 2, medir: false,
+    fus: [ { a: 0.25, t: "F" }, { a: 0.5, t: "F" }, { a: 3, t: "F" } ] },
+  { titulo: "Ej. 2 · Mide la corriente", enun: "Calefactor de 12 Ω a 9 V, sin rótulo. Pon el amperímetro EN SERIE (en el hueco) y mide.", V: 9, carga: "CALEF. 12 Ω",
+    normal: 9 / 12, falla: 9 / 3, medir: true,
+    cuentaN: "9 V ÷ 12 Ω = 0,75 A", cuentaF: "Cable pelado: 9 V ÷ 3 Ω = 3,00 A",
+    fus: [ { a: 0.5, t: "F" }, { a: 1, t: "F" }, { a: 5, t: "F" } ] },
+  { titulo: "Ej. 3 · Motor que arranca", enun: "Motor de 12 V. Al arrancar pide un pico corto. Mide y elige rápido (F) o lento (T).", V: 12, carga: "MOTOR",
+    normal: 12 / 8, pico: 12 / 3, falla: 12 / 3, medir: true,
+    cuentaN: "Arranca: pico 4 A (0,3 s); girando: 1,5 A", cuentaF: "Trabado: 4 A sin parar (12 V ÷ 3 Ω)",
+    fus: [ { a: 2, t: "F" }, { a: 2, t: "T" }, { a: 10, t: "T" } ] },
+];
+// Tapas grises como los cartuchos de vidrio del juego (arte.ts): no hay código de color para vidrio; el amperaje va en el número impreso.
+// shortcut: grosor del hilo por clase = PROPUESTA de dibujo (el juego solo tiene fino/medio/grueso para 0,5/1/3 A); sin color por amperaje.
+const grosorHilo = (a) => (a <= 0.5 ? 1 : a <= 2 ? 2 : a <= 5 ? 3 : 4);
+const TAPA = "#9aa4c0";
+const txtA = (a) => `${String(a).replace(".", ",")} A`;
+
+/** Veredicto de un fusible (a = amperios nominales, t = F|T) para un ejemplo. */
+function probarFusible(ej, f) {
+  if (ej.normal > f.a) return { ok: false, t: `Se fundió al encender: lo normal (${fmt(ej.normal)} A) ya supera ${txtA(f.a)}.` };
+  // shortcut: un T aguanta cualquier pico corto del ejemplo; en el juego real, curva tiempo-corriente
+  if (ej.pico && f.t === "F" && ej.pico > f.a) return { ok: false, t: `Se fundió al arrancar: el pico de ${fmt(ej.pico, 1)} A supera ${txtA(f.a)} y un F (rápido) no espera.` };
+  if (ej.falla <= f.a) return { ok: false, t: `No protegió: la falla (${fmt(ej.falla)} A) no llega a ${txtA(f.a)}. ¡La carga se quemó!` };
+  return { ok: true, t: `¡Correcto! ${txtA(f.a)} ${f.t}: aguanta ${fmt(ej.normal)} A${ej.pico ? " y el pico de arranque" : ""} y se funde con la falla de ${fmt(ej.falla)} A.` };
+}
+
+let fN = 0, fSel = -1, fMedido = false, fPico = 0;
+function svgFusible(f, w = 90) {
+  const col = TAPA, grosor = grosorHilo(f.a), x = (w - 60) / 2;
+  let s = `<svg width="${w}" height="34" viewBox="0 0 ${w} 34"><rect x="${x + 10}" y="8" width="40" height="18" fill="#cfe8f0" fill-opacity=".35" stroke="#140f1f" stroke-width="2"/>`;
+  s += `<rect x="${x}" y="6" width="12" height="22" fill="${col}" stroke="#140f1f" stroke-width="2"/><rect x="${x + 48}" y="6" width="12" height="22" fill="${col}" stroke="#140f1f" stroke-width="2"/>`;
+  if (f.t === "T") s += `<polyline points="${x + 12},17 ${x + 18},11 ${x + 24},23 ${x + 30},11 ${x + 36},23 ${x + 42},11 ${x + 48},17" fill="none" stroke="#555" stroke-width="${grosor * 1.5}"/>`;
+  else s += `<line x1="${x + 12}" y1="17" x2="${x + 48}" y2="17" stroke="#555" stroke-width="${grosor * 1.5}"/>`;
+  return s + `</svg>`;
+}
+function dibujarFus() {
+  const ej = EJEMPLOS[fN];
+  $("fTitulo").textContent = ej.titulo; $("fEnun").textContent = ej.enun;
+  let s = `<rect width="340" height="130" fill="#1a1428"/><path d="M40 40 H300 V100 H40" stroke="#d84040" stroke-width="3" fill="none"/>`;
+  s += `<rect x="22" y="40" width="36" height="60" fill="#2a2a3a" stroke="#140f1f" stroke-width="2"/><text x="40" y="75" fill="#fff" font-size="12" text-anchor="middle">${ej.V} V</text>`;
+  const f = fSel >= 0 ? ej.fus[fSel] : null;
+  s += `<rect x="130" y="24" width="80" height="32" fill="${fMedido && !f ? "#203a28" : "#3a1420"}" stroke="${fMedido && !f ? "#3fbf5f" : "#e04848"}" stroke-width="2" stroke-dasharray="4 3"/>`;
+  s += `<text x="170" y="70" fill="#9d92b8" font-size="10" text-anchor="middle">${f ? "fusible " + txtA(f.a) + " " + f.t : fMedido ? "amperímetro (en serie)" : "hueco del fusible"}</text>`;
+  s += `<rect x="270" y="45" width="60" height="50" fill="#2a2030" stroke="#140f1f" stroke-width="2"/><text x="300" y="74" fill="#e8e2f4" font-size="9" text-anchor="middle">${ej.carga}</text>`;
+  $("fSvg").innerHTML = s;
+  $("fRotulo").innerHTML = ej.rotulo ? `<span class="rotulo">${ej.rotulo}</span>` : `<span class="meta">Sin rótulo: hay que medir.</span>`;
+  $("fMedir").classList.toggle("oculto", !ej.medir);
+  $("bFalla").disabled = !fMedido;
+  $("bProbar").disabled = fSel < 0 || (ej.medir && !fMedido);
+  $("fCartas").innerHTML = ej.fus.map((x, i) => `<div class="carta ${i === fSel ? "sel" : ""}" data-i="${i}">${svgFusible(x)}<div class="grande">${txtA(x.a)} ${x.t === "T" ? "<b style='color:#46d0e0'>T</b>" : "F"}</div></div>`).join("");
+  document.querySelectorAll(".carta").forEach((c) => (c.onclick = () => { fSel = Number(c.dataset.i); msgFus(`Elegido ${txtA(ej.fus[fSel].a)} ${ej.fus[fSel].t}. Pulsa PROBAR.`, "info"); dibujarFus(); }));
+}
+function msgFus(t, c) { const m = $("fMsg"); m.textContent = t; m.className = "msg " + c; }
+function ejemploFus(n) {
+  fN = n; fSel = -1; fMedido = false; $("fLcd").textContent = "-- A"; $("fCuenta").textContent = "";
+  document.querySelectorAll(".fniv").forEach((b) => b.classList.toggle("on", Number(b.dataset.n) === n));
+  msgFus(EJEMPLOS[n].medir ? "1) Mide la corriente normal. 2) Prueba la falla. 3) Elige el fusible." : "Compara el rótulo con los amperios de cada fusible.", "info");
+  dibujarFus();
+}
+$("bAmp").onclick = () => {
+  const ej = EJEMPLOS[fN]; fMedido = true;
+  clearTimeout(fPico);
+  if (ej.pico) { $("fLcd").textContent = fmt(ej.pico, 2) + " A"; fPico = setTimeout(() => ($("fLcd").textContent = fmt(ej.normal, 2) + " A"), 900); }
+  else $("fLcd").textContent = fmt(ej.normal, 2) + " A";
+  $("fCuenta").textContent = ej.cuentaN; dibujarFus();
+};
+$("bFalla").onclick = () => { clearTimeout(fPico); const ej = EJEMPLOS[fN]; $("fLcd").textContent = fmt(ej.falla, 2) + " A"; $("fCuenta").textContent = ej.cuentaF; };
+$("bProbar").onclick = () => { const ej = EJEMPLOS[fN], r = probarFusible(ej, ej.fus[fSel]); msgFus(r.t, r.ok ? "ok" : "mal"); };
+document.querySelectorAll(".fniv").forEach((b) => (b.onclick = () => ejemploFus(Number(b.dataset.n))));
+
+/* ===================== pestañas ===================== */
+$("tabDiag").onclick = () => { $("diag").classList.remove("oculto"); $("fus").classList.add("oculto"); $("tabDiag").classList.add("on"); $("tabFus").classList.remove("on"); };
+$("tabFus").onclick = () => { $("fus").classList.remove("oculto"); $("diag").classList.add("oculto"); $("tabFus").classList.add("on"); $("tabDiag").classList.remove("on"); };
+
+/* ===================== autocomprobación (ver consola) ===================== */
+(function () {
+  const near = (a, b, e = 0.005) => Math.abs(a - b) < e;
+  const r1 = resolver(NIVELES[0]); console.assert(r1.I === 0 && r1.v.R === 9 && r1.v.SW === 0 && r1.v.LED === 0, "N1");
+  const r2 = resolver(NIVELES[1]); console.assert(near(r2.I, 7 / 220) && near(r2.v.R1, 7) && r2.v.R2 === 0 && brillo(r2.I) === "se quema", "N2");
+  const r3 = resolver(NIVELES[2]); console.assert(near(r3.v.R1, 0.313) && near(r3.v.R2, 6.687) && brillo(r3.I) === "poco", "N3");
+  const sano = resolver({ V: 9, piezas: [{ id: "R1", tipo: "r", ohms: 220 }, { id: "R2", tipo: "r", ohms: 470 }, { id: "LED", tipo: "led" }] });
+  console.assert(near(sano.v.R1, 2.232) && near(sano.v.R2, 4.768) && brillo(sano.I) === "correcto", "sano");
+  const ok = EJEMPLOS.map((e) => e.fus.map((f) => probarFusible(e, f).ok));
+  console.assert(JSON.stringify(ok) === JSON.stringify([[false, true, false], [false, true, false], [false, true, false]]), "fusibles", ok);
+  window.AUTOCHECK = "ok";
+})();
+
+nivelDiag(0); ejemploFus(0);
+</script>
+</body>
+</html>

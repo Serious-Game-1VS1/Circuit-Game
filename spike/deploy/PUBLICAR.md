@@ -371,3 +371,9 @@ Restaurar el cliente: copia del `dist` anterior en el scratchpad de la sesión (
 Cliente en SWA `circuitsync-juego` (bundle `index-BZh_PDu-.js`, antes `index-DeLgbuJu.js`; `dist/version.json` con commit `40f50dd` y protocolo 2). Cambios: aviso de privacidad sin «ID de alumno»; cancelación del timer de salida del tutorial; `salir()` más robusto al cerrar la sala. CI verde (Cliente y Spike), `tsc` y 411 tests OK. El árbitro sigue en v14 (no cambió; sin tocar la VM).
 
 Restaurar el cliente: copia del `dist` anterior en el scratchpad de la sesión (`dist-v15-anterior`) o reconstruir desde `6996815` y `swa deploy`.
+
+## Despliegue v16 (árbitro, 10-nov-2026, commit aca7bff)
+
+Cliente v16 ya estaba en SWA `circuitsync-juego`. Árbitro instalado en `arbitro-vm` desde `git archive aca7bff spike` (`src/` y `deploy/` reemplazados; `instalar.sh` sin CR, ejecutado desde `/opt/circuitsync/spike/deploy/azure`). Servicio `arbitro` activo, journal sin errores y 4 salas abiertas en Photon (mixto, 1, 2, 3). SSH por 443 funcionó (NSG SSH-443 con la IP del usuario, sin tocarlo). Cambios: niveles renombrados, cadena y fusible aclarados, tutorial de la Placa EXP y podio. Smoke test en navegador con dos pestañas no hecho en esta sesión.
+
+Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v16 /opt/circuitsync/spike && sudo systemctl restart arbitro`.
