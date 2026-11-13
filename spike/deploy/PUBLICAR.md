@@ -377,3 +377,20 @@ Restaurar el cliente: copia del `dist` anterior en el scratchpad de la sesión (
 Cliente v16 ya estaba en SWA `circuitsync-juego`. Árbitro instalado en `arbitro-vm` desde `git archive aca7bff spike` (`src/` y `deploy/` reemplazados; `instalar.sh` sin CR, ejecutado desde `/opt/circuitsync/spike/deploy/azure`). Servicio `arbitro` activo, journal sin errores y 4 salas abiertas en Photon (mixto, 1, 2, 3). SSH por 443 funcionó (NSG SSH-443 con la IP del usuario, sin tocarlo). Cambios: niveles renombrados, cadena y fusible aclarados, tutorial de la Placa EXP y podio. Smoke test en navegador con dos pestañas no hecho en esta sesión.
 
 Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v16 /opt/circuitsync/spike && sudo systemctl restart arbitro`.
+
+## Despliegue v17 (cliente y árbitro, 13-nov-2026, commit 20748c3)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-BBkGAdwY.js`, antes `index-CPrGxANT.js`; `dist/version.json` con commit `20748c3` y protocolo 2) y árbitro en `arbitro-vm` (`src/` y `deploy/` reemplazados desde `git archive 20748c3 spike`, `package*.json` y `tsconfig.json` copiados, `instalar.sh` desde `/opt/circuitsync/spike/deploy/azure`). Cambios: mecánica Diagnóstico (3 medidas por zona, en el pod 5 o el 4), medir tarda 1 s, `vigilar.ts`, envío de partidas a Supabase y cliente con ayuda y pestañas. Sin cambios de protocolo (`PROTOCOL_VERSION` sigue en 2). Tests: cliente 460 y spike 317 (1 omitida), `tsc` y lint OK.
+
+Variables nuevas en `/etc/circuitsync/arbitro.env` (valores solo en la VM, no se versionan):
+- `CIRCUITSYNC_DIAGNOSTICO=1`: enciende Diagnóstico (demo).
+- `DOCENTE_API_URL`: RPC `registrar_partida` del proyecto Supabase.
+- `DOCENTE_API_APIKEY`: clave publicable de Supabase.
+- `DOCENTE_API_FORMATO=supabase-p` y `DOCENTE_API_MODO=agregado`.
+- `DOCENTE_SAL`: sal aleatoria de 32 hex generada en la VM.
+
+Siguen apagadas a propósito: `CIRCUITSYNC_MEJORAS_DUELO` y `CIRCUITSYNC_REVANCHA_S` (el cliente las soporta; el árbitro no las ofrece). `LIMITE_MIN` sin cambios. El log de arranque dice «envío al API docente: encendido · formato supabase-p · modo agregado».
+
+Humo en producción: dos clientes por Photon (protocolo, sin navegador) entran a una sala de nivel 2, arranca la partida, Diagnóstico aparece en el pod 5 con 3 medidas de 1000 ms (la 4.ª se rechaza), un jugador abandona, `end` por abandono y el journal registra «envío …: enviado (204)».
+
+Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v17 /opt/circuitsync/spike && sudo systemctl restart arbitro`. Para apagar solo lo nuevo, borra esas líneas de `arbitro.env` y reinicia. Restaurar el cliente: reconstruir desde `aca7bff` (o `4da8d19`) y `swa deploy`.
