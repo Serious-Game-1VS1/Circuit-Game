@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { MEDIR_COMPETITIVO_MS, RAZON_ABANDONO, RAZON_SALA_OCIOSA, type Arbiter } from "./arbiter/arbiter.js";
 import { borrarVivo, guardarPartida, guardarVivo } from "./docente/almacen.js";
 import { partidaDe, vivoDe } from "./docente/registro.js";
+import { encolarPartida, iniciarEnvio } from "./docente/enviar.js";
 import { iniciarRetencion } from "./docente/retencion.js";
 import type { Demo, Perfil } from "./engine/generador.js";
 import { hostRoom, createRoom, pausaReapertura } from "./transport/room.js";
@@ -55,6 +56,7 @@ const MAX_SALAS = Number(process.env.MAX_SALAS) || 6;
 const VIVO_MS = 5000;
 
 iniciarRetencion(); // S-11: purga a los 12 meses al arrancar y cada 24 h
+iniciarEnvio(); // reenvía al API docente lo pendiente y barre cada minuto (apagado sin DOCENTE_API_URL)
 
 /** Escribe para el panel docente sin tumbar el juego si el disco falla. */
 const docente = (que: string, f: () => void) => { try { f(); } catch (e) { console.error(`docente: no se pudo ${que}: ${(e as Error).message}`); } };
@@ -84,7 +86,7 @@ function vigilar(code: string, arbiter: Arbiter, fin: () => void): () => void {
       const file = `bench-out/intentos-${code}${arbiter.demo ? "-demo" : ""}-nivel${arbiter.nivel}-semilla${arbiter.semilla}.csv`;
       let csv = "";
       docente("guardar el CSV", () => { csv = arbiter.toCsv(); mkdirSync("bench-out", { recursive: true }); writeFileSync(file, csv); }); // un fallo de disco no debe tumbar el proceso ni dejar la sala sin liberar
-      if (!arbiter.practica && csv) docente("guardar la partida", () => guardarPartida(partidaDe(arbiter, code, inicio || Date.now(), Date.now()), csv));
+      if (!arbiter.practica && csv) docente("guardar la partida", () => { const p = partidaDe(arbiter, code, inicio || Date.now(), Date.now()); guardarPartida(p, csv); encolarPartida(p, csv); });
       const o = arbiter.outcome; // sin alias ni semilla en el log (S-11b)
       console.log(`[${code}] resultado: ${o ? `${o.phase}, ganador ${o.winner ?? "ninguno"}, motivo: ${o.reason}` : "sin resultado"} · CSV guardado`);
       // Tras el fin la sala sigue abierta la ventana de reconexión: quien recargue recibe el mismo resultado.

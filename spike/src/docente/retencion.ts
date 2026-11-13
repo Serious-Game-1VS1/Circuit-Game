@@ -2,6 +2,7 @@ import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { dirDatos, escribirJsonAtomico, leerJson } from "./almacen.js";
 import { idAlumnoValido } from "./alumnos.js";
+import { purgarCola } from "./enviar.js";
 import type { Partida, Sesion } from "./types.js";
 
 /** Meses que se conservan los datos de jugadores (aviso de privacidad, S-11). RETENCION_MESES para pruebas. */
@@ -17,7 +18,7 @@ const borrarPartida = (dir: string, archivo: string) => {
 
 /**
  * Borra partidas (json + csv) y sesiones con más de `meses` meses; devuelve cuántos registros eliminó.
- * Solo toca partidas/*.json|csv y sesiones.json: nunca alumnos.json ni otros archivos. Un json ilegible o sin fecha se conserva.
+ * Solo toca partidas/*.json|csv, sesiones.json y la cola envios/*.json: nunca alumnos.json ni otros archivos. Un json ilegible o sin fecha se conserva.
  */
 export function purgarVencidos(dir: string = dirDatos(), ahora: Date = new Date(), meses: number = retencionMeses()): number {
   const corte = new Date(ahora); corte.setMonth(corte.getMonth() - meses);
@@ -32,7 +33,7 @@ export function purgarVencidos(dir: string = dirDatos(), ahora: Date = new Date(
     const quedan = (sesiones as Sesion[]).filter((s) => !vencido(s?.creada));
     if (quedan.length < sesiones.length) { escribirJsonAtomico(archivo, quedan); n += sesiones.length - quedan.length; }
   }
-  return n;
+  return n + purgarCola(dir, ahora, meses); // la cola de envío al API (envios/) también lleva alias
 }
 
 /**

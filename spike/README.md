@@ -23,6 +23,49 @@ Copia `.env.example` a `spike/.env` (ignorado por git; no lo subas):
 
 `npm test` no lee `.env`: la prueba contra Photon Cloud solo corre si `PHOTON_APP_ID` está en el entorno.
 
+## Envío de datos al API
+
+Al terminar cada partida (donde se guarda `partidas/<id>.json`) el árbitro la envía al API docente (`src/docente/enviar.ts`). El destino previsto es Supabase (ver «Montaje con Supabase» abajo); solo está probado con un API simulado (`test/enviar.test.ts`), no contra un proyecto real.
+
+- `DOCENTE_API_URL`: URL HTTPS que recibe un `POST` JSON por partida. **Sin ella el envío está apagado** y no se escribe ni envía nada.
+- `DOCENTE_API_TOKEN`: va como `Authorization: Bearer <token>`. Nunca se imprime ni se guarda en la cola.
+- `DOCENTE_API_APIKEY` (opcional): va en la cabecera `apikey` (la que pide Supabase). Nunca se imprime ni se guarda en la cola.
+- `DOCENTE_API_FORMATO` (opcional): `directo` (por defecto, el cuerpo es el payload) o `supabase-rpc` (el cuerpo va como `{ "payload": <payload> }`, el argumento de la RPC `registrar_partida`; un 200 que dice `duplicada` cuenta como entregado).
+- `DOCENTE_API_MODO`: `agregado` (por defecto) o `completo`. `agregado` = sin alias, sin `alumnoId` y sin intentos (solo totales por jugador, `repasar`, `podMs`). `completo` = con alias y los intentos del CSV. Activa `completo` solo cuando el aviso de privacidad nombre al proveedor del API (hoy nombra solo a Photon y Azure).
+- `DOCENTE_SAL` (opcional, solo en `agregado`): con ella cada jugador lleva `anonimo` = HMAC-SHA256(sal, alias) en 16 hex, para unir partidas sin el alias; sin sal no va ningún identificador.
+- `DOCENTE_API_COLA_MAX` (opcional): partidas en cola como máximo, 500 por defecto (al pasarse se descarta la más antigua).
+
+Formato (versión 1, propuesto): `{ schema: "circuitsync.partida", version: 1, modo, partida: { id, sala, sesion, nivel, demo, inicio, fin, fase, ganador, motivo, jugadores[] }, intentos? }`. `intentos[]` son las filas del CSV sin `pieza_correcta`. Nunca van la semilla, la solución, IP, correo ni contraseñas.
+
+Comportamiento: cola persistente en `DOCENTE_DATA/envios/<id>.json` (escritura atómica); envío en segundo plano al terminar, al arrancar y cada minuto; tiempo límite de 5 s; reintentos tras 1 s, 5 s, 30 s, 2 min y luego cada hora (5xx, red, 408, 429); 401/403 = error de configuración: una línea en el journal, el envío se detiene sin borrar la cola hasta reiniciar el árbitro (arregla la clave y `systemctl restart arbitro`); otros 4xx se descartan y se registra el código. `partida.id` va también en `Idempotency-Key`: el API debe hacer *upsert* (un 409 cuenta como recibido). La retención de 12 meses también purga la cola. Ningún fallo del envío afecta al duelo.
+
+**Activarlo en la VM** (no se hace en el despliegue por defecto): añadir las variables a `/etc/circuitsync/arbitro.env` (el `EnvironmentFile` de `deploy/azure/arbitro.service`), con permisos `600`, y `sudo systemctl restart arbitro`. El journal debe decir `envío al API docente: encendido · formato … · modo …`.
+
+### Montaje con Supabase (paso a paso)
+
+Archivos: `docente-supabase/esquema.sql` (tablas, RLS, RPC, retención) y `docente-supabase/probar.mjs` (prueba de humo). El árbitro solo usa la clave **publicable** y solo puede llamar a la RPC `registrar_partida`; las tablas tienen RLS sin políticas, así que con esa clave nadie lee nada.
+
+1. **Esquema.** Supabase → SQL Editor → pega `docente-supabase/esquema.sql` entero → Run. Se puede repetir (idempotente). Al final del archivo hay pruebas manuales comentadas (alta, `duplicada`, rechazos, `set role anon` sin lectura).
+2. **Variables en la VM** (`sudo nano /etc/circuitsync/arbitro.env`, luego `sudo chmod 600 /etc/circuitsync/arbitro.env`):
+   ```
+   DOCENTE_API_URL=https://<PROJECT_REF>.supabase.co/rest/v1/rpc/registrar_partida
+   DOCENTE_API_APIKEY=<PUBLISHABLE_KEY>
+   DOCENTE_API_FORMATO=supabase-rpc
+   DOCENTE_API_MODO=agregado        # o completo (ver la nota de privacidad de arriba)
+   # DOCENTE_API_TOKEN: déjalo sin poner con las claves nuevas (ver abajo)
+   ```
+   Cuál clave va en cada cabecera: con las claves **nuevas** (`sb_publishable_…` / `sb_secret_…`) basta `apikey: <PUBLISHABLE_KEY>`; no son JWT, así que no sirven como `Authorization: Bearer` (Supabase solo lo acepta si es idéntico a `apikey`; si pones `DOCENTE_API_TOKEN`, que sea la misma `<PUBLISHABLE_KEY>`). Con las claves **antiguas** (JWT `anon`), `DOCENTE_API_APIKEY` y `DOCENTE_API_TOKEN` llevan las dos el JWT `anon`. Comprueba esta regla en la documentación de API Keys de Supabase de tu versión: no se ha probado contra un proyecto real.
+3. **Reiniciar y comprobar.** `sudo systemctl restart arbitro` y `journalctl -u arbitro -n 20`: debe decir `encendido · formato supabase-rpc`. Desde tu PC, antes o después: `cd spike` y (PowerShell) `$env:DOCENTE_API_URL="https://<PROJECT_REF>.supabase.co/rest/v1/rpc/registrar_partida"; $env:DOCENTE_API_APIKEY="<PUBLISHABLE_KEY>"; node docente-supabase/probar.mjs` → `HTTP 200` y `{"estado": "ok", …}` (repetirlo con el mismo id daría `duplicada`). Luego juega una partida y en el SQL Editor: `select id, sala, demo, ganador, creada_en from public.partidas order by creada_en desc limit 5;`. El journal debe decir `envío <id>: enviado (200)`. Si dice `HTTP 401`/`403, error de configuración`: la clave o el `grant execute` están mal; arréglalo y reinicia (la cola no se pierde). Borra las pruebas con `delete from public.partidas where id like '%-PRUEBA';`.
+4. **Por qué NO la clave secreta.** La secreta salta el RLS y da acceso total a la base: si se filtra desde la VM, el repositorio o un log, cualquiera lee o borra todo. El árbitro no la necesita: la RPC `security definer` hace el alta con los permisos justos. **La clave secreta se pegó en un chat: regenérala ya** en Supabase → Project Settings → API Keys (crea una nueva y borra la vieja), y no la uses salvo para tareas de administración puntuales.
+5. **Lo que falta para el panel docente** (esbozo):
+   - Activar Supabase Auth (correo del docente) y marcar a los docentes con `app_metadata.rol = 'docente'` desde el panel o con la clave secreta en una tarea de administración, nunca en el cliente.
+   - Descomentar en `esquema.sql` el bloque «LECTURA DOCENTE»: `grant select` a `authenticated` y políticas `for select` que exigen ese rol.
+   - Crear la vista `v_fallos_por_zona` (también comentada) con `security_invoker` para que respete el RLS.
+   - El panel (web) inicia sesión con la clave publicable + Auth y lee con `supabase-js`; los alumnos no tienen cuenta, así que no ven nada.
+   - Alternativa sin Auth: una Edge Function que valide un código de docente y lea con la clave secreta guardada como *secret* de la función (nunca en el panel).
+   - Retención: activar pg_cron y programar `purgar_vencidos(12)` (instrucción comentada en `esquema.sql`).
+   - Si se activa `DOCENTE_API_MODO=completo`, actualizar antes el aviso de privacidad para nombrar a Supabase.
+
 ## Scripts
 
 | Comando | Qué hace |
