@@ -2,7 +2,7 @@
  * Placa 4×4 en Phaser (Cabina y Turbina): casillas y rieles del kit, gaveta con las dos cargas (2 focos,
  * o motor e interruptor) que se ARRASTRAN a la placa, cables rectos (ángulos de 90°) y vista previa del cable mientras se
  * arrastra (como `previaSVG` del prototipo v3). También vale tocar: pieza y luego su casilla; punto de
- * origen y luego destino. Tocar un cable lo quita; tocar una pieza puesta la SELECCIONA y su botón «Quitar» (fila D, bajo ella) la devuelve con sus cables. La lógica pura vive en placa.ts y arrastre.ts.
+ * origen y luego destino. Tocar un cable lo SELECCIONA (resalte y botón X para quitarlo; arrastrarlo fuera de la placa también lo quita); tocar una pieza puesta la SELECCIONA y su botón «Quitar» (fila D, bajo ella) la devuelve con sus cables. La lógica pura vive en placa.ts y arrastre.ts.
  */
 import * as Phaser from "phaser";
 import type { Circuito } from "../../spike/src/protocol";
@@ -10,9 +10,9 @@ import { img, letras, marco } from "./arte";
 import { arrastrable, idPuntero, seguirPuntero, type Toque } from "./arrastre";
 import {
   ANCHO, ALTO, cableDelCorto, cableTocado, CARGAS, cargaEn, conectable, destinoSoltar, destinoValido, cargasPuestas, CASILLAS, colorCable, coord, K, piezaEn, poner, ponerCable,
-  motivoCableNoValido, puntoEn, quitarCable, quitarPieza, ranuraEn, rutas, ranuraValida, textoCorto, todasPuestas, type Cable, type Carga, type Puestas, type Punto,
+  medioRuta, motivoCableNoValido, puntoEn, quitarCable, quitarPieza, ranuraEn, rutas, ranuraValida, textoCorto, todasPuestas, type Cable, type Carga, type Puestas, type Punto,
 } from "./placa";
-import { spriteCarga } from "./sprites";
+import { INTERRUPTOR, spriteCarga } from "./sprites";
 import { textoVolts } from "./vista";
 
 const OSCURO = 0x140f1f, CIAN = 0x5ef0ff;
@@ -20,14 +20,16 @@ const v2 = (r: { x: number; y: number }[]) => r.map(({ x, y }) => new Phaser.Mat
 // Textos de diseno-taller/prototipo-v3/textos.js (T.circuito y T.gaveta), salvo los marcados.
 export const TC = {
   rielMas: "+ (rojo)", rielMenos: "− (azul)",
-  cablesAyuda: "Une los puntos amarillos arrastrando. Toca una pieza y pulsa «Quitar» para devolverla.",
+  cablesAyuda: "Une los puntos amarillos arrastrando.",
   // Solo en Cabina: allí el montaje no depende del sentido de los cables (ver montaje() en placa.ts); en Turbina no se afirma.
-  ordenNoImporta: "El orden de + y - al cablear no importa.",
+  ordenNoImporta: "El orden de + y - no importa.",
   sueltaAqui: "suelta aquí",
-  cableElegido: "Toca otro punto amarillo o un riel, o fuera para cancelar.",
-  piezaElegida: "Pulsa Quitar para devolverla a la gaveta (sus cables se quitan con ella).",
-  destinoNoSirve: "Ahí no se une: suelta el cable en el carril resaltado o en otro punto amarillo.",
-  cableNoValido: "Ese cable no sirve: une un punto amarillo con un carril.",
+  cableElegido: "Toca otro punto o un riel.",
+  piezaElegida: "Pulsa Quitar para devolverla.",
+  cableSel: "Pulsa X o arrástralo fuera.",
+  cableFuera: "Suelta fuera de la placa para quitarlo.",
+  destinoNoSirve: "Ahí no se une: suelta en un punto amarillo.",
+  cableNoValido: "Une un punto amarillo con un carril.",
   noVaAhi: "Esa pieza no va ahí.",
   seleccionada: "Ahora toca dónde ponerla.",
   // No está en textos.js (el prototipo v3 no arrastraba piezas a la placa).
@@ -52,11 +54,11 @@ export interface Eventos {
   bloqueado: () => boolean;
 }
 
-/** Sprite de la carga i (0 = carga1): focos en Cabina; motor (ícono de turbina) e interruptor en Turbina. */
+/** Sprite de la carga i (0 = carga1): focos en Cabina; motor e interruptor de palanca (pixeles.ts) en Turbina. */
 // supuesto: el protocolo no tiene interruptor abierto/cerrado (solo montaje "serie" | "paralelo"): queda siempre cerrado.
 const spriteDe = (circuito: Circuito, i: number, nivel: number) =>
-  circuito === "luces" ? spriteCarga("luces", nivel) : i === 0 ? "icono_turbina" : "interruptor_cerrado";
-const escalaDe = (circuito: Circuito, i: number) => (circuito === "luces" || i === 1 ? 2 : 3);
+  circuito === "luces" ? spriteCarga("luces", nivel) : i === 0 ? spriteCarga("interruptor", nivel) : INTERRUPTOR.cerrado;
+const escalaDe = (circuito: Circuito, _i: number) => (circuito === "luces" ? 2 : 3);
 
 export class Tablero {
   readonly c: Phaser.GameObjects.Container;
@@ -70,6 +72,9 @@ export class Tablero {
   private arrastre?: { a: Punto | null; x0: number; y0: number; activo: boolean; id: number; cable: number; pieza: Carga["punto"] | null };
   /** Pieza puesta seleccionada (se resalta y su hueco de la gaveta muestra «Quitar»). */
   private sel: Carga["punto"] | null = null;
+  /** Cable seleccionado (índice): se resalta y lleva el botón X para quitarlo. */
+  private selCable: number | null = null;
+  private readonly quitarCableB: { fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone };
   private readonly quitarB: { fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
   private readonly trazo: Phaser.GameObjects.Graphics;
   private readonly previa: Phaser.GameObjects.Graphics;
@@ -83,12 +88,11 @@ export class Tablero {
   private readonly zona: Phaser.GameObjects.Zone;
   private readonly volts: Phaser.GameObjects.BitmapText;
   /** Gaveta de la placa: hueco, dibujo y área táctil de cada carga. */
-  private readonly gaveta: { fondo: Phaser.GameObjects.NineSlice; pieza: Phaser.GameObjects.Image; zona: Phaser.GameObjects.Zone; num: Phaser.GameObjects.BitmapText }[];
-  /** «1»/«2» junto a cada luz puesta. Los «+»/«−» de los terminales se dibujan dentro del aro (marcar). */
-  private readonly numeros: Phaser.GameObjects.BitmapText[];
+  private readonly gaveta: { fondo: Phaser.GameObjects.NineSlice; pieza: Phaser.GameObjects.Image; zona: Phaser.GameObjects.Zone }[];
   /** «suelta aquí» sobre cada riel (+ y −). */
   private readonly suelta: Phaser.GameObjects.BitmapText[];
   private parpadeo?: Phaser.Tweens.Tween;
+  private giro = 0;
 
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos) {
     this.c = s.add.container(x, y);
@@ -102,8 +106,7 @@ export class Tablero {
       return [p, img(s, (16 + 17 * col) * K, (6 + 17 * f) * K, "casilla_vacia", K).setOrigin(0).setVisible(false)];
     }));
     this.cargas = CARGAS.map(() => img(s, 0, 0, "foco_apagado", 2).setOrigin(0.5).setVisible(false));
-    this.volts = letras(s, 0, -26, "", 2, OSCURO);
-    this.numeros = CARGAS.map((_, i) => letras(s, 0, 0, String(i + 1), 2).setOrigin(0.5).setVisible(false));
+    this.volts = letras(s, 0, -26, "", 2, 0xff8a7a); // sobre el panel oscuro (antes iba sobre la plataforma clara de la bahía)
     this.suelta = [27, 273].map((x) => letras(s, x, -6, TC.sueltaAqui, 1, CIAN).setOrigin(0.5, 0).setVisible(false));
     // Un área táctil para toda la placa: el punto o cable se busca con placa.ts (objetivos ≥ 44 px).
     this.zona = s.add.zone(-12, 0, 100 * K + 24, 80 * K).setOrigin(0).setInteractive({ useHandCursor: true });
@@ -130,7 +133,6 @@ export class Tablero {
       });
       return {
         fondo: marco(s, x, G.y, "boton_secundario", G.w, G.h), pieza: img(s, x, G.y, "foco_apagado", 2).setOrigin(0.5), zona,
-        num: letras(s, x - G.w / 2 + 8, G.y - G.h / 2 + 6, String(i + 1), 2).setVisible(false),
       };
     });
     // «Quitar»: botón de 64×52 en la fila D, bajo la pieza seleccionada (la fila D nunca tiene bornes, no tapa nada que se cablee).
@@ -138,16 +140,21 @@ export class Tablero {
       const zona = s.add.zone(0, 0, G.w, 56).setInteractive({ useHandCursor: true }).on("pointerdown", () => { if (this.sel === c.punto && !this.ev.bloqueado()) this.quitar(c.punto); });
       return { fondo: marco(s, 0, 0, "boton_primario", G.w, 52).setVisible(false), t: letras(s, 0, 0, "Quitar", 2, OSCURO).setOrigin(0.5).setVisible(false), zona };
     });
+    // «X» del cable seleccionado: 36 px dibujado, 44 px táctil, en el centro de su ruta (encima de la zona de la placa).
+    const zx = s.add.zone(0, 0, 44, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { const i = this.selCable; if (i !== null && !this.ev.bloqueado()) { this.selCable = null; this.ev.cambio(quitarCable(this.cables, i)); } });
+    this.quitarCableB = { fondo: marco(s, 0, 0, "boton_primario", 36, 36).setVisible(false), t: letras(s, 0, 0, "X", 2, OSCURO).setOrigin(0.5).setVisible(false), zona: zx };
+    zx.input!.enabled = false;
     this.c.add([...this.protoboard(), ...this.marcas.values(), this.rieles, ...this.cargas, this.pines, this.trazo, this.previa, this.signos,
-      this.volts, letras(s, 100 * K, -26, TC.rielMenos, 2, OSCURO).setOrigin(1, 0), this.zona,
-      ...this.gaveta.flatMap((g) => [g.fondo, g.pieza, g.num, g.zona]), ...this.quitarB.flatMap((b) => [b.fondo, b.t, b.zona]), ...this.numeros, ...this.suelta]);
+      this.volts, letras(s, 100 * K, -26, TC.rielMenos, 2, 0x8ab4ff).setOrigin(1, 0), this.zona,
+      ...this.gaveta.flatMap((g) => [g.fondo, g.pieza, g.zona]), ...this.quitarB.flatMap((b) => [b.fondo, b.t, b.zona]), ...this.suelta,
+      this.quitarCableB.fondo, this.quitarCableB.t, zx]);
     this.zona.on("pointerdown", (p: Phaser.Input.Pointer) => this.bajar(p));
     seguirPuntero(s, (t, id) => this.mover(t, id), (t, id) => this.soltar(t, id));
   }
 
   /** Pinta la placa de una zona. `nivel` = brillo de las cargas (sprites.ts: nivelCarga). */
   pintar(circuito: Circuito, volts: number, cables: Cable[], puestas: Puestas, nivel: number, reparada: boolean) {
-    if (cables !== this.cables || puestas !== this.puestas) { this.origen = null; this.arrastre = undefined; this.previa.clear(); }
+    if (cables !== this.cables || puestas !== this.puestas) { this.origen = null; this.arrastre = undefined; this.previa.clear(); this.selCable = null; }
     if (circuito !== this.circuito || puestas !== this.puestas) this.elegida = null;
     if (this.sel && !puestas[this.sel]) this.sel = null;
     this.cables = cables;
@@ -158,15 +165,9 @@ export class Tablero {
     CARGAS.forEach((k, i) => {
       const puesta = cargasPuestas(puestas).find((x) => x.punto === k.punto);
       this.cargas[i]!.setVisible(!!puesta).setTexture(spriteDe(circuito, i, nivel)).setScale(escalaDe(circuito, i)).setAngle(0);
-      const luces = circuito === "luces";
       if (puesta) this.cargas[i]!.setPosition(coord(puesta.a).x, (coord(puesta.a).y + coord(puesta.b).y) / 2);
-      this.numeros[i]!.setVisible(!!puesta && luces);
-      // El número va al lado de la luz que da la espalda a la otra, para no parecer de su vecina.
-      const otra = cargasPuestas(puestas).find((x) => x.punto !== k.punto), lado = otra && coord(otra.a).x > coord(puesta?.a ?? "0,0").x ? -1 : 1;
-      if (puesta) this.numeros[i]!.setPosition(coord(puesta.a).x + 28 * lado, (coord(puesta.a).y + coord(puesta.b).y) / 2);
       [puesta?.a, puesta?.b].forEach((p, j) => {
       });
-      this.gaveta[i]!.num.setVisible(!puesta && luces);
       const g = this.gaveta[i]!, ver = this.c.visible && !puesta;
       g.fondo.setVisible(!puesta).setTexture(this.elegida === k.punto ? "boton_primario" : "boton_secundario");
       g.pieza.setVisible(!puesta).setTexture(spriteDe(circuito, i, 0)).setScale(escalaDe(circuito, i));
@@ -174,11 +175,21 @@ export class Tablero {
     });
     this.pintarQuitar();
     this.trazo.clear();
-    rutas(cables, cargasPuestas(puestas)).forEach((pts, i) => {
-      const c = cables[i]!;
-      this.trazo.lineStyle(8, OSCURO).strokePoints(v2(pts)).lineStyle(5, reparada ? 0xfff3a0 : colorCable(c)).strokePoints(v2(pts));
-    });
+    this.pintarCables(reparada);
     this.marcar();
+  }
+
+  /** Cables (el seleccionado, más grueso con borde cian) y el botón X en el centro de su ruta. */
+  private pintarCables(reparada = false) {
+    this.trazo.clear();
+    const rs = rutas(this.cables, cargasPuestas(this.puestas));
+    rs.forEach((pts, i) => {
+      if (i === this.selCable) this.trazo.lineStyle(12, CIAN).strokePoints(v2(pts));
+      this.trazo.lineStyle(8, OSCURO).strokePoints(v2(pts)).lineStyle(5, reparada ? 0xfff3a0 : colorCable(this.cables[i]!)).strokePoints(v2(pts));
+    });
+    const r = this.selCable !== null ? rs[this.selCable] : undefined, b = this.quitarCableB;
+    if (r) { const m = medioRuta(r); b.fondo.setPosition(m.x, m.y); b.t.setPosition(m.x, m.y); b.zona.setPosition(m.x, m.y); }
+    b.fondo.setVisible(!!r); b.t.setVisible(!!r); b.zona.input!.enabled = !!r && this.c.visible;
   }
 
   /** Dibujo de la placa como un protoboard: cuerpo crema con agujeros, canal central y carriles rojo (+) y azul (−). Mismas coordenadas que placa.ts. */
@@ -214,11 +225,13 @@ export class Tablero {
   mostrar(ver: boolean) {
     this.c.setVisible(ver);
     this.zona.input!.enabled = ver;
+    if (!ver) this.selCable = null;
+    this.quitarCableB.zona.input!.enabled = ver && this.selCable !== null;
     CARGAS.forEach((k, i) => { this.gaveta[i]!.zona.input!.enabled = ver && !this.puestas[k.punto]; });
   }
 
-  /** El motor (carga 1 de la Turbina) gira cuando el árbitro dio la corriente correcta. */
-  girar(grados: number) { this.cargas[0]!.angle += grados; }
+  /** El motor (carga 1 de la Turbina) gira cuando el árbitro dio la corriente correcta: alterna dos cuadros (la «M» y el eje no pueden rotar enteros). */
+  girar(grados: number) { this.giro += grados; this.cargas[0]!.setTexture(Math.floor(this.giro / 40) % 2 ? "motor_brillante" : "motor_encendido"); }
 
   private local(p: Toque) {
     // Coordenadas de la placa (el contenedor puede estar dentro del panel).
@@ -250,7 +263,7 @@ export class Tablero {
     // Nada se hace al bajar: el toque decide al soltar (quitar cable, seleccionar pieza) y el arrastre desde un borne o riel tiende un cable.
     const cable = pieza ? -1 : cableTocado(this.cables, x, y, cargasPuestas(this.puestas));
     const a = !pieza && cable < 0 && punto && conectable(this.puestas, punto) ? punto : null;
-    if (!pieza && cable < 0 && !a) { this.origen = null; this.sel = null; this.arrastre = undefined; return this.pintarSel(); } // tocar fuera (o una casilla sin pieza) cancela
+    if (!pieza && cable < 0 && !a) { this.origen = null; this.sel = null; this.selCable = null; this.arrastre = undefined; this.pintarCables(); return this.pintarSel(); } // tocar fuera (o una casilla sin pieza) cancela
     this.arrastre = { a, x0: x, y0: y, activo: false, id: idPuntero(p), cable, pieza };
   }
 
@@ -286,15 +299,17 @@ export class Tablero {
 
   private mover(t: Toque, id: number) {
     const d = this.arrastre;
-    if (!d || !d.a || (id !== d.id && id !== -1 && d.id !== -1)) return;
+    if (!d || (!d.a && d.cable < 0) || (id !== d.id && id !== -1 && d.id !== -1)) return;
     const { x, y } = this.local(t);
     if (!d.activo) {
       if (Math.hypot(x - d.x0, y - d.y0) < 10) return;
       d.activo = true;
+      if (!d.a) { this.selCable = d.cable; this.pintarCables(); return this.ev.aviso(TC.cableFuera); } // arrastrar un cable: soltarlo fuera de la placa lo quita
       this.origen = null;
       this.sel = null;
       this.pintarSel();
     }
+    if (!d.a) return;
     const sobre = destinoSoltar(this.puestas, d.a, x, y);
     this.dibujarPrevia(d.a, sobre, x, y);
   }
@@ -306,20 +321,31 @@ export class Tablero {
     this.previa.clear();
     const { x, y } = this.local(t);
     if (!d.activo) {
-      if (d.cable >= 0) { this.origen = null; this.sel = null; return this.ev.cambio(quitarCable(this.cables, d.cable)); }
+      if (d.cable >= 0) { // un toque selecciona el cable (otro toque lo suelta); se quita con X o arrastrándolo fuera
+        this.origen = null; this.sel = null;
+        this.selCable = this.selCable === d.cable ? null : d.cable;
+        if (this.selCable !== null) this.ev.aviso(TC.cableSel);
+        this.pintarCables();
+        return this.pintarSel();
+      }
       if (d.pieza) { // un toque en una pieza la selecciona (otro toque, o fuera, la suelta); Quitar es explícito
         this.sel = this.sel === d.pieza ? null : d.pieza;
         this.origen = null;
         if (this.sel) this.ev.aviso(TC.piezaElegida);
         return this.pintarSel();
       }
-      this.sel = null;
+      this.sel = null; this.selCable = null;
+      this.pintarCables();
       this.pintarSel();
       // Toque corto: primero el origen, luego el destino (tocar el mismo punto lo suelta).
       if (!this.origen) { this.origen = d.a; this.ev.aviso(TC.cableElegido); return this.marcar(); }
       const a = this.origen;
       this.origen = null;
       return a === d.a ? this.marcar() : this.unir(a, d.a!);
+    }
+    if (!d.a) { // cable arrastrado: fuera de la placa se quita; dentro, vuelve a su sitio
+      if (x < 0 || y < 0 || x > ANCHO || y > ALTO) { this.selCable = null; return this.ev.cambio(quitarCable(this.cables, d.cable)); }
+      return this.pintarCables();
     }
     const b = destinoSoltar(this.puestas, d.a, x, y);
     if (b) return this.unir(d.a!, b);

@@ -15,7 +15,7 @@ describe("guía en partida (mecánica nueva)", () => {
     expect(vistos).toEqual(["mec-divisor", "med-tension"]);
     expect(ids("abierto", 1, vistos)).toEqual(["mec-abierto", "med-continuidad"]);
     const cont = guiaPartida("abierto", 1, vistos)[1]!;
-    expect(cont.pasos.join(" ")).toMatch(/QUITA la pieza/);
+    expect(cont.pasos.join(" ")).toMatch(/quita la pieza/);
   });
   it("mecánica nueva con la medida ya enseñada solo muestra la mecánica", () => {
     expect(ids("protegido", 2, ["mec-led", "med-tension"])).toEqual(["mec-protegido"]);

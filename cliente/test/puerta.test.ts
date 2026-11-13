@@ -37,13 +37,24 @@ describe("puerta", () => {
     const t2 = todas(2).map((p) => p.pregunta).join("|");
     expect(t2).toMatch(/serie/); expect(t2).toMatch(/paralelo/); expect(t2).toMatch(/[Dd]ivisor/);
   });
-  it("las respuestas de serie, paralelo y mitad son correctas", () => {
-    for (const p of todas(2)) {
-      if (/serie/.test(p.pregunta)) expect(p.opciones[p.correcta]).toBe("440 Ω");
-      if (/paralelo/.test(p.pregunta)) expect(p.opciones[p.correcta]).toBe("110 Ω");
-      const m = /R1 = R2 y ([\d,]+) V/.exec(p.pregunta);
-      if (m) expect(parseFloat(p.opciones[p.correcta]!.replace(",", "."))).toBeCloseTo(parseFloat(m[1]!.replace(",", ".")) / 2);
+  it("las respuestas de serie, paralelo, divisor, LED y V = I·R son correctas", () => {
+    const n = (t: string) => parseFloat(t.replace(",", "."));
+    const ok = (p: { opciones: string[]; correcta: number }) => n(p.opciones[p.correcta]!);
+    for (const p of [...todas(1), ...todas(2)]) {
+      const r = /Dos de (\d+) Ω en (serie|paralelo)/.exec(p.pregunta);
+      if (r) expect(ok(p)).toBe(r[2] === "serie" ? 2 * Number(r[1]) : Number(r[1]) / 2);
+      const m = /R1 igual a R2 y ([\d,]+) V/.exec(p.pregunta);
+      if (m) expect(ok(p)).toBeCloseTo(n(m[1]!) / 2);
+      const d = /Divisor de (\d+) V; R1 es el doble de R2/.exec(p.pregunta);
+      if (d) expect(ok(p)).toBeCloseTo(Number(d[1]) / 3);
+      const b = /Batería de ([\d,]+) V y LED/.exec(p.pregunta);
+      if (b) expect(ok(p)).toBeCloseTo(n(b[1]!) - 2);
+      const o = /Pasan (\d+) mA por (\d+) Ω/.exec(p.pregunta);
+      if (o) expect(ok(p)).toBeCloseTo((Number(o[1]) / 1000) * Number(o[2]));
     }
+  });
+  it("ningún enunciado trae la respuesta correcta", () => {
+    for (const p of [...todas(1), ...todas(2)]) expect(p.pregunta).not.toContain(p.opciones[p.correcta]!);
   });
 
   it("el tiempo crece con el texto, entre 15 y 30 s", () => {

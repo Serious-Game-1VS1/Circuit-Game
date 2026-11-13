@@ -65,12 +65,11 @@ export function reaccion(tipo: EcoTipo, racha: number, espera = 0): Mensaje {
 }
 
 export interface Mensaje { texto: string; expr: Expresion }
-/** Mensajes que rota Chispa en el menú: novato → primer pod; luego el consejo del día y, si hay tutoriales hechos, felicitación. */
+/** Mensajes que rota Chispa en el menú: el consejo del día y, si hay tutoriales hechos, felicitación (el saludo al novato lo da `bienvenida`, no se repite). */
 export function mensajesMenu(p: { xp: number; partidas: number; tutoriales: string[] }, total: number, dia: number): Mensaje[] {
   const consejo: Mensaje = { texto: CONSEJOS[((dia % CONSEJOS.length) + CONSEJOS.length) % CONSEJOS.length]!, expr: "normal" };
   const hechos = p.tutoriales.length;
   const lista: Mensaje[] = [];
-  if (!p.partidas && !p.xp) lista.push({ texto: "¡Tu primer pod te espera!", expr: "senalando" });
   lista.push(consejo);
   if (hechos >= total) lista.push({ texto: "¡Completaste todos los tutoriales! Eres mecánico de primera.", expr: "feliz" });
   else if (hechos > 0) lista.push({ texto: `¡Bien! Ya llevas ${hechos} de ${total} tutoriales.`, expr: "feliz" });
@@ -84,6 +83,8 @@ export interface Chispa {
   decir(texto: string, ms?: number, ancho?: number): void;
   /** Quita el bocadillo. */
   callar(): void;
+  /** ¿Tiene el bocadillo a la vista? (el Taller oculta entonces el globo del reto: un solo texto de guía). */
+  hablando(): boolean;
   /** Saltito de alegría. */
   animar(): void;
   destruir(): void;
@@ -129,6 +130,7 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
       if (ms) tGlobo = window.setTimeout(quitar, ms);
     },
     callar() { quitar(); clearTimeout(tGlobo); },
+    hablando: () => !!globo?.active,
     animar() { if (!reducido) { salto = 8; if (!cont.active) return; } },
     destruir() { limpiar(); cont.destroy(); },
   };

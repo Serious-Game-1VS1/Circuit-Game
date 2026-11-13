@@ -116,7 +116,7 @@ describe("ContraBotTransport", () => {
     const vistas = new Set<string>();
     for (const nivel of [1, 2, 3, "mixto"] as Perfil[]) {
       for (let s = 1; s <= 60; s++) {
-        for (const pod of generar(s, nivel)) for (const z of pod.zonas) {
+        for (const pod of generar(s, nivel, false, true)) for (const z of pod.zonas) { // con Diagnóstico (como en Jugar solo)
           const vista = { zona: z.zona, nombre: z.nombre, circuito: z.circuito, volts: z.volts, opciones: z.opciones, reparada: false, ...(z.r1 && { fija: `R1 ${z.r1} Ω` }), ...(z.consumo && { fija: `${z.arranque ? "Motor" : "Consumo"} ${String(z.consumo).replace(".", ",")} A` }), ...(z.cadena && { cadena: z.cadena }), ...(z.plantilla && { enunciado: ENUNCIADOS[z.plantilla as Plantilla] }) };
           if (z.circuito === "placa3") { // placa experta: varias soluciones valen; el bot halla al menos una con lo visible y la referencia también vale
             expect(jugadasBot(vista).some((j) => veredicto(vista, j) === "correcto"), `${nivel}/${s}/placa3`).toBe(true);
@@ -125,7 +125,7 @@ describe("ContraBotTransport", () => {
             continue;
           }
           // Cadena: el bot primero localiza el hueco muerto midiendo continuidad (aquí se le da); luego evalúa «hueco:repuesto».
-          const jugadas = z.cadena ? vista.opciones.map((o) => `${z.muerta}:${o}`) : vista.opciones;
+          const jugadas = z.cadena && (z.circuito as string) !== "diagnostico" ? vista.opciones.map((o) => `${z.muerta}:${o}`) : vista.opciones; // Diagnóstico: «marcar:k», con la pieza que localizó midiendo
           expect(jugadas.filter((o) => veredicto(vista, o, z.muerta) === "correcto"), `${nivel}/${s}/${z.circuito}`).toEqual([z.solucion]);
           vistas.add(z.circuito);
         }
@@ -160,7 +160,7 @@ describe("ContraBotTransport", () => {
         expect(suma / 8, `${nivel} ${dif}`).toBeLessThanOrEqual(tope[dif]);
       }
     }
-    expect(vistas.size).toBe(11);
+    expect(vistas.size).toBe(12);
     expect(vistas.has("placa3")).toBe(true); // el bot resuelve la placa experta buscando con el solver
     expect(vistas.has("fusible3")).toBe(true);
     expect(vistas.has("cadena")).toBe(true); // el bot la resuelve midiendo continuidad
@@ -185,6 +185,30 @@ describe("ContraBotTransport", () => {
     expect(medidas.every((m) => m.modo === "continuidad" && m.pieza === "ninguna" && /^t\d$/.test(String(m.punto)))).toBe(true);
     for (const m of bot.filter((x) => x.t === "test" && /^\d:/.test(String(x.pieza)))) {
       expect(cadenas.some((z) => z.zona === m.zone && String(z.muerta) === String(m.pieza)[0]), `hueco ${m.pieza} zona ${m.zone}`).toBe(true);
+    }
+  }, 60_000);
+
+  it("Diagnóstico: el bot mide con continuidad (≤ 3 medidas por zona, pieza «ninguna») y marca la averiada; completa los 5 pods", async () => {
+    for (const s of [1, 2, 3, 4]) {
+      let t = 1_000;
+      const tr = new ContraBotTransport(1, s, "dificil", { now: () => t, limitMs: 1e9 });
+      const bot: Record<string, unknown>[] = [], manejar = tr.arbiter.handle.bind(tr.arbiter);
+      tr.arbiter.handle = (peer, m) => { if (peer === "bot") bot.push(m as Record<string, unknown>); return manejar(peer, m); };
+      let fin: End | undefined;
+      tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
+      await tr.join();
+      tr.send({ t: "hello", alias: "ana" });
+      for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
+      await tr.close();
+      expect(fin?.score.B?.despachados, `semilla ${s}`).toBe(5);
+      const diags = tr.arbiter.podsB.flatMap((p) => p.zonas).filter((z) => (z.circuito as string) === "diagnostico");
+      expect(diags.length, `semilla ${s}`).toBe(1);
+      // las medidas de la zona Diagnóstico (en estas semillas ninguna cadena comparte su número de zona); solo ella se marca
+      const z = diags[0]!, medidas = bot.filter((m) => m.t === "medir" && m.zone === z.zona && m.pieza === "ninguna"), marcas = bot.filter((m) => m.t === "test" && String(m.pieza).startsWith("marcar:"));
+      expect(medidas.length).toBeGreaterThan(0);
+      expect(medidas.every((m) => m.modo === "continuidad")).toBe(true);
+      expect(medidas.length).toBeLessThanOrEqual(3);
+      expect(marcas.at(-1)?.pieza).toBe(`marcar:${z.muerta}`);
     }
   }, 60_000);
 

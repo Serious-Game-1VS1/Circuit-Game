@@ -3,7 +3,7 @@ vi.mock("phaser", () => ({ Scene: class {} })); // lógica pura: el motor no cor
 import { inicial, reducir, type Pantalla } from "../src/pantalla";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
 import { AYUDA, avisoEnviado, avisoRecibido, avisoSabotajeVencido, CHECK_PANEL, cruzan, HUMO_BAHIA, HUMO_GAVETA, HUMO_TOQUES, humoVisible, limpiaHumo, MULTIMETRO_PANEL, sabotajeActivo, sinPista } from "../src/sabotaje";
-import { estadoZona, pestanasArte } from "../src/sprites";
+import { estadoZona } from "../src/sprites";
 import { textoObjetivo } from "../src/progreso";
 import { reaccion } from "../src/chispa";
 
@@ -36,9 +36,9 @@ describe("avisos del sabotaje", () => {
     expect(avisoSabotajeVencido({ ...p, aviso: "¡Pod despachado!" }, 8000, 0)).toBe(false);
   });
 
-  it("el atacante lee «¡Sabotaje enviado: humo!» al despachar", () => {
+  it("el atacante lee «¡Sabotaje enviado: humo!» en el cartel al despachar (la línea de estado no lo repite)", () => {
     const p = reducir(jugando(), { t: "despachado", seq: 1, t0: 0, despachados: 2, pod, limpios: 0, enviado: "humo" }, 0);
-    expect(p.aviso).toContain("¡Sabotaje enviado: humo!");
+    expect(p.aviso).toBe("¡Pod despachado!"); // un solo texto: el envío lo dice el cartel (p.enviado)
     expect(avisoEnviado("sin-pista")).toBe("¡Sabotaje enviado: sin pista!");
     expect(p.enviado).toMatchObject({ tipo: "humo", n: 1 });
     expect(p.eco?.tipo).toBe("ataque");
@@ -77,10 +77,10 @@ describe("humo", () => {
   it("no tapa el CHECK, el multímetro ni el HUD", () => {
     expect(cruzan(HUMO_GAVETA, CHECK_PANEL)).toBe(false);
     for (const m of MULTIMETRO_PANEL) expect(cruzan(HUMO_GAVETA, m)).toBe(false);
-    // la bahía está en la escena (origen y=72, bajo el HUD) y acaba antes de que empiece el panel (y=430)
+    // la bahía está en la escena (origen y=72, bajo el HUD) y acaba antes de que empiece el panel (y=346: 430 - SUBE)
     expect(HUMO_BAHIA.y + 72).toBeGreaterThanOrEqual(72);
-    expect(HUMO_BAHIA.y + HUMO_BAHIA.h + 72).toBeLessThanOrEqual(430);
-    expect(cruzan({ ...HUMO_BAHIA, y: HUMO_BAHIA.y + 72 - 430 }, CHECK_PANEL)).toBe(false);
+    expect(HUMO_BAHIA.y + HUMO_BAHIA.h + 72).toBeLessThanOrEqual(346);
+    expect(cruzan({ ...HUMO_BAHIA, y: HUMO_BAHIA.y + 72 - 346 }, CHECK_PANEL)).toBe(false);
     expect(HUMO_GAVETA.x + HUMO_GAVETA.w).toBeLessThanOrEqual(360);
     // orden de lectura: humo de la gaveta bajo el circuito (y ≥ 138) y por encima del multímetro y del CHECK
     expect(HUMO_GAVETA.y).toBeGreaterThanOrEqual(138);
@@ -90,17 +90,11 @@ describe("humo", () => {
 });
 
 describe("sin pista", () => {
-  it("las pestañas y el humo de la zona dañada se muestran neutros, y el objetivo no nombra la zona", () => {
-    const normal = pestanasArte(pod, 0).map((t) => t.sprite);
-    const neutro = pestanasArte(pod, 0, true);
-    expect(neutro.filter((t) => t.nombre !== "turbina").map((t) => t.sprite)).toEqual(["pestana_radar_inactiva", "pestana_cabina_inactiva", "pestana_reactor_inactiva"]); // la reparada (reactor) ya no se distingue
-    expect(neutro[2]!.sprite).toBe("pestana_turbina_activa");
-    expect(neutro.map((t) => t.sprite)).not.toEqual(normal);
-    expect(neutro.map((t) => t.zona)).toEqual(normal.map((_, i) => pestanasArte(pod, 0)[i]!.zona)); // se puede seguir navegando
+  it("el humo de la zona dañada se muestra neutro (las pestañas neutras: test/pestanas.test.ts), y el objetivo no nombra la zona", () => {
     expect(estadoZona(pod, "turbina", {})).toBe("averiado");
     expect(estadoZona(pod, "turbina", {}, true)).toBe("sano");
     const p = jugando();
-    expect(textoObjetivo(p)).toContain("Turbina");
+    expect(textoObjetivo(p)).toContain("LED A"); // nombra la mecánica de la zona
     expect(textoObjetivo(p, true)).toBe("Objetivo: repara el pod");
   });
 

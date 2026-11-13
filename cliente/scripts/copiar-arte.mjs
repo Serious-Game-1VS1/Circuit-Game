@@ -24,7 +24,7 @@ const USADOS = [
   /^boton_(primario|secundario)$/,
   /^(led_rojo|foco|calefactor)_(apagado|tenue|encendido|brillante|quemado|fundido)$/,
   /^(resistencia_(100|220|470|1k)|fusible_(fino|medio|grueso)|interruptor_cerrado)$/,
-  /^bateria_(4_5v|9v|18v)$/,
+  /^bateria_(4_5v|9v|12v|18v)$/, // la de 3,7 V se dibuja por código (src/pixeles.ts)
   /^icono_(candado|estrella)$/, // menú: Nivel 2 bloqueado e insignias
   /^(placa_4x4|casilla_(vacia|valida|resaltada|ocupada))$/,
   /^(multimetro_modo_(tension|continuidad)|icono_(pasa|no_pasa))$/,

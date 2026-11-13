@@ -5,7 +5,7 @@
  */
 import type { Carril, PodView, Score, ZonaView } from "../../spike/src/protocol";
 import { faltan, type Pantalla } from "./pantalla";
-import { NOMBRE_ZONA, reparadas, RETO } from "./vista";
+import { RETO } from "./vista";
 
 /** PROVISIONAL: puntos del puntaje de fin de partida. Único sitio donde se cambian. */
 export const PUNTOS = { pod: 100, limpio: 20, quemada: -10 } as const;
@@ -38,5 +38,5 @@ export const casillas = (n: number, total: number) => Array.from({ length: total
 /** Objetivo del pod actual con sus zonas pendientes (sin dar la solución). */
 export const textoObjetivo = (p: Pantalla, neutro = false) => (faltan(p.pod) ? (neutro ? "Objetivo: repara el pod" : `Objetivo: repara ${faltan(p.pod)}`) : "Objetivo: despacha el pod");
 
-/** Globo del Taller: reto de la zona abierta y zonas reparadas del pod ("Zonas reparadas: n/m"). */
-export const textoGlobo = (z: ZonaView, pod: PodView) => `${NOMBRE_ZONA[z.nombre]}: ${z.enunciado ?? RETO[z.circuito]}\n${reparadas(pod)}`; // placa3: el enunciado del problema
+/** Globo del Taller: solo el reto de la zona abierta (una idea; el nombre está en la pestaña y las zonas reparadas en el HUD). */
+export const textoGlobo = (z: ZonaView, _pod?: PodView) => z.enunciado ?? RETO[z.circuito]; // placa3: el enunciado del problema

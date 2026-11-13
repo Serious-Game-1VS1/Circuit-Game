@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PIEZAS } from "../../spike/src/engine/pods";
 import { BATTERY_VOLTS } from "../../spike/src/engine/circuit";
 import type { Circuito, PodView } from "../../spike/src/protocol";
-import { cola, etiquetaCarga, huecosCadena, spriteCadena, montajeCarga, montajePieza, estadoZona, pestanasArte, podDe, punteado, sprite, spriteBateria, spriteCarga, spritePieza, spriteTarjeta, ZONAS } from "../src/sprites";
+import { cola, etiquetaCarga, huecosCadena, spriteCadena, montajeCarga, montajePieza, estadoZona, fusibleFundido, podDe, punteado, sprite, spriteBateria, spriteCarga, spritePieza, spriteTarjeta, ZONAS } from "../src/sprites";
 import { vistaDeVeredicto } from "../src/vista";
 
 describe("borde punteado de las piezas arrastrables", () => {
@@ -42,9 +42,6 @@ describe("sprites del Taller", () => {
     const quemado = { 3: vistaDeVeredicto("se quema", "fusible") };
     expect(ZONAS.map((z) => estadoZona(pod, z, {}))).toEqual(["sano", "reparado", "sano", "averiado"]);
     expect(estadoZona(pod, "reactor", quemado)).toBe("quemado");
-    expect(pestanasArte(pod, 3).map((t) => [t.sprite, t.zona])).toEqual([
-      ["pestana_radar_inactiva", null], ["pestana_cabina_reparada", 1], ["pestana_turbina_inactiva", null], ["pestana_reactor_activa", 3],
-    ]);
   });
 
   it("cola de pods detrás de la bahía", () => {
@@ -78,7 +75,7 @@ describe("sprites del Taller", () => {
     }
     expect(spriteCarga("divisor", 2, "R1 470 Ω")).toBe("resistencia_470");
     expect(spriteCarga("divisor", 2)).toBe("resistencia_220");
-    expect(spriteCarga("protegido", 4)).toBe("led_rojo_quemado");
+    expect(spriteCarga("protegido", 4)).toBe("led_quemado");
     const z = { zona: 0, nombre: "reactor" as const, circuito: "divisor" as const, volts: 9, opciones: [], reparada: false, fija: "R1 470 Ω" };
     expect(etiquetaCarga(z)).toBe("R1 470 Ω");
     expect(etiquetaCarga({ ...z, circuito: "protegido", fija: undefined })).toBe("DIODO");
@@ -119,18 +116,26 @@ describe("sprites del Taller", () => {
 
   it("piezas de cada familia", () => {
     expect(PIEZAS.led.map((p) => spritePieza("led", p))).toEqual(["resistencia_100", "resistencia_220", "resistencia_470", "resistencia_1k"]);
-    expect(PIEZAS.fusible.map((p) => spritePieza("fusible", p))).toEqual(["fusible_fino", "fusible_medio", "fusible_grueso"]);
+    expect(PIEZAS.fusible.map((p) => spritePieza("fusible", p))).toEqual(["fusible2_fino", "fusible2_medio", "fusible2_grueso"]);
+    expect(PIEZAS.fusible.map(fusibleFundido).every((n) => !!sprite(n))).toBe(true);
     expect(spritePieza("luces", "serie")).toBeNull();
     expect(spritePieza("led", undefined)).toBeNull();
-    expect(spriteCarga("led", 4)).toBe("led_rojo_quemado");
+    expect(spriteCarga("led", 4)).toBe("led_quemado");
+    expect(spriteCarga("interruptor", 2)).toBe("motor_encendido"); // el motor ya no es el ícono de turbina
+    expect(spriteCarga("interruptor", 4)).toBe("motor_quemado");
+    expect(spriteCarga("fusible3", 2, "Motor 1,8 A")).toBe("motor_encendido"); // nivel 3 con arranque: la carga es un motor
+    expect(spriteCarga("fusible3", 2, "Consumo 0,9 A")).toBe("calefactor_encendido");
     expect(spriteCarga("luces", 4)).toBe("foco_fundido");
-    expect(spriteBateria(3.7)).toBe("icono_bateria");
+    expect([3.7, 4.5, 9, 12, 18].map(spriteBateria).every((n) => !!sprite(n) && n !== "icono_bateria")).toBe(true); // las cinco baterías son de la misma familia
+    expect(spriteTarjeta("interruptor", undefined)).toBeNull(); // tarjeta genérica con el motor quemado
+    expect(spriteTarjeta("fusible3", vistaDeVeredicto("se quema", "fusible3"), "Motor 1,8 A")).toBeNull();
+    expect(spriteTarjeta("fusible3", vistaDeVeredicto("se quema", "fusible3"), "Consumo 0,9 A")).toBe("tarjeta_quemado_calefactor");
   });
 
   it("cadena: piezas con sprite del kit (el cable se dibuja) y huecos sin solaparse dentro de los 360 px", () => {
     expect(["cable", "led", "ledInv", "r220", "r1000"].map((p) => spriteCadena(p, 2))).toEqual([null, "led_rojo_encendido", "led_rojo_encendido", "resistencia_220", "resistencia_1k"]);
     expect(spriteCadena("led", 0)).toBe("led_rojo_apagado");
-    expect(spriteCarga("cadena", 4)).toBe("led_rojo_quemado");
+    expect(spriteCarga("cadena", 4)).toBe("led_quemado");
     for (const n of [3, 4]) {
       const hs = huecosCadena(n);
       expect(hs).toHaveLength(n);

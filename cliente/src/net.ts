@@ -1,4 +1,4 @@
-import type { ClientMsg, Nivel, Result, ServerMsg } from "../../spike/src/protocol";
+import type { ClientMsg, MejoraActiva, MejoraDuelo, MejoraOferta, Nivel, RevanchaEstado, Result, ServerMsg, Snapshot, Station } from "../../spike/src/protocol";
 import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
@@ -33,6 +33,8 @@ export class Net {
   public tutorial = false;
   /** Id de la mecánica del tutorial en curso (null si no es tutorial). */
   public idTutorial: string | null = null;
+  /** Qué hacer al terminar o saltar «Primeros pasos» lanzado desde JUGAR SOLO (seguir a la partida en vez de volver al menú). Lo limpia `salir()`. */
+  public despues: (() => void) | null = null;
   /** Aciertos y fallos por concepto de la partida en curso; main.ts los pasa al perfil al terminar. */
   public dominio: Dominio = {};
   /** Mecánicas de la práctica: mejoras activas, puntos extra del Doble puntos (suman al XP final) y mejor racha de llamas de la partida. */
@@ -46,6 +48,12 @@ export class Net {
   /** Tiempo de cada pod despachado (ms) y mejoras elegidas en la partida: alimentan la carrera contra tu récord. */
   public podMs: number[] = [];
   public usadas: Mejora[] = [];
+  /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null tras un tutorial o en línea. */
+  public ultima: { alias: string; nivel: Perfil; oleadas?: boolean; dificultad?: DificultadBot } | null = null;
+  /** Mejoras que ofrece el árbitro entre pods (Jugar solo; árbitro con `mejorasDuelo`): el Taller muestra la elección. */
+  public ofertaDuelo: MejoraDuelo[] | null = null;
+  /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
+  public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
   private seq = 0;
   private saliendo = false;
@@ -53,6 +61,8 @@ export class Net {
   private sala?: { codigo: string; alias: string };
   /** Duelo 1v1 en línea (ni práctica, ni tutorial, ni bot): allí el reloj no se puede pausar. */
   public get enLinea() { return this.transport === this.duelo; }
+  /** Dificultad del bot si juegas solo (null en línea o en práctica). */
+  public get botDificultad(): DificultadBot | null { return this.transport instanceof ContraBotTransport ? this.transport.dificultad : null; }
   /** Código de la sala del duelo ("" en práctica). */
   public get codigo() { return this.sala?.codigo ?? ""; }
 
@@ -76,18 +86,19 @@ export class Net {
   }
 
   /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al despachar los 5 pods. */
-  public async practicar(alias: string, nivel: Nivel = 1, tutorial = false, oleadas = false, id: string | null = null): Promise<void> {
+  public async practicar(alias: string, nivel: Nivel = 1, tutorial = false, oleadas = false, id: string | null = null, despues: (() => void) | null = null): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
     }
     await this.salir();
+    this.despues = despues;
     this.tutorial = tutorial;
     const mec = tutorial && id ? mecanica(id) : undefined;
     this.idTutorial = mec ? id : null;
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
-    this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
-    this.transport = mec ? new PracticaTransport(mec.nivel, mec.semilla, false, mec.pod) : new PracticaTransport(nivel, undefined, oleadas);
+    this.reiniciarPartida();
+    this.transport = mec ? new PracticaTransport(mec.nivel, mec.semilla, false, mec.pod, !!mec.diagnostico) : new PracticaTransport(nivel, undefined, oleadas);
+    this.ultima = tutorial ? null : { alias: alias.trim(), nivel, oleadas };
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
@@ -102,15 +113,36 @@ export class Net {
     }
     await this.salir();
     this.tutorial = false; this.idTutorial = null;
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
-    this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
+    this.reiniciarPartida();
     this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego }); // reloj pausable: la guía «NUEVO» detiene también al bot
+    this.ultima = { alias: alias.trim(), nivel, dificultad };
     this.conectar(this.transport);
     await this.transport.join("");
     this.enviar({ t: "hello", alias: alias.trim() });
   }
 
+  /** Estado de partida del cliente a cero: partida nueva (práctica, bot, duelo o revancha). */
+  private reiniciarPartida(): void {
+    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
+    this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
+    this.dominio = {}; this.ofertaDuelo = null; this.revancha = null;
+  }
+
+  /** Revancha en línea: acepta (`si`) o se retira; el árbitro responde con «revancha-estado». */
+  public pedirRevancha(si = true): void {
+    this.enviar(si ? { t: "revancha" } : { t: "revancha", si: false });
+  }
+
+  /** «OTRA VEZ»: repite la última partida en solitario (mismo modo, nivel, dificultad y alias) con semilla nueva. */
+  public async otraVez(): Promise<void> {
+    const u = this.ultima;
+    if (!u) return this.salir();
+    if (u.dificultad) return this.jugarSolo(u.alias, u.nivel, u.dificultad);
+    return this.practicar(u.alias, u.nivel as Nivel, false, !!u.oleadas);
+  }
+
   public async entrar(codigo: string, alias: string): Promise<void> {
+    this.ultima = null;
     const aviso = validarEntrada(codigo, alias);
     if (aviso) {
       this.poner({ ...this.estado, aviso });
@@ -118,7 +150,7 @@ export class Net {
     }
 
     const sala = { codigo: normalizarCodigo(codigo), alias: alias.trim() };
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = []; // nada de una práctica anterior en el duelo
+    this.reiniciarPartida(); // nada de una práctica anterior en el duelo
     try {
       await this.transport.join(sala.codigo);
     } catch (e) {
@@ -201,7 +233,7 @@ export class Net {
     const alias = this.estado.alias;
     this.saliendo = false;
     this.sala = undefined;
-    this.tutorial = false; this.idTutorial = null;
+    this.tutorial = false; this.idTutorial = null; this.despues = null; this.revancha = null;
     try { await this.transport.close(); } catch { /* ya cerrado */ }
     this.transport = this.duelo;
     this.poner({ ...inicial(), alias });
@@ -235,6 +267,13 @@ export class Net {
     if (this.transport instanceof PracticaTransport) this.transport.arbiter.ajustar({ enfriamiento: this.mejoras.enfriamiento ? COOLDOWN_CORTO : 1, escudo: this.mejoras.escudo, multimetro: this.mejoras.multimetro });
   }
 
+  /** Elige una mejora de la oferta del árbitro (Jugar solo): el árbitro aplica el efecto y confirma con «mejora-activa». */
+  public elegirMejoraDuelo(id: MejoraDuelo): void {
+    this.ofertaDuelo = null;
+    this.usadas = [...this.usadas, id];
+    this.enviar({ t: "elegir-mejora", id, seq: ++this.seq, t0: this.getTime() });
+  }
+
   public limpiarAviso(): void {
     this.poner({ ...this.estado, aviso: null });
   }
@@ -245,13 +284,21 @@ export class Net {
     if (!("t" in msgObj) || typeof msgObj.t !== "string") return;
 
     if (msgObj.t === "end" && this.idTutorial) return; // el tutorial de un pod termina en el Taller (paso «¡Listo!»), no en el menú
+    // Rechazo del árbitro (alias en uso, sala completa…): se suelta la sala. Dentro de ella el siguiente Entrar fallaba (Photon no deja unirse dos veces) y el hueco seguía ocupado.
+    if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; void this.transport.close().catch(() => {}); }
     if (msgObj.t === "result" && msgObj.escudo) this.mejoras = { ...this.mejoras, escudo: false }; // el árbitro gastó el escudo
     if (msgObj.t === "result") this.encadenada(message as Result);
+    // Mejoras entre pods del árbitro (Jugar solo): la oferta la muestra el Taller; la activa se ve en el HUD y acorta medir o el enfriamiento.
+    if (msgObj.t === "mejora-oferta") { this.ofertaDuelo = [...(message as MejoraOferta).opciones]; return this.poner({ ...this.estado }); }
+    if (msgObj.t === "mejora-activa") { const id = (message as MejoraActiva).id; this.mejoras = { ...sinMejoras(), doble: this.mejoras.doble, ...(id && { [id]: true }) }; return this.poner({ ...this.estado }); }
+    if (msgObj.t === "despachado" || msgObj.t === "end") this.ofertaDuelo = null; // la oferta sin elegir caduca al despachar (o al acabar)
+    if (msgObj.t === "revancha-estado") return this.estadoRevancha(message as RevanchaEstado);
+    if (msgObj.t === "start") this.alEmpezar(message as Snapshot);
     const estadoActual = this.estado ?? inicial();
     const tiempoActual = typeof this.getTime === "function" ? this.getTime() : Date.now();
     this.dominio = registrar(this.dominio, message as ServerMsg, estadoActual.pod);
-    const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual);
-    
+    const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual); // contra el bot, qué pierde lo dice el cartel del sabotaje
+
     this.poner(nuevoEstado);
     // Terminó la práctica (volvió a la entrada): se suelta su árbitro local.
     if (nuevoEstado.fase === "entrar" && !nuevoEstado.practica && this.transport !== this.duelo) {
@@ -259,6 +306,24 @@ export class Net {
       this.transport = this.duelo;
       this.tutorial = false; this.idTutorial = null;
     }
+  }
+
+  /** Revancha: guarda quién aceptó; cerrada (0 ms) con mi «sí» pendiente, vuelve al menú. */
+  private estadoRevancha(r: RevanchaEstado): void {
+    if (this.transport !== this.duelo || !terminada(this.estado)) return; // solo tras el End del duelo en línea
+    const acepte = !!this.estado.station && !!this.revancha?.aceptan.includes(this.estado.station);
+    if (r.restanteMs > 0) { this.revancha = { aceptan: [...r.aceptan], hasta: this.getTime() + r.restanteMs }; return this.poner({ ...this.estado }); }
+    this.revancha = null;
+    if (!acepte) return this.poner({ ...this.estado }); // el botón vuelve a «Volver a jugar»
+    void this.salir().then(() => this.poner({ ...this.estado, aviso: "La revancha se cerró" }));
+  }
+
+  /** «start»: tras una revancha es una partida nueva (todo a cero); al reconectar trae la oferta y la mejora pendientes del árbitro. */
+  private alEmpezar(m: Snapshot): void {
+    if (this.revancha) this.reiniciarPartida();
+    if (this.transport instanceof PracticaTransport) return; // en práctica las mejoras son del cliente
+    if (m.oferta) this.ofertaDuelo = [...m.oferta];
+    if (m.mejora) this.mejoras = { ...sinMejoras(), [m.mejora]: true };
   }
 
   /** Falla encadenada: al salir la segunda se empieza a vigilar; acertarla a la primera tras medir da el bono «Diagnóstico». */
@@ -297,7 +362,7 @@ export function avisoDeJoin(e: unknown): string {
   if (/no existe|error 32758|error 32765/i.test(m)) return "No hay una sala abierta con ese código";
   if (/error 32764/i.test(m)) return "La sala está cerrada. Pide un código nuevo.";
   if (/error 32767|error 32756/i.test(m)) return "El servidor de juego no está bien configurado. Avisa al docente.";
-  return "No se pudo conectar con el servidor de juego. Revisa tu conexión.";
+  return "Sin conexión con el servidor. Revisa tu red.";
 }
 
 /** VITE_TRANSPORT=photon|local; por defecto Photon se usa solo cuando hay App ID. */

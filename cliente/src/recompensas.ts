@@ -4,7 +4,7 @@
  */
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
-import { letras, marco } from "./arte";
+import { img, letras, marco } from "./arte";
 import type { Nivel } from "../../spike/src/protocol";
 import { filasHabilidades, filasInsignias, filasNaves, resumenLogros } from "./logros";
 import { progresoRango, type Eventos, type Perfil } from "./perfil";
@@ -20,25 +20,6 @@ export const tomarPendiente = () => { const p = pendiente; pendiente = null; ret
 export const hayFantasma = () => !!pendiente?.fantasma;
 /** La carrera se lleva el fantasma; los eventos siguen pendientes para Recompensas. */
 export const tomarFantasma = () => { const g = pendiente?.fantasma; if (pendiente) pendiente.fantasma = undefined; return g; };
-
-function capa(s: Phaser.Scene, titulo: string, otra?: () => void) {
-  const o: Phaser.GameObjects.GameObject[] = [];
-  const poner = <T extends Phaser.GameObjects.GameObject>(g: T) => { o.push(g); (g as unknown as Phaser.GameObjects.Components.Depth).setDepth(PROFUNDIDAD); return g; };
-  const fondo = poner(s.add.rectangle(W / 2, H / 2, W, H, 0x10141e).setInteractive()); // tapa y bloquea lo de abajo
-  const t = (y: number, txt: string, size = 18, color = "#fff") => poner(s.add.text(W / 2, y, txt, { fontSize: `${size}px`, color, align: "center", wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
-  t(40, titulo, 28, "#e0a43c");
-  const cerrar = poner(s.add.text(W / 2, 590, "Continuar", { fontSize: "20px", color: "#fff", backgroundColor: "#3bb273", fixedWidth: W - 32, align: "center", padding: { y: 14 } })
-    .setOrigin(0.5).setInteractive({ useHandCursor: true }));
-  const dom = s.game.domContainer; // los campos HTML van sobre el canvas: se esconden mientras el panel está abierto
-  const antes = dom?.style.display ?? "";
-  if (dom) dom.style.display = "none";
-  const cerrarTodo = () => { sonar("clic"); o.forEach((g) => g.destroy()); if (dom) dom.style.display = antes; };
-  cerrar.on("pointerdown", cerrarTodo);
-  if (otra) poner(s.add.text(W / 2, 536, "Otra partida", { fontSize: "20px", color: "#fff", backgroundColor: "#3a4466", fixedWidth: W - 32, align: "center", padding: { y: 14 } })
-    .setOrigin(0.5).setInteractive({ useHandCursor: true })).on("pointerdown", () => { cerrarTodo(); otra(); });
-  void fondo;
-  return { t, poner };
-}
 
 const AMBAR = 0xe0a43c, VERDE = 0x8fe3a0, GRIS = 0x99aabb;
 
@@ -94,22 +75,53 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
     raiz.add(s.add.zone(x, 606, w, 48).setInteractive({ useHandCursor: true }).on("pointerdown", fn));
   };
   if (otra) {
-    boton(W / 2 - 84, 160, "OTRA", false, () => { cerrarTodo(); otra(); });
-    boton(W / 2 + 84, 160, "CONTINUAR", true, cerrarTodo);
+    boton(W / 2 - 84, 160, "OTRA VEZ", true, () => { cerrarTodo(); otra(); }); // misma práctica y nivel, sin pasar por el menú
+    boton(W / 2 + 84, 160, "MENÚ", false, cerrarTodo);
   } else boton(W / 2, 328, "CONTINUAR", true, cerrarTodo);
-  s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); });
+  s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); if (dom) dom.style.display = antes; }); // idem: restaura los campos HTML
 }
 
+/**
+ * Logros con la fuente pixel y los marcos del kit (como Recompensas): resumen, 3 pestañas-botón y filas con icono
+ * (✔ = icono_pasa, ★ = icono_estrella, 🔒 = icono_candado: la fuente pixel no trae esos glifos). Los textos salen de logros.ts.
+ */
 export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
-  const { t, poner } = capa(s, "Logros"); // «Continuar» queda fijo en y=590; el contenido termina antes de y≈545
-  t(78, resumenLogros(perfil), 12, "#9ad");
-  const paginas = [["Insignias", filasInsignias(perfil)], ["Habilidades", filasHabilidades(perfil)], ["Naves", filasNaves(perfil)]] as const;
-  const cuerpo = poner(s.add.text(24, 170, "", { fontSize: "14px", color: "#fff", lineSpacing: 8, wordWrap: { width: W - 48 } }));
-  const pestanas = paginas.map(([nombre], k) => poner(s.add.text(24 + k * 108, 112, nombre, { fontSize: "13px", color: "#fff", fixedWidth: 104, align: "center", padding: { y: 12 } }).setInteractive({ useHandCursor: true })
-    .on("pointerdown", () => { sonar("clic"); ver(k); })));
+  const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
+  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, 0x10141e).setInteractive()); // tapa y bloquea lo de abajo
+  const txt = (x: number, y: number, t: string, k: number, color = 0xffffff) => { const l = letras(s, x, y, t, k, color); raiz.add(l); return l; };
+  txt(W / 2, 24, "LOGROS", 3, AMBAR).setOrigin(0.5, 0).setDropShadow(1, 1, 0x140f1f, 1);
+  txt(W / 2, 62, resumenLogros(perfil).replace(/ · /g, "  "), 1.5, GRIS).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 32);
+  raiz.add(marco(s, W / 2, 334, "panel_oscuro", 336, 380, 2));
+  const paginas = [["INSIGNIAS", filasInsignias(perfil)], ["HABILIDADES", filasHabilidades(perfil)], ["NAVES", filasNaves(perfil)]] as const;
+  const cuerpo = s.add.container(0, 0); raiz.add(cuerpo);
+  const pestanas = paginas.map(([nombre], k) => {
+    const x = 66 + k * 114, fondo = marco(s, x, 108, "boton_secundario", 108, 44), t = letras(s, x, 108, nombre, 1.5).setOrigin(0.5);
+    raiz.add([fondo, t, s.add.zone(x, 108, 108, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); ver(k); })]);
+    return { fondo, t };
+  });
   const ver = (k: number) => {
-    cuerpo.setText(paginas[k]![1].join("\n"));
-    pestanas.forEach((p, j) => p.setBackgroundColor(j === k ? "#3a4466" : "#1b2132").setColor(j === k ? "#e0a43c" : "#9ab0c8"));
+    cuerpo.removeAll(true);
+    let y = 160;
+    for (const fila of paginas[k]![1]) {
+      const [linea, extra] = fila.split("\n"), hecho = linea!.startsWith("✔"), candado = linea!.startsWith("🔒"), estrellas = /^[★☆]+/.exec(linea!)?.[0] ?? "";
+      const texto = linea!.replace(/^(✔|🔒|·|[★☆]+)\s*/u, "");
+      const x = estrellas ? 36 + estrellas.length * 16 : 52;
+      if (hecho) cuerpo.add(img(s, 36, y + 8, "icono_pasa", 2).setOrigin(0.5));
+      else if (candado) cuerpo.add(img(s, 36, y + 8, "icono_candado", 2).setOrigin(0.5));
+      else if (estrellas) [...estrellas].forEach((e, i) => cuerpo.add(img(s, 32 + i * 16, y + 8, "icono_estrella", 1.5).setOrigin(0.5).setAlpha(e === "★" ? 1 : 0.25)));
+      else cuerpo.add(letras(s, 36, y + 8, "-", 2, GRIS).setOrigin(0.5));
+      cuerpo.add(letras(s, x, y, texto, 2, hecho || estrellas.includes("★") ? 0xffffff : GRIS).setMaxWidth(W - 24 - x));
+      y += 26;
+      if (extra) { cuerpo.add(letras(s, 52, y - 6, extra.trim(), 1.5, 0x7d8399).setMaxWidth(W - 76)); y += 16; }
+    }
+    pestanas.forEach((p, j) => { p.fondo.setTexture(j === k ? "boton_primario" : "boton_secundario"); p.t.setTint(j === k ? 0x140f1f : 0xffffff); });
   };
   ver(0);
+  // Mismo botón que «CONTINUAR» de Recompensas; los campos HTML se esconden mientras el panel está abierto.
+  const dom = s.game.domContainer, antes = dom?.style.display ?? "";
+  if (dom) dom.style.display = "none";
+  const cerrar = () => { sonar("clic"); raiz.destroy(); if (dom) dom.style.display = antes; };
+  raiz.add([marco(s, W / 2, 590, "boton_primario", W - 32, 48), letras(s, W / 2, 590, "CONTINUAR", 2.5, 0x140f1f).setOrigin(0.5),
+    s.add.zone(W / 2, 590, W - 32, 48).setInteractive({ useHandCursor: true }).on("pointerdown", cerrar)]);
+  s.events.once("shutdown", () => { if (dom) dom.style.display = antes; });
 }

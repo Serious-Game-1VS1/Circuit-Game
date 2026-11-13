@@ -54,6 +54,9 @@ export function registrar(d: Dominio, m: ServerMsg, pod?: PodView): Dominio {
   return m.t === "despachado" ? pod.zonas.reduce((a, z) => sumar(a, z.circuito, 1, 0), d) : d;
 }
 
+/** «Qué repasar» de una partida sin carrera (la práctica sin fin): conceptos con fallos, de más a menos. */
+export const repasar = (d: Dominio) => Object.keys(d).filter((k) => d[k]!.fallos > 0).sort((a, b) => d[b]!.fallos - d[a]!.fallos).map(nombreDe);
+
 export interface Cambio { clave: string; nombre: string; estrellas: number; antes: number }
 
 /** Conceptos con intentos nuevos y ya puntuados, con sus estrellas de antes y de ahora. */

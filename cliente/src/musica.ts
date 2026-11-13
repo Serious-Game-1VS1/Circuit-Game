@@ -49,7 +49,7 @@ function pistaOn(c: AudioContext): boolean {
   if (!pista) {
     if (!cargaPista) {
       cargaPista = true;
-      fetch(PISTA).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((a) => { pista = a; }).catch(() => { cargaPista = false; pista = undefined; });
+      fetch(PISTA).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((a) => { pista = a; }).catch(() => { pista = undefined; }); // sin reintento: cargaPista sigue en true y el menú usa el bucle 8-bit (antes refetch cada 25 ms)
     }
     return false;
   }

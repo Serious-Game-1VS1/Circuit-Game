@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Menú de inicio «Hangar de reparación» (escena Entrar): fondo con scroll lento, título, la mejor nave del
  * jugador sobre la bahía, placa de perfil y acciones (duelo, aprender, logros). Solo dibuja: la entrada y la
  * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, textoNivel).
@@ -99,8 +99,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   letras(s, W - 20, 606, "INTRO", 1.5, GRIS).setOrigin(1, 0);
   s.add.zone(W - 42, 614, 54, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
+  const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, 0x0b1020, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
-  // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el primer pod, el consejo del día y la felicitación ---
+  // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
   const chispa = crearChispa(s, 30, 634, 3, "normal", { ancho: 250 });
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
@@ -127,6 +128,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 380 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === multi) void consultar();
     if (!juego) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
+    if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
+    if (!c) chispa.cont.setVisible(!aviso.text);
   };
 
   // Duelo: código de sala + alias. Los campos HTML son uno por entrada, sobre el canvas.
@@ -217,7 +220,7 @@ export function menu(s: Phaser.Scene, net: Net) {
       if (sala) f.l.setText(textoSala(sala));
     });
     mas.setText(ab.length > PAG ? `MÁS ${pagina + 1}/${Math.ceil(ab.length / PAG)}` : "");
-    vacio.setText(buscando ? "Buscando salas…" : motivo ? "Sin conexión a salas" : ab.length ? "" : "No hay salas libres de este nivel. Cambia el nivel o juega solo.");
+    vacio.setText(buscando ? "Buscando salas…" : motivo ? "Sin conexión a salas" : ab.length ? "" : "No hay salas libres. Cambia de nivel.");
   }
   const consultar = async () => {
     const mia = ++consulta;
@@ -239,7 +242,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   try { almacen = localStorage; } catch { /* sin disco */ }
   let { dif, nivBot } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y nivel 1
   filtro = nivBot === "3" ? 3 : nivBot === "mixto" ? "mixto" : (Number(nivBot) as 1 | 2); pintarSalas();
-  solo.add(letras(s, W / 2, 150, "Duelo contra un bot", 2, CIAN).setOrigin(0.5, 0));
+  solo.add(letras(s, W / 2, 150, "Contra un bot", 2, CIAN).setOrigin(0.5, 0));
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
     const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
     const m = marco(s, x, yk, "boton_secundario", ancho, 36, 4);
@@ -266,8 +269,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   solo.add(boton(W / 2, 412, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
-    if (ofrecerBasico(quien, almacen)) return void net.practicar(quien, 1, true, false, "basico"); // la primera vez por alias: «Primeros pasos» (se puede saltar)
-    void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
+    const partida = () => void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
+    if (ofrecerBasico(quien, almacen)) return void net.practicar(quien, 1, true, false, "basico", partida); // la primera vez por alias: «Primeros pasos»; al terminar o saltar sigue a la partida
+    partida();
   }, 2.5));
   solo.add(boton(W / 2, 462, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
@@ -285,14 +289,14 @@ export function menu(s: Phaser.Scene, net: Net) {
   const aprender = panel(60, 450, "APRENDER");
   aprender.add(boton(W / 2, 190, 296, 56, "MECÁNICAS", false, () => abrir(mecs)));
 
-  // Mecánicas: 2 columnas x 7 filas (13 tutoriales, «Primeros pasos» primero, + la tabla de colores), 50 px de paso.
-  const mecs = panel(40, 480, "MECÁNICAS");
+  // Mecánicas: 2 columnas x 8 filas (14 tutoriales, «Primeros pasos» primero, + la tabla de colores), 46 px de paso.
+  const mecs = panel(40, 480, "MECÁNICAS"), PASO_MEC = 46; // 8 filas caben sobre VOLVER
   const tarjetas = MECANICAS.map((m, k) => {
-    const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + 50 * Math.floor(k / 2);
-    const f = marco(s, x, y, "boton_secundario", 144, 48, 4);
+    const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + PASO_MEC * Math.floor(k / 2);
+    const f = marco(s, x, y, "boton_secundario", 144, 44, 4);
     const nombre = letras(s, x - 6, y, m.nombre.toUpperCase(), 1.5).setOrigin(0.5);
     const marca = s.add.image(x + 58, y - 16, "icono_pasa").setScale(1.5);
-    const z = s.add.zone(x, y, 144, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
+    const z = s.add.zone(x, y, 144, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       void net.practicar(jugar(), m.nivel, true, false, m.id);
     }));
     mecs.add([f, nombre, marca, z]);
@@ -316,15 +320,15 @@ export function menu(s: Phaser.Scene, net: Net) {
   paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, 0xffffff).setOrigin(0.5, 0).setCenterAlign());
   tabla.add(paginas.flat());
   let pagTabla = 0;
-  const verTabla = (p: number) => { pagTabla = p; paginas.forEach((l, k) => l.forEach((o) => (o as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.GameObject).setVisible(k === p))); pasar.setText(p ? "RESISTENCIAS" : "FUSIBLES"); };
+  const verTabla = (p: number) => { pagTabla = p; paginas.forEach((l, k) => l.forEach((o) => (o as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.GameObject).setVisible(k === p))); pasar.setText(p ? "RESISTENCIAS" : "FUSIBLES"); (tabla.list[2] as Phaser.GameObjects.BitmapText).setText(p ? "TABLA DE FUSIBLES" : "TABLA DE COLORES"); }; // list[2]: el título de panel()
   const bp = boton(W / 2, 520, 296, 44, "FUSIBLES", false, () => verTabla(1 - pagTabla), 2.5), pasar = bp[1] as Phaser.GameObjects.BitmapText;
   tabla.add(bp);
   tabla.add(boton(W / 2, 568, 296, 36, "VOLVER", false, () => abrir(mecs), 2));
   { // 12.ª tarjeta: no es un tutorial, abre la tabla de colores (en Aprender, no en las partidas)
-    const k = MECANICAS.length, x = W / 2 + (k % 2 ? 76 : -76), y = 100 + 50 * Math.floor(k / 2), f = marco(s, x, y, "boton_secundario", 144, 48, 4);
-    mecs.add([f, letras(s, x, y, "TABLA COLORES", 1.5).setOrigin(0.5), s.add.zone(x, y, 144, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { verTabla(0); abrir(tabla); }))]);
+    const k = MECANICAS.length, x = W / 2 + (k % 2 ? 76 : -76), y = 100 + PASO_MEC * Math.floor(k / 2), f = marco(s, x, y, "boton_secundario", 144, 44, 4);
+    mecs.add([f, letras(s, x, y, "TABLA COLORES", 1.5).setOrigin(0.5), s.add.zone(x, y, 144, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { verTabla(0); abrir(tabla); }))]);
   }
-  mecs.add(boton(W / 2, 480, 296, 48, "VOLVER", false, () => abrir(aprender)));
+  mecs.add(boton(W / 2, 486, 296, 44, "VOLVER", false, () => abrir(aprender)));
   const fichas = ([1, 2, 3] as Nivel[]).map((n) => {
     const x = W / 2 + (n - 2) * 100;
     const m = marco(s, x, 276, "boton_secundario", 96, 48, 4);
@@ -335,7 +339,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const textoSel = letras(s, W / 2, 308, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
-  aprender.add(boton(W / 2, 396, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel))));
+  aprender.add(boton(W / 2, 396, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
   aprender.add(boton(W / 2, 460, 296, 48, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
@@ -381,7 +385,8 @@ ${DESC_NIV[String(sel) as NivelBot]}`);
     /** Avisos de la red (errores de entrada o «Práctica terminada…»). */
     pintar(p: Pantalla) {
       aviso.setText(p.aviso ?? "").setTint(p.aviso?.startsWith("Práctica terminada") ? VERDE : ROJO);
-      chispa.cont.setVisible(!(p.aviso && abierto !== modos && abierto !== solo && abierto !== multi && aviso.height > 24)); // un aviso de 2+ líneas no lo tapa el bocadillo
+      placaAviso.setVisible(!!p.aviso).setPosition(W / 2, aviso.y - 4).setSize(aviso.width + 20, aviso.height + 8).setStrokeStyle(2, p.aviso?.startsWith("Práctica terminada") ? VERDE : ROJO); // sigue al texto (en los paneles el aviso sube)
+      chispa.cont.setVisible(!(p.aviso && abierto !== modos && abierto !== solo && abierto !== multi)); // la placa (564-590) pisaría el bocadillo (desde 581)
     },
   };
 }

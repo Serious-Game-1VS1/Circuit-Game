@@ -16,10 +16,9 @@ describe("chispa: expresión de la guía", () => {
 
 describe("chispa: mensajes del menú", () => {
   const nuevo = { xp: 0, partidas: 0, tutoriales: [] as string[] };
-  it("novato: primer pod primero y luego el consejo del día", () => {
+  it("novato: solo el consejo del día (el saludo ya lo da la bienvenida)", () => {
     const m = mensajesMenu(nuevo, 10, 3);
-    expect(m[0]!.texto).toBe("¡Tu primer pod te espera!");
-    expect(m[1]!.texto).toBe(CONSEJOS[3]);
+    expect(m[0]!.texto).toBe(CONSEJOS[3]);
   });
   it("el consejo rota por día (también con día negativo) y con tutoriales hay felicitación", () => {
     expect(mensajesMenu({ ...nuevo, xp: 5 }, 10, CONSEJOS.length + 1)[0]!.texto).toBe(CONSEJOS[1]);

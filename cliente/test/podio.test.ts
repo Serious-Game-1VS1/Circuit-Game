@@ -37,6 +37,12 @@ describe("carrera final y podio", () => {
     expect(decision({ ...tiempo, winner: null })).toMatch(/^Empate/);
   });
 
+  it("con mi estación: un solo mensaje en segunda persona", () => {
+    expect(decision(END, "B")).toBe("Despachaste tus 5 pods primero.");
+    expect(decision(END, "A")).toBe("Tu rival despachó sus 5 pods primero.");
+    expect(decision(END, "A")).not.toMatch(/beto|Ganó/);
+  });
+
   it("podio: ganador primero, tiempo total, limpios; qué repasar y pod más lento del jugador", () => {
     const p = podio(END, "A");
     expect(p.filas.map((x) => [x.puesto, x.alias, x.tiempo, x.limpios, x.yo])).toEqual([

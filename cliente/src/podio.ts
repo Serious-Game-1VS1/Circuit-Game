@@ -3,7 +3,7 @@
  * árbitro. El ganador ya viene decidido; la carrera solo celebra. Prueba en test/podio.test.ts.
  * Textos copiados de diseno-taller/prototipo-v3/textos.js (fin, podio, conceptos).
  */
-import type { Carril, Circuito, End, Station } from "../../spike/src/protocol";
+import type { Carril, End, Familia, Station } from "../../spike/src/protocol";
 import { DIAGNOSTICO, puntosDe } from "./progreso";
 import type { Eventos } from "./perfil";
 
@@ -39,11 +39,11 @@ export const TXT = {
 export const HABILIDAD: Record<string, string> = {
   led: "Frenar corriente LED", luces: "Luces en paralelo", interruptor: "Interruptor en serie", fusible: "Elegir el fusible",
   invertido: "Polaridad del LED", abierto: "Circuito abierto", combinar: "Serie y paralelo", divisor: "Divisor de tensión",
-  protegido: "Caída de tensión", cadena: "Continuidad abierta", fusible3: "Fusible por tamaño", placa3: "Conectar protoboard",
+  protegido: "Caída de tensión", cadena: "Continuidad abierta", fusible3: "Fusible por tamaño", placa3: "Conectar protoboard", diagnostico: "Hallar la avería",
 };
 
 // supuesto: concepto (C1..C12 de textos.js) por circuito, según el mapa zona → concepto del handoff.
-export const CONCEPTO: Record<Circuito, string> = {
+export const CONCEPTO: Record<Familia, string> = {
   led: "Frenar la corriente del LED",
   cabina: "Frenar la corriente del LED",
   luces: "Luces en paralelo (un camino cada una)",
@@ -57,6 +57,7 @@ export const CONCEPTO: Record<Circuito, string> = {
   cadena: "Localizar la pieza abierta con continuidad",
   fusible3: "Elegir el fusible por tamaño y color",
   placa3: "Conectar en la protoboard solo lo que pide el problema",
+  diagnostico: "Medir cada pieza para hallar la averiada",
 };
 
 /** Sprite de carrera del pod N (1-5). supuesto: el pod N de la partida usa el chasis N del kit. */
@@ -79,12 +80,20 @@ export const mmss = (ms: number) => {
 
 const otra = (s: Station): Station => (s === "A" ? "B" : "A");
 
-/** Por qué ganó (o empate), con los mismos desempates del árbitro. */
-export function decision(e: End): string {
+/** Por qué gané o perdí, en segunda persona y sin repetir el cartel (`yo`: mi estación). */
+const TU = {
+  gano: { abandono: "{rival} abandonó la partida.", cinco: "Despachaste tus 5 pods primero.", quemados: "Mismos pods, pero quemaste menos piezas.", mas: "Despachaste más pods al acabarse el tiempo." },
+  pierdo: { abandono: "Abandonaste la partida.", cinco: "Tu rival despachó sus 5 pods primero.", quemados: "Mismos pods, pero tu rival quemó menos.", mas: "Tu rival despachó más pods a tiempo." },
+};
+
+/** Por qué ganó (o empate), con los mismos desempates del árbitro. Con `yo`, un solo mensaje en segunda persona. */
+export function decision(e: End, yo?: Station): string {
   const g = e.winner && e.score[e.winner];
   if (!e.winner || !g) return TXT.decididoEmpate;
   const r = e.score[otra(e.winner)];
-  const porQue = e.reason === "abandono" ? TXT.porQueAbandono : e.reason === "5 pods despachados" ? TXT.porQue5 : r && r.despachados === g.despachados ? TXT.porQueQuemados : TXT.porQueMas;
+  const caso = e.reason === "abandono" ? "abandono" : e.reason === "5 pods despachados" ? "cinco" : r && r.despachados === g.despachados ? "quemados" : "mas";
+  if (yo) return f(TU[e.winner === yo ? "gano" : "pierdo"][caso], { rival: r?.alias ?? "Tu rival" });
+  const porQue = { abandono: TXT.porQueAbandono, cinco: TXT.porQue5, quemados: TXT.porQueQuemados, mas: TXT.porQueMas }[caso];
   return `${f(TXT.decidido, { alias: g.alias })}\n${f(porQue, { alias: g.alias, rival: r?.alias ?? "El rival" })}`;
 }
 
@@ -124,7 +133,8 @@ const corto = (t: string, n = 72) => (t.length > n ? `${t.slice(0, n - 3)}...` :
 /** Lista de recompensas de la partida en tarjetas (la pantalla las revela de a una). Máximo `max`; las insignias van al final y mandan. */
 export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   const t: Tarjeta[] = [];
-  if (ev.oleada) t.push({ titulo: `Oleadas: ${ev.oleada.pods} pods`, detalle: `Racha: ${ev.oleada.racha} seguidos sin fallar - ${ev.oleada.nuevo ? "¡nuevo récord!" : `tu récord: ${ev.oleada.record}`}` });
+  if (ev.oleada) t.push({ titulo: `Pods reparados: ${ev.oleada.pods}`, detalle: `Mejor racha: ${ev.oleada.racha} sin fallar - ${ev.oleada.nuevo ? "¡nuevo récord!" : `tu récord: ${ev.oleada.record}`}` });
+  if (ev.oleada?.repasar) t.push({ titulo: TXT.repasar, detalle: corto(ev.oleada.repasar.length ? recortar(ev.oleada.repasar).join(", ") : TXT.repasarNada) });
   if (ev.oleada?.diag) t.push({ titulo: `Diagnósticos: ${ev.oleada.diag}`, detalle: `+${ev.oleada.diag * DIAGNOSTICO} XP` });
   if (ev.naves.length) t.push({ titulo: "Nave nueva", detalle: corto(ev.naves.join(", ")) });
   if (ev.nivel2) t.push({ titulo: "¡Fácil completo!", detalle: "Prueba el nivel Normal en Practicar" });

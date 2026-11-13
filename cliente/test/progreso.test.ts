@@ -45,14 +45,12 @@ describe("progreso del Taller", () => {
     expect(casillas(2, 5)).toEqual([true, true, false, false, false]);
     expect(casillas(0, 5).some(Boolean)).toBe(false);
   });
-  it("el globo usa reparadas() del pod", () => {
+  it("el globo muestra solo el reto, sin rótulo de zona ni contador", () => {
     const p = pod(true, false, false);
-    expect(textoGlobo(p.zonas[1]!, p)).toBe(`Cabina: Enciende el LED sin quemarlo
-${reparadas(p)}`);
-    expect(textoGlobo(p.zonas[1]!, p)).toContain("Zonas reparadas: 1/3");
+    expect(textoGlobo(p.zonas[1]!, p)).toBe("Enciende el LED sin quemarlo");
   });
   it("objetivo con las zonas que faltan", () => {
-    expect(textoObjetivo(pantalla(true, false, false))).toBe("Objetivo: repara Cabina, Turbina");
+    expect(textoObjetivo(pantalla(true, false, false))).toBe("Objetivo: repara LED B, LED C");
     expect(textoObjetivo(pantalla(true, true))).toBe("Objetivo: despacha el pod");
   });
 });

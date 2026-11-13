@@ -21,7 +21,7 @@ describe("placa 4×4: del cableado al montaje que juzga el árbitro", () => {
     expect(montaje([])).toBeNull();
     expect(montaje(SERIE.slice(0, 2))).toBeNull();
     expect(montaje(cables(["+", "1,1"], ["2,1", "-"]))).toBeNull(); // la segunda carga sin conectar
-    expect(montaje(cables(["+", "1,1"], ["1,1", "2,1"], ["2,1", "1,2"], ["2,2", "-"]))).toBeNull(); // luz 1 puenteada
+    expect(montaje(cables(["+", "1,1"], ["1,1", "2,1"], ["2,1", "1,2"], ["2,2", "-"]))).toBeNull(); // luz izquierda puenteada
   });
 
   it("el árbitro da el veredicto del montaje dibujado (Cabina: paralelo; Turbina: serie)", () => {
@@ -74,9 +74,13 @@ describe("placa 4×4: del cableado al montaje que juzga el árbitro", () => {
     // Objetivo táctil: acierta a 20 px de la ruta y falla a 40 px.
     expect(cableEn(cs, medio.x, medio.y + 20)).toBe(0);
     expect(cableEn(cs, medio.x, medio.y + 40)).toBe(-1);
-    // Un cable que pasa por encima de otra casilla no le roba el toque en su centro.
+    // Sobre el borne de una pieza puesta manda el borne (de él nace un cable); sobre una casilla vacía el cable se puede tocar (idea A1).
     const fila = cables(["2,1", "-"]), c22 = coord("2,2");
-    expect(cableTocado(fila, c22.x, c22.y)).toBe(-1);
+    expect(cableTocado(fila, c22.x, c22.y, cargasPuestas({ carga1: "2,2" }))).toBe(-1);
+    expect(cableTocado(fila, c22.x, c22.y)).toBe(0);
+    // Cerca de un extremo (a 18 px del borne, fuera de su aro) el cable también se toca.
+    const r0 = rutas(fila)[0]!, ini = r0[0]!, sig = r0[1]!, l = Math.hypot(sig.x - ini.x, sig.y - ini.y);
+    expect(cableEn(fila, ini.x + ((sig.x - ini.x) * 18) / l, ini.y + ((sig.y - ini.y) * 18) / l)).toBe(0);
     // Y el medio de cualquier cable se puede tocar para quitarlo.
     for (const c of cables(["+", "2,1"], ["0,1", "3,1"], ["1,0", "2,3"], ["+", "-"])) {
       // En el centro de una casilla manda la casilla; en alguna parte del tramo largo siempre se puede tocar.
@@ -146,25 +150,25 @@ describe("tocar una pieza puesta la devuelve a la gaveta", () => {
 
 describe("mensajes específicos del cableado", () => {
   it("nombra la pieza y el punto que falta", () => {
-    expect(faltaColocar({}, "luces")).toBe("Falta colocar: la luz 1 y la luz 2.");
-    expect(faltaColocar({ carga1: "0,0" }, "luces")).toBe("Falta colocar: la luz 2.");
+    expect(faltaColocar({}, "luces")).toBe("Falta colocar: las dos luces.");
+    expect(faltaColocar({ carga1: "0,0" }, "luces")).toBe("Falta colocar: una luz.");
     expect(faltaColocar({ carga2: "0,0" }, "interruptor")).toBe("Falta colocar: el motor.");
     expect(faltaColocar({ carga1: "0,0", carga2: "0,1" }, "luces")).toBeNull();
-    expect(faltaCablear(cables(["+", "1,1"]), "interruptor")).toBe("El motor necesita un cable en su punto inferior.");
-    expect(faltaCablear(cables(["2,1", "1,2"]), "interruptor")).toBe("El motor necesita un cable en su punto superior.");
-    expect(faltaCablear(cables(["+", "1,1"], ["2,1", "-"]), "interruptor")).toBe("El interruptor necesita un cable en sus dos puntos.");
-    expect(faltaCablear(cables(["+", "1,1"], ["2,1", "-"]), "luces")).toContain("La luz 2 necesita");
+    expect(faltaCablear(cables(["+", "1,1"]), "interruptor")).toBe("El motor necesita un cable abajo.");
+    expect(faltaCablear(cables(["2,1", "1,2"]), "interruptor")).toBe("El motor necesita un cable arriba.");
+    expect(faltaCablear(cables(["+", "1,1"], ["2,1", "-"]), "interruptor")).toBe("El interruptor necesita un cable arriba y abajo.");
+    expect(faltaCablear(cables(["+", "1,1"], ["2,1", "-"]), "luces")).toContain("La luz derecha necesita");
   });
 
   it("el corto señala el cable que hay que quitar", () => {
     const c = cables(["+", "1,1"], ["2,1", "1,2"], ["2,2", "-"], ["+", "-"]);
     expect(cableDelCorto(c)).toEqual({ a: "+", b: "-" });
     expect(cableDelCorto(SERIE)).toBeNull();
-    expect(faltaCablear(c, "luces")).toMatch(/cable entre el riel \+ y el riel −.*quitarlo/);
+    expect(faltaCablear(c, "luces")).toBe("Corto entre el riel + y el riel −. Tócalo.");
   });
 
   it("todo cableado pero sin montaje: explica sin culpar a una pieza", () => {
-    expect(faltaCablear(cables(["+", "1,1"], ["1,1", "2,1"], ["2,1", "1,2"], ["2,2", "-"]), "luces")).toContain("no están unidas bien");
+    expect(faltaCablear(cables(["+", "1,1"], ["1,1", "2,1"], ["2,1", "1,2"], ["2,2", "-"]), "luces")).toContain("entre el riel + y el −");
   });
 });
 
@@ -203,7 +207,7 @@ describe("cables que no engañan", () => {
     expect(destinoValido(dos, "1,1", "1,1")).toBe(false);
     expect(destinoValido({}, "1,1", "-")).toBe(false);
   });
-  it("el cable de la luz 1 al riel − no pasa por los pines de la luz 2", () => {
+  it("el cable de la luz izquierda al riel − no pasa por los pines de la luz derecha", () => {
     const cs = cargasPuestas(dos), c = cables(["1,1", "-"]), c2 = cables(["2,1", "-"]);
     expect(pinesTocados(rutas(c)[0]!, cs)).toBeGreaterThan(0); // sin saber de las piezas, va recto y las atraviesa
     expect(pinesTocados(rutas(c, cs)[0]!, cs)).toBe(0);

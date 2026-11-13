@@ -13,8 +13,10 @@ export const PODS_LIMPIOS = 3;
 const NOMBRE: Record<TipoSabotaje, string> = { humo: "humo", enfriamiento: "enfriamiento largo", "sin-pista": "sin pista" };
 /** Aviso al que recibe: «Rival: ¡humo!». */
 export const avisoRecibido = (t: TipoSabotaje) => `Rival: ¡${NOMBRE[t]}!`;
-/** Aviso al atacante: «¡Sabotaje enviado: humo!». */
-export const avisoEnviado = (t: TipoSabotaje) => `¡Sabotaje enviado: ${NOMBRE[t]}!`;
+/** Qué pierde el rival con cada sabotaje (≤ 8 palabras con el aviso): «el BOT pierde la pista». */
+const PIERDE: Record<TipoSabotaje, string> = { humo: "ve humo", enfriamiento: "espera más al fallar", "sin-pista": "pierde la pista" };
+/** Aviso al atacante: «¡Sabotaje enviado: humo!»; con `quien` («el BOT»), lo que pierde: «Sabotaje enviado: el BOT pierde la pista». */
+export const avisoEnviado = (t: TipoSabotaje, quien?: string) => (quien ? `Sabotaje enviado: ${quien} ${PIERDE[t]}.` : `¡Sabotaje enviado: ${NOMBRE[t]}!`);
 /** Cómo contrarrestarlo (se muestra bajo el aviso). */
 export const AYUDA: Record<TipoSabotaje, string> = {
   humo: "Toca el humo 3 veces para limpiarlo",
@@ -40,9 +42,9 @@ export const sinPista = (p: Pantalla, ahora: number) => sabotajeActivo(p, ahora,
 
 export interface Recta { x: number; y: number; w: number; h: number }
 /** Humo sobre la bahía (coordenadas de la escena) y sobre la gaveta (coordenadas del panel). Nunca sobre el CHECK, el HUD ni el multímetro. */
-export const HUMO_BAHIA: Recta = { x: 0, y: 150, w: 360, h: 176 };
-export const HUMO_GAVETA: Recta = { x: 0, y: 140, w: 360, h: 60 }; // gaveta bajo el circuito (GY 168 en taller.ts)
-/** Zona táctil del CHECK y de los botones del multímetro (bajo la gaveta, filaDy 78), en coordenadas del panel. */
-export const CHECK_PANEL: Recta = { x: 30, y: 316, w: 300, h: 48 };
-export const MULTIMETRO_PANEL: Recta[] = [{ x: 10, y: 232, w: 48, h: 48 }, { x: 302, y: 232, w: 48, h: 48 }];
+export const HUMO_BAHIA: Recta = { x: 0, y: 122, w: 360, h: 120 }; // la bahía sube 84 px (taller.ts, SUBE)
+export const HUMO_GAVETA: Recta = { x: 0, y: 168, w: 360, h: 60 }; // gaveta bajo el circuito (GY 196 en taller.ts)
+/** Zona táctil del CHECK y de los botones del multímetro (bajo la gaveta, filaDy 110; CHECK_Y 388), en coordenadas del panel. */
+export const CHECK_PANEL: Recta = { x: 30, y: 364, w: 300, h: 48 };
+export const MULTIMETRO_PANEL: Recta[] = [{ x: 10, y: 264, w: 48, h: 48 }, { x: 302, y: 264, w: 48, h: 48 }];
 export const cruzan = (a: Recta, b: Recta) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

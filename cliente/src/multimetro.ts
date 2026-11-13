@@ -1,6 +1,6 @@
 /**
  * Multímetro del Taller, sin Phaser (se prueba en test/multimetro.test.ts): textos y aguja a partir
- * de la Medida del árbitro. Medir cuesta ~1 s (MEDIR_MS; 3 s en 1v1 y contra el bot, lo fija el árbitro en Medida.medirMs) y no cuenta como «Probar».
+ * de la Medida del árbitro. Medir cuesta ~1 s en todos los modos (MEDIR_MS; manda Medida.medirMs del árbitro) y no cuenta como «Probar».
  * Textos de diseno-taller/prototipo-v3/textos.js (T.medidor, T.ayudas) salvo los marcados.
  */
 import type { Dial, Medida, ModoMedir, Tramo } from "../../spike/src/protocol";
@@ -19,32 +19,32 @@ export const T = {
   // Continuidad = sin tensión y con la pieza fuera del circuito (como con un multímetro real).
   quitaPieza: "Quita la pieza para medir continuidad.",
   quitada: "Pieza quitada. Toca el hueco para medir.",
-  tocaHueco: "Quita la pieza y toca el hueco (o la carga) para medir.",
+  tocaHueco: "Quita la pieza y toca el hueco.",
   huecoVacio: "Hueco vacío: no pasa. Ahí va la pieza.",
-  piezaSuelta: "Pieza suelta, sin tensión: mides solo ella.",
+  piezaSuelta: "Pieza suelta: mides solo ella.",
   midiendo: "Midiendo…",
   desconectada: "Batería desconectada para medir",
-  pasaTexto: "Pasa: la corriente puede cruzar esta pieza.",
-  noPasaTexto: "No pasa: esta pieza está cortada por dentro.",
+  pasaTexto: "Pasa: la corriente cruza la pieza.",
+  noPasaTexto: "No pasa: pieza cortada por dentro.",
   // sin entrada en textos.js: el árbitro necesita la pieza o el montaje puesto para medir.
   // Con gaveta (sin placa) lo que falta es elegir; con placa, colocar y cablear. 
-  sinEleccion: "Elige una opción en la gaveta (abajo) y luego toca la pieza.",
+  sinEleccion: "Elige una opción y toca la pieza.",
   // Reactor: el multímetro no mide amperios. Con el consumo normal, un fusible que corta solo (0,5 A) lee toda la batería en sus bornes.
-  fusibleSano: "Pasa, pero no dice cuánto aguanta. Mide Tensión en el fusible.",
-  fusibleIgual: "Pasa con consumo normal. Mide Ω: I = V ÷ Ω.", // el 1 A y el 3 A leen igual: solo la falla los separa
-  calefactorOhm: "Calefactor: I = V ÷ Ω. El fusible debe aguantar más.",
-  fusibleAyuda: "Toca el fusible o el calefactor. Toda la batería en el fusible = cortó solo.",
-  sinMontaje: "Primero coloca y cablea las piezas, y luego mide.",
-  ledSentido: "Cae casi toda la batería en el LED: el LED no deja pasar, mira su sentido.",
-  ledNoPasa: "No pasa: el LED solo deja pasar la corriente en un sentido, mira el suyo.",
-  divisorToda: "Mides el nodo medio: lo que queda en R2; R1 se lleva el resto.",
-  protegidoToda: "Casi toda la batería cae aquí: se reparte entre el diodo, el LED y la resistencia.",
+  fusibleSano: "Pasa, pero no dice cuánto aguanta.",
+  fusibleIgual: "Aún sin veredicto: pulsa CHECK.", // el 1 A y el 3 A leen igual (sin `dial`): no se dice «bien»; solo la falla los separa
+  calefactorOhm: "Calefactor: I es V/Ω. Aguanta más.",
+  fusibleAyuda: "Toca fusible o calefactor. Toda la batería: cortó solo.",
+  sinMontaje: "Coloca y cablea antes de medir.",
+  ledSentido: "Cae casi toda en el LED: mira su sentido.",
+  ledNoPasa: "No pasa: el LED va en un solo sentido.",
+  divisorToda: "Mides el nodo medio: lo que queda en R2.",
+  protegidoToda: "Cae casi toda: la comparten el diodo, el LED y la resistencia.",
 } as const;
 
 export const TRAMO: Record<Tramo, { etiqueta: string; texto: string }> = {
   nada: { etiqueta: "Nada", texto: "Aquí no cae tensión." },
   parte: { etiqueta: "Parte", texto: "Aquí cae parte de la batería." },
-  toda: { etiqueta: "Toda", texto: "Cae casi toda la batería aquí: el camino está cortado." },
+  toda: { etiqueta: "Toda", texto: "Cae casi toda: el camino está cortado." },
 };
 
 /** Aguja del medidor (−60° a 60°) para la fracción de la batería que cae en el tramo. */
@@ -68,7 +68,7 @@ export const textoMedida = (m: Medida, circuito?: string) => {
 
 /** Aviso mientras el modo está activo y no hay lectura. */
 export const textoModo = (modo: ModoMedir, circuito?: string) =>
-  modo === "continuidad" ? `${T.desconectada}. ${circuito === "cadena" || circuito === "luces" || circuito === "interruptor" || circuito === "placa3" ? T.tocaPieza : T.tocaHueco}`
+  modo === "continuidad" ? `${T.desconectada}. ${circuito === "cadena" || circuito === "diagnostico" || circuito === "luces" || circuito === "interruptor" || circuito === "placa3" ? T.tocaPieza : T.tocaHueco}`
     : circuito === "fusible" || circuito === "fusible3" ? T.fusibleAyuda : T.tocaPieza;
 
 /** Estado de una medición en curso: se muestra cuando pasó MEDIR_MS y llegó la Medida con ese seq. */
@@ -86,6 +86,13 @@ export const TEXTO_LUZ: Record<Luz, string> = { verde: "Verde", ambar: "Ámbar",
 
 /** Dial del árbitro -> luz: correcto verde ✓, poco ámbar !, demasiado rojo ✗; sin zona (la medición no la distingue) gris ?. */
 export const LUZ_DIAL: Record<Dial, Luz> = { correcto: "verde", poco: "ambar", demasiado: "rojo" };
+/**
+ * Aguja a la altura del arco del dial que dice el estado del montaje puesto: verde (centro) = correcto, amarillo (derecha) = poco, rojo (izquierda) = se quema.
+ * Los arcos del dial son fijos: con la aguja por voltaje caía en verde con un LED que se quema y en amarillo con uno correcto.
+ */
+export const ANGULO_LUZ: Partial<Record<Luz, number>> = { verde: 0, ambar: 45, rojo: -45 };
+/** Ángulo de la aguja para una lectura de tensión: por `dial` (estado del montaje que manda el árbitro); sin él (árbitro viejo o lectura que no lo distingue), por voltaje como antes. */
+export const anguloLectura = (m: Medida): number => (m.modo === "tension" && m.dial ? ANGULO_LUZ[LUZ_DIAL[m.dial]] : undefined) ?? anguloTension(m.fraccion ?? 0);
 /** Qué dice cada zona del dial en cada familia: «LED con poca luz», «LED correcto», «LED se quema», «circuito abierto»… */
 const DIAL: Partial<Record<string, Record<Dial, string>>> = {
   led: { poco: "LED con poca luz: llega poca corriente (resistencia muy alta).", correcto: "LED correcto: brilla bien.", demasiado: "LED se quema: llega demasiada corriente (resistencia muy baja)." },

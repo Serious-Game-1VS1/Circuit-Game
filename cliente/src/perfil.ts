@@ -84,7 +84,7 @@ export const cambiarNivel = (_p: Perfil, sel: Nivel): Nivel => (sel < 3 ? sel + 
 
 /** Saludo del menú (ajusta al ancho): primer uso, XP que falta para el siguiente rango y aviso del nivel 2. */
 export function bienvenida(p: Perfil): string {
-  if (!p.partidas && !p.xp) return "Bienvenido al taller. Tu primer pod te espera.";
+  if (!p.partidas && !p.xp) return "Bienvenido al taller.";
   const r = progresoRango(p.xp);
   return `Hola, ${p.alias}. Rango ${r.actual}. ${r.siguiente ? `Te faltan ${r.m - r.n} XP para ${r.siguiente}.` : "Eres de lo mejor del taller."}${p.nivelDesbloqueado === 3 ? " Normal completo." : p.nivelDesbloqueado === 2 ? " Fácil completo." : ""}`;
 }
@@ -106,7 +106,7 @@ export const navesDesbloqueadas = (p: Perfil): number[] => {
 export const mejorNave = (p: Perfil) => Math.max(...navesDesbloqueadas(p));
 
 /** Resumen de Oleadas (lo añade main.ts): pods despachados, mejor racha de llamas, récord y diagnósticos premiados (falla encadenada). */
-export interface ResumenOleada { pods: number; racha: number; record: number; nuevo: boolean; diag?: number }
+export interface ResumenOleada { pods: number; racha: number; record: number; nuevo: boolean; diag?: number; /** Conceptos con fallos, de más a menos («Qué repasar»). */ repasar?: string[] }
 export interface Eventos { oleada?: ResumenOleada; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; nivel2?: boolean; nivel3?: boolean }
 
 export const perfilNuevo = (alias: string): Perfil => ({ alias, xp: 0, partidas: 0, ganadas: 0, pods: 0, limpios: 0, nivelDesbloqueado: 1, insignias: [], tutoriales: [], dominio: {}, records: {}, oleadas: {}, totales: {} });

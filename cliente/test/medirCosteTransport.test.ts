@@ -20,29 +20,30 @@ async function arrancar(tr: ContraBotTransport | PracticaTransport, avanzar: (ms
 }
 
 describe("Jugar solo cobra el tiempo de medir (ContraBotTransport real)", () => {
-  it("3000 / 3750 / 4500 ms, rechaza medir antes de tiempo y reinicia al despachar", async () => {
+  it("1000 ms siempre, sin proxMs, rechaza medir antes de tiempo y no crece al despachar", async () => {
     let t = 1_000;
     const tr = new ContraBotTransport(1, 7, "dificil", { now: () => t, limitMs: 1e9 });
     const a = await arrancar(tr, (ms) => { t += ms; tr.tick(); });
     const pasar = async (ms: number) => { t += ms; tr.tick(); await Promise.resolve(); };
-    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 3000, proxMs: 3750 });
-    await pasar(1000);
+    const m1 = await a.medir();
+    expect(m1).toMatchObject({ t: "medida", medirMs: 1000 });
+    expect(m1).not.toHaveProperty("proxMs");
+    await pasar(500);
     expect(await a.medir()).toMatchObject({ t: "reject", reason: "el multímetro sigue midiendo" });
-    await pasar(2000);
-    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 3750, proxMs: 4500 });
-    await pasar(3750);
-    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 4500 });
-    // despachar: repara todas las zonas y el contador de la zona vuelve a 3000
-    await pasar(4500);
+    await pasar(500);
+    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 1000 });
+    await pasar(1000);
+    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 1000 });
+    await pasar(3000);
     for (const z of a.pod().zonas) {
       tr.send({ t: "test", seq: 90 + z.zona, t0: 0, zone: z.zona, pieza: z.opciones.find((p) => evaluar(z, p) === "correcto") });
       await pasar(7000);
     }
     tr.send({ t: "despachar", seq: 99, t0: 0 });
     await Promise.resolve();
-    expect(a.log.at(-1)?.t).toBe("despachado");
-    await pasar(4500);
-    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 3000 });
+    expect(a.log.some((m) => m.t === "despachado" && m.seq === 99)).toBe(true); // tras él puede llegar la oferta de mejoras (Jugar solo)
+    await pasar(3000);
+    expect(await a.medir()).toMatchObject({ t: "medida", medirMs: 1000 });
     await tr.close();
   });
 });

@@ -5,6 +5,7 @@
 import * as Phaser from "phaser";
 import { colorDe } from "./colores";
 import { infoFusible } from "./colores";
+import { PIEZAS_CODIGO } from "./pixeles";
 import { ANIMACIONES, type Montaje, sprite, SPRITES } from "./sprites";
 import { aPixel, CONSEJOS } from "./vista"; // glifos que la fuente no trae
 
@@ -18,6 +19,7 @@ export const FUENTE_TITULO = "titulo";
  * muestra «Cargando taller… n %» en `y` (la escena se pinta durante su preload).
  */
 export function cargarArte(s: Phaser.Scene, y = 320) {
+  texturasCodigo(s);
   // shortcut: ~180 PNG sueltos (pocos KB en total); si la carga en móvil se nota lenta, empaquetarlos en un atlas.
   s.load.setPath("arte/");
   for (const x of SPRITES) if (!s.textures.exists(x.nombre)) s.load.image(x.nombre, x.archivo);
@@ -55,6 +57,18 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
       if (!s.anims.exists(x.clave)) s.anims.create({ key: x.clave, frames: x.frames.map((key) => ({ key })), frameRate: x.frameRate, repeat: x.repeat });
     }
   });
+}
+
+/** Texturas de las piezas dibujadas por código (pixeles.ts: motor, interruptor, LED quemado, fusibles del nivel 2, batería de 3,7 V): se crean una vez, sin descarga, y valen en todas las escenas. */
+export function texturasCodigo(s: Phaser.Scene) {
+  for (const [nombre, dibujar] of Object.entries(PIEZAS_CODIGO)) {
+    if (s.textures.exists(nombre)) continue;
+    const { w, h, px } = dibujar(), t = s.textures.createCanvas(nombre, w, h)!, ctx = t.getContext(), datos = ctx.createImageData(w, h);
+    px.forEach((c, i) => { if (c >= 0) datos.data.set([(c >> 16) & 255, (c >> 8) & 255, c & 255, 255], i * 4); });
+    ctx.putImageData(datos, 0, 0);
+    t.refresh();
+    t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
 }
 
 const origen = (nombre: string) => sprite(nombre)?.origen ?? { x: 0, y: 0 };
@@ -107,7 +121,10 @@ export function resistenciaBandas(s: Phaser.Scene, x: number, y: number, k: numb
   return g;
 }
 
-/** Nivel 3: fusible por su aspecto. Vidrio 5x20 (corto) o 6,3x32 (largo) con hilo recto (F, rápido) o en zigzag (T, lento); cuchilla de coche del color de sus amperios. Centrado en (x, y). */
+/** Grosor (px de sprite) del hilo de un fusible de vidrio según sus amperios: más amperios, hilo más grueso. */
+const GRUESOR: Record<number, number> = { 0.5: 1, 1: 2, 2: 3, 5: 5, 10: 3, 15: 5, 20: 7 };
+
+/** Nivel 3: fusible por su aspecto. Vidrio 5x20 (corto) o 6,3x32 (largo) con hilo recto fino (F, rápido; tapas con banda roja) o resorte (T, lento; banda azul); cuchilla de coche del color de sus amperios. Centrado en (x, y). */
 export function fusibleGraf(s: Phaser.Scene, x: number, y: number, k: number, id: string) {
   const f = infoFusible(id), g = s.add.graphics();
   if (!f) return g;
@@ -118,12 +135,17 @@ export function fusibleGraf(s: Phaser.Scene, x: number, y: number, k: number, id
     return g;
   }
   const w = f.grande ? 28 : 18, h = f.grande ? 9 : 7, x0 = -w / 2, y0 = -Math.floor(h / 2);
-  px(x0, y0, w, h, 0x7fc4e8); // vidrio
-  px(x0, y0, w, 1, 0xe8f4ff); px(x0, y0 + h - 1, w, 1, 0xe8f4ff);
-  px(x0, y0, 3, h, 0x9aa4c0); px(x0 + w - 3, y0, 3, h, 0x9aa4c0); // tapas
-  const ancho = w - 6, cy = y0 + Math.floor(h / 2);
-  if (f.letra === "F") px(x0 + 3, cy, ancho, 1, 0x4a4a52); // hilo recto: se funde al instante
-  else for (let i = 0; i < ancho; i++) px(x0 + 3 + i, cy + (i % 4 < 2 ? -1 : 1), 1, 1, 0x4a4a52); // hilo en zigzag (resorte): aguanta el arranque
+  px(x0 - 1, y0 - 1, w + 2, h + 2, 0x140f1f); // contorno
+  px(x0, y0, w, h, 0x7cc8ff); px(x0, y0, w, 1, 0xe8fbff); px(x0, y0 + h - 1, w, 1, 0x2f72c4); // vidrio
+  const banda = f.letra === "F" ? 0xe8363c : 0x3e6af0; // la banda de la tapa dice el TIPO (F rojo, T azul), no los amperios
+  px(x0, y0, 1, h, 0x9aa4c0); px(x0 + 1, y0, 2, h, banda); px(x0 + w - 3, y0, 2, h, banda); px(x0 + w - 1, y0, 1, h, 0x9aa4c0); // tapas
+  const ancho = w - 6, t = GRUESOR[f.amperios] ?? 1, arriba = -Math.floor((t - 1) / 2);
+  if (f.letra === "F") { // hilo recto: se funde al instante; más amperios, más grueso
+    for (let j = 0; j < t; j++) px(x0 + 3, arriba + j, ancho, 1, t === 1 ? 0xea7a2c : j === 0 ? 0xffbd73 : j === t - 1 ? 0xa9441a : 0xea7a2c);
+  } else { // T: resorte (3 px de alto) que aguanta el arranque; el trazo también engrosa con los amperios
+    const trazo = Math.ceil(t / 2);
+    for (let i = 0; i < ancho; i++) px(x0 + 3 + i, [0, -1, 0, 1][i % 4]! - Math.floor(trazo / 2), 1, trazo, 0xea7a2c);
+  }
   return g;
 }
 

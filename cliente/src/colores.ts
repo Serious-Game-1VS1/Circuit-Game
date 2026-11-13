@@ -41,3 +41,7 @@ export function infoFusible(id: string): InfoFusible | null {
   const amperios = Number(m[3]), vidrio = m[1] !== "car", letra = vidrio ? (m[2] as "F" | "T") : null;
   return { tipo: vidrio ? "vidrio" : "cuchilla", amperios, grande: m[1] === "6x32", letra, color: vidrio ? null : CUCHILLAS[m[3]!] ?? null, marca: vidrio ? `${letra}${m[3]!.replace(".", ",")}` : "" };
 }
+
+/** Quién es quién en toda la partida: TÚ siempre cian y el rival siempre magenta (HUD, sala, carrera y podio). */
+export const COLOR_TU = 0x7fe0ff, COLOR_RIVAL = 0xff5fd2;
+export const CSS_TU = "#7fe0ff", CSS_RIVAL = "#ff5fd2";

@@ -2,10 +2,12 @@
  * Lógica de pantalla pura (sin Phaser ni red): qué escena y qué textos ve el jugador a partir de
  * los mensajes del árbitro. La prueba vive en test/pantalla.test.ts.
  */
+import type { DificultadBot } from "./contraBot";
 import { BURN_CARD_MS } from "../../spike/src/arbiter/penalties";
 import { PROTOCOL_VERSION, validAlias, type End, type Medida, type Nivel, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje } from "../../spike/src/protocol";
-import { avisoEnviado, avisoRecibido } from "./sabotaje";
-import { NOMBRE_ZONA, vistaDeVeredicto, type Vista } from "./vista";
+import { avisoRecibido } from "./sabotaje";
+import { nombreZona } from "./pestanas";
+import { vistaDeVeredicto, type Vista } from "./vista";
 
 /** "carrera" y "podio": fin normal con carrera final; "fin": partida anulada (o árbitro sin carrera). */
 export type Fase = "entrar" | "sala" | "cuenta" | "taller" | "carrera" | "podio" | "fin";
@@ -42,6 +44,8 @@ export interface Pantalla {
   eco?: { n: number; tipo: EcoTipo };
   /** Pods limpios seguidos (0-3) según el árbitro: al tercero ganas un sabotaje. */
   limpios: number;
+  /** Pods limpios que pide el sabotaje (Snapshot.sabotajeLimpios: 2 con mejoras en duelo); sin él, PODS_LIMPIOS. */
+  limpiosMeta?: number;
   /** Sabotaje que sufres: `hasta` = hora local en que acaba; `n` cuenta los recibidos para que la escena lo muestre una vez. */
   sabotaje?: { tipo: TipoSabotaje; hasta: number; n: number };
   /** Sabotaje que enviaste (solo avisa; `n` cuenta los enviados). */
@@ -94,7 +98,7 @@ export function inicial(): Pantalla {
 }
 
 /** Nombres de las zonas aún sin reparar, separados por comas ("" si no falta ninguna). */
-export const faltan = (pod: PodView | undefined): string => pod?.zonas.filter((z) => !z.reparada).map((z) => NOMBRE_ZONA[z.nombre]).join(", ") ?? "";
+export const faltan = (pod: PodView | undefined): string => pod?.zonas.filter((z) => !z.reparada).map((z) => nombreZona(pod, z).replace("Diagnóst.", "Diagnóstico")).join(", ") ?? ""; // el rótulo corto de la pestaña no va en la frase
 
 export const despachable = (p: Pantalla | undefined): boolean => 
   !!p && p.fase === "taller" && !p.despachando && !!p.pod?.zonas.every((z) => z.reparada);
@@ -120,15 +124,19 @@ export function validarEntrada(codigo: string, alias: string): string | null {
   return null;
 }
 
-const ESTADO: Record<RivalView["estado"], string> = { reparando: "reparando", penalizado: "enfriando", "sin-conexion": "sin conexión" };
-export const textoRival = (r: RivalView | null, total = 5) => (r ? `${r.alias}: ${r.despachados}/${total} pods · ${ESTADO[r.estado]}` : "Rival: —");
+const BOT: Record<DificultadBot, string> = { facil: "SUAVE", normal: "MEDIO", dificil: "DURO" };
+/** Nombre del rival en el HUD: «BOT SUAVE/MEDIO/DURO» al jugar solo; su alias en línea. */
+export const nombreRival = (r: RivalView | null, bot: DificultadBot | null = null) => (bot ? `BOT ${BOT[bot]}` : r?.alias ?? "RIVAL").toUpperCase();
+/** Marcador del HUD (pods despachados): «TÚ 2/5» y «ANA 1/5». */
+export const textoTu = (n: number, total = 5) => `TÚ ${n}/${total}`;
+export const textoRival = (r: RivalView | null, total = 5, bot: DificultadBot | null = null) => `${nombreRival(r, bot)} ${r?.despachados ?? 0}/${total}`;
 
 const segundos = (ms: number) => Math.ceil(ms / 1000);
 export function textoRechazo(reason: string, waitMs: number, detalle?: string): string {
   if (detalle) return detalle; // el árbitro ya explica la causa; `reason` queda para los clientes viejos
   if (reason === "enfriamiento") return `Espera ${segundos(waitMs)} s y vuelve a probar`;
   if (reason === "quemada") return `Pieza quemada: espera ${segundos(waitMs)} s`;
-  if (reason === "sin-cambios") return "No cambiaste nada. Cambia una pieza o un cable y prueba.";
+  if (reason === "sin-cambios") return "Nada cambió. Cambia una pieza o un cable.";
   return reason.charAt(0).toUpperCase() + reason.slice(1);
 }
 
@@ -175,7 +183,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     case "lobby": return { ...p, jugadores: m.players, fase: p.fase === "cuenta" ? "sala" : p.fase };
     case "countdown": return { ...p, fase: "cuenta", cuenta: m.n };
     case "start": return {
-      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, demo: m.demo ?? false, practica: m.practica ?? false, oleadas: m.oleadas ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, limpios: m.limpios ?? 0, pod: m.pod, rival: m.rival, medirBase: m.medirBase, proxMedir: m.proxMedir ?? {},
+      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, demo: m.demo ?? false, practica: m.practica ?? false, oleadas: m.oleadas ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, limpios: m.limpios ?? 0, limpiosMeta: m.sabotajeLimpios, pod: m.pod, rival: m.rival, medirBase: m.medirBase, proxMedir: m.proxMedir ?? {},
       sabotaje: m.sabotaje && { tipo: m.sabotaje.tipo, hasta: ahora + m.sabotaje.ms, n: (p.sabotaje?.n ?? 0) + 1 }, enviado: undefined,
       despachando: false, vistas: {}, tarjeta: null, terminaEn: ahora + m.restanteMs, end: undefined,
     };
@@ -196,13 +204,13 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
         quemadas: p.quemadas + Number(!m.escudo && (m.veredicto === "se quema" || m.veredicto === "corto")),
         vistas: m.hayMas ? otras : { ...p.vistas, [m.zona]: vista },
         tarjeta: vista.quemado || vista.cortocircuito ? { zona: m.zona, hasta: ahora + Math.max(BURN_CARD_MS, m.waitMs) } : p.tarjeta,
-        aviso: m.hayMas ? `¡Hay más! ${NOMBRE_ZONA[m.pod.zonas.find((z) => z.zona === m.zona)!.nombre]} tiene otra falla: mide y elige de nuevo` : listo ? "¡Pod reparado! Pulsa Despachar" : m.veredicto === "correcto" && falta ? `${vista.mensaje} Falta reparar: ${falta}` : m.waitMs ? `${vista.mensaje} · espera ${segundos(m.waitMs)} s` : vista.mensaje,
+        aviso: m.hayMas ? `¡Hay más! ${nombreZona(m.pod, m.pod.zonas.find((z) => z.zona === m.zona)!)} tiene otra falla.` : listo ? "¡Pod reparado!" : m.veredicto === "correcto" && falta ? `${vista.mensaje} Falta reparar: ${falta}` : m.waitMs ? `${vista.mensaje} · espera ${segundos(m.waitMs)} s` : vista.mensaje,
       };
     }
     // El contador sube solo aquí: cuando el árbitro confirma el despacho.
     case "despachado": return {
       ...p, despachados: m.despachados, pod: m.pod, despachando: false, vistas: {}, tarjeta: null, limpios: m.limpios ?? p.limpios, proxMedir: {},
-      aviso: m.enviado ? `¡Pod despachado! ${avisoEnviado(m.enviado)}` : "¡Pod despachado!",
+      aviso: "¡Pod despachado!", // el sabotaje enviado ya sale en su cartel: un solo texto
       ...(m.enviado && { enviado: { tipo: m.enviado, hasta: ahora + ENVIADO_MS, n: (p.enviado?.n ?? 0) + 1 }, eco: { n: (p.eco?.n ?? 0) + 1, tipo: "ataque" as const } }),
     };
     case "sabotaje": return {

@@ -239,7 +239,7 @@ describe("mini-tutoriales completados", () => {
 describe("bienvenida del menú", () => {
   it("primer uso, con partidas y con nivel 2", async () => {
     const { bienvenida, perfilNuevo } = await import("../src/perfil");
-    expect(bienvenida(perfilNuevo("ana"))).toBe("Bienvenido al taller. Tu primer pod te espera.");
+    expect(bienvenida(perfilNuevo("ana"))).toBe("Bienvenido al taller.");
     const p = { ...perfilNuevo("ana"), partidas: 2, xp: 180 };
     expect(bienvenida(p)).toBe("Hola, ana. Rango Aprendiz. Te faltan 120 XP para Técnico.");
     expect(bienvenida({ ...p, nivelDesbloqueado: 2 })).toContain("Fácil completo.");

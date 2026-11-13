@@ -26,7 +26,7 @@ export const CODIGOS: Record<number, string[]> = {
 const VALORES = [100, 220, 470, 1000];
 const ohm = (r: number) => `${r} Ω`;
 const bandasTxt = (r: number) => CODIGOS[r]!.join("-").replace(/marron/g, "marrón");
-const num = (v: number) => String(v).replace(".", ",");
+const num = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ","); // redondeo: 3,7 − 2 daba 1,7000000000000002
 
 const rng = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -38,7 +38,8 @@ function armar(r: () => number, tipo: Puerta["tipo"], pregunta: string, ok: stri
 }
 
 const BATS = [9, 6, 3.7];
-const VAR1 = ["r-valor", "valor-r", "bateria"] as const;
+// Ningún enunciado trae la respuesta: cada uno pide un paso (leer bandas, restar el LED, V = I·R, serie/paralelo, divisor). Distintos del pretest/postest.
+const VAR1 = ["r-valor", "valor-r", "bateria", "ohm"] as const;
 const VAR2 = [...VAR1, "serie", "paralelo", "mitad", "dos-tercios"] as const;
 type Var = (typeof VAR2)[number];
 
@@ -50,20 +51,26 @@ function construir(v: Var, r: () => number): Puerta {
       return armar(r, "resistencia", "¿Qué valor tiene esta resistencia?", ohm(R), otras.map(ohm), `${bandasTxt(R)} es ${ohm(R)}.`, { bandas: CODIGOS[R]! });
     case "valor-r":
       return armar(r, "resistencia", `¿Qué bandas tiene la de ${ohm(R)}?`, bandasTxt(R), otras.map(bandasTxt), `${ohm(R)} se lee ${bandasTxt(R)}.`);
-    case "bateria":
-      return armar(r, "tension", `¿Qué marca el multímetro en una batería de ${num(V)} V?`, `${num(V)} V`,
-        ["0 V", `${num(V * 2)} V`, `${num(V / 2)} V`], `Sin carga, la batería marca sus ${num(V)} V.`);
+    case "bateria": // el LED se queda ~2 V; el resto cae en la resistencia (distractores: olvidar el LED, dar la del LED, sumar)
+      return armar(r, "tension", `Batería de ${num(V)} V y LED. ¿Voltios en la resistencia?`, `${num(V - 2)} V`,
+        [`${num(V)} V`, "2 V", `${num(V + 2)} V`], `El LED se queda 2 V: ${num(V)} − 2 da ${num(V - 2)} V.`);
+    case "ohm": { // V = I·R con 10 o 20 mA (rango del LED); distractores: mA sin pasar a A (×10, ÷10)
+      const I = r() < 0.5 ? 10 : 20, v = (R * I) / 1000;
+      return armar(r, "tension", `Pasan ${I} mA por ${ohm(R)}. ¿Voltios en ella?`, `${num(v)} V`,
+        [`${num(v * 10)} V`, `${num(v / 10)} V`], `V es I por R: 0,0${I / 10} A × ${R} da ${num(v)} V.`);
+    }
     case "serie":
-      return armar(r, "resistencia", "Dos de 220 Ω en serie. ¿Cuánto suman?", "440 Ω", ["110 Ω", "220 Ω", "660 Ω"], "En serie se suman: 220 + 220 = 440 Ω.");
+      return armar(r, "resistencia", `Dos de ${ohm(R)} en serie. ¿Resistencia total?`, ohm(2 * R), [ohm(R), ohm(R / 2), ohm(4 * R)], `En serie se suman: ${R} + ${R} da ${ohm(2 * R)}.`);
     case "paralelo":
-      return armar(r, "resistencia", "Dos de 220 Ω en paralelo. ¿Cuánto dan?", "110 Ω", ["440 Ω", "220 Ω", "55 Ω"], "En paralelo, dos iguales dan la mitad: 110 Ω.");
+      return armar(r, "resistencia", `Dos de ${ohm(R)} en paralelo. ¿Resistencia total?`, ohm(R / 2), [ohm(2 * R), ohm(R), ohm(R / 4)], `En paralelo, dos iguales dan la mitad: ${ohm(R / 2)}.`);
     case "mitad":
-      return armar(r, "tension", `Divisor con R1 = R2 y ${num(V)} V. ¿Cuánto marca al medio?`, `${num(V / 2)} V`,
-        [`${num(V)} V`, "0 V", `${num(V / 4)} V`], `Con R1 = R2 la salida es la mitad: ${num(V / 2)} V.`);
-    case "dos-tercios": { // R2 = 2·R1 se queda con 2/3 de la batería (9 V -> 6 V; 6 V -> 4 V)
-      const B = r() < 0.5 ? 9 : 6, s = (B * 2) / 3;
-      return armar(r, "tension", `Divisor con ${B} V y R2 el doble de R1. ¿Cuánto cae en R2?`, `${num(s)} V`,
-        [`${num(B / 2)} V`, `${num(B / 3)} V`, `${num(B)} V`], `R2 se queda 2 de 3 partes: ${num(s)} V.`);
+      // «igual a» y no «=»: la fuente pixel no tiene «=» y aPixel lo cambia por «:» («R1: R2» parecía una razón)
+      return armar(r, "tension", `Divisor con R1 igual a R2 y ${num(V)} V. ¿Cuánto marca al medio?`, `${num(V / 2)} V`,
+        [`${num(V)} V`, "0 V", `${num(V / 4)} V`], `Con R1 igual a R2 la salida es la mitad: ${num(V / 2)} V.`);
+    case "dos-tercios": { // R1 = 2·R2: R2 se queda 1/3 (9 V -> 3 V; 6 V -> 2 V). Al revés que el pretest; distractores: invertir, «mitad», toda
+      const B = r() < 0.5 ? 9 : 6, s = B / 3;
+      return armar(r, "tension", `Divisor de ${B} V; R1 es el doble de R2. ¿Voltios en R2?`, `${num(s)} V`,
+        [`${num(B - s)} V`, `${num(B / 2)} V`, `${num(B)} V`], `R2 es 1 de 3 partes: ${num(s)} V.`);
     }
   }
 }
@@ -141,7 +148,7 @@ export function mostrarPuerta(s: Phaser.Scene, p: Puerta, onFin: (acierto: boole
     sonar("clic");
     botones[i]!.setTint(ok ? 0x8fe3a0 : 0xe57373);
     botones[p.correcta]!.setTint(0x8fe3a0);
-    txt(470, ok ? "¡CORRECTO! +XP" : "CASI", 3, ok ? 0x8fe3a0 : 0xe57373);
+    txt(470, ok ? "¡CORRECTO! +XP" : "NO ES ESA", 3, ok ? 0x8fe3a0 : 0xe57373); // antes «CASI» con cualquier error
     txt(510, p.explicacion, 2);
     window.clearTimeout(tCierre);
     tCierre = window.setTimeout(() => cierre(ok), LEER_MS);

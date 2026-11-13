@@ -13,9 +13,11 @@ import type { Nivel } from "../../spike/src/protocol";
 import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, mejorNave, registrarOleada, registrarTotal, resultadoDe } from "./perfil";
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { MEJORAS } from "./mejoras";
+import { repasar } from "./dominio";
 import { menu } from "./inicio";
 import { Intro } from "./intro";
 import { MAX_LLAMAS } from "./progreso";
+import { CSS_RIVAL, CSS_TU } from "./colores";
 
 const W = 360, H = 640; // diseño vertical; Scale.FIT lo ajusta a cualquier pantalla
 const ESCENA: Record<Fase, string> = { entrar: "Entrar", sala: "Sala", cuenta: "Cuenta", taller: "Taller", carrera: "Carrera", podio: "Podio", fin: "Fin" };
@@ -52,13 +54,13 @@ class Entrar extends Base {
     this.ui = menu(this, net);
     this.pintar(net.estado);
     const g = tomarPendiente(); // práctica recién terminada
-    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel, false, g.otra!.oleadas))); }
+    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel, false, g.otra!.oleadas))); } // «OTRA VEZ»: misma práctica y nivel, semilla nueva
   }
   pintar(p: Pantalla) { this.ui?.pintar(p); }
 }
 
 class Sala extends Base {
-  private lista!: Phaser.GameObjects.Text;
+  private lista!: Phaser.GameObjects.Text[];
   private listo!: Phaser.GameObjects.Text;
   private version!: Phaser.GameObjects.Text;
   constructor() { super("Sala"); }
@@ -82,7 +84,7 @@ class Sala extends Base {
     if (compartible) btn(W / 2 + 80, 148, "COMPARTIR", false, () => {
       try { void navigator.share({ text: textoCompartir(location.href, net.codigo) }).catch(() => {}); } catch { /* sin compartir */ }
     });
-    this.lista = texto(this, W / 2, 290, "", 20);
+    this.lista = [texto(this, W / 2, 280, "", 20, CSS_TU), texto(this, W / 2, 350, "", 20, CSS_RIVAL)]; // tú (cian) arriba, el rival (magenta) abajo
     this.listo = boton(this, W / 2, 520, "Listo", W - 32, "#3bb273", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive().setBackgroundColor("#232a44"); });
     this.version = this.add.text(W / 2, 550, "", { fontSize: "12px", color: "#e0a43c", align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
     boton(this, W / 2, 594, "Salir", W - 32, "#3a4466", () => void net.salir());
@@ -94,8 +96,9 @@ class Sala extends Base {
     this.pintar(net.estado);
   }
   pintar(p: Pantalla) {
-    const filas = p.jugadores.map((j) => `${j.alias}${j.station === p.station ? " (tú)" : ""}  ${j.ready ? "✔ listo" : "…"}`);
-    this.lista.setText([...filas, ...(p.jugadores.length < 2 ? ["Esperando al rival…"] : [])].join("\n\n"));
+    const yoJ = p.jugadores.find((j) => j.station === p.station), rivalJ = p.jugadores.find((j) => j.station !== p.station);
+    const fila = (rotulo: string, j?: { alias: string; ready: boolean }) => (j ? `${rotulo}: ${j.alias}\n${j.ready ? "✔ listo" : "…"}` : `${rotulo}: esperando…`);
+    this.lista[0]!.setText(fila("TÚ", yoJ)); this.lista[1]!.setText(fila("RIVAL", rivalJ));
     // El botón sigue al árbitro: si te desmarca (el rival se fue o reconectaste) vuelve a «Listo».
     this.version.setText(p.versionAviso ?? "");
     const yo = p.jugadores.find((j) => j.station === p.station);
@@ -158,7 +161,7 @@ net.onCambio = (p) => {
       const perfil = total?.perfil ?? oleada?.perfil ?? aplicado.perfil;
       guardarPerfil(perfil);
       const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: mejorNave(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: net.usadas.map((m) => MEJORAS[m].tag).join(" ") };
-      const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos } }) };
+      const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos, repasar: repasar(net.dominio) } }) };
       guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel, oleadas: anterior.oleadas } : undefined, fantasma ?? undefined);
     }
   }

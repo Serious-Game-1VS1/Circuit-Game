@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoVivo, checkActivo, despachable, textoCheck, faltan, inicial, textoRechazo, pistaDemo, tarjetaVisible, reducir, reloj, textoFin, textoRival, validarEntrada } from "../src/pantalla";
+import { avisoVivo, checkActivo, despachable, textoCheck, faltan, inicial, textoRechazo, pistaDemo, tarjetaVisible, reducir, reloj, textoFin, textoRival, textoTu, validarEntrada } from "../src/pantalla";
 import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../../spike/src/protocol";
 import { vistaDeVeredicto } from "../src/vista";
 import { eventosDe } from "../src/audio";
@@ -56,9 +56,10 @@ describe("lógica de pantalla", () => {
   });
 
   it("texto del rival sin piezas ni soluciones", () => {
-    expect(textoRival({ alias: "beto", despachados: 2, estado: "sin-conexion" })).toBe("beto: 2/5 pods · sin conexión");
-    expect(textoRival({ alias: "beto", despachados: 2, estado: "penalizado" })).toBe("beto: 2/5 pods · enfriando");
-    expect(textoRival(null)).toBe("Rival: —");
+    expect(textoRival({ alias: "beto", despachados: 2, estado: "sin-conexion" })).toBe("BETO 2/5");
+    expect(textoRival({ alias: "beto", despachados: 2, estado: "penalizado" }, 5, "dificil")).toBe("BOT DURO 2/5");
+    expect(textoRival(null)).toBe("RIVAL 0/5");
+    expect(textoTu(3)).toBe("TÚ 3/5");
   });
   it("avisa en cuanto el rival termina primero (no en práctica ni si ya terminaste)", () => {
     const rival = (n: number): ServerMsg => ({ t: "rival", alias: "beto", despachados: n, estado: "reparando" });
@@ -110,7 +111,7 @@ describe("lógica de pantalla", () => {
 
   it("pieza quemada: mensaje según el circuito y tarjeta de al menos 3 s solo en esa zona", () => {
     const p = reducir(taller, { t: "result", seq: 1, t0: 0, zona: 0, veredicto: "se quema", waitMs: 4000, despachados: 1, pod }, 0);
-    expect(p.vistas[0]).toMatchObject({ quemado: true, mensaje: "¡El LED se quemó! Frenaste muy poco. Espera y prueba una que frene más." });
+    expect(p.vistas[0]).toMatchObject({ quemado: true, mensaje: "¡El LED se quemó! Prueba una que frene más." });
     expect(tarjetaVisible(p, 0, 3000)).toBe(true);
     expect(tarjetaVisible(p, 3, 1000)).toBe(false);
     expect(tarjetaVisible(p, 0, 4000)).toBe(false);
@@ -120,13 +121,13 @@ describe("lógica de pantalla", () => {
     const pod2 = { ...pod, zonas: pod.zonas.map((z) => ({ ...z, reparada: false })) };
     const bien = { ...pod2, zonas: [{ ...pod2.zonas[0]!, reparada: true }, pod2.zonas[1]!] };
     const p = reducir(taller, { t: "result", seq: 1, t0: 0, zona: 0, veredicto: "correcto", waitMs: 0, despachados: 1, pod: bien }, 0);
-    expect(p.aviso).toBe("¡Correcto! Falta reparar: Reactor");
-    expect(faltan(pod2)).toBe("Radar, Reactor");
+    expect(p.aviso).toBe("¡Correcto! Falta reparar: Fusible"); // se nombra la mecánica, no «Reactor»
+    expect(faltan(pod2)).toBe("LED, Fusible");
     expect(faltan(undefined)).toBe("");
   });
 
   it("rechazo sin cambios con dirección", () => {
-    expect(textoRechazo("sin-cambios", 0)).toBe("No cambiaste nada. Cambia una pieza o un cable y prueba.");
+    expect(textoRechazo("sin-cambios", 0)).toBe("Nada cambió. Cambia una pieza o un cable.");
     expect(textoRechazo("enfriamiento", 3000, "Esa zona ya está reparada.")).toBe("Esa zona ya está reparada.");
   });
 
@@ -134,7 +135,7 @@ describe("lógica de pantalla", () => {
     expect(despachable(taller)).toBe(false);
     const hecho = { ...pod, zonas: pod.zonas.map((z) => ({ ...z, reparada: true })) };
     const p = reducir(taller, { t: "result", seq: 1, t0: 0, zona: 0, veredicto: "correcto", waitMs: 0, despachados: 1, pod: hecho }, 0);
-    expect(p).toMatchObject({ despachados: 1, aviso: "¡Pod reparado! Pulsa Despachar" });
+    expect(p).toMatchObject({ despachados: 1, aviso: "¡Pod reparado!" });
     expect(despachable(p)).toBe(true);
     expect(despachable({ ...p, despachando: true })).toBe(false); // sin doble envío mientras espera
     const sig = { numero: 3, zonas: [{ ...pod.zonas[0]!, zona: 1, nombre: "cabina" as const, circuito: "cabina" as const }] };
@@ -186,14 +187,14 @@ describe("falla encadenada (Oleadas)", () => {
     const p = reducir(antes, result(segunda, true), 0);
     expect(p.vistas).toEqual({});
     expect(p.pod?.zonas[0]).toMatchObject({ volts: 9, reparada: false });
-    expect(p.aviso).toMatch(/^¡Hay más! Radar tiene otra falla/);
+    expect(p.aviso).toMatch(/^¡Hay más! LED tiene otra falla/);
     expect(despachable(p)).toBe(false);
   });
 
   it("sin hayMas un acierto sigue siendo un acierto normal", () => {
     const p = reducir(antes, result({ numero: 7, zonas: [zona(true, 4.5)] }), 0);
     expect(p.vistas[0]).toBeDefined();
-    expect(p.aviso).toMatch(/Despachar/);
+    expect(p.aviso).toMatch(/Pod reparado/);
   });
 
   it("suena como «correcto» y no como rechazo", () => {

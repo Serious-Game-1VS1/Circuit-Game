@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluar, PIEZAS } from "../../spike/src/engine/pods";
 import type { Circuito, Verdict } from "../../spike/src/protocol";
-import { aPixel, botonesGaveta, conHueco, GAVETA, pestanas, CARTEL, LEYENDA_ZONAS, reparadas, retrasoCola, RETO, textoOpcion, textoVolts, vistaDeVeredicto } from "../src/vista";
+import { aPixel, botonesGaveta, conHueco, GAVETA, pestanas, CARTEL, LEYENDA_ZONAS, reparadas, retrasoCola, RETO, rotuloConsumo, textoOpcion, textoVolts, vistaDeVeredicto } from "../src/vista";
 
 const CIRCUITOS: Circuito[] = ["led", "cabina", "luces", "interruptor", "fusible"];
 const VEREDICTOS: Verdict[] = ["poco", "correcto", "demasiado", "se quema", "corto"];
@@ -73,7 +73,8 @@ describe("claridad del Taller", () => {
 describe("aPixel", () => {
   it("cambia los glifos que la fuente pixel no dibuja", () => {
     expect(aPixel("el riel + y el riel − hará corto")).toBe("el riel + y el riel - hará corto");
-    expect(aPixel("Elige un fusible (A = lo que aguanta)")).toBe("Elige un fusible (A: lo que aguanta)");
+    expect(aPixel("Elige un fusible (A = lo que aguanta)")).toBe("Elige un fusible (A es lo que aguanta)");
+    expect(aPixel("I = V ÷ Ω")).toBe("I es V/Ω"); // la fuente no trae «=» ni «÷»
   });
 });
 
@@ -113,3 +114,22 @@ describe("hueco rojo con «?»", () => {
   });
 });
 
+describe("rótulo de consumo de los pods de fusible", () => {
+  const z = (circuito: Circuito, volts: number, fija?: string) => ({ zona: 0, nombre: "reactor" as const, circuito, volts, opciones: [], reparada: false, ...(fija && { fija }) });
+  it("nivel 2: consumo y corriente en falla del calefactor (9 V); nunca el fusible correcto", () => {
+    const t = rotuloConsumo(z("fusible", 9));
+    expect(t).toBe("Normal 0,7 A · Falla 2,5 A");
+  });
+  it("nivel 3: el consumo impreso más la falla (1,3 ×); motor con arranque igual", () => {
+    expect(rotuloConsumo(z("fusible3", 12, "Consumo 0,9 A"))).toBe("Normal 0,9 A · Falla 1,2 A");
+    expect(rotuloConsumo(z("fusible3", 12, "Motor 1,8 A"))).toBe("Motor 1,8 A · Falla 2,3 A");
+    expect(rotuloConsumo(z("fusible3", 12, "Consumo 6,75 A"))).toBe("Normal 6,75 A · Falla 8,8 A");
+  });
+  it("las demás mecánicas no llevan rótulo", () => {
+    for (const c of ["led", "interruptor", "cadena", "placa3"] as const) expect(rotuloConsumo(z(c, 9, "R1 470 Ω"))).toBe("");
+  });
+  it("veredictos del LED: cortos (≤ 10 palabras) y con una sola frase de causa", () => {
+    for (const c of ["led", "cabina", "luces", "interruptor", "invertido", "abierto", "combinar", "divisor", "protegido", "cadena", "fusible3", "placa3", "fusible"] as const)
+      for (const l of ["poco", "demasiado", "se quema"] as const) expect(vistaDeVeredicto(l, c).mensaje.split(/s+/).length, `${c} ${l}`).toBeLessThanOrEqual(10);
+  });
+});

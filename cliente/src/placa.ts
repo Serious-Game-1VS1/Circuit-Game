@@ -129,14 +129,22 @@ const muestras = (r: P2[]): P2[] => r.slice(0, -1).flatMap((p, i) => {
   return Array.from({ length: n }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n }));
 }).concat(r.slice(-1));
 
-// Un cable se toca a ≤ 22 px de su ruta (objetivo de 44 px) y lejos de sus extremos (allí manda la casilla).
+/** Punto a mitad de largo de una ruta (ahí va el botón X del cable seleccionado). */
+export function medioRuta(r: P2[]): P2 {
+  const tramos = r.slice(0, -1).map((p, i) => ({ p, q: r[i + 1]!, l: Math.hypot(r[i + 1]!.x - p.x, r[i + 1]!.y - p.y) }));
+  let falta = tramos.reduce((s, t) => s + t.l, 0) / 2;
+  for (const { p, q, l } of tramos) { if (falta <= l && l > 0) return { x: p.x + ((q.x - p.x) * falta) / l, y: p.y + ((q.y - p.y) * falta) / l }; falta -= l; }
+  return r[0]!;
+}
+
+// Un cable se toca a ≤ 22 px de su ruta (objetivo de 44 px), también cerca de sus extremos: solo a < 16 px (el aro del borne) manda la casilla.
 /** Índice del cable bajo (x, y), o -1. */
 export function cableEn(cables: Cable[], x: number, y: number, cargas: Carga[] = []): number {
   let mejor = -1, dMin = 22;
   rutas(cables, cargas).forEach((r, i) => {
-    const ini = r[0]!, fin = r.at(-1)!;
+    const c = cables[i]!, ext = [c.a.includes(",") ? coord(c.a) : r[0]!, c.b.includes(",") ? coord(c.b) : r.at(-1)!]; // el aro del borne (o la punta en el riel)
+    if (ext.some((e) => Math.hypot(x - e.x, y - e.y) < 16)) return; // el toque cae en el aro: manda el borne
     for (const p of muestras(r)) {
-      if (Math.hypot(p.x - ini.x, p.y - ini.y) < 26 || Math.hypot(p.x - fin.x, p.y - fin.y) < 26) continue;
       const d = Math.hypot(p.x - x, p.y - y);
       if (d <= dMin) { dMin = d; mejor = i; }
     }
@@ -144,10 +152,10 @@ export function cableEn(cables: Cable[], x: number, y: number, cargas: Carga[] =
   return mejor;
 }
 
-/** Cable que quita un toque en (x, y), o -1: cerca del centro de una casilla manda la casilla (un cable puede pasar por encima). */
+/** Cable que selecciona un toque en (x, y), o -1: cerca del centro de un BORNE manda el borne (de él nace un cable); sobre una casilla sin pieza manda el cable. */
 export function cableTocado(cables: Cable[], x: number, y: number, cargas: Carga[] = []): number {
   const p = puntoEn(x, y);
-  if (p && p.includes(",") && Math.hypot(coord(p).x - x, coord(p).y - y) < 18) return -1;
+  if (p && p.includes(",") && cargas.some((k) => k.a === p || k.b === p) && Math.hypot(coord(p).x - x, coord(p).y - y) < 18) return -1;
   return cableEn(cables, x, y, cargas);
 }
 
@@ -168,8 +176,8 @@ export function ponerCable(cables: Cable[], a: Punto, b: Punto): Cable[] | null 
 }
 /** Por qué no sirve un cable de a a b (para decirlo al jugador). */
 export const motivoCableNoValido = (cables: Cable[], a: Punto, b: Punto) =>
-  a === b ? "Ese es el mismo punto: une un punto amarillo con un carril u otra pieza."
-    : cables.some((k) => (k.a === a && k.b === b) || (k.a === b && k.b === a)) ? "Esos dos puntos ya tienen cable: toca el cable para quitarlo o une otro par."
+  a === b ? "Es el mismo punto: elige otro."
+    : cables.some((k) => (k.a === a && k.b === b) || (k.a === b && k.b === a)) ? "Esos puntos ya tienen cable. Tócalo y pulsa X."
     : "Une un punto amarillo con un carril.";
 export const quitarCable = (cables: Cable[], i: number) => cables.filter((_, k) => k !== i);
 
@@ -249,23 +257,30 @@ export function montaje(cables: Cable[], cargas: Carga[] = CARGAS): "serie" | "p
 }
 
 // ---- Mensajes específicos del cableado (solo texto: no cambian qué circuitos valen) ----
-const NOMBRES: Record<"luces" | "interruptor", [string, string]> = { luces: ["la luz 1", "la luz 2"], interruptor: ["el motor", "el interruptor"] };
+const NOMBRES_INTERRUPTOR = ["el motor", "el interruptor"];
 const mayus = (t: string) => t[0]!.toUpperCase() + t.slice(1);
-/** Piezas sin colocar en la placa, con su nombre («Falta colocar: la luz 2.»); null si ya están todas. */
+/** Nombre de una pieza de la placa: motor e interruptor son distintos; las dos luces no llevan número, se nombran por dónde están («la luz izquierda»). */
+function nombreDe(k: Carga, circuito: Circuito, cargas: Carga[]): string {
+  if (circuito === "interruptor") return NOMBRES_INTERRUPTOR[CARGAS.findIndex((x) => x.punto === k.punto)]!;
+  const otra = cargas.find((x) => x.punto !== k.punto);
+  if (!otra) return "la luz";
+  if (otra.col !== k.col) return k.col < otra.col ? "la luz izquierda" : "la luz derecha";
+  return fc(k.a)[0] < fc(otra.a)[0] ? "la luz de arriba" : "la luz de abajo";
+}
+/** Piezas sin colocar en la placa, con su nombre («Falta colocar: las dos luces.»); null si ya están todas. */
 export function faltaColocar(puestas: Puestas, circuito: Circuito): string | null {
-  const nombres = NOMBRES[circuito === "interruptor" ? "interruptor" : "luces"];
-  const faltan = CARGAS.flatMap((k, i) => (puestas[k.punto] ? [] : [nombres[i]!]));
-  return faltan.length ? `Falta colocar: ${faltan.join(" y ")}.` : null;
+  const faltan = CARGAS.flatMap((k, i) => (puestas[k.punto] ? [] : [circuito === "interruptor" ? NOMBRES_INTERRUPTOR[i]! : "luz"]));
+  if (!faltan.length) return null;
+  return `Falta colocar: ${circuito === "interruptor" ? faltan.join(" y ") : faltan.length === 2 ? "las dos luces" : "una luz"}.`;
 }
 /** Cómo nombrar un punto: riel, punto superior/inferior de una pieza, o casilla libre. */
 export function etiquetaPunto(circuito: Circuito, p: Punto, cargas: Carga[] = CARGAS): string {
   if (p === "+") return "el riel +";
   if (p === "-") return "el riel −";
-  const nombres = NOMBRES[circuito === "interruptor" ? "interruptor" : "luces"];
   for (const k of cargas) {
-    const n = nombres[CARGAS.findIndex((x) => x.punto === k.punto)]!;
-    if (p === k.a) return `el punto superior (${n.replace(/^(el|la) /, "")})`;
-    if (p === k.b) return `el punto inferior (${n.replace(/^(el|la) /, "")})`;
+    const n = nombreDe(k, circuito, cargas).replace(/^(el|la) /, "");
+    if (p === k.a) return `el punto superior (${n})`;
+    if (p === k.b) return `el punto inferior (${n})`;
   }
   return "una casilla libre";
 }
@@ -276,18 +291,17 @@ export function cableDelCorto(cables: Cable[]): Cable | null {
   return cables.find((_, i) => !unen(quitarCable(cables, i))) ?? cables[0] ?? null;
 }
 export const textoCorto = (c: Cable, circuito: Circuito, cargas: Carga[] = CARGAS) =>
-  `Ojo: el cable entre ${etiquetaPunto(circuito, c.a, cargas)} y ${etiquetaPunto(circuito, c.b, cargas)} hará corto. Tócalo para quitarlo.`;
+  `Corto entre ${etiquetaPunto(circuito, c.a, cargas)} y ${etiquetaPunto(circuito, c.b, cargas)}. Tócalo.`;
 
 /** Qué hay que corregir en el cableado para poder probar (texto para el botón CHECK gris). */
 export function faltaCablear(cables: Cable[], circuito: Circuito, cargas: Carga[] = CARGAS): string {
   const corto = cableDelCorto(cables);
   if (corto) return textoCorto(corto, circuito, cargas);
   if (cargas.length < 2) return faltaColocar(Object.fromEntries(cargas.map((k) => [k.punto, k.a])), circuito) ?? "Arrastra cada pieza a la placa.";
-  const nombres = NOMBRES[circuito === "interruptor" ? "interruptor" : "luces"];
   for (const k of cargas) {
-    const n = nombres[CARGAS.findIndex((x) => x.punto === k.punto)]!;
+    const n = nombreDe(k, circuito, cargas);
     const arriba = cables.some((c) => c.a === k.a || c.b === k.a), abajo = cables.some((c) => c.a === k.b || c.b === k.b);
-    if (!arriba || !abajo) return `${mayus(n)} necesita un cable en ${!arriba && !abajo ? "sus dos puntos" : arriba ? "su punto inferior" : "su punto superior"}.`;
+    if (!arriba || !abajo) return `${mayus(n)} necesita un cable ${!arriba && !abajo ? "arriba y abajo" : arriba ? "abajo" : "arriba"}.`;
   }
-  return "Todas las piezas tienen cable, pero no están unidas bien: cada pieza debe quedar entre el riel + y el riel −. Toca un cable para quitarlo y prueba otra unión.";
+  return "Cada pieza va entre el riel + y el −.";
 }

@@ -110,7 +110,7 @@ export const GAVETAS: { id: Gaveta; titulo: string }[] = [
 export const gavetaDe = (id: string): Gaveta => { const t = tipoDe(id); return t === "R" ? "R" : t === "L" || t === "D" ? "LD" : t === "S" ? "S" : "C"; };
 /** Piezas de una gaveta que siguen en ella (las puestas en la placa no). */
 export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => p.id === o));
-export const AYUDA_CABLES = "Arrastra de una tira a otra (o tócalas una y otra) para tender un cable. Toca un cable para quitarlo.";
+export const AYUDA_CABLES = "Arrastra de una tira a otra.";
 
 /** Nombre de la pieza (sin el valor de las resistencias: en nivel 3 se leen por sus bandas). */
 export function nombrePieza(id: string): string {
@@ -128,4 +128,4 @@ export { polar, tipoDe, valorDe };
 
 /** Qué falta para poder validar (null = se puede pulsar CHECK). */
 export const faltaPlaca3 = (m: Montaje3): string | null =>
-  !m.piezas.length ? "Abre una gaveta y arrastra a la placa las piezas que pide el problema." : null;
+  !m.piezas.length ? "Abre una gaveta y arrastra piezas." : null;

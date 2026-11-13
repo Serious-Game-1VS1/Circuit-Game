@@ -106,7 +106,7 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.aviso).toBe("No cambiaste nada desde la última prueba: cambia la pieza antes de volver a probar.");
     ana.probar(z.zona, z.solucion);
     // El pod reparado espera "Despachar": todavía no cuenta ni para mí ni para el rival.
-    expect(ana.estado).toMatchObject({ despachados: 0, aviso: "¡Pod reparado! Pulsa Despachar" });
+    expect(ana.estado).toMatchObject({ despachados: 0, aviso: "¡Pod reparado!" });
     expect(ana.estado.pod?.zonas.every((x) => x.reparada)).toBe(true);
     expect(despachable(ana.estado)).toBe(true);
     t += 4000;
@@ -264,8 +264,25 @@ describe("cliente conectado al árbitro", () => {
     expect(await falla("Photon op 226 error 32765: Game full")).toBe("No hay una sala abierta con ese código");
     expect(await falla("Photon op 226 error 32764: Game closed")).toBe("La sala está cerrada. Pide un código nuevo.");
     expect(await falla("Photon op 230 error 32767: Invalid AppId")).toMatch(/configurado.*docente/);
-    expect(await falla("desconectado de Photon")).toBe("No se pudo conectar con el servidor de juego. Revisa tu conexión.");
-    expect(await falla("conexión cerrada")).toMatch(/No se pudo conectar/);
+    expect(await falla("desconectado de Photon")).toBe("Sin conexión con el servidor. Revisa tu red.");
+    expect(await falla("conexión cerrada")).toMatch(/Sin conexión con el servidor/);
+  });
+
+  it("rechazo del árbitro (alias en uso): suelta la sala y se puede volver a entrar con otro alias", async () => {
+    // Como Photon: unirse otra vez sin haber cerrado antes falla.
+    class Estricto extends Mem {
+      dentro = false;
+      override async join(code: string) { if (this.dentro) throw new Error("ya está en una sala"); await super.join(code); this.dentro = true; }
+      override async close() { this.dentro = false; await super.close(); }
+    }
+    const m = new Estricto("p3"), carla = new Net(m, () => t);
+    await ana.entrar(CODE, "ana");
+    await carla.entrar(CODE, "ana");
+    expect(carla.estado).toMatchObject({ fase: "entrar", aviso: "Alias en uso" });
+    expect(carla.codigo).toBe("");
+    expect(m.dentro).toBe(false);
+    await carla.entrar(CODE, "carla");
+    expect(carla.estado).toMatchObject({ fase: "sala", aviso: null, station: "B" });
   });
 
   it("SCRUM-43: al perder el transporte avisa, reintenta cada 5 s (60 veces) y al reconectar quita el aviso", async () => {
@@ -527,5 +544,78 @@ describe("nivelRapida", () => {
     expect(nivelRapida(null)).toBe("mixto");
     expect(nivelRapida(null, "1")).toBe(1);
     expect(nivelRapida(null, "3")).toBe(3);
+  });
+});
+
+describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)", () => {
+  const conInterruptores = () => { arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 1, limitMs: 60_000, revanchaMs: 60_000, mejorasDuelo: true }); };
+
+  it("start con sabotajeLimpios 2; oferta del árbitro, elegir envía y mejora-activa pone la etiqueta", async () => {
+    conInterruptores();
+    await empezar();
+    expect(ana.estado.limpiosMeta).toBe(2);
+    reparar(ana);
+    expect(ana.ofertaDuelo).toHaveLength(2);
+    const id = ana.ofertaDuelo![0]!;
+    ana.elegirMejoraDuelo(id);
+    expect(ana.ofertaDuelo).toBeNull();
+    expect(ana.mejoras[id]).toBe(true);
+    expect(ana.usadas).toEqual([id]);
+    ana.elegirMejoraDuelo(id); // ya no hay oferta: el árbitro rechaza
+    expect(ana.estado.aviso).toBe("No hay ninguna mejora para elegir ahora.");
+  });
+
+  it("al reconectar, el start repone la oferta pendiente", async () => {
+    conInterruptores();
+    await empezar();
+    reparar(ana);
+    const o = ana.ofertaDuelo;
+    ana.ofertaDuelo = null;
+    arb.leave("p1");
+    arb.handle("p1", { t: "hello", alias: "ana" });
+    expect(ana.ofertaDuelo).toEqual(o);
+  });
+
+  it("revancha: ambos aceptan y el start nuevo deja la partida a cero", async () => {
+    conInterruptores();
+    await empezar();
+    reparar(ana);
+    ana.podMs.push(1234); ana.extra = 9; ana.dominio = { led: { aciertos: 1, fallos: 0 } } as never;
+    t += 60_000; arb.tick();
+    expect(ana.estado.fase).toBe("carrera");
+    expect(ana.revancha).toMatchObject({ aceptan: [], hasta: t + 60_000 });
+    ana.pedirRevancha();
+    expect(beto.revancha?.aceptan).toEqual(["A"]);
+    ana.pedirRevancha(false);
+    expect(ana.revancha?.aceptan).toEqual([]);
+    ana.pedirRevancha(); beto.pedirRevancha();
+    t += 1000; arb.tick();
+    expect(ana.estado.fase).toBe("cuenta");
+    t += 3000; arb.tick();
+    expect(ana.estado).toMatchObject({ fase: "taller", despachados: 0, end: undefined, quemadas: 0 });
+    expect(ana.revancha).toBeNull();
+    expect([ana.podMs, ana.extra, ana.dominio, ana.usadas, ana.ofertaDuelo]).toEqual([[], 0, {}, [], null]);
+    expect(reloj(ana.estado, t)).toBe("1:00");
+  });
+
+  it("revancha cerrada con mi sí pendiente: vuelve al menú; sin aceptar, solo se quita", async () => {
+    conInterruptores();
+    await empezar();
+    t += 60_000; arb.tick();
+    ana.pedirRevancha();
+    t += 60_000; arb.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ana.estado).toMatchObject({ fase: "entrar", aviso: "La revancha se cerró" });
+    expect(beto.revancha).toBeNull();
+    expect(beto.estado.fase).not.toBe("entrar");
+  });
+
+  it("árbitro sin interruptores: sin revancha ni oferta (comportamiento de siempre)", async () => {
+    await empezar();
+    reparar(ana);
+    expect(ana.ofertaDuelo).toBeNull();
+    expect(ana.estado.limpiosMeta).toBeUndefined();
+    t += 12 * 60_000; arb.tick();
+    expect(ana.revancha).toBeNull();
   });
 });

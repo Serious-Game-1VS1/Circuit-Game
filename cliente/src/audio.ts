@@ -108,7 +108,7 @@ const nuevoContexto = (): AudioContext | undefined => {
 export function desbloquear(): void {
   try {
     ctx ??= nuevoContexto();
-    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (ctx && (ctx.state as string) !== "running") void ctx.resume().catch(() => {});
   } catch { /* sin audio */ }
 }
 

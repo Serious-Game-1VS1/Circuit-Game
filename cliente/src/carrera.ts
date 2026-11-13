@@ -11,6 +11,8 @@ import type { Net } from "./net";
 import { cargarArte, letras, marco, toque } from "./arte";
 import { medallaDe, sonar } from "./audio";
 import { ponerMusica, turbinaOff, turbinaOn } from "./musica";
+import { COLOR_RIVAL, COLOR_TU } from "./colores";
+import { ahoraJuego } from "./relojJuego";
 import { chasisCarril, CHASIS, contraRecord, decision, f, mmss, podio, TXT } from "./podio";
 
 const W = 360, H = 640;
@@ -59,7 +61,7 @@ function fondo(s: Phaser.Scene) {
 }
 
 /** Un carril de la carrera: chasis, llamas, etiqueta y si cruza la meta. */
-interface Lane { id: string; ch: string; llamas: number; etq: string; gana: boolean; alpha?: number }
+interface Lane { id: string; ch: string; llamas: number; etq: string; gana: boolean; alpha?: number; color?: number }
 
 export class Carrera extends Phaser.Scene {
   private capas: Phaser.GameObjects.TileSprite[] = [];
@@ -100,9 +102,9 @@ export class Carrera extends Phaser.Scene {
       const carriles: Station[] = [yo, yo === "A" ? "B" : "A"];
       lanes = carriles.map((s) => {
         const c = e.carrera?.[s], sc = e.score[s], mia = s === yo && sc ? mejorNave(cargarPerfil(sc.alias)) : 0;
-        return { id: s, ch: chasisCarril(c?.pod ?? 1, mia), llamas: c?.llamas ?? 0, etq: `${sc?.alias ?? "-"}${s === yo ? " (tú)" : ""}\n${f(TXT.podLuce, { n: c?.pod ?? 1 })}`, gana: e.winner === null || s === e.winner };
+        return { id: s, ch: chasisCarril(c?.pod ?? 1, mia), llamas: c?.llamas ?? 0, etq: `${s === yo ? "TÚ" : "RIVAL"}: ${sc?.alias ?? "-"}\n${f(TXT.podLuce, { n: c?.pod ?? 1 })}`, color: s === yo ? COLOR_TU : COLOR_RIVAL, gana: e.winner === null || s === e.winner };
       });
-      sub = decision(e); ayuda = TXT.carreraAyuda; gane = e.winner === yo;
+      sub = decision(e, yo); ayuda = TXT.carreraAyuda; gane = e.winner === yo;
       this.salir = () => this.net.verPodio();
     }
     texto(this, W / 2, 16, g ? TXT.fantasmaTitulo : TXT.carreraTitulo, 3);
@@ -121,7 +123,7 @@ export class Carrera extends Phaser.Scene {
       const llamas = Array.from({ length: l.llamas }, () =>
         this.add.sprite(0, 0, "llama_turbo_cian_0").setOrigin(1, 0.5).setScale(2).play("llama_turbo_cian"));
       const pod = this.add.sprite(0, 0, `${l.ch}_carrera_0`).setOrigin(0.5, 1).setScale(2).play(`${l.ch}_carrera`);
-      const etq = texto(this, 0, 0, l.etq, 2).setMaxWidth(190); // a dos líneas: centrada sobre la nave cerca de la meta, una línea se salía de la pantalla
+      const etq = texto(this, 0, 0, l.etq, 2, l.color).setMaxWidth(190); // a dos líneas: centrada sobre la nave cerca de la meta, una línea se salía de la pantalla
       const grupo = this.add.container(-110, y, [...llamas, pod, etq]).setDepth(CAPA.texto).setAlpha(l.alpha ?? 1);
       // Llamas detrás del pod, apiladas; la etiqueta encima.
       llamas.forEach((x, k) => x.setPosition(-92, -46 - (k - (llamas.length - 1) / 2) * 17)); // columna de llamas en la cola, sin solaparse (16 px de alto)
@@ -183,10 +185,11 @@ export class Carrera extends Phaser.Scene {
 }
 
 export class Podio extends Phaser.Scene {
+  /** Rótulo del botón principal y franja de la revancha (TÚ cian, RIVAL magenta). */
+  private rev?: { boton: ReturnType<typeof texto>; tu: ReturnType<typeof texto>; centro: ReturnType<typeof texto>; rival: ReturnType<typeof texto> };
   constructor(private readonly net: Net) { super("Podio"); }
 
   preload() { cargar(this); }
-  pintar() {}
 
   create() {
     animaciones(this);
@@ -194,8 +197,9 @@ export class Podio extends Phaser.Scene {
     fondo(this);
     sonar(medallaDe(e, yo));
     const cartel = e.winner === null ? "cartel_empate" : e.winner === yo ? "cartel_ganaste" : "cartel_perdiste";
-    this.add.image(W / 2, 40, cartel).setScale(e.winner === null ? 2 : 3);
-    const motivo = texto2(this, W / 2, 76, decision(e), 48);
+    if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, 0xffd23f).setOrigin(0.5).setDropShadow(2, 2, 0x140f1f, 1); // el PNG decía «PARTIDA ANULADA»
+    else this.add.image(W / 2, 40, cartel).setScale(3);
+    const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined), 48);
     texto(this, W / 2, Math.max(118, motivo.y + motivo.height + 6), TXT.regla, 2, 0xccddee);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
@@ -207,21 +211,50 @@ export class Podio extends Phaser.Scene {
     this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
 
     const { filas, repasar, podLento } = podio(e, yo);
-    const tabla = filas.map((x) => `${x.puesto} ${x.alias}${x.yo ? " (tú)" : ""} · ${x.puntos} puntos\nTiempo ${x.tiempo} · Pods ${x.pods}/5\nLimpios ${x.limpios} · Quemados ${x.quemados}`);
-    texto(this, W / 2, 298, tabla.join("\n"), 2);
+    let yTabla = 298; // una ficha por jugador: TÚ en cian y el rival en magenta
+    for (const x of filas) {
+      const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias} · ${x.puntos} puntos\nTiempo ${x.tiempo} · Pods ${x.pods}/5\nLimpios ${x.limpios} · Quemados ${x.quemados}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
+      yTabla += t.height;
+    }
 
     const caja = this.add.rectangle(W / 2, 498, W - 24, 124, 0x140f1f, 0.85).setStrokeStyle(2, 0xe0a43c);
     texto(this, W / 2, caja.y - 54, TXT.repasar, 2, 0xe0a43c);
     texto(this, W / 2, caja.y - 30, [...repasar.map((r) => `- ${r}`), ...(podLento ? [podLento] : [])].join("\n"), 2);
 
-    // Dos botones con el mismo destino (la entrada); «OTRA VEZ» cabe en una línea a escala 2.
-    const botones: [string, string, number][] = [["boton_primario", "OTRA VEZ", W / 2 - 84], ["boton_secundario", "MENU", W / 2 + 84]];
-    for (const [tex, t, x] of botones) {
+    // Contra el bot, «OTRA VEZ» repite la partida (mismo nivel, dificultad y alias; semilla nueva) sin pasar por el menú.
+    // En línea, con «revancha-estado» del árbitro: «REVANCHA» acepta (o «CANCELAR» se retira) y te quedas en la sala;
+    // sin él (árbitro viejo o apagado), «VOLVER A JUGAR» vuelve a la entrada como antes. Al aceptar los dos llega un «start» nuevo.
+    const otra = () => {
+      const r = this.net.revancha;
+      if (this.net.ultima?.dificultad) return void this.net.otraVez();
+      if (r && yo) return this.net.pedirRevancha(!r.aceptan.includes(yo));
+      void this.net.salir();
+    };
+    const botones: [string, string, number, () => void][] = [["boton_primario", "", W / 2 - 84, otra], ["boton_secundario", "MENU", W / 2 + 84, () => void this.net.salir()]];
+    const etiquetas = botones.map(([tex, t, x, fn]) => {
       marco(this, x, 604, tex, 160, 52);
-      texto(this, x, 604 - t.split("\n").length * 8, t, 2, 0x140f1f).setDropShadow(0, 0, 0, 0);
-      toque(this, x, 604, 160, 52, () => void this.net.salir());
-    }
+      toque(this, x, 604, 160, 52, fn);
+      return texto(this, x, 604 - 8, t, 2, 0x140f1f).setDropShadow(0, 0, 0, 0);
+    });
+    this.rev = { boton: etiquetas[0]!, tu: texto(this, 54, 562, "", 1.5, COLOR_TU), centro: texto(this, W / 2, 562, "", 1.5), rival: texto(this, W - 54, 562, "", 1.5, COLOR_RIVAL) };
+    this.pintar();
     const g = tomarPendiente();
     if (g) panelRecompensas(this, g.eventos, g.perfil);
   }
+
+  /** Botón principal y franja de la revancha (quién aceptó y segundos que quedan). Se llama en cada cambio y en cada cuadro. */
+  pintar() {
+    const v = this.rev, yo = this.net.estado.station;
+    if (!v?.boton.active) return;
+    const r = this.net.enLinea ? this.net.revancha : null, acepte = !!r && !!yo && r.aceptan.includes(yo), suyo = !!r?.aceptan.some((s) => s !== yo);
+    const t = this.net.ultima?.dificultad ? "OTRA VEZ" : !this.net.enLinea ? "OTRA VEZ" : !r ? "VOLVER\nA JUGAR" : acepte ? "CANCELAR" : "REVANCHA";
+    if (v.boton.text !== t) v.boton.setText(t).setY(604 - t.split("\n").length * 8);
+    const s = r ? Math.max(0, Math.ceil((r.hasta - ahoraJuego()) / 1000)) : 0, sinConexion = this.net.estado.rival?.estado === "sin-conexion";
+    const centro = !r ? "" : `${acepte ? "Esperando al rival…" : sinConexion ? "Rival sin conexión" : "¿Revancha?"} (${s} s)`;
+    if (v.centro.text !== centro) v.centro.setText(centro);
+    v.tu.setText(r ? `TÚ: ${acepte ? "SÍ" : "NO"}` : "");
+    v.rival.setText(r ? `RIVAL: ${suyo ? "SÍ" : "NO"}` : "");
+  }
+
+  update() { this.pintar(); }
 }

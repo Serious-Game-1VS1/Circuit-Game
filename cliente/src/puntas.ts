@@ -56,7 +56,7 @@ export const extremosPlaca = (a: string, b: string, origen: Pt) => ({ a: { x: or
 export function puntosMedida(c: CtxPuntas): { rojo: Pt; negro: Pt } {
   if (c.placa) return { rojo: c.placa.a, negro: c.placa.b };
   const hueco = /^t(\d+)$/.exec(c.punto);
-  if (c.circuito === "cadena" && hueco && c.cadenaN) {
+  if ((c.circuito === "cadena" || c.circuito === "diagnostico") && hueco && c.cadenaN) {
     const h = huecosCadena(c.cadenaN)[Math.min(c.cadenaN, Math.max(1, Number(hueco[1]))) - 1]!;
     return { rojo: { x: h.x - 24, y: 34 }, negro: { x: h.x + 24, y: 34 } };
   }

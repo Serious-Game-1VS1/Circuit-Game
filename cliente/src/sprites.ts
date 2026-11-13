@@ -5,12 +5,15 @@
 import type { Circuito, PodView, ZonaNombre, ZonaView } from "../../spike/src/protocol";
 import atlas from "./atlas.json";
 import { bandas, infoFusible } from "./colores";
+import { PIEZAS_CODIGO } from "./pixeles";
 import type { Vista } from "./vista";
 
 export interface Sprite { nombre: string; archivo: string; ancho: number; alto: number; origen?: { x: number; y: number }; offset?: { x: number; y: number }; puntos?: Record<string, unknown>; nineSlice?: { izq: number; der: number; arr: number; aba: number } }
 export const SPRITES: Sprite[] = atlas.sprites;
 export const ANIMACIONES: { clave: string; frames: string[]; frameRate: number; repeat: number }[] = atlas.animaciones;
 const POR_NOMBRE = new Map(SPRITES.map((s) => [s.nombre, s]));
+// Piezas dibujadas por código (pixeles.ts): sin PNG ni entrada en el atlas; se crean como textura en cargarArte.
+for (const [nombre, dibujar] of Object.entries(PIEZAS_CODIGO)) { const { w, h } = dibujar(); POR_NOMBRE.set(nombre, { nombre, archivo: "", ancho: w, alto: h, origen: { x: 0.5, y: 0.5 } }); }
 export const sprite = (nombre: string) => POR_NOMBRE.get(nombre);
 
 export const ZONAS: ZonaNombre[] = ["radar", "cabina", "turbina", "reactor"];
@@ -28,14 +31,6 @@ export function estadoZona(pod: PodView, nombre: ZonaNombre, vistas: Record<numb
   return vistas[z.zona]?.quemado ? "quemado" : neutro ? "sano" : "averiado"; // neutro («sin pista»): sin humo en la zona dañada
 }
 
-/** Las 4 pestañas en orden fijo; solo las zonas dañadas se pueden abrir (`zona` = null en las sanas). */
-export const pestanasArte = (pod: PodView, actual: number, neutro = false) => ZONAS.map((nombre) => {
-  const z = pod.zonas.find((x) => x.nombre === nombre);
-  // neutro («sin pista»): todas se ven iguales (la abierta, activa), sin señal de cuál está dañada o ya reparada
-  const estado = neutro ? (z?.zona === actual ? "activa" : "inactiva") : !z ? "inactiva" : z.zona === actual ? "activa" : z.reparada ? "reparada" : "alerta";
-  return { nombre, zona: z?.zona ?? null, sprite: `pestana_${nombre}_${estado}` };
-});
-
 /** Pods que esperan en la cola detrás del de la bahía. */
 export const cola = (numero: number, total: number) => Array.from({ length: Math.max(0, total - numero) }, (_, i) => numero + 1 + i);
 
@@ -46,13 +41,17 @@ export const nivelCarga = (z: ZonaView, v: Vista | undefined) =>
 const BRILLO = ["apagado", "tenue", "encendido", "brillante"];
 export function spriteCarga(c: Circuito, nivel: number, fija?: string): string {
   const b = BRILLO[nivel];
-  if (c === "led" || c === "cabina" || c === "invertido" || c === "abierto") return `led_rojo_${b ?? "quemado"}`;
+  if (c === "led" || c === "cabina" || c === "invertido" || c === "abierto") return b ? `led_rojo_${b}` : "led_quemado";
   if (c === "luces") return `foco_${b ?? "fundido"}`;
+  if (c === "fusible3" && esMotor(fija)) return `motor_${b ?? "quemado"}`; // «Motor 1,8 A»: la carga es un motor, no el calefactor
   if (c === "fusible" || c === "fusible3") return `calefactor_${b ?? "quemado"}`;
-  if (c === "combinar" || c === "protegido" || c === "cadena") return `led_rojo_${b ?? "quemado"}`;
+  if (c === "combinar" || c === "protegido" || c === "cadena" || (c as string) === "diagnostico") return b ? `led_rojo_${b}` : "led_quemado";
   if (c === "divisor") return RESISTENCIA[/(\d+) ?Ω/.exec(fija ?? "")?.[1] ?? ""] ?? "resistencia_220"; // R1 fija, dibujada según su «R1 470 Ω»
-  return "icono_turbina"; // supuesto: el kit no trae motor; el ícono de turbina gira cuando la corriente es correcta
+  if (c === "interruptor") return `motor_${b ?? "quemado"}`; // motor dibujado por código (pixeles.ts)
+  return "icono_turbina"; // placa3: sin carga propia (solo lo usan las pestañas)
 }
+/** Nivel 3: «Motor 1,8 A» = carga con arranque fuerte; «Consumo 0,9 A» = calefactor. */
+const esMotor = (fija?: string) => /^Motor /.test(fija ?? "");
 /** Rótulo bajo la carga: el dato fijo del árbitro («R1 470 Ω») o, en Turbina, «DIODO» (se dibuja con montajeCarga). */
 export const etiquetaCarga = (z: ZonaView) => z.fija ?? (z.circuito === "protegido" ? "DIODO" : "");
 
@@ -134,6 +133,8 @@ export function montajeCarga(z: ZonaView, nivel: number, pieza: string | undefin
 /** Sprite de una pieza de la cadena según su brillo (el LED); null = el cable se dibuja con Graphics. */
 export const spriteCadena = (id: string, nivel: number): string | null =>
   id === "cable" ? null : id === "led" || id === "ledInv" ? spriteCarga("cadena", nivel) : RESISTENCIA[id.slice(1)] ?? null;
+/** Pieza de la cadena que el multímetro dio por muerta («No pasa»): se dibuja dañada en su sitio (pixeles.ts). */
+export const spriteCadenaDanada = (id: string) => id === "cable" ? "cable_roto" : id === "led" || id === "ledInv" ? "led_quemado" : "resistencia_quemada";
 /** Huecos (centro y tamaño, en coordenadas del panel) de las `n` piezas en serie de la cadena: ahí se mide al tocar y se suelta el repuesto. */
 export const huecosCadena = (n: number) => Array.from({ length: n }, (_, i) => ({ x: n < 4 ? 110 + i * 80 : 100 + i * 65, y: 40, w: 58, h: 76 }));
 /** Trazos [x1, y1, x2, y2] del borde punteado de un rectángulo centrado (Graphics de Phaser no tiene trazo punteado): marca «esto se arrastra». */
@@ -146,7 +147,9 @@ export function punteado(x: number, y: number, w: number, h: number, trazo = 6, 
 export const cargas = (c: Circuito) => (c === "cabina" || c === "luces" ? 2 : 1);
 
 const RESISTENCIA: Record<string, string> = { "100": "resistencia_100", "220": "resistencia_220", "470": "resistencia_470", "1000": "resistencia_1k" };
-const FUSIBLE: Record<string, string> = { "0.5": "fusible_fino", "1": "fusible_medio", "3": "fusible_grueso" };
+const FUSIBLE: Record<string, string> = { "0.5": "fusible2_fino", "1": "fusible2_medio", "3": "fusible2_grueso" };
+/** Fusible de nivel 2 ya fundido (vidrio ahumado, hilo cortado); el que «se cae» del portafusible. */
+export const fusibleFundido = (pieza: string) => `${FUSIBLE[pieza] ?? "fusible2_medio"}_fundido`;
 /** Escala del fusible de nivel 2 según sus amperios: 0,5 A pequeño, 3 A grande (gaveta; en el circuito, +1). */
 export const kFusible = (pieza: string) => ({ "0.5": 2, "1": 3, "3": 4 } as Record<string, number>)[pieza] ?? 3;
 /** Sprite de la pieza elegida; null = solo texto (montajes de luces o nada elegido). */
@@ -156,16 +159,19 @@ export function spritePieza(c: Circuito, pieza: string | undefined): string | nu
   if (c === "combinar") return "resistencia_220"; // respaldo: el montaje real sale de montajePieza
   if (c === "divisor") return null; // R2 se dibuja junto a R1 en montajeCarga
   if (c === "fusible") return FUSIBLE[pieza] ?? null;
-  return c === "interruptor" ? "interruptor_cerrado" : null;
+  return c === "interruptor" ? INTERRUPTOR.cerrado : null;
 }
 
-const BATERIA: Record<number, string> = { 4.5: "bateria_4_5v", 9: "bateria_9v", 18: "bateria_18v" };
-/** El kit no trae batería de 3,7 V: se usa el ícono genérico (el voltaje va siempre en texto). */
+/** Interruptor de palanca (pixeles.ts). El protocolo no tiene abierto/cerrado: el juego usa siempre el cerrado. */
+export const INTERRUPTOR = { cerrado: "interruptor_palanca_cerrado", abierto: "interruptor_palanca_abierto" } as const;
+
+const BATERIA: Record<number, string> = { 3.7: "bateria_3_7v", 4.5: "bateria_4_5v", 9: "bateria_9v", 12: "bateria_12v", 18: "bateria_18v" };
+/** Baterías de 22×32 (la de 3,7 V sale de pixeles.ts, las demás del kit); otro voltaje = ícono genérico (el voltaje va siempre en texto). */
 export const spriteBateria = (volts: number) => BATERIA[volts] ?? "icono_bateria";
 
-/** Tarjeta de quemado del kit; null = tarjeta genérica con texto (luces, motor). */
-export function spriteTarjeta(c: Circuito, v: Vista | undefined): string | null {
+/** Tarjeta de quemado del kit; null = tarjeta genérica con texto e ícono de la carga quemada (luces, motor, el resto). */
+export function spriteTarjeta(c: Circuito, v: Vista | undefined, fija?: string): string | null {
   if (v?.cortocircuito) return "tarjeta_quemado_cortocircuito";
   if (c === "led" || c === "cabina") return "tarjeta_quemado_led";
-  return c === "fusible" || c === "fusible3" ? "tarjeta_quemado_calefactor" : null;
+  return c === "fusible" || (c === "fusible3" && !esMotor(fija)) ? "tarjeta_quemado_calefactor" : null;
 }
