@@ -1,4 +1,9 @@
 -- =====================================================================================
+-- OBSOLETO: NO EJECUTAR ESTE ARCHIVO.
+-- La funcion real es la del companero: registrar_partida(p jsonb).
+-- Usar DOCENTE_API_FORMATO=supabase-p en el arbitro. Este esquema se conserva solo como historial.
+-- =====================================================================================
+-- =====================================================================================
 -- CircuitSync · datos docentes en Supabase (Postgres + PostgREST)
 -- Pegar ENTERO en Supabase → SQL Editor → Run. Es idempotente: se puede volver a ejecutar.
 --

@@ -24,7 +24,7 @@ export const ESQUEMA = "circuitsync.partida";
 export const VERSION = 1;
 
 export type Modo = "completo" | "agregado";
-export type Formato = "directo" | "supabase-rpc";
+export type Formato = "directo" | "supabase-rpc" | "supabase-p";
 export interface ConfigEnvio { url: string; token?: string; apikey?: string; formato?: Formato; modo: Modo; sal?: string; timeoutMs: number; colaMax: number }
 
 /** null = envío apagado. Se lee en cada llamada (las pruebas cambian el entorno). */
@@ -33,7 +33,7 @@ export function configEnvio(env: NodeJS.ProcessEnv = process.env): ConfigEnvio |
   if (!url) return null;
   return {
     url, token: env.DOCENTE_API_TOKEN?.trim() || undefined, apikey: env.DOCENTE_API_APIKEY?.trim() || undefined,
-    formato: env.DOCENTE_API_FORMATO?.trim() === "supabase-rpc" ? "supabase-rpc" : "directo",
+    formato: ["supabase-rpc", "supabase-p"].includes(env.DOCENTE_API_FORMATO?.trim() ?? "") ? env.DOCENTE_API_FORMATO!.trim() as Formato : "directo",
     modo: env.DOCENTE_API_MODO?.trim() === "completo" ? "completo" : "agregado", // por defecto agregado: ver README
     sal: env.DOCENTE_SAL?.trim() || undefined,
     timeoutMs: 5000, colaMax: Number(env.DOCENTE_API_COLA_MAX) || 500,
@@ -96,6 +96,20 @@ export function payloadDe(p: Partida, csv: string, cfg: Pick<ConfigEnvio, "modo"
   };
 }
 
+/**
+ * Cuerpo para la función ya existente del compañero, public.registrar_partida(p jsonb): { p: { partida, jugadores, intentos } }.
+ * Su tabla pide alias NOT NULL (en modo agregado va el seudónimo o la estación). Los intentos no se envían:
+ * su tabla exige pieza_correcta y zona numérica, y la solución no sale del árbitro (shortcut: solo partida y jugadores; mapear intentos cuando se acuerde).
+ */
+export function cuerpoSupabaseP(x: Payload) {
+  const { partida: p } = x;
+  return { p: {
+    partida: { id: p.id, sala: p.sala, sesion_codigo: p.sesion, nivel: String(p.nivel), demo: p.demo !== false, inicio: p.inicio, fin: p.fin, fase: p.fase, ganador: p.ganador, motivo: p.motivo },
+    jugadores: p.jugadores.map((j) => ({ estacion: j.estacion, alias: j.alias ?? j.anonimo ?? j.estacion, alumno_id: j.alumnoId ?? null,
+      despachados: j.despachados, quemadas: j.quemadas, pod_ms: j.podMs, abandono: false })),
+  } };
+}
+
 // --- Cola persistente: DOCENTE_DATA/envios/<id>.json, uno por partida (escritura atómica de almacen.ts) ---
 interface Pendiente { payload: Payload; intentos: number; proximo: number }
 /** Espera tras el fallo n (1..): 1 s, 5 s, 30 s, 2 min; tras MAX_RAPIDOS fallos, cada hora (no se pierde: sigue en la cola hasta la retención). */
@@ -129,7 +143,7 @@ async function enviarUno(payload: Payload, cfg: ConfigEnvio): Promise<[Resultado
         "Content-Type": "application/json", "Idempotency-Key": payload.partida.id,
         ...(cfg.apikey ? { apikey: cfg.apikey } : {}), ...(cfg.token ? { Authorization: `Bearer ${cfg.token}` } : {}),
       },
-      body: JSON.stringify(rpc ? { payload } : payload),
+      body: JSON.stringify(cfg.formato === "supabase-p" ? cuerpoSupabaseP(payload) : rpc ? { payload } : payload),
       signal: AbortSignal.timeout(cfg.timeoutMs),
     });
     // El cuerpo nunca se registra (podría repetir datos); en la RPC solo se mira si dice "duplicada".

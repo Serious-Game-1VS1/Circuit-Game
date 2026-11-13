@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { escribirJsonAtomico } from "../src/docente/almacen.js";
-import { configEnvio, encolarPartida, enviarPendientes, leerCsv, payloadDe, type ConfigEnvio } from "../src/docente/enviar.js";
+import { configEnvio, cuerpoSupabaseP, encolarPartida, enviarPendientes, leerCsv, payloadDe, type ConfigEnvio } from "../src/docente/enviar.js";
 import { purgarVencidos } from "../src/docente/retencion.js";
 import type { Partida } from "../src/docente/types.js";
 
@@ -234,5 +234,16 @@ describe("envío al API docente", () => {
 
   it("leerCsv respeta comillas dobles escapadas", () => {
     expect(leerCsv('a;"b ""c"";d"\r\n')).toEqual([["a", 'b "c";d']]);
+  });
+});
+
+describe("formato supabase-p (función del compañero registrar_partida(p))", () => {
+  it("manda { p: { partida, jugadores } } con alias no nulo, sin intentos ni solución", () => {
+    const { p } = cuerpoSupabaseP(payloadDe(partida(), CSV, { modo: "agregado", sal: "s" }));
+    expect(p.partida).toMatchObject({ id: "20261101T100000-ABC234", demo: expect.any(Boolean), nivel: expect.any(String) });
+    expect(p.jugadores).toHaveLength(partida().jugadores.length);
+    for (const j of p.jugadores) { expect(j.alias).toBeTruthy(); expect(Array.isArray(j.pod_ms)).toBe(true); }
+    expect(JSON.stringify(p)).not.toMatch(/pieza_correcta|semilla/);
+    expect(p).not.toHaveProperty("intentos");
   });
 });

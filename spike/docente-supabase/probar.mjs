@@ -29,14 +29,17 @@ try {
   const r = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ payload }),
+    body: JSON.stringify(process.env.DOCENTE_API_FORMATO === "supabase-p" ? {
+      p: { partida: { id, sala: "PRUEBA", sesion_codigo: null, nivel: "1", demo: true, inicio: ahora.toISOString(), fin: ahora.toISOString(), fase: "fin", ganador: "A", motivo: "prueba" },
+        jugadores: [{ estacion: "A", alias: "PRUEBA-A", despachados: 1, quemadas: 0, pod_ms: [9000], abandono: false }, { estacion: "B", alias: "PRUEBA-B", despachados: 0, quemadas: 1, pod_ms: [], abandono: false }] } }
+      : { payload }),
     signal: AbortSignal.timeout(10_000),
   });
   const texto = (await r.text()).replaceAll(apikey, "<APIKEY>");
   console.log(`HTTP ${r.status} · partida ${id}`);
   console.log(`respuesta: ${texto.slice(0, 300)}`);
-  process.exit(r.ok ? 0 : 1);
+  process.exitCode = r.ok ? 0 : 1;
 } catch (e) {
   console.error(`sin respuesta: ${e?.name === "TimeoutError" ? "tiempo límite" : e?.cause?.code ?? e?.name}`); // sin el mensaje: puede llevar la URL
-  process.exit(1);
+  process.exitCode = 1;
 }

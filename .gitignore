@@ -17,3 +17,6 @@ jira-estado-despues.md
 # Carpetas de trabajo locales; cliente/ solo usa la copia en cliente/public/arte/
 /juego/
 /arte/
+
+# Soluciones de partidas generadas por scripts de arena
+spike/scripts-arena/partidas/
