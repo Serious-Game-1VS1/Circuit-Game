@@ -9,7 +9,6 @@ import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
 import { inicial } from "./pantalla";
-import type { Nivel } from "../../spike/src/protocol";
 import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, mejorNave, registrarOleada, registrarTotal, resultadoDe } from "./perfil";
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { MEJORAS } from "./mejoras";
@@ -32,7 +31,8 @@ function transporteDuelo(): Transport {
   }
 }
 const net = new Net(transporteDuelo());
-if (import.meta.env.DEV) Object.assign(window, { net }); // solo en desarrollo: inspección desde la consola
+const DEPURAR = import.meta.env.DEV; // solo en desarrollo: inspección desde la consola (el cliente no guarda soluciones)
+if (DEPURAR) Object.assign(window, { net });
 
 const texto = (s: Phaser.Scene, x: number, y: number, t: string, size = 18, color = "#fff") =>
   s.add.text(x, y, t, { fontSize: `${size}px`, color, align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
@@ -169,7 +169,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
   scene: [Intro, Entrar, Sala, Cuenta, new Taller(net), new Carrera(net), new Podio(net), Fin],
 });
-if (import.meta.env.DEV) Object.assign(window, { game }); // solo en desarrollo: capturas e inspección
+if (DEPURAR) Object.assign(window, { game }); // solo en desarrollo: capturas e inspección
 
 let anterior = inicial();
 ponerMusica(anterior); // arranca sola cuando el audio se desbloquea con el primer gesto

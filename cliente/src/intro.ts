@@ -8,7 +8,7 @@ import { desbloquear, sonar } from "./audio";
 import { crearChispa } from "./chispa";
 import { ultimoAlias } from "./perfil";
 
-const W = 360, H = 640;
+const W = 360;
 
 /** Sin parámetro, siempre; solo ?intro=0 la omite (los guiones de QA lo usan). */
 export function mostrarIntro(search: string): boolean {

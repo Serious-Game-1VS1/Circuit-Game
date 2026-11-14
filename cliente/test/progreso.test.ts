@@ -3,7 +3,6 @@ import type { Carril } from "../../spike/src/protocol";
 import { inicial, type Pantalla } from "../src/pantalla";
 import { casillas, MAX_LLAMAS, PUNTOS, puntosDe, puntosPod, rachaLlamas, textoGlobo, textoObjetivo, textoPod, tiempoPod } from "../src/progreso";
 import { podio } from "../src/podio";
-import { reparadas } from "../src/vista";
 
 const carril = (llamas: number): Carril => ({ pod: 1, llamas, podMs: [], repasar: [] });
 const pod = (...rep: boolean[]) => ({

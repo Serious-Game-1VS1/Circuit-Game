@@ -5,9 +5,11 @@
  */
 import * as Phaser from "phaser";
 import { letras } from "./arte";
-import { ANG_MAX, ANG_MIN, MA_MAX, angDe, giro, limitar, miliamperios, pasoDe, sostener, zonaDe, type Sostener } from "./perilla";
+import { sonar } from "./audio";
+import { ANG_MAX, MA_MAX, angDe, giro, limitar, miliamperios, pasoDe, sostener, zonaDe, type Sostener } from "./perilla";
 import { textoVolts } from "./vista";
 
+const REDUCIDO = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const AMBAR = 0xffb02e, VERDE = 0x3ddc84, ROJO = 0xff4a4a, CIAN = 0x5ee6ff, OSCURO = 0x140f1f;
 const G = { x: 180, y: 128, r: 84 }, K = { x: 180, y: 262, r: 64 }, INICIO = ANG_MAX;
 /** Ángulo del medidor (rad, 180° a 360° = de izquierda a derecha por arriba) para una corriente en mA. */
@@ -23,6 +25,8 @@ export class PerillaVista {
   private volts: Phaser.GameObjects.BitmapText;
   private ang = INICIO; private vista = aguja(0); private clave = ""; private mantiene: Sostener | null = null;
   private cerradoEn = -1; private arrastre: number | null = null; private visible = false;
+  /** Último paso oído (clic por paso) y rebote al soltar (1 → 0, solo visual). */
+  private pasoPrev = -1; private rebote = 0;
 
   constructor(private s: Phaser.Scene, private ev: EventosPerilla) {
     this.base = s.add.graphics(); this.dinamico = s.add.graphics(); this.volts = letras(s, 300, 92, "", 2, 0xffffff).setOrigin(0.5);
@@ -62,14 +66,21 @@ export class PerillaVista {
     this.ang = limitar(this.ang + giro(this.arrastre, a));
     this.arrastre = a;
   }
-  private soltar() { this.arrastre = null; }
+  private soltar() {
+    if (this.arrastre === null) return;
+    this.arrastre = null;
+    this.ang = angDe(pasoDe(this.ang)); // encaja en la marca del paso (el árbitro ya juzga por paso)
+    if (!REDUCIDO) this.rebote = 1;
+  }
 
   private tick(_t: number, dt: number) {
     if (!this.visible) return;
     const e = this.ev.estado(), ahora = this.s.time.now;
     if (!e) return;
-    if (e.clave !== this.clave) { this.clave = e.clave; this.ang = INICIO; this.mantiene = null; this.cerradoEn = -1; this.arrastre = null; }
+    if (e.clave !== this.clave) { this.clave = e.clave; this.ang = INICIO; this.mantiene = null; this.cerradoEn = -1; this.arrastre = null; this.pasoPrev = -1; this.rebote = 0; }
     const paso = pasoDe(this.ang), zona = zonaDe(e.volts, paso), ma = miliamperios(e.volts, paso);
+    if (paso !== this.pasoPrev) { if (this.pasoPrev >= 0 && this.arrastre !== null) sonar("paso"); this.pasoPrev = paso; } // clic por cada marca
+    this.rebote = Math.max(0, this.rebote - dt / 280);
     let avance = 0;
     if (e.reparada) this.cerradoEn = ahora;
     else if (this.cerradoEn >= 0) { // ya enviada: si el árbitro la penalizó (quemada), tras la espera la perilla vuelve al inicio
@@ -94,13 +105,22 @@ export class PerillaVista {
     if (brillo > 0.05) g.fillStyle(0xff3b3b, 0.25 * brillo).fillCircle(60, 92, 24);
     // Aguja del medidor
     const color = zona === "correcto" ? VERDE : zona === "poco" ? AMBAR : ROJO;
-    g.lineStyle(4, 0xf4f7ff, 1).lineBetween(G.x, G.y, G.x + Math.cos(this.vista) * (G.r - 14), G.y + Math.sin(this.vista) * (G.r - 14)).fillStyle(0xf4f7ff, 1).fillCircle(G.x, G.y, 6);
-    // «Mantén»: barra que se llena en verde (cierra sola) o en rojo (se quema)
-    g.fillStyle(0x0b0d14, 1).fillRoundedRect(110, 150, 140, 8, 4);
-    if (e.reparada) g.fillStyle(VERDE, 1).fillRoundedRect(110, 150, 140, 8, 4);
-    else if (avance > 0) g.fillStyle(color, 1).fillRoundedRect(110, 150, 140 * avance, 8, 4);
-    // Perilla
-    const t = (this.ang * Math.PI) / 180, bloq = e.reparada || e.espera || this.cerradoEn >= 0;
+    const px = G.x + Math.cos(this.vista) * (G.r - 14), py = G.y + Math.sin(this.vista) * (G.r - 14), enVerde = (zona === "correcto" || e.reparada) && !e.quemado;
+    if (enVerde) { // la aguja brilla en la zona verde (late suave)
+      const late = REDUCIDO ? 0.4 : 0.3 + 0.15 * Math.sin(this.s.time.now / 120);
+      g.lineStyle(12, VERDE, late).lineBetween(G.x, G.y, px, py).fillStyle(VERDE, late + 0.15).fillCircle(px, py, 9);
+    }
+    g.lineStyle(4, enVerde ? 0xd9ffe8 : 0xf4f7ff, 1).lineBetween(G.x, G.y, px, py).fillStyle(0xf4f7ff, 1).fillCircle(G.x, G.y, 6);
+    // «Mantén»: anillo alrededor de la perilla que se llena en verde (cierra sola) o en rojo (se quema)
+    const R = K.r + 22;
+    g.lineStyle(6, 0x0b0d14, 1).strokeCircle(K.x, K.y, R);
+    if (e.reparada) g.lineStyle(6, VERDE, 1).strokeCircle(K.x, K.y, R);
+    else if (avance > 0) g.lineStyle(6, color, 1).beginPath().arc(K.x, K.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * avance, false).strokePath();
+    // Marca del paso actual, resaltada
+    const tp = (angDe(pasoDe(this.ang)) * Math.PI) / 180;
+    g.lineStyle(4, 0xffd23f, 1).lineBetween(K.x + Math.sin(tp) * (K.r + 5), K.y - Math.cos(tp) * (K.r + 5), K.x + Math.sin(tp) * (K.r + 16), K.y - Math.cos(tp) * (K.r + 16));
+    // Perilla (al soltar rebota un instante alrededor de su marca)
+    const t = (this.ang * Math.PI) / 180 + Math.sin(this.rebote * Math.PI * 3) * this.rebote * 0.14, bloq = e.reparada || e.espera || this.cerradoEn >= 0;
     g.fillStyle(0x0b0d14, 0.5).fillCircle(K.x + 3, K.y + 4, K.r).fillStyle(bloq ? 0x3a4260 : 0x2a3150, 1).fillCircle(K.x, K.y, K.r)
       .lineStyle(3, e.reparada ? VERDE : CIAN, 1).strokeCircle(K.x, K.y, K.r).fillStyle(0x3c4670, 1).fillCircle(K.x, K.y, K.r - 14);
     for (let i = 0; i < 12; i++) { // estrías del borde: giran con la perilla

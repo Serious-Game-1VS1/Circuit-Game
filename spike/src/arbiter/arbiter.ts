@@ -8,7 +8,6 @@ import {
 } from "../protocol.js";
 import { BURN_BLOCK_MS, csvField, PenaltyTracker, QUEMADAS_OLEADAS } from "./penalties.js";
 
-export const PODS_TO_WIN = 5;
 // supuesto: límite de 12 min pendiente de confirmar con el tutor; configurable por opción.
 export const MATCH_LIMIT_MS = 12 * 60_000;
 /** Cuenta atrás por pod (T13): al agotarse el pod «se va enojado» (cuenta como perdido y pasa al siguiente). Demo de 5 min con 5 pods: menos. */
@@ -54,8 +53,6 @@ export const MEJORA_OFERTA = 2;
 export const MEJORA_ENFRIAMIENTO = 0.5;
 export const MEJORA_MEDIR = 0.5;
 export const SABOTAJE_LIMPIOS_DUELO = 2;
-/** Revancha (opción `revanchaMs`, apagada con 0): ventana sugerida tras el fin para que ambos acepten. serve.ts: CIRCUITSYNC_REVANCHA_S. */
-export const REVANCHA_MS = 60_000;
 /** Mínimo entre el End y el inicio de la revancha (aunque ambos acepten antes). */
 export const REVANCHA_PAUSA_MS = 1000;
 export const CSV_HEADER = "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia";

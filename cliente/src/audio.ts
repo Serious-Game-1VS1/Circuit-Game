@@ -10,7 +10,7 @@ import type { Pantalla } from "./pantalla";
 
 export type Evento =
   | "clic" | "elegir" | "pieza" | "cable" | "correcto" | "poco" | "demasiado" | "rechazo" | "fusible" | "quemada" | "reparada" | "insignia"
-  | "beep" | "despacho" | "rival" | "tic3" | "tic2" | "tic1" | "ya" | "listo" | "ganaste" | "perdiste" | "oro" | "plata" | "bronce";
+  | "paso" | "beep" | "despacho" | "rival" | "tic3" | "tic2" | "tic1" | "ya" | "listo" | "ganaste" | "perdiste" | "oro" | "plata" | "bronce";
 
 /** Una nota: `en` ms tras el inicio, `hz` (y `hasta` si barre), duración `ms`. En "ruido", `hz` es el centro del filtro pasabanda. */
 export interface Nota { en: number; hz: number; hasta?: number; ms: number; onda: "pulso" | "triangle" | "sawtooth" | "seno" | "ruido"; vol: number }
@@ -29,6 +29,7 @@ export const SONIDOS: Record<Evento, Nota[]> = {
   quemada: [n(0, 6000, 60, "ruido", 1.5), n(0, 110, 320, "triangle", 1, 55), n(20, 300, 250, "ruido", 1)],
   reparada: [n(0, 880, 350, "seno", 1), n(0, 1760, 200, "seno", 0.3)], // ding de LED
   insignia: [n(0, 440, 80, "pulso", 0.6), n(80, 523, 80, "pulso", 0.6), n(160, 659, 80, "pulso", 0.6), n(240, 1319, 320, "seno", 0.8)],
+  paso: [n(0, 2600, 14, "ruido", 1.1), n(0, 1320, 14, "triangle", 0.25)], // clic de un paso de la perilla
   beep: [n(0, 1568, 110, "seno", 0.5)], // continuidad: pasa
   despacho: [n(0, 1200, 25, "ruido", 1.2), n(10, 392, 90, "triangle", 1), n(100, 587, 110, "triangle", 1)],
   rival: [n(0, 330, 60, "triangle", 0.3), n(60, 440, 80, "triangle", 0.3)],
@@ -78,7 +79,8 @@ const CLAVE = "circuitsync-mudo", CLAVE_VOL = "circuitsync-volumen", VOLUMEN = 0
 const MAX_VOCES = 6, MAX_EFECTOS = 3; // simultáneas / por segundo; los eventos de PRIORIDAD no se descartan
 const PRIORIDAD = new Set<Evento>(["quemada", "fusible", "ganaste", "perdiste", "oro", "plata", "bronce"]);
 const DUCKING = new Set<Evento>(["quemada", "ganaste", "perdiste"]); // la música baja ~6 dB durante ~400 ms
-const ESPERA_MS: Partial<Record<Evento, number>> = { rival: 2000 };
+const ESPERA_MS: Partial<Record<Evento, number>> = { rival: 2000, paso: 35 };
+const LIGEROS = new Set<Evento>(["paso"]); // clics muy cortos: no cuentan para el tope de efectos por segundo (solo su propia espera)
 let ctx: AudioContext | undefined, mudo: boolean | undefined, vol: number | undefined;
 let master: GainNode | undefined, sfx: GainNode | undefined, mus: GainNode | undefined, ruido: AudioBuffer | undefined, onda: PeriodicWave | undefined;
 let finales: number[] = [], recientes: number[] = [], ultimo: Partial<Record<Evento, number>> = {};
@@ -198,8 +200,9 @@ export function sonar(evento: Evento): void {
     const t0 = ctx.currentTime, notas = SONIDOS[evento], prio = PRIORIDAD.has(evento);
     if (t0 - (ultimo[evento] ?? -9) < (ESPERA_MS[evento] ?? 0) / 1000) return;
     finales = finales.filter((f) => f > t0); recientes = recientes.filter((r) => r > t0 - 1);
-    if (!prio && (recientes.length >= MAX_EFECTOS || finales.length + notas.length > MAX_VOCES)) return;
-    ultimo[evento] = t0; recientes.push(t0);
+    const ligero = LIGEROS.has(evento);
+    if (!prio && ((!ligero && recientes.length >= MAX_EFECTOS) || finales.length + notas.length > MAX_VOCES)) return;
+    ultimo[evento] = t0; if (!ligero) recientes.push(t0);
     for (const nota of notas) { tocar(nota, t0 + nota.en / 1000); finales.push(t0 + (nota.en + nota.ms) / 1000); }
     if (DUCKING.has(evento) && mus) { mus.gain.setValueAtTime(MUSICA / 2, t0); mus.gain.linearRampToValueAtTime(MUSICA, t0 + 0.4); }
   } catch { /* el audio nunca debe romper el juego */ }

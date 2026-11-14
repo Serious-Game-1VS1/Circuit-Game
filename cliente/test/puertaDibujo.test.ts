@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-const obj = (): any => { const o: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : (...a: any[]) => (k === "setInteractive" || k === "setOrigin" || k === "setStrokeStyle" || k === "setCenterAlign" || k === "setMaxWidth" || k === "setDepth" || k === "setTint" ? o : o)), set: (t, k, v) => { t[k] = v; return true; } }); return o; };
+const obj = (): any => { const o: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : (..._a: any[]) => (k === "setInteractive" || k === "setOrigin" || k === "setStrokeStyle" || k === "setCenterAlign" || k === "setMaxWidth" || k === "setDepth" || k === "setTint" ? o : o)), set: (t, k, v) => { t[k] = v; return true; } }); return o; };
 vi.mock("../src/arte", () => ({ letras: () => obj(), marco: () => obj(), toque: () => obj() }));
 vi.mock("../src/audio", () => ({ sonar: () => {} }));
 vi.stubGlobal("window", { matchMedia: () => ({ matches: true }), setInterval: () => 0, setTimeout: () => 0, clearInterval: () => {}, clearTimeout: () => {} });

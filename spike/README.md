@@ -4,7 +4,7 @@ Lado Node del duelo 1 contra 1: motor de circuitos DC, generador de pods, árbit
 
 ## Requisitos e instalación
 
-Node 20 (el que usa el CI).
+Node 20 o superior (el CI usa Node 22).
 
 ```bash
 npm ci
@@ -21,7 +21,7 @@ Copia `.env.example` a `spike/.env` (ignorado por git; no lo subas):
 - `MAX_SALAS` (opcional): salas Photon simultáneas como máximo, por defecto 6. Cada sala usa 3 CCU (árbitro + 2 jugadores).
 - `NIVEL`, `SEMILLA` y `DEMO=1` / `DEMO=radar` (opcionales): equivalen a `--nivel`, `--semilla`, `--demo` y `--demo radar` de `serve`.
 
-- `CIRCUITSYNC_DIAGNOSTICO=1` / `CIRCUITSYNC_SIN_DIAGNOSTICO=1` (opcionales): encienden / apagan la mecánica Diagnóstico (ver abajo).
+- `CIRCUITSYNC_DIAGNOSTICO=1` / `CIRCUITSYNC_SIN_DIAGNOSTICO=1` (opcionales): encienden / apagan la mecánica Diagnóstico (ver abajo). En producción está encendida desde v17.
 - `CIRCUITSYNC_MEJORAS_DUELO=1` (opcional, apagado por defecto): mejoras y sabotajes más frecuentes en el duelo en línea (ver «Mejoras en duelo»).
 - `CIRCUITSYNC_REVANCHA_S=60` (opcional, `0`/vacío = apagado; de 10 a 300): ventana de revancha tras el fin (ver «Revancha»).
 
@@ -29,23 +29,38 @@ Copia `.env.example` a `spike/.env` (ignorado por git; no lo subas):
 
 ## Envío de datos al API
 
-Al terminar cada partida (donde se guarda `partidas/<id>.json`) el árbitro la envía al API docente (`src/docente/enviar.ts`). El destino previsto es Supabase (ver «Montaje con Supabase» abajo); solo está probado con un API simulado (`test/enviar.test.ts`), no contra un proyecto real.
+Al terminar cada partida (donde se guarda `partidas/<id>.json`) el árbitro la envía al API docente (`src/docente/enviar.ts`). El destino es Supabase: desde el despliegue v17 (13-nov-2026) producción envía con `DOCENTE_API_FORMATO=supabase-p` y `DOCENTE_API_MODO=agregado` a la RPC `registrar_partida(p jsonb)` del proyecto del panel docente (ver `deploy/PUBLICAR.md`, v17). Pruebas: `test/enviar.test.ts` y `test/envio-e2e.test.ts` (API simulado).
 
 - `DOCENTE_API_URL`: URL HTTPS que recibe un `POST` JSON por partida. **Sin ella el envío está apagado** y no se escribe ni envía nada.
 - `DOCENTE_API_TOKEN`: va como `Authorization: Bearer <token>`. Nunca se imprime ni se guarda en la cola.
 - `DOCENTE_API_APIKEY` (opcional): va en la cabecera `apikey` (la que pide Supabase). Nunca se imprime ni se guarda en la cola.
-- `DOCENTE_API_FORMATO` (opcional): `directo` (por defecto, el cuerpo es el payload) o `supabase-rpc` (el cuerpo va como `{ "payload": <payload> }`, el argumento de la RPC `registrar_partida`; un 200 que dice `duplicada` cuenta como entregado).
+- `DOCENTE_API_FORMATO` (opcional): `supabase-p` (**el de producción**: el cuerpo va como `{ "p": … }`, el argumento de la RPC real `registrar_partida(p jsonb)`, con los valores forzados a los CHECK de la base; si la base rechaza los intentos con 400/409 se reenvía la partida sin intentos), `directo` (por defecto si no se pone nada: el cuerpo es el payload) o `supabase-rpc` (histórico, ya no se usa: `{ "payload": <payload> }` para la RPC de `docente-supabase/esquema.sql`, que está obsoleto).
 - `DOCENTE_API_MODO`: `agregado` (por defecto) o `completo`. `agregado` = sin alias, sin `alumnoId` y sin intentos (solo totales por jugador, `repasar`, `podMs`). `completo` = con alias y los intentos del CSV. Activa `completo` solo cuando el aviso de privacidad nombre al proveedor del API (hoy nombra solo a Photon y Azure).
 - `DOCENTE_SAL` (opcional, solo en `agregado`): con ella cada jugador lleva `anonimo` = HMAC-SHA256(sal, alias) en 16 hex, para unir partidas sin el alias; sin sal no va ningún identificador.
+- `DOCENTE_API_V2=1` (opcional, apagado por defecto): añade las claves de `docente-supabase/migracion-v2.sql` (pods perdidos por cuenta atrás, `enojados`). Enciéndelo solo si esa migración ya está aplicada en la base.
 - `DOCENTE_API_COLA_MAX` (opcional): partidas en cola como máximo, 500 por defecto (al pasarse se descarta la más antigua).
 
-Formato (versión 1, propuesto): `{ schema: "circuitsync.partida", version: 1, modo, partida: { id, sala, sesion, nivel, demo, inicio, fin, fase, ganador, motivo, jugadores[] }, intentos? }`. `intentos[]` son las filas del CSV sin `pieza_correcta`. Nunca van la semilla, la solución, IP, correo ni contraseñas.
+Payload interno (versión 1; con `directo` viaja tal cual y con `supabase-p` se traduce al cuerpo `{ p }`): `{ schema: "circuitsync.partida", version: 1, modo, partida: { id, sala, sesion, nivel, demo, inicio, fin, fase, ganador, motivo, jugadores[] }, intentos? }`. `intentos[]` son las filas del CSV sin `pieza_correcta`. Nunca van la semilla, la solución, IP, correo ni contraseñas.
 
 Comportamiento: cola persistente en `DOCENTE_DATA/envios/<id>.json` (escritura atómica); envío en segundo plano al terminar, al arrancar y cada minuto; tiempo límite de 5 s; reintentos tras 1 s, 5 s, 30 s, 2 min y luego cada hora (5xx, red, 408, 429); 401/403 = error de configuración: una línea en el journal, el envío se detiene sin borrar la cola hasta reiniciar el árbitro (arregla la clave y `systemctl restart arbitro`); otros 4xx se descartan y se registra el código. `partida.id` va también en `Idempotency-Key`: el API debe hacer *upsert* (un 409 cuenta como recibido). La retención de 12 meses también purga la cola. Ningún fallo del envío afecta al duelo.
 
 **Activarlo en la VM** (no se hace en el despliegue por defecto): añadir las variables a `/etc/circuitsync/arbitro.env` (el `EnvironmentFile` de `deploy/azure/arbitro.service`), con permisos `600`, y `sudo systemctl restart arbitro`. El journal debe decir `envío al API docente: encendido · formato … · modo …`.
 
-### Montaje con Supabase (paso a paso)
+### Montaje con Supabase
+
+**Lo vigente (producción, v17):**
+
+```
+DOCENTE_API_URL=https://<PROJECT_REF>.supabase.co/rest/v1/rpc/registrar_partida
+DOCENTE_API_APIKEY=<PUBLISHABLE_KEY>
+DOCENTE_API_FORMATO=supabase-p
+DOCENTE_API_MODO=agregado
+DOCENTE_SAL=<32 hex generados en la VM>
+```
+
+El journal debe decir `envío al API docente: encendido · formato supabase-p · modo agregado` y, tras una partida, `envío <id>: enviado (204)`. Las tablas y la RPC `registrar_partida(p jsonb)` son las del proyecto Supabase del panel docente (no se crean desde este repositorio). `docente-supabase/seed-familias.sql` lista las familias que la base debe aceptar y `docente-supabase/migracion-v2.sql` es una propuesta aún no ejecutada (va con `DOCENTE_API_V2=1`).
+
+**Histórico (NO usar): pasos del formato `supabase-rpc`.** `docente-supabase/esquema.sql` está marcado OBSOLETO en su cabecera (define otra RPC, `registrar_partida(payload jsonb)`, y otras tablas) y `docente-supabase/probar.mjs` envía ese cuerpo viejo. Los pasos de abajo se conservan solo como historial; siguen valiendo las notas sobre qué clave va en cada cabecera (2) y por qué no usar la clave secreta (4).
 
 Archivos: `docente-supabase/esquema.sql` (tablas, RLS, RPC, retención) y `docente-supabase/probar.mjs` (prueba de humo). El árbitro solo usa la clave **publicable** y solo puede llamar a la RPC `registrar_partida`; las tablas tienen RLS sin políticas, así que con esa clave nadie lee nada.
 
@@ -74,7 +89,7 @@ Archivos: `docente-supabase/esquema.sql` (tablas, RLS, RPC, retención) y `docen
 
 | Comando | Qué hace |
 |---|---|
-| `npm test` | Vitest: 99 pruebas pasan y 1 se omite (la de Photon, sin App ID). |
+| `npm test` | Vitest: 324 pruebas pasan y 1 se omite (la de Photon, sin App ID). |
 | `npm run lint` | ESLint. |
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run serve` | Relé local en `ws://localhost:8787` (`PORT` lo cambia) + árbitro con una sala; imprime el código. Al terminar la partida reabre la sala con el mismo código ("Volver a jugar" sin reiniciar). |
@@ -86,7 +101,7 @@ Archivos: `docente-supabase/esquema.sql` (tablas, RLS, RPC, retención) y `docen
 | `npm run bench:photon4` | 4 duelos simultáneos (12 CCU) en Photon; `-- --region sa` o `-- --local`. |
 | `npm run poc:photon` | Prueba de concepto: árbitro y dos clientes en una sala Photon; mide RTT. |
 
-`serve` y `serve:photon` aceptan `--nivel 1|2|mixto` (por defecto `mixto`: pods 1-3 de nivel 1 en rampa LED, LED, Cabina y pods 4-5 de nivel 2 con al menos 3 familias distintas: cables/placa, interruptor, fusible, LED invertido, circuito abierto) y `--semilla N` (entero de 0 a 2^32-1; por defecto aleatoria):
+`serve` y `serve:photon` aceptan `--nivel 1|2|3|mixto` (por defecto `mixto`: pods 1-3 de nivel 1 y pods 4-5 de nivel 2; las familias de cada nivel y su cobertura obligatoria están en `src/engine/familias.json`; el nivel 3 «Experto» trae resistencias por colores, fusible por aspecto y la placa experta; en Photon el árbitro mantiene una sala libre por nivel) y `--semilla N` (entero de 0 a 2^32-1; por defecto aleatoria):
 
 ```bash
 npm run serve -- --nivel 2 --semilla 42
@@ -173,11 +188,12 @@ Fases del árbitro: `esperando` → `listo` (2 jugadores) → `cuenta` (ambos pu
 - `src/engine/generador.ts`: generador determinista de pods por semilla y nivel; `validar-sorteos.ts` es su CLI.
 - `src/arbiter/arbiter.ts`: árbitro del duelo, sin red y con reloj inyectable. `penalties.ts`: enfriamientos, bloqueo y CSV.
 - `src/transport/`: interfaz `Transport`, `photon.ts` (Photon Cloud, puerto 443 forzado), `local.ts` y `ws-client.ts` (relé local que imita Photon), `room.ts` (códigos de 6 caracteres y sala con árbitro).
+- `src/engine/diagnostico.ts`, `placa3.ts`, `medir.ts`: mecánica Diagnóstico, placa experta del nivel 3 y multímetro.
 - `src/serve.ts`: punto de entrada de `serve` y `serve:photon`.
+- `src/docente/`: datos para el panel docente (JSON/CSV por partida, retención) y `enviar.ts` (envío al API); `src/vigilar.ts`: registro de sesiones en vivo. Contrato en `DOCENTE-CONTRATO.md`.
 - `src/sim/`: `bot.ts` (jugador simulado con el protocolo real), `duel.ts` y `cli.ts` (duelo de extremo a extremo).
-- `src/bench/`: `latency.ts`, `photon4.ts`, `photon-poc.ts`, `session.ts` y `stats.ts` (percentiles).
-- `test/`: circuit, generador, penalties, arbiter y transport; `src/bench/stats.test.ts`.
-- Restos del diseño anterior: `src/engine/pod.ts` no lo usa ningún módulo; `test/engine.test.ts` todavía corre, pero solo prueba ese archivo.
+- `src/bench/`: `latency.ts`, `photon4.ts`, `photon-poc.ts`, `remoto.ts`, `session.ts` y `stats.ts` (percentiles).
+- `test/`: motor, generador, niveles, Diagnóstico, placa experta, penalizaciones, árbitro, transporte y envío docente; `src/bench/stats.test.ts`.
 
 ## Latencia medida (`bench:photon4`)
 
@@ -191,8 +207,11 @@ Fases del árbitro: `esperando` → `listo` (2 jugadores) → `cuenta` (ambos pu
 
 El árbitro y los 8 clientes corrieron en un solo proceso Node del mismo equipo, no en un servidor cercano ni desde la red de la UDLA.
 
+Medición posterior (23-oct-2026, `documentacion-comite/DOCUMENTO-COMITE.md`, RNF-02): con el árbitro en Virginia (US East, un Codespace) el p95 bajó a ≈ 105 ms («Probar» → resultado) y ≈ 102 ms (despacho → rival), dentro de la meta. Es un indicio (1 duelo, pocas muestras, red de casa); por eso el árbitro de producción corre en una VM de Azure en US East. Falta medir desde la UDLA y con 4 duelos.
+
 ## Límites conocidos
 
-- No hay voltímetro ni nivel 3; solo niveles 1 y 2.
-- No hay API ni PostgreSQL: los resultados quedan en CSV locales.
-- El CI solo cubre `spike/` (lint, typecheck y pruebas); no corre `validar:sorteos` ni las pruebas del cliente.
+- Niveles 1, 2, 3 y mixto. El multímetro mide tensión y continuidad (`src/engine/medir.ts`).
+- Los resultados quedan en CSV/JSON locales y, si `DOCENTE_API_URL` está puesta, se envían a Supabase (formato `supabase-p`). El servidor HTTP del panel docente no está en este repositorio.
+- El CI (`.github/workflows/ci.yml`) cubre `spike/` (lint, typecheck y pruebas) y `cliente/` (typecheck, pruebas y build); no corre `validar:sorteos`.
+- `CIRCUITSYNC_MEJORAS_DUELO` y `CIRCUITSYNC_REVANCHA_S` están apagadas en producción a propósito.

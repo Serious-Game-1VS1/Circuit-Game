@@ -64,6 +64,16 @@ function fondoEspacial(s: Phaser.Scene) {
   return g;
 }
 
+/** Confeti simple de ¡GANASTE!: 26 papelitos reutilizados que caen en bucle, bajo los textos. Nada con prefers-reduced-motion. */
+function confeti(s: Phaser.Scene) {
+  if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colores = [0xffd23f, COLOR_TU, COLOR_RIVAL, 0x6ee7a0, 0xffffff];
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 97) % W, c = s.add.rectangle(x, -12, i % 3 ? 6 : 4, i % 2 ? 6 : 10, colores[i % colores.length]).setDepth(CAPA.confeti).setAlpha(0.9);
+    s.tweens.add({ targets: c, y: H + 12, x: x + (i % 2 ? 28 : -28), angle: i % 2 ? 360 : -360, duration: 2600 + (i % 5) * 380, delay: (i * 137) % 2400, repeat: -1 });
+  }
+}
+
 /** Cielo y dos capas de parallax (fondos móviles 90×200 a escala 4). */
 function fondo(s: Phaser.Scene) {
   s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4);
@@ -210,7 +220,8 @@ export class Podio extends Phaser.Scene {
     if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, 0xffd23f).setOrigin(0.5).setDropShadow(2, 2, 0x140f1f, 1); // el PNG decía «PARTIDA ANULADA»
     else this.add.image(W / 2, 40, cartel).setScale(3);
     const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined), 48);
-    texto(this, W / 2, Math.max(118, motivo.y + motivo.height + 6), TXT.regla, 2, 0xccddee);
+    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.5, 0xccddee); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
+    if (e.winner === yo && yo) confeti(this);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
     const quien = e.winner ?? yo ?? "A";

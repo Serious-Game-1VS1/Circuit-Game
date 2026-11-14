@@ -8,6 +8,7 @@ import * as Phaser from "phaser";
 import type { Circuito } from "../../spike/src/protocol";
 import { img, letras, marco } from "./arte";
 import { arrastrable, idPuntero, seguirPuntero, type Toque } from "./arrastre";
+import { sonar } from "./audio";
 import {
   ANCHO, ALTO, cableDelCorto, cableTocado, CARGAS, cargaEn, conectable, destinoSoltar, destinoValido, cargasPuestas, CASILLAS, colorCable, coord, K, piezaEn, poner, ponerCable,
   medioRuta, montaje, motivoCableNoValido, puntoEn, quitarCable, quitarPieza, ranuraEn, rutas, ranuraValida, textoCorto, todasPuestas, type Cable, type Carga, type Puestas, type Punto,
@@ -16,6 +17,7 @@ import { INTERRUPTOR, spriteCarga } from "./sprites";
 import { textoVolts } from "./vista";
 
 const OSCURO = 0x140f1f, CIAN = 0x5ef0ff;
+const REDUCIDO = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const v2 = (r: { x: number; y: number }[]) => r.map(({ x, y }) => new Phaser.Math.Vector2(x, y));
 // Textos de diseno-taller/prototipo-v3/textos.js (T.circuito y T.gaveta), salvo los marcados.
 export const TC = {
@@ -93,6 +95,10 @@ export class Tablero {
   private readonly suelta: Phaser.GameObjects.BitmapText[];
   private parpadeo?: Phaser.Tweens.Tween;
   private giro = 0;
+  /** Hélice sobre el motor (solo mientras gira) y chispas + aro del «snap» al conectar un cable: objetos reutilizados. */
+  private readonly helice: Phaser.GameObjects.Graphics;
+  private readonly chispas: Phaser.GameObjects.Rectangle[];
+  private readonly aro: Phaser.GameObjects.Arc;
   /** Palanca del interruptor de la Turbina: solo vista previa (el árbitro no la conoce); con el serie cableado, encendida hace girar el motor antes de CHECK. */
   private encendido = false;
 
@@ -146,7 +152,12 @@ export class Tablero {
     const zx = s.add.zone(0, 0, 44, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { const i = this.selCable; if (i !== null && !this.ev.bloqueado()) { this.selCable = null; this.ev.cambio(quitarCable(this.cables, i)); } });
     this.quitarCableB = { fondo: marco(s, 0, 0, "boton_primario", 36, 36).setVisible(false), t: letras(s, 0, 0, "X", 2, OSCURO).setOrigin(0.5).setVisible(false), zona: zx };
     zx.input!.enabled = false;
-    this.c.add([...this.protoboard(), ...this.marcas.values(), this.rieles, ...this.cargas, this.pines, this.trazo, this.previa, this.signos,
+    this.helice = s.add.graphics().setVisible(false);
+    for (const a of [0, 60, 120]) { const r = (a * Math.PI) / 180, dx = Math.cos(r) * 17, dy = Math.sin(r) * 17; this.helice.lineStyle(7, OSCURO).lineBetween(-dx, -dy, dx, dy).lineStyle(4, 0xfff3a0).lineBetween(-dx, -dy, dx, dy); } // 3 aspas
+    this.helice.fillStyle(OSCURO).fillCircle(0, 0, 5).fillStyle(0xffffff).fillCircle(0, 0, 2);
+    this.chispas = Array.from({ length: 6 }, () => s.add.rectangle(0, 0, 6, 6, 0xffe27a).setVisible(false));
+    this.aro = s.add.circle(0, 0, 12).setStrokeStyle(3, 0xffffff).setVisible(false);
+    this.c.add([...this.protoboard(), ...this.marcas.values(), this.rieles, ...this.cargas, this.helice, this.pines, this.trazo, this.previa, this.signos, this.aro, ...this.chispas,
       this.volts, letras(s, 100 * K, -26, TC.rielMenos, 2, 0x8ab4ff).setOrigin(1, 0), this.zona,
       ...this.gaveta.flatMap((g) => [g.fondo, g.pieza, g.zona]), ...this.quitarB.flatMap((b) => [b.fondo, b.t, b.zona]), ...this.suelta,
       this.quitarCableB.fondo, this.quitarCableB.t, zx]);
@@ -169,13 +180,12 @@ export class Tablero {
       const puesta = cargasPuestas(puestas).find((x) => x.punto === k.punto);
       this.cargas[i]!.setVisible(!!puesta).setTexture(circuito === "interruptor" && i === 1 && !(this.encendido || reparada) ? INTERRUPTOR.abierto : spriteDe(circuito, i, nivel)).setScale(escalaDe(circuito, i)).setAngle(0);
       if (puesta) this.cargas[i]!.setPosition(coord(puesta.a).x, (coord(puesta.a).y + coord(puesta.b).y) / 2);
-      [puesta?.a, puesta?.b].forEach((p, j) => {
-      });
       const g = this.gaveta[i]!, ver = this.c.visible && !puesta;
       g.fondo.setVisible(!puesta).setTexture(this.elegida === k.punto ? "boton_primario" : "boton_secundario");
       g.pieza.setVisible(!puesta).setTexture(spriteDe(circuito, i, 0)).setScale(escalaDe(circuito, i));
       g.zona.input!.enabled = ver;
     });
+    this.helice.setVisible(false); // girar() la vuelve a mostrar en el mismo cuadro si el motor sigue girando
     this.pintarQuitar();
     this.trazo.clear();
     this.pintarCables(reparada);
@@ -237,7 +247,24 @@ export class Tablero {
   vivo() { return this.c.visible && this.circuito === "interruptor" && this.encendido && montaje(this.cables, cargasPuestas(this.puestas)) === "serie"; }
 
   /** El motor (carga 1 de la Turbina) gira cuando el árbitro dio la corriente correcta: alterna dos cuadros (la «M» y el eje no pueden rotar enteros). */
-  girar(grados: number) { this.giro += grados; this.cargas[0]!.setTexture(Math.floor(this.giro / 40) % 2 ? "motor_brillante" : "motor_encendido"); }
+  girar(grados: number) {
+    this.giro += grados;
+    const m = this.cargas[0]!.setTexture(Math.floor(this.giro / 40) % 2 ? "motor_brillante" : "motor_encendido");
+    if (m.visible) this.helice.setVisible(true).setPosition(m.x, m.y).setAngle(REDUCIDO ? 0 : this.giro * 2);
+  }
+
+  /** «Snap» al conectar: aro que se abre y chispas desde el extremo donde se soltó el cable. */
+  private chispazo(x: number, y: number) {
+    if (REDUCIDO) return;
+    this.s.tweens.killTweensOf([this.aro, ...this.chispas]);
+    this.aro.setPosition(x, y).setScale(0.6).setAlpha(1).setVisible(true);
+    this.s.tweens.add({ targets: this.aro, scale: 2.2, alpha: 0, duration: 320, ease: "Cubic.Out", onComplete: () => this.aro.setVisible(false) });
+    this.chispas.forEach((c, i) => {
+      const a = (i / this.chispas.length) * Math.PI * 2 + 0.5;
+      c.setPosition(x, y).setAlpha(1).setVisible(true);
+      this.s.tweens.add({ targets: c, x: x + Math.cos(a) * 30, y: y + Math.sin(a) * 30, alpha: 0, duration: 380, ease: "Cubic.Out", onComplete: () => c.setVisible(false) });
+    });
+  }
 
   private local(p: Toque) {
     // Coordenadas de la placa (el contenedor puede estar dentro del panel).
@@ -336,6 +363,7 @@ export class Tablero {
       }
       if (d.pieza === "carga2" && this.circuito === "interruptor" && montaje(this.cables, cargasPuestas(this.puestas)) === "serie") { // cableado en serie: el toque acciona la palanca
         this.encendido = !this.encendido; this.sel = null; this.origen = null;
+        sonar("pieza"); // clic de la palanca
         this.ev.poner(this.puestas); // repinta
         return this.ev.aviso(this.encendido ? "Encendido: el motor gira. Toca otra vez para apagar." : "Apagado: el circuito está abierto.");
       }
@@ -369,7 +397,9 @@ export class Tablero {
     if (!nuevos) { this.ev.aviso(motivoCableNoValido(this.cables, a, b)); return this.marcar(); }
     const corto = cableDelCorto(nuevos);
     if (corto) this.ev.aviso(textoCorto(corto, this.circuito, cargasPuestas(this.puestas)));
+    const q = b.includes(",") ? coord(b) : coord(b, coord(a).y); // riel: a la altura del otro extremo
     this.ev.cambio(nuevos);
+    this.chispazo(q.x, q.y);
   }
 
   /**
