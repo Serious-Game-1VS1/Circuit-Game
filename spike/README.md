@@ -22,7 +22,7 @@ Copia `.env.example` a `spike/.env` (ignorado por git; no lo subas):
 - `NIVEL`, `SEMILLA` y `DEMO=1` / `DEMO=radar` (opcionales): equivalen a `--nivel`, `--semilla`, `--demo` y `--demo radar` de `serve`.
 
 - `CIRCUITSYNC_DIAGNOSTICO=1` / `CIRCUITSYNC_SIN_DIAGNOSTICO=1` (opcionales): encienden / apagan la mecánica Diagnóstico (ver abajo). En producción está encendida desde v17.
-- `CIRCUITSYNC_MEJORAS_DUELO=1` (opcional, apagado por defecto): mejoras y sabotajes más frecuentes en el duelo en línea (ver «Mejoras en duelo»).
+- `CIRCUITSYNC_MEJORAS_DUELO=0` (opcional): apaga los poderes del duelo en línea. Desde el 14-nov están ENCENDIDOS por defecto: cada `LIMPIOS_POR_PODER` (2, en `protocol.ts`) pods limpios acumulados el jugador elige un poder y su rival recibe una desventaja; el contador vuelve a 0 y se repite (ver «Mejoras en duelo»).
 - `CIRCUITSYNC_REVANCHA_S=60` (opcional, `0`/vacío = apagado; de 10 a 300): ventana de revancha tras el fin (ver «Revancha»).
 
 `npm test` no lee `.env`: la prueba contra Photon Cloud solo corre si `PHOTON_APP_ID` está en el entorno.
@@ -153,7 +153,7 @@ Familia `diagnostico` (`src/engine/diagnostico.ts`; rótulo provisional «Diagn�
 
 ## Mejoras en duelo
 
-Apagado por defecto. Se enciende con `CIRCUITSYNC_MEJORAS_DUELO=1` (serve) o `new Arbiter(send, { mejorasDuelo: true })`; en práctica se ignora (allí las mejoras siguen como siempre, en el cliente + `Arbiter.ajustar`). Apagado, el duelo es idéntico al de antes (pruebas de regresión en `test/duelo-mejoras-revancha.test.ts`).
+Desde el 14-nov `serve` lo enciende por defecto (se apaga con `CIRCUITSYNC_MEJORAS_DUELO=0`) y la regla es el ciclo de `LIMPIOS_POR_PODER` pods limpios (sin «remontada»; la desventaja solo conserva el tope de 3 por partida). En la clase `Arbiter` sigue apagado salvo `new Arbiter(send, { mejorasDuelo: true })`; en práctica se ignora (allí las mejoras siguen como siempre, en el cliente + `Arbiter.ajustar`). Apagado, el duelo es idéntico al de antes (pruebas de regresión en `test/duelo-mejoras-revancha.test.ts`).
 
 - **Catálogo de duelo** (`MEJORAS_DUELO` en `arbiter.ts`): `enfriamiento` (fallos esperan la mitad), `multimetro` (medir cuesta 0,5 s) y `escudo` (la próxima quemada cuenta como fallo normal). «Doble puntos» queda fuera: son puntos del cliente que el árbitro no puede validar.
 - **Cuándo**: al despachar un pod limpio, o con fallos si sigues por detrás del rival (remontada); nunca tras el último pod. El árbitro ofrece 2 de las 3 (azar derivado de la semilla) y eliges 1. Dura **ese pod**: caduca al despachar (el escudo, también al gastarse). Una sola activa; la oferta no elegida caduca al despachar. Solo te alivian a ti: nunca tocan al rival.

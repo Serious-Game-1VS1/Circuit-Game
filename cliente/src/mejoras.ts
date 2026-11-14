@@ -1,9 +1,11 @@
 /**
- * Mejoras entre pods (solo práctica): cada LIMPIOS_POR_MEJORA pods limpios (acumulados; un fallo no los reinicia) se ofrecen hasta 3 al azar y se elige 1.
+ * Poderes entre pods de la práctica: cada LIMPIOS_POR_PODER pods limpios (acumulados; un fallo no los reinicia) se ofrecen hasta 3 al azar y se elige 1; el ciclo se repite.
+ * Contra el bot y en duelo el mismo ciclo lo lleva el árbitro (spike/src/arbiter/arbiter.ts), que además aplica la desventaja al rival.
  * Lógica pura, sin Phaser (prueba en test/mejoras.test.ts). El árbitro local aplica el enfriamiento y el escudo
  * (Arbiter.ajustar); aquí quedan el catálogo, la oferta, el Doble puntos y el tiempo de medir.
  * PROVISIONAL: nombres, factores y tamaño de la oferta se afinarán al probarlas. Único sitio donde se cambian.
  */
+import { LIMPIOS_POR_PODER } from "../../spike/src/protocol";
 import { MEDIR_MS } from "./multimetro";
 
 export const MEJORAS = {
@@ -16,7 +18,7 @@ export type Mejora = keyof typeof MEJORAS;
 export type Activas = Record<Mejora, boolean>;
 
 /** Cuántas mejoras se ofrecen a la vez, y los factores de Enfriamiento corto y Multímetro rápido. */
-export const LIMPIOS_POR_MEJORA = 2, OFERTA = 3, COOLDOWN_CORTO = 0.5, MEDIR_RAPIDO = 0.5;
+export const LIMPIOS_POR_MEJORA = LIMPIOS_POR_PODER, OFERTA = 3, COOLDOWN_CORTO = 0.5, MEDIR_RAPIDO = 0.5;
 
 /** Color del icono de cada mejora (HUD, oferta y animación al elegirla). */
 export const COLOR_MEJORA: Record<Mejora, number> = { enfriamiento: 0x7fe0ff, multimetro: 0xffd23f, escudo: 0x5bd16f, doble: 0xff7ad9 };

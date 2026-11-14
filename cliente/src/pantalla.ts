@@ -234,7 +234,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     case "reject": return { ...p, despachando: false, aviso: textoRechazo(m.reason, m.waitMs, m.detalle), esperaHasta: m.waitMs > 0 ? ahora + m.waitMs : p.esperaHasta };
     // Medir no toca avisos ni bloqueos: solo guarda la lectura.
     case "medida": return { ...p, medida: m, ...(m.proxMs !== undefined && { proxMedir: { ...p.proxMedir, [m.zona]: m.proxMs } }) };
-    case "rival": return { ...p, rival: { alias: m.alias, despachados: m.despachados, estado: m.estado },
+    case "rival": return { ...p, rival: { alias: m.alias, despachados: m.despachados, estado: m.estado, ...(m.mejora && { mejora: m.mejora }), ...(m.sabotaje && { sabotaje: m.sabotaje }) },
       aviso: !p.practica && m.despachados >= p.total && p.despachados < p.total ? `${m.alias} terminó sus ${p.total} pods primero: la partida terminó.` : p.aviso };
     case "end":
       if (p.practica) return { ...inicial(), alias: p.alias, aviso: "Práctica terminada: ¡buen trabajo!", end: m };

@@ -50,8 +50,8 @@ const demoTxt = process.argv.includes("--demo") ? (opcion("--demo", "DEMO") === 
 const demo: Demo = demoTxt === "radar" ? "radar" : demoTxt === "1" ? "cableado" : false;
 // Cada sala Photon usa 3 CCU (árbitro + 2 jugadores); el plan gratuito admite 20 CCU.
 const MAX_SALAS = Number(process.env.MAX_SALAS) || 6;
-// Interruptores del duelo (apagados por defecto; ver README «Mejoras en duelo» y «Revancha»).
-const mejorasDuelo = process.env.CIRCUITSYNC_MEJORAS_DUELO === "1";
+// Poderes en duelo (ciclo de LIMPIOS_POR_PODER pods limpios): ENCENDIDOS por defecto; CIRCUITSYNC_MEJORAS_DUELO=0 los apaga. La revancha sigue apagada por defecto.
+const mejorasDuelo = process.env.CIRCUITSYNC_MEJORAS_DUELO !== "0";
 const revanchaTxt = process.env.CIRCUITSYNC_REVANCHA_S?.trim();
 const revanchaS = revanchaTxt ? Number(revanchaTxt) : 0;
 if (revanchaTxt && !(/^\d+$/.test(revanchaTxt) && (revanchaS === 0 || (revanchaS >= 10 && revanchaS <= 300)))) throw new Error(`CIRCUITSYNC_REVANCHA_S debe ser 0 o de 10 a 300 segundos (llegó "${revanchaTxt}")`);

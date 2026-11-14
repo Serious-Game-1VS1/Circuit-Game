@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Arbiter, MATCH_LIMIT_MS, RECONNECT_MS } from "../src/arbiter/arbiter.js";
 import { encadena, generar, generarOleada } from "../src/engine/generador.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
-import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../src/protocol.js";
+import { LIMPIOS_POR_PODER, PROTOCOL_VERSION, type PodView, type ServerMsg } from "../src/protocol.js";
 
 /** Semilla cuyo primer pod (nivel 1) ofrece una pieza correcta, una que se queda corta y una que quema. */
 const SEMILLA = (() => {
@@ -707,5 +707,120 @@ describe("cuenta atrás por pod (T13)", () => {
   it("la práctica no tiene cuenta atrás", () => {
     arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, practica: true });
     expect(arb.podLimitMs).toBe(0);
+  });
+});
+
+describe("ciclo de poderes en duelo (mejorasDuelo): cada LIMPIOS_POR_PODER pods limpios, poder para ti y desventaja para el rival", () => {
+  const all = <K extends ServerMsg["t"]>(to: string, k: K) => sent(to).filter((m) => m.t === k) as Extract<ServerMsg, { t: K }>[];
+  const despachado = (peer: string) => all(peer, "despachado").at(-1)!;
+  /** Pod limpio; devuelve el Dispatched. */
+  const limpio = (peer: string) => { solvePod(peer); return despachado(peer); };
+  /** Pod con un fallo (sin quemar) y luego reparado y despachado. */
+  const conFallo = (peer: string) => {
+    const z = arb.pods[podOf(peer).numero - 1]!.zonas[0]!;
+    test(peer, z.zona, jugadas(z).find((p) => !["correcto", "se quema", "corto"].includes(evaluar(z, p)))!);
+    t += 10_000; // pasa el enfriamiento
+    return limpio(peer);
+  };
+  beforeEach(() => {
+    // 15 pods de una zona con alguna pieza que falla sin quemar; sin cuenta atrás por pod salvo en su prueba.
+    const pods = Array.from({ length: 300 }, (_, i) => generarOleada(SEMILLA + i, 1, 1)).filter((p) => p.zonas.length === 1 && jugadas(p.zonas[0]!).some((x) => ["poco", "demasiado"].includes(evaluar(p.zonas[0]!, x)))).slice(0, 15).map((p, i) => ({ ...p, numero: i + 1 }));
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods, mejorasDuelo: true, podLimitMs: 0 });
+    play();
+  });
+
+  it("LIMPIOS_POR_PODER es 2 y el start lo anuncia", () => {
+    expect(LIMPIOS_POR_PODER).toBe(2);
+    expect(last("p1", "start")).toMatchObject({ sabotajeLimpios: LIMPIOS_POR_PODER, limpios: 0 });
+  });
+
+  it("varios ciclos: al 2.º limpio, poder + desventaja y contador a 0; al 4.º, otra vez", () => {
+    expect(limpio("p1")).toMatchObject({ limpios: 1 });
+    expect(all("p1", "mejora-oferta")).toHaveLength(0);
+    expect(all("p2", "sabotaje")).toHaveLength(0);
+    const d2 = limpio("p1");
+    expect(d2.limpios).toBe(0);
+    expect(d2.enviado).toBeDefined();
+    expect(all("p1", "mejora-oferta")).toHaveLength(1);
+    expect(all("p2", "sabotaje")).toHaveLength(1);
+    expect(all("p2", "sabotaje")[0]).toMatchObject({ tipo: d2.enviado, de: "A" });
+    expect(limpio("p1")).toMatchObject({ limpios: 1 });
+    expect(all("p1", "mejora-oferta")).toHaveLength(1);
+    const d4 = limpio("p1");
+    expect([d4.limpios, d4.enviado !== undefined]).toEqual([0, true]);
+    expect(all("p1", "mejora-oferta")).toHaveLength(2);
+    expect(all("p2", "sabotaje")).toHaveLength(2);
+    expect(all("p1", "sabotaje")).toHaveLength(0); // quien premia no recibe nada
+    expect(all("p2", "mejora-oferta")).toHaveLength(0);
+  });
+
+  it("un pod con fallos no cuenta como limpio, pero no borra los limpios acumulados", () => {
+    limpio("p1");
+    const d = conFallo("p1");
+    expect(last("p1", "result")).toMatchObject({ limpios: 1 });
+    expect([d.limpios, d.enviado]).toEqual([1, undefined]);
+    expect(all("p1", "mejora-oferta")).toHaveLength(0);
+    expect(limpio("p1")).toMatchObject({ limpios: 0 }); // 2.º limpio acumulado: premio
+    expect(all("p1", "mejora-oferta")).toHaveLength(1);
+    expect(all("p2", "sabotaje")).toHaveLength(1);
+  });
+
+  it("un pod perdido por tiempo no cuenta ni da premio", () => {
+    out = [];
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: arb.pods, mejorasDuelo: true, podLimitMs: 50_000 });
+    play();
+    limpio("p1");
+    repairPod("p1"); // reparado pero sin despachar: el tiempo se agota
+    t += 50_000; arb.tick();
+    expect(despachado("p1")).toMatchObject({ enojado: true, limpios: 1 });
+    expect(all("p1", "mejora-oferta")).toHaveLength(0);
+    expect(all("p2", "sabotaje")).toHaveLength(0);
+    expect(limpio("p1")).toMatchObject({ limpios: 0 });
+    expect(all("p1", "mejora-oferta")).toHaveLength(1);
+  });
+
+  it("justicia: B gana lo mismo que A con las mismas jugadas", () => {
+    limpio("p2"); limpio("p1");
+    const b = limpio("p2"), a = limpio("p1");
+    expect([a.limpios, b.limpios]).toEqual([0, 0]);
+    expect(a.enviado).toBeDefined(); expect(b.enviado).toBeDefined();
+    for (const p of ["p1", "p2"]) { expect(all(p, "mejora-oferta")).toHaveLength(1); expect(all(p, "sabotaje")).toHaveLength(1); expect(all(p, "mejora-oferta")[0]!.opciones).toHaveLength(2); }
+    expect(all("p1", "sabotaje")[0]).toMatchObject({ de: "B" });
+    expect(all("p2", "sabotaje")[0]).toMatchObject({ de: "A" });
+  });
+
+  it("la desventaja llega aunque el rival vaya 2 pods por detrás; el poder elegido y la desventaja se ven en el marcador del rival y caducan", () => {
+    limpio("p1"); const d = limpio("p1"); // A 2-0
+    expect(d.enviado).toBeDefined();
+    arb.tick();
+    expect(last("p1", "rival")).toMatchObject({ alias: "beto", sabotaje: d.enviado });
+    const id = all("p1", "mejora-oferta")[0]!.opciones[0]!;
+    arb.handle("p1", { t: "elegir-mejora", id, seq: 9 });
+    expect(last("p1", "mejora-activa")).toEqual({ t: "mejora-activa", id });
+    expect(last("p2", "rival")).toMatchObject({ alias: "ana", mejora: id });
+    t += 9000; arb.tick(); // la desventaja dura 6-8 s
+    expect(last("p1", "rival")).not.toHaveProperty("sabotaje");
+    limpio("p1"); // el poder dura un pod
+    expect(last("p1", "mejora-activa")).toEqual({ t: "mejora-activa", id: null });
+    expect(last("p2", "rival")).not.toHaveProperty("mejora");
+  });
+
+  it("nunca tras el último pod, y un cliente viejo que no elige no rompe nada", () => {
+    for (let i = 0; i < 14; i++) limpio("p1"); // 7 ofertas sin elegir ninguna
+    expect(all("p1", "mejora-oferta")).toHaveLength(7);
+    limpio("p1"); // pod 15 = último
+    expect(arb.phase).toBe("fin");
+    expect(all("p1", "mejora-oferta")).toHaveLength(7);
+    expect(all("p2", "sabotaje")).toHaveLength(3); // tope por partida
+  });
+
+  it("sin el interruptor (árbitro viejo o apagado) el Rival no lleva campos nuevos y la regla es la de siempre", () => {
+    out = [];
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: arb.pods, podLimitMs: 0 });
+    play();
+    limpio("p1"); limpio("p1");
+    expect(all("p1", "mejora-oferta")).toHaveLength(0);
+    expect(all("p2", "sabotaje")).toHaveLength(0);
+    expect(Object.keys(last("p2", "rival")!).sort()).toEqual(["alias", "despachados", "estado", "t", "t0"]);
   });
 });

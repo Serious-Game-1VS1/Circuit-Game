@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, type Plantilla } from "../engine/placa3.js";
 import {
-  PROTOCOL_VERSION, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
+  LIMPIOS_POR_PODER, PROTOCOL_VERSION, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
 } from "../protocol.js";
 import { BURN_BLOCK_MS, csvField, PenaltyTracker, QUEMADAS_OLEADAS } from "./penalties.js";
 
@@ -44,15 +44,16 @@ export const SABOTAJE_INMUNE_MS = 20_000;
 export const SABOTAJE_MS: Record<TipoSabotaje, number> = { humo: 6000, enfriamiento: 8000, "sin-pista": 8000 };
 const TIPOS_SABOTAJE: TipoSabotaje[] = ["humo", "enfriamiento", "sin-pista"];
 /**
- * Mejoras en duelo (opción `mejorasDuelo`, apagada por defecto). Tras un despacho limpio, o si tras despachar sigues por detrás del rival, el árbitro
- * ofrece 2 de estas 3 (azar derivado de la semilla); eliges 1 y dura ese pod (se gasta al despachar; el escudo, al absorber una quemada).
- * Con el interruptor, los sabotajes salen a los 2 pods limpios seguidos (no 3: con 5 pods casi nunca salían), con los mismos topes e inmunidad.
+ * Poderes en duelo (opción `mejorasDuelo`; serve.ts la enciende salvo CIRCUITSYNC_MEJORAS_DUELO=0). Ciclo: cada LIMPIOS_POR_PODER pods LIMPIOS
+ * (acumulados: un pod con fallos o perdido por tiempo no cuenta ni reinicia) el árbitro ofrece al jugador 2 de estos 3 poderes (azar de la semilla;
+ * elige 1 y dura ese pod: se gasta al despachar; el escudo, al absorber una quemada) y A LA VEZ aplica una desventaja (sabotaje) a su rival; el contador
+ * vuelve a 0 y se repite. Mismas reglas para A y B. La desventaja solo se omite si el rival no está conectado o ya recibió SABOTAJE_MAX_PARTIDA.
  */
 export const MEJORAS_DUELO: readonly MejoraDuelo[] = ["enfriamiento", "multimetro", "escudo"];
 export const MEJORA_OFERTA = 2;
 export const MEJORA_ENFRIAMIENTO = 0.5;
 export const MEJORA_MEDIR = 0.5;
-export const SABOTAJE_LIMPIOS_DUELO = 2;
+export const SABOTAJE_LIMPIOS_DUELO = LIMPIOS_POR_PODER;
 /** Mínimo entre el End y el inicio de la revancha (aunque ambos acepten antes). */
 export const REVANCHA_PAUSA_MS = 1000;
 export const CSV_HEADER = "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia";
@@ -530,7 +531,7 @@ export class Arbiter {
     }
     s.intentoPod.push(s.despachados + 1);
     s.intentoZona.push(z);
-    if (v !== "correcto") { s.podFallos++; s.limpios = 0; }
+    if (v !== "correcto") { s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0; } // ciclo de poderes: este pod no contará, pero no borra los limpios acumulados
     s.penalUntil = Math.max(s.penalUntil, this.now() + waitMs);
     this.send(s.peer!, { t: "result", seq, t0, zona: z.zona, veredicto: v, waitMs, despachados: s.despachados, pod: this.podView(s), ...(escudo && { escudo }), ...(hayMas && { hayMas }), racha: s.penalties.racha, ...(!this.practica && { limpios: s.limpios }), ...(s.penalties.bonoEvento && { bono: s.penalties.bonoEvento }) });
     if (escudo && this.mejorasDuelo) this.send(s.peer!, { t: "mejora-activa", id: null });
@@ -588,27 +589,27 @@ export class Arbiter {
     s.lastPieza.clear();
     s.penalties.newPod();
     if (limpio) s.limpios = Math.min(this.sabLimpios, s.limpios + 1);
-    const enviado = limpio && s.limpios >= this.sabLimpios && (this.oleadas || s.despachados < this.pods.length) ? this.sabotear(s) : undefined;
-    if (enviado) s.limpios = 0;
+    // Ciclo de poderes (mejorasDuelo): al completar el cupo de limpios hay premio (poder + desventaja al rival) y el contador vuelve a 0, haya o no desventaja.
+    const cupo = limpio && s.limpios >= this.sabLimpios && (this.oleadas || s.despachados < this.pods.length);
+    const enviado = cupo ? this.sabotear(s) : undefined;
+    if (enviado || (cupo && this.mejorasDuelo)) s.limpios = 0;
     if (s.peer) this.send(s.peer, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }), ...(enojado && { enojado }) });
-    if (this.mejorasDuelo) this.ofrecerMejora(s, limpio);
+    if (this.mejorasDuelo) this.ofrecerMejora(s, cupo);
     this.syncRival(s, t0);
     // Despachos casi simultáneos: gana el primero que llega aquí (el árbitro procesa en orden de llegada).
     // Con pods perdidos (enojados) quien llega primero no gana solo por eso: decide el desempate (pods buenos, luego quemadas).
     if (!this.oleadas && s.despachados >= this.pods.length) this.finish("5 pods despachados", s.enojados.length ? undefined : s.station);
   }
 
-  /** Mejoras en duelo, al despachar: la activa caduca y la oferta sin elegir también; luego, si toca, oferta nueva (nunca tras el último pod). */
-  private ofrecerMejora(s: Seat, limpio: boolean): void {
-    if (s.mejora) { s.mejora = null; s.penalties.cooldownFactor = 1; this.send(s.peer!, { t: "mejora-activa", id: null }); }
+  /** Poderes en duelo, al despachar: el activo caduca y la oferta sin elegir también; luego, si se completó el cupo de limpios (nunca tras el último pod), oferta nueva. */
+  private ofrecerMejora(s: Seat, premio: boolean): void {
+    if (s.mejora) { s.mejora = null; s.penalties.cooldownFactor = 1; if (s.peer) this.send(s.peer, { t: "mejora-activa", id: null }); }
     s.oferta = null;
-    if (!this.oleadas && s.despachados >= this.pods.length) return;
-    const r = this.seats.find((x) => x !== s);
-    if (!limpio && !(r && r.despachados > s.despachados)) return; // limpio, o remontada si vas por detrás
+    if (!premio) return;
     const libres = [...MEJORAS_DUELO];
     for (let i = libres.length - 1; i > 0; i--) { const j = Math.floor(this.mejAzar() * (i + 1)); [libres[i], libres[j]] = [libres[j]!, libres[i]!]; }
     s.oferta = libres.slice(0, MEJORA_OFERTA);
-    this.send(s.peer!, { t: "mejora-oferta", opciones: [...s.oferta] });
+    if (s.peer) this.send(s.peer, { t: "mejora-oferta", opciones: [...s.oferta] });
   }
 
   /** Elección del jugador: solo una de la oferta pendiente, una vez, jugando. El árbitro aplica el efecto. */
@@ -623,13 +624,15 @@ export class Arbiter {
     s.mejora = elegida;
     s.penalties.cooldownFactor = elegida === "enfriamiento" ? MEJORA_ENFRIAMIENTO : 1;
     this.send(s.peer!, { t: "mejora-activa", id: elegida });
+    this.syncRival(s); // el rival ve el poder en tu marcador
   }
 
   /** Concede el sabotaje de `s` a su rival si las reglas de justicia lo permiten; devuelve el tipo aplicado. */
   private sabotear(s: Seat): TipoSabotaje | undefined {
     const r = this.seats.find((x) => x !== s), t = this.now();
-    if (this.practica || !r?.peer || r.sabRecibidos >= SABOTAJE_MAX_PARTIDA || r.sabPods.has(r.despachados) || t < r.inmuneHasta
-      || s.despachados - r.despachados >= 2 || t < r.penalUntil) return undefined;
+    if (this.practica || !r?.peer || r.sabRecibidos >= SABOTAJE_MAX_PARTIDA) return undefined;
+    // Ciclo de poderes: ganarla ya cuesta LIMPIOS_POR_PODER pods limpios, así que solo queda el tope por partida; con la regla vieja (3 seguidos) siguen la inmunidad y la piedad.
+    if (!this.mejorasDuelo && (r.sabPods.has(r.despachados) || t < r.inmuneHasta || s.despachados - r.despachados >= 2 || t < r.penalUntil)) return undefined;
     const tipo = TIPOS_SABOTAJE[Math.floor(this.sabAzar() * TIPOS_SABOTAJE.length)]!, ms = SABOTAJE_MS[tipo];
     r.sabRecibidos++; r.sabPods.add(r.despachados); r.inmuneHasta = t + SABOTAJE_INMUNE_MS;
     r.sab = { tipo, hasta: t + ms, de: s.station };
@@ -698,7 +701,8 @@ export class Arbiter {
 
   private rivalView(s: Seat): RivalView {
     const estado = !s.peer ? "sin-conexion" : this.now() < s.penalUntil ? "penalizado" : "reparando";
-    return { alias: s.alias, despachados: s.despachados, estado };
+    const sab = s.sab && this.now() < s.sab.hasta ? s.sab.tipo : undefined;
+    return { alias: s.alias, despachados: s.despachados, estado, ...(s.mejora && { mejora: s.mejora }), ...(sab && { sabotaje: sab }) };
   }
 
   private snapshot(s: Seat): ServerMsg {

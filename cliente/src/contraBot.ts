@@ -77,6 +77,7 @@ export class ContraBotTransport implements Transport {
   private muertas = new Map<number, number>(); // cadena: hueco que el bot localizó con continuidad, por zona
   private medidos = new Map<number, number>(); // cadena: cuántos huecos lleva medidos, por zona
   private proximo = Infinity; // cuándo actúa el bot; Infinity = esperando algo
+  private freno = 0; // desventaja recibida: el bot no actúa antes de esta hora
   private fin = false;
 
   constructor(nivel: Perfil = 1, semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
@@ -113,7 +114,7 @@ export class ContraBotTransport implements Transport {
   /** Avanza el árbitro y deja actuar al bot. Lo llama el intervalo; las pruebas lo llaman a mano con un reloj virtual. */
   tick(): void {
     this.arbiter.tick();
-    if (this.fin || this.now() < this.proximo) return;
+    if (this.fin || this.now() < this.proximo || this.now() < this.freno) return;
     this.proximo = Infinity; // hasta que llegue la respuesta del árbitro
     this.actuar();
   }
@@ -137,7 +138,7 @@ export class ContraBotTransport implements Transport {
       this.proximo = this.now() + (m.medirMs ?? 0) + this.rnd() * 1500 * this.factor; // paga la espera de medir (~1 s) y luego decide: ~1-2,5 s por pieza
     }
     else if (m.t === "reject") this.proximo = this.espera(m.waitMs);
-    else if (m.t === "sabotaje") { if (m.tipo === "humo") this.proximo = Math.max(this.proximo, this.now() + m.ms / 2); } // el humo lo frena la mitad de su duración; los otros dos los aplica el árbitro
+    else if (m.t === "sabotaje") { if (m.tipo !== "enfriamiento") this.freno = this.now() + m.ms / 2; } // humo y «sin pista» lo frenan la mitad de su duración (como a una persona); el enfriamiento largo lo aplica el árbitro
     else if (m.t === "end") { this.fin = true; this.proximo = Infinity; }
   }
 

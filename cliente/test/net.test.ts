@@ -558,7 +558,10 @@ describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)",
     await empezar();
     expect(ana.estado.limpiosMeta).toBe(2);
     reparar(ana);
+    expect(ana.ofertaDuelo).toBeNull(); // ciclo de poderes: con 1 limpio aún no
+    reparar(ana);
     expect(ana.ofertaDuelo).toHaveLength(2);
+    expect(beto.estado.sabotaje).toBeDefined(); // la desventaja al rival llega a la vez
     const id = ana.ofertaDuelo![0]!;
     ana.elegirMejoraDuelo(id);
     expect(ana.ofertaDuelo).toBeNull();
@@ -571,8 +574,9 @@ describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)",
   it("al reconectar, el start repone la oferta pendiente", async () => {
     conInterruptores();
     await empezar();
-    reparar(ana);
+    reparar(ana); reparar(ana);
     const o = ana.ofertaDuelo;
+    expect(o).toHaveLength(2);
     ana.ofertaDuelo = null;
     arb.leave("p1");
     arb.handle("p1", { t: "hello", alias: "ana" });

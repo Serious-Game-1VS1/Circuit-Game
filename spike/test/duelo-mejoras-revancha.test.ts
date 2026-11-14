@@ -57,9 +57,11 @@ describe("mejoras en duelo: apagadas por defecto (regresión)", () => {
 describe("mejoras en duelo: oferta, validación y efectos", () => {
   const on = () => { const g = partida({ mejorasDuelo: true }); g.jugar(); return g; };
 
-  it("tras un pod limpio el árbitro ofrece 2 mejoras distintas del catálogo; el start anuncia el umbral de sabotaje", () => {
+  it("al 2.º pod limpio el árbitro ofrece 2 mejoras distintas del catálogo; el start anuncia el cupo de limpios", () => {
     const g = on();
     expect(g.last("p1", "start")).toMatchObject({ sabotajeLimpios: SABOTAJE_LIMPIOS_DUELO });
+    g.limpio("p1");
+    expect(g.all("p1", "mejora-oferta")).toHaveLength(0); // con 1 limpio aún no
     g.limpio("p1");
     const o = g.last("p1", "mejora-oferta")!;
     expect(o.opciones).toHaveLength(2);
@@ -72,7 +74,7 @@ describe("mejoras en duelo: oferta, validación y efectos", () => {
     const g = on();
     g.arb.handle("p1", { t: "elegir-mejora", id: "escudo", seq: 1 });
     expect(g.last("p1", "reject")).toMatchObject({ seq: 1, reason: "mejora no válida" });
-    g.limpio("p1");
+    g.limpio("p1"); g.limpio("p1");
     const [a] = g.last("p1", "mejora-oferta")!.opciones;
     const fuera = MEJORAS_DUELO.find((m) => !g.last("p1", "mejora-oferta")!.opciones.includes(m))!;
     for (const id of [fuera, "doble", "__proto__", 3, null, {}, ["escudo"]]) {
@@ -86,13 +88,13 @@ describe("mejoras en duelo: oferta, validación y efectos", () => {
     expect(g.last("p1", "reject")).toMatchObject({ seq: 4, detalle: "No hay ninguna mejora para elegir ahora." });
   });
 
-  it("un pod con fallos no da oferta salvo que vayas por detrás del rival (remontada)", () => {
+  it("un pod con fallos no da oferta, ni siquiera yendo por detrás del rival (ya no hay remontada: solo el ciclo de limpios)", () => {
     const g = on();
     g.sucio("p1");
     expect(g.all("p1", "mejora-oferta")).toHaveLength(0);
     g.limpio("p1"); g.limpio("p1"); // A va 3-0
-    g.sucio("p2"); // B despacha con fallos pero va por detrás
-    expect(g.all("p2", "mejora-oferta")).toHaveLength(1);
+    g.sucio("p2"); // B despacha con fallos y va por detrás
+    expect(g.all("p2", "mejora-oferta")).toHaveLength(0);
   });
 
   it("Enfriamiento corto reduce a la mitad la espera de un fallo durante ese pod y caduca al despachar", () => {
@@ -126,7 +128,7 @@ describe("mejoras en duelo: oferta, validación y efectos", () => {
 
   it("al reconectar, el start trae la oferta pendiente", () => {
     const g = on();
-    g.limpio("p1");
+    g.limpio("p1"); g.limpio("p1");
     const o = g.last("p1", "mejora-oferta")!.opciones;
     g.arb.leave("p1");
     g.arb.handle("p9", { t: "hello", alias: "ana" });

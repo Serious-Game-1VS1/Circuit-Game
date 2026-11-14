@@ -90,8 +90,11 @@ export interface Chispa {
   destruir(): void;
 }
 
-/** (x, y) = centro de los pies. `escala` = px de pantalla por celda. `lado`: hacia dónde sale el bocadillo; `ancho`: ancho máximo del texto. */
-export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, expresion: Expresion = "normal", op: { lado?: "izq" | "der"; ancho?: number } = {}): Chispa {
+/**
+ * (x, y) = centro de los pies. `escala` = px de pantalla por celda. `lado`: hacia dónde sale el bocadillo; `ancho`: ancho máximo del texto.
+ * `blanco` (Taller): el globo es el blanco del reto (globo_sintoma, 216 px = 60 % del ancho), ENCIMA de Chispa y hacia la derecha, con su colita ancha bajando hasta ella.
+ */
+export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, expresion: Expresion = "normal", op: { lado?: "izq" | "der"; ancho?: number; blanco?: boolean } = {}): Chispa {
   const k = escala, reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const g = s.add.graphics(), cuerpo = s.add.container(0, 0, [g]), cont = s.add.container(x, y, [cuerpo]);
   let expr = expresion, cierra = false, globo: Phaser.GameObjects.Container | null = null, tGlobo = 0, salto = 0;
@@ -121,6 +124,18 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
     poner(e) { if (e !== expr) { expr = e; pintar(); } },
     decir(texto, ms, ancho) {
       quitar(); clearTimeout(tGlobo);
+      if (op.blanco) {
+        // Mismo sitio y aspecto que el globo del reto: texto oscuro de 190 px (más ancho solo si pasaría de 3 líneas, para no tapar la nave ni las pestañas).
+        const t = letras(s, 0, 0, texto, 2, 0x140f1f).setMaxWidth(190);
+        if (t.height > 60) t.setMaxWidth(316);
+        const w = Math.max(216, Math.ceil(t.width) + 28), h = Math.max(81, Math.ceil(t.height) + 26), pie = -16 * k + 5; // la punta de la colita (24 px) toca la antena
+        const izq = Math.max(4 - cont.x, -22), arr = pie - 24 - h;
+        // 9 cortes: la colita (izquierda/abajo) no se estira.
+        globo = s.add.container(0, 0, [s.add.nineslice(izq, arr, "globo_sintoma", undefined, w / 3, h / 3 + 8, 20, 3, 3, 10).setOrigin(0).setScale(3), t.setPosition(izq + 14, arr + 10)]);
+        cont.addAt(globo, 0);
+        if (ms) tGlobo = window.setTimeout(quitar, ms);
+        return;
+      }
       const lado = op.lado ?? "der", t = letras(s, 0, 0, texto, 2, 0xe8f6ff).setOrigin(0, 0.5).setMaxWidth(ancho ?? op.ancho ?? 220);
       // Globo arriba-derecha de Chispa (como en un cómic): su base queda sobre la cabeza y la colita apunta a su boca.
       const w = Math.ceil(t.width) + 16, h = Math.ceil(t.height) + 14, base = -11 * k, cy = base - h / 2;

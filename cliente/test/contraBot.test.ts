@@ -100,6 +100,15 @@ describe("ContraBotTransport", () => {
     expect(n).toBeLessThan(f);
   }, 60_000);
 
+  it("ciclo de poderes contra el bot: cada 2 pods limpios el jugador recibe una oferta de poder y el bot una desventaja; se repite", async () => {
+    const { log } = await partida("facil", 5);
+    const desp = log.filter((m) => m.t === "despachado") as Extract<ServerMsg, { t: "despachado" }>[];
+    expect(desp.map((d) => d.limpios)).toEqual([1, 0, 1, 0, 1]); // jugador perfecto: 5 pods limpios
+    expect(desp.map((d) => d.enviado !== undefined)).toEqual([false, true, false, true, false]); // la desventaja del bot, al 2.º y al 4.º
+    expect(log.filter((m) => m.t === "mejora-oferta")).toHaveLength(2);
+    expect(log.some((m) => m.t === "rival" && m.sabotaje !== undefined)).toBe(true); // se ve en el marcador del bot
+  });
+
   it("es determinista por semilla", async () => {
     const a = await partida("normal", 9), b = await partida("normal", 9);
     expect(JSON.stringify(a.log)).toBe(JSON.stringify(b.log));

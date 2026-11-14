@@ -118,8 +118,15 @@ export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "
   /** Diagnóstico, solo con `reparada`: qué tenía la pieza que marcó bien (abierta, en corto o con otro valor). */
   averia?: "abierto" | "corto" | "valor" }
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
-export interface RivalView { alias: string; despachados: number; estado: RivalStatus }
+/** `mejora` y `sabotaje` (aditivos): el poder activo del rival y la desventaja que sufre ahora; solo para dibujarlos en su marcador. Ausentes en árbitros viejos o sin poderes. */
+export interface RivalView { alias: string; despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
 
+/**
+ * Ciclo de poderes (práctica, bot y duelo con `mejorasDuelo`): cada LIMPIOS_POR_PODER pods LIMPIOS (despachados sin fallos ni quemadas; acumulados,
+ * un pod con fallos o perdido por tiempo no cuenta ni reinicia) el jugador elige un PODER y su rival recibe una DESVENTAJA; el contador vuelve a 0 y se repite.
+ * ÚNICO sitio donde se cambia (2 o 3).
+ */
+export const LIMPIOS_POR_PODER = 2;
 /** Versión del protocolo: súbela al cambiar mensajes de forma incompatible. Un árbitro anterior a la v2 no la envía. */
 export const PROTOCOL_VERSION = 2;
 export interface Welcome { t: "welcome"; station: Station; alias: string; version?: number }
@@ -163,7 +170,7 @@ export interface Carril {
 }
 /** `carrera` solo viene con phase "fin" (carrera final y podio, propuesta A+D). */
 export interface End { t: "end"; phase: "fin" | "anulada"; winner: Station | null; reason: string; score: Partial<Record<Station, Score>>; carrera?: Partial<Record<Station, Carril>> }
-/** Mejoras en duelo: oferta tras un despacho limpio (o yendo por detrás del rival); caduca al siguiente despacho. */
+/** Mejoras en duelo: oferta al completar LIMPIOS_POR_PODER pods limpios; caduca al siguiente despacho. */
 export interface MejoraOferta { t: "mejora-oferta"; opciones: MejoraDuelo[] }
 /** Mejora activa del jugador (`null`: se gastó o caducó al despachar). */
 export interface MejoraActiva { t: "mejora-activa"; id: MejoraDuelo | null }
