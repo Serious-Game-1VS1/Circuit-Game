@@ -39,6 +39,6 @@ describe("pestañas de zona", () => {
 
   it("todo circuito tiene nombre corto (cabe en la pestaña)", () => {
     for (const n of Object.values(NOMBRE_MECANICA)) expect(n.length).toBeLessThanOrEqual(9);
-    expect(Object.keys(NOMBRE_MECANICA)).toHaveLength(14); // las 13 familias + «diagnostico»
+    expect(Object.keys(NOMBRE_MECANICA)).toHaveLength(15); // las 14 familias (con «perilla») + «diagnostico»
   });
 });

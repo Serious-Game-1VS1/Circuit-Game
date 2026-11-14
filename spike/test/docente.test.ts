@@ -91,8 +91,8 @@ describe("árbitro -> Partida y vivo", () => {
     expect(p.jugadores[0]!.repasar).toHaveLength(1);
     expect(p.sesion).toBe("ABC234");
     const csv = a.toCsv().trimEnd().split("\r\n");
-    expect(csv[0]).toMatch(/;nivel;zona_nombre;pieza_correcta$/);
-    expect(csv[1]!.split(";").slice(-3)).toEqual(["1", expect.stringMatching(/^(radar|cabina|turbina|reactor)$/), expect.any(String)]);
+    expect(csv[0]).toMatch(/;nivel;zona_nombre;pieza_correcta;familia$/);
+    expect(csv[1]!.split(";").slice(-4)).toEqual(["1", expect.stringMatching(/^(radar|cabina|turbina|reactor)$/), expect.any(String), expect.any(String)]);
     guardarPartida(p, a.toCsv());
     expect(listarPartidas()).toEqual([p]);
     expect(existsSync(rutaCsv(p.id))).toBe(true);

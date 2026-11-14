@@ -144,7 +144,7 @@ export const AYUDA_USO = {
   ],
   encender: "Toca TENSIÓN o\nCONTINUIDAD para encender",
   /** Lo que dice Chispa las primeras veces (también en partidas). */
-  chispa: "Multímetro: toca TENSIÓN o CONTINUIDAD y luego una pieza. Medir no cuenta como fallo, pero toma tiempo (cada medida en la misma zona tarda más).",
+  chispa: "Toca TENSIÓN o CONTINUIDAD y luego una pieza. Medir no es fallo, pero toma tiempo.", // corto: a 230 px llegaba a 6 líneas y tapaba el HUD
   cerrar: "Entendido",
   /** Cartel de primera vez (flecha al multímetro) y rótulo de la flecha del tutorial: solo cómo se usa la herramienta. */
   cartel: "Mide con el multímetro, luego valida",

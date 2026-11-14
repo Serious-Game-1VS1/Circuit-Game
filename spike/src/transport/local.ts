@@ -13,7 +13,7 @@ export { LocalTransport } from "./ws-client.js";
  * Anfitrión -> relé: { info: SalaPublica } (para la lista). Consulta: ?op=list -> { salas: SalaInfo[] } y el relé cierra.
  * Relé -> participante: { from: PeerId, data } | { joined: PeerId } | { left: PeerId } (solo al anfitrión)
  */
-export function startLocalRelay(port: number): Promise<{ port: number; close: () => Promise<void> }> {
+export function startLocalRelay(port: number, nueva?: (nivel: string) => Promise<string>): Promise<{ port: number; close: () => Promise<void> }> {
   const rooms = new Map<string, { host: PeerId; peers: Map<PeerId, WebSocket>; info?: SalaPublica }>();
   let nextId = 1;
   const wss = new WebSocketServer({ port });
@@ -29,6 +29,11 @@ export function startLocalRelay(port: number): Promise<{ port: number; close: ()
       });
       ws.send(JSON.stringify({ salas }));
       return ws.close(1000, "lista");
+    }
+    if (op === "nueva") { // un cliente pide una sala nueva: la abre el árbitro (nueva) y devuelve el código
+      const fin = (m: object) => { ws.send(JSON.stringify(m)); ws.close(1000, "nueva"); };
+      if (!nueva) return fin({ error: "este servidor no crea salas" });
+      return void nueva(url.searchParams.get("nivel") ?? "mixto").then((codigo) => fin({ codigo }), (e) => fin({ error: String(e?.message ?? e) }));
     }
     if (!code || (op !== "create" && op !== "join")) return ws.close(4000, "sala u operación inválida");
     if (op === "create" && rooms.has(code)) return ws.close(4001, "la sala ya existe");

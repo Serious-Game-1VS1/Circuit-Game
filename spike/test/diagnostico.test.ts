@@ -9,11 +9,8 @@ import type { ServerMsg } from "../src/protocol";
 const huella = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
 /** Huellas de `generar` + `podsRival` y de 12 oleadas tomadas ANTES de añadir Diagnóstico (11-nov-2026): con el interruptor apagado no deben cambiar. */
 const ANTES: Record<string, string> = {
-  "1/1": "88526ae471b71970", "1/42": "eae7126881c8fbea", "1/777": "d8d3c89915b7f730", "1/20261112": "90feedb530973a96", "1/4294967295": "ec1fc8142b43398e",
-  "2/1": "546cf790e0e019d4", "2/42": "7555b6782e3f798b", "2/777": "29d9fb8b3773ad3c", "2/20261112": "a1bead91cc3f130b", "2/4294967295": "35dc3d4ea1fa9925",
-  "3/1": "665033706fae6aed", "3/42": "aee70ab82042b0b1", "3/777": "7b40f5c05da7f422", "3/20261112": "768b275e43dc93de", "3/4294967295": "e19f0a5db407d57a",
-  "mixto/1": "f75b3ee412f2a671", "mixto/42": "d5dc3b9d0092295c", "mixto/777": "f78f7ec68156ff28", "mixto/20261112": "8ac61188f51cb510", "mixto/4294967295": "56dc86a77c661906",
-  "oleadas1/3": "93c2342f82ece26b", "oleadas1/99": "e0941e6bd9623f13", "oleadas2/3": "d149780c456628dd", "oleadas2/99": "ae94565c25bd0eff",
+  // 13-nov: las huellas de nivel 1, 2 y mixto se recalcularon al cambiar el fusible por la perilla en el sorteo (el nivel 3 no cambió).
+  "1/1": "e80f5e4ef59888d5", "1/42": "2607eacca704d89a", "1/777": "d8d3c89915b7f730", "1/20261112": "90feedb530973a96", "1/4294967295": "ff7184ae9713a8b0", "2/1": "6f1ec83b82e6e48a", "2/42": "13d782b56edb13c7", "2/777": "a4ec78b89b96d403", "2/20261112": "c7db8d9014a6670c", "2/4294967295": "4356b1311dd3e300", "3/1": "665033706fae6aed", "3/42": "aee70ab82042b0b1", "3/777": "7b40f5c05da7f422", "3/20261112": "768b275e43dc93de", "3/4294967295": "e19f0a5db407d57a", "mixto/1": "27c6bf93918c4eb3", "mixto/42": "531db6c49412feb0", "mixto/777": "99c586ff744c2ffc", "mixto/20261112": "5f6db1c4bfa29a27", "mixto/4294967295": "3e1fdf6663c48933", "oleadas1/3": "93c2342f82ece26b", "oleadas1/99": "e0941e6bd9623f13", "oleadas2/3": "97f18b6ca958b0d3", "oleadas2/99": "ac39acd383e7385e",
 };
 const PERFILES = [1, 2, 3, "mixto"] as const;
 
@@ -146,9 +143,9 @@ describe("Diagnóstico en el árbitro", () => {
     const csv = p.arb.toCsv();
     expect(csv).toContain(`diagnostico=marcar:${mala};fallo`);
     expect(csv).toContain(`diagnostico=marcar:${p.z.muerta};ok`);
-    expect(csv).toContain(`;marcar:${p.z.muerta}\r\n`); // pieza_correcta (solo en el CSV del servidor)
+    expect(csv).toContain(`;marcar:${p.z.muerta};diagnostico\r\n`); // pieza_correcta (solo en el CSV del servidor)
     const end = p.out.find((m) => m.t === "end") as Extract<ServerMsg, { t: "end" }>;
-    expect(end.carrera?.A?.repasar).toEqual([{ zona: p.z.nombre, circuito: "diagnostico", fallos: 1, quemadas: 0 }]);
+    expect(end.carrera?.A?.repasar).toMatchObject([{ zona: p.z.nombre, circuito: "diagnostico", fallos: 1, quemadas: 0 }]); // `pods` (aditivo) no se compara
   });
 
   it("reconexión: la zona conserva medidas gastadas y reparación", () => {

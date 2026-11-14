@@ -179,7 +179,7 @@ export function resultadoDe(prev: Pantalla, next: Pantalla): Resultado | null {
   if (!s) return null;
   const c = e.carrera?.[est];
   // gano: la práctica termina con winner "A" del árbitro y no es victoria; ganar porque el rival abandona (+0 XP) tampoco da «Ganador»
-  return { puntos: puntosDe(s, c), pods: s.despachados, total: prev.oleadas ? Infinity : prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel };
+  return { puntos: puntosDe(s, c), pods: s.despachados - (c?.enojados?.length ?? 0), total: prev.oleadas ? Infinity : prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel };
 }
 
 // --- Almacenamiento: localStorage dentro de try/catch; si falla, solo memoria de la página ---

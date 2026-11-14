@@ -45,23 +45,23 @@ describe("LED invertido y circuito abierto (siguen en el motor; desde el bloque 
 });
 
 describe("perfil mixto (duelo por defecto): 3 mecánicas distintas en los pods 1-3 (nivel 1) y dos pods de nivel 2", () => {
-  it("pods 1-3 de nivel 1 (3 mecánicas distintas entre led, cabina, cadena y fusible); pods 4-5 con al menos 3 familias de nivel 2 distintas", () => {
+  it("pods 1-3 de nivel 1 (3 mecánicas distintas entre led, cabina, cadena y perilla); pods 4-5 con al menos 3 familias de nivel 2 distintas", () => {
     const vistas = new Set<string>();
     for (let s = 0; s < 500; s++) {
       const pods = generar(s, "mixto");
       expect(validarPartida(pods, "mixto")).toBeNull();
       expect(generar(s, "mixto")).toEqual(pods); // determinista: ambos jugadores reciben los mismos
       const m1 = pods.slice(0, 3).map((p) => p.zonas.map((z) => z.circuito));
-      expect(m1.every((c) => c.length === 1 && ["led", "cabina", "cadena", "fusible"].includes(c[0]!))).toBe(true);
+      expect(m1.every((c) => c.length === 1 && ["led", "cabina", "cadena", "perilla"].includes(c[0]!))).toBe(true);
       expect(new Set(m1.flat()).size).toBe(3);
       pods.slice(0, 3).forEach((p) => p.zonas.forEach((z) => expect(familias(z.zona, 1, false)).toContain(z.circuito)));
       pods.slice(3).forEach((p) => p.zonas.forEach((z) => expect(familias(z.zona, 2, true)).toContain(z.circuito)));
-      const n2 = new Set(pods.slice(3).flatMap((p) => p.zonas.map((z) => z.circuito)).filter((c) => ["luces", "interruptor", "fusible", "cadena", "combinar", "divisor", "protegido"].includes(c)));
+      const n2 = new Set(pods.slice(3).flatMap((p) => p.zonas.map((z) => z.circuito)).filter((c) => ["luces", "interruptor", "perilla", "cadena", "combinar", "divisor", "protegido"].includes(c)));
       expect(n2.size).toBeGreaterThanOrEqual(3);
       n2.forEach((c) => vistas.add(c));
       expect(pods.slice(3).every((p) => presupuesto(p) <= 7)).toBe(true);
     }
-    expect([...vistas].sort()).toEqual(["cadena", "combinar", "divisor", "fusible", "interruptor", "luces", "protegido"]);
+    expect([...vistas].sort()).toEqual(["cadena", "combinar", "divisor", "interruptor", "luces", "perilla", "protegido"]);
   });
 
   it("validarPartida rechaza un mixto sin rampa; los niveles 1 y 2 no cambian", () => {
@@ -91,7 +91,7 @@ describe("nivel 2 de punta a punta en el árbitro: Probar y Despachar de cada fa
   const ESPERADO: Record<string, Record<string, string>> = {
     luces: { paralelo: "correcto", serie: "poco", puente: "corto" },
     interruptor: { serie: "correcto", paralelo: "corto" },
-    fusible: { "0.5": "poco", "1": "correcto", "3": "se quema" },
+    perilla: {}, // 21 pasos: el veredicto de cada uno lo da `evaluar` con la batería de la zona (ver más abajo)
   };
 
   for (const [circuito, porPieza] of Object.entries(ESPERADO)) {
@@ -115,6 +115,8 @@ describe("nivel 2 de punta a punta en el árbitro: Probar y Despachar de cada fa
       // Avanza con juego perfecto hasta el pod que trae la falla.
       while (!pod().zonas.some((z) => z.circuito === circuito)) reparar();
       const z = pod().zonas.find((x) => x.circuito === circuito)!;
+      const zp = arb.pods[pod().numero - 1]!.zonas.find((x) => x.zona === z.zona)!;
+      if (circuito === "perilla") for (const o of z.opciones) porPieza[o] = evaluar(zp, o);
       expect([...z.opciones].sort()).toEqual(Object.keys(porPieza).sort());
       for (const pieza of z.opciones.filter((p) => porPieza[p] !== "correcto")) {
         const r = probar(z.zona, pieza);

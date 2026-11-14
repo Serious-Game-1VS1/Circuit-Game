@@ -56,7 +56,7 @@ describe("lógica de pantalla", () => {
   });
 
   it("texto del rival sin piezas ni soluciones", () => {
-    expect(textoRival({ alias: "beto", despachados: 2, estado: "sin-conexion" })).toBe("BETO 2/5");
+    expect(textoRival({ alias: "beto", despachados: 2, estado: "sin-conexion" })).toBe("RIVAL 2/5");
     expect(textoRival({ alias: "beto", despachados: 2, estado: "penalizado" }, 5, "dificil")).toBe("BOT DURO 2/5");
     expect(textoRival(null)).toBe("RIVAL 0/5");
     expect(textoTu(3)).toBe("TÚ 3/5");

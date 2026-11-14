@@ -12,6 +12,8 @@ import { aPixel, CONSEJOS } from "./vista"; // glifos que la fuente no trae
 export const FUENTE = "pixel";
 /** Fuente de títulos de panel (k = 3, letras claras sobre fondo oscuro): Pixel Game, generada con scripts/generar-fuente.py. Es ilegible en botones claros, en el logo y a tamaño pequeño: ahí se usa FUENTE. */
 export const FUENTE_TITULO = "titulo";
+/** Legibilidad (13-nov): espacio extra entre letras de la fuente pixel, en px de sprite (×k en pantalla). 0 = como antes (respaldo); 0,5 = +1 px a k = 2. Único sitio. */
+export const ESPACIADO = 0.5;
 
 /**
  * Carga el kit en el preload de la escena que lo usa (las texturas quedan para todo el juego). La Sala lo precarga
@@ -95,6 +97,11 @@ export const marco = (s: Phaser.Scene, x: number, y: number, nombre: string, w: 
 /** Texto con la fuente pixel del kit (glifos de 8 px de alto × k). Ancho ≈ 4·k px por letra. `fuente`: FUENTE_TITULO solo con k = 3. */
 export const letras = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color = 0xffffff, fuente = FUENTE) => {
   const b = s.add.bitmapText(x, y, fuente, aPixel(t), 8 * k).setTint(color), poner = b.setText.bind(b);
+  if (fuente === FUENTE && ESPACIADO) {
+    b.setLetterSpacing(ESPACIADO);
+    const ajusta = b.setMaxWidth.bind(b); // Phaser parte las líneas sin contar el espaciado (letra ≈ 3 u de avance): se reduce el ancho para que el texto no se salga
+    b.setMaxWidth = (w, c) => ajusta(w ? (w * 3) / (3 + ESPACIADO) : w, c);
+  }
   b.setText = (v) => poner(aPixel(String(v))); // los setText posteriores (avisos, globo) también pasan por aPixel
   return b;
 };

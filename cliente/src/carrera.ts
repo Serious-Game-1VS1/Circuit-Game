@@ -54,6 +54,16 @@ export function texto2(s: Phaser.Scene, x: number, y: number, t: string, alto: n
   return o;
 }
 
+/** Fondo espacial (Ganaste y Podio): azul noche con estrellas fijas (posiciones pseudoaleatorias deterministas). */
+function fondoEspacial(s: Phaser.Scene) {
+  const g = s.add.graphics();
+  g.fillStyle(0x0b0f24).fillRect(0, 0, 360, 640);
+  let r = 7;
+  for (let i = 0; i < 70; i++) { r = (r * 16807) % 2147483647; const x = r % 360; r = (r * 16807) % 2147483647; const y = r % 640; g.fillStyle(i % 9 === 0 ? 0xffd23f : 0xdde8f2, i % 3 ? 0.55 : 1).fillRect(x, y, i % 5 ? 2 : 4, i % 5 ? 2 : 4); }
+  g.fillStyle(0x3b4a8a).fillCircle(24, 330, 14).fillStyle(0x59a0e0).fillCircle(334, 330, 8); // un par de planetas
+  return g;
+}
+
 /** Cielo y dos capas de parallax (fondos móviles 90×200 a escala 4). */
 function fondo(s: Phaser.Scene) {
   s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4);
@@ -194,7 +204,7 @@ export class Podio extends Phaser.Scene {
   create() {
     animaciones(this);
     const p = this.net.estado, e = p.end!, yo = p.station;
-    fondo(this);
+    fondoEspacial(this);
     sonar(medallaDe(e, yo));
     const cartel = e.winner === null ? "cartel_empate" : e.winner === yo ? "cartel_ganaste" : "cartel_perdiste";
     if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, 0xffd23f).setOrigin(0.5).setDropShadow(2, 2, 0x140f1f, 1); // el PNG decía «PARTIDA ANULADA»
@@ -210,16 +220,16 @@ export class Podio extends Phaser.Scene {
     const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, quien === yo ? mia : 0);
     this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
 
-    const { filas, repasar, podLento } = podio(e, yo);
+    const { filas, repasar } = podio(e, yo);
     let yTabla = 298; // una ficha por jugador: TÚ en cian y el rival en magenta
     for (const x of filas) {
-      const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias} · ${x.puntos} puntos\nTiempo ${x.tiempo} · Pods ${x.pods}/5\nLimpios ${x.limpios} · Quemados ${x.quemados}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
+      const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nPods limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
       yTabla += t.height;
     }
 
     const caja = this.add.rectangle(W / 2, 498, W - 24, 124, 0x140f1f, 0.85).setStrokeStyle(2, 0xe0a43c);
     texto(this, W / 2, caja.y - 54, TXT.repasar, 2, 0xe0a43c);
-    texto(this, W / 2, caja.y - 30, [...repasar.map((r) => `- ${r}`), ...(podLento ? [podLento] : [])].join("\n"), 2);
+    texto2(this, W / 2, caja.y - 30, repasar, 80);
 
     // Contra el bot, «OTRA VEZ» repite la partida (mismo nivel, dificultad y alias; semilla nueva) sin pasar por el menú.
     // En línea, con «revancha-estado» del árbitro: «REVANCHA» acepta (o «CANCELAR» se retira) y te quedas en la sala;

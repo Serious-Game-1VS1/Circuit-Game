@@ -13,7 +13,7 @@ export function partidaDe(a: Arbiter, sala: string, inicioMs: number, finMs: num
     ganador: o.winner, motivo: o.reason,
     jugadores: Object.entries(o.score).map(([est, s]) => {
       const c = o.carrera?.[est as "A" | "B"];
-      return { estacion: est as "A" | "B", alias: s.alias, despachados: s.despachados, quemadas: s.quemadas, repasar: c?.repasar ?? [], podMs: c?.podMs ?? [] };
+      return { estacion: est as "A" | "B", alias: s.alias, despachados: s.despachados, quemadas: s.quemadas, repasar: c?.repasar ?? [], podMs: c?.podMs ?? [], ...(c?.enojados?.length ? { enojados: c.enojados } : {}) };
     }),
   };
 }

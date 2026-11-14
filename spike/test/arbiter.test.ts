@@ -377,9 +377,9 @@ describe("registro por intento (SCRUM-92)", () => {
     test("p1", Z, POCO);
     test("p2", Z, OK);
     expect(arb.toCsv()).toBe(
-      "﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta\r\n" +
-        `A;1;${Z};R=${POCO};fallo;1500;no;1;;1;${Z1.nombre};${Z1.solucion}\r\n` +
-        `B;1;${Z};R=${OK};ok;1500;no;1;;1;${Z1.nombre};${Z1.solucion}\r\n`,
+      "﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia\r\n" +
+        `A;1;${Z};R=${POCO};fallo;1500;no;1;;1;${Z1.nombre};${Z1.solucion};${Z1.circuito}\r\n` +
+        `B;1;${Z};R=${OK};ok;1500;no;1;;1;${Z1.nombre};${Z1.solucion};${Z1.circuito}\r\n`,
     );
   });
 
@@ -393,8 +393,8 @@ describe("registro por intento (SCRUM-92)", () => {
     repairPod("p1");
     despachar("p1"); // pod 2: 3000 ms
     const filas = arb.toCsv().trimEnd().split("\r\n").slice(1);
-    expect(filas[1]).toBe("A;;;;despacho;2000;no;1;2000;1;;");
-    expect(filas.at(-1)).toBe("A;;;;despacho;5000;no;2;3000;1;;");
+    expect(filas[1]).toBe("A;;;;despacho;2000;no;1;2000;1;;;");
+    expect(filas.at(-1)).toBe("A;;;;despacho;5000;no;2;3000;1;;;");
     expect(filas.filter((f) => f.includes(";despacho;"))).toHaveLength(2);
   });
 
@@ -409,7 +409,7 @@ describe("registro por intento (SCRUM-92)", () => {
   });
 
   it("sin intentos solo trae la cabecera", () => {
-    expect(arb.toCsv()).toBe("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta\r\n");
+    expect(arb.toCsv()).toBe("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia\r\n");
   });
 });
 
@@ -426,7 +426,7 @@ describe("carrera final y podio (propuesta A+D)", () => {
     const c = arb.outcome!.carrera!;
     // azar 0.99: el último de los despachados; B no despachó ninguno y corre el pod 1.
     expect(c.A).toMatchObject({ pod: 5, llamas: 4, podMs: [3000, 1000, 1000, 1000, 1000] });
-    expect(c.A!.repasar).toEqual([{ zona: Z1.nombre, circuito: Z1.circuito, fallos: 1, quemadas: 0 }]);
+    expect(c.A!.repasar).toMatchObject([{ zona: Z1.nombre, circuito: Z1.circuito, fallos: 1, quemadas: 0 }]); // `pods` (aditivo) no se compara
     expect(c.B).toMatchObject({ pod: 1, llamas: 0, podMs: [] });
     // La solución y la semilla nunca salen del árbitro.
     const txt = JSON.stringify(end);
@@ -481,7 +481,10 @@ describe("modo demo de cableado (Cabina y Turbina)", () => {
     expect(podOf("p2")).toEqual(podOf("p1"));
     for (let i = 0; i < 5; i++) {
       const pod = podOf("p1");
-      expect(pod.zonas.every((z) => (z.nombre === "cabina" && z.circuito === "luces") || (z.nombre === "turbina" && z.circuito === "interruptor"))).toBe(true);
+      const ok = (z: { nombre: string; circuito: string }) => (z.nombre === "radar" && z.circuito === "led") || (z.nombre === "reactor" && z.circuito === "perilla") || (z.nombre === "cabina" && z.circuito === "luces") || (z.nombre === "turbina" && z.circuito === "interruptor");
+      expect(pod.zonas.every(ok)).toBe(true);
+      if (i === 0) expect(pod.zonas[0]!.circuito).toBe("led");
+      if (i === 2) expect(pod.zonas[0]!.circuito).toBe("perilla");
       solvePod("p1");
     }
     expect(arb.phase).toBe("fin");
@@ -509,7 +512,7 @@ describe("modo práctica (SCRUM-151)", () => {
       expect(arb.phase).toBe("fin");
       expect(last("p1", "end")).toMatchObject({ phase: "fin", reason: "5 pods despachados" });
       expect(last("p1", "end")).not.toHaveProperty("carrera");
-      expect(arb.toCsv()).toBe("﻿" + "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta" + "\r\n");
+      expect(arb.toCsv()).toBe("﻿" + "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia" + "\r\n");
     });
   }
 });
@@ -681,5 +684,28 @@ describe("pods distintos por jugador", () => {
       despachar("p1"); despachar("p2");
     }
     expect(JSON.stringify(arb.pods)).not.toEqual(JSON.stringify(arb.podsB));
+  });
+});
+
+describe("cuenta atrás por pod (T13)", () => {
+  it("al agotarse el pod se va enojado: avanza sin repararse, no cuenta limpio y el árbitro lo cierra", () => {
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: generar(SEMILLA, 1), podLimitMs: 10_000 });
+    play();
+    expect((last("p1", "start") as { podLimiteMs?: number }).podLimiteMs).toBe(10_000);
+    t += 9_999; arb.tick();
+    expect(last("p1", "despachado")).toBeUndefined();
+    t += 1; arb.tick();
+    const d = last("p1", "despachado") as { enojado?: boolean; despachados: number; pod: PodView };
+    expect(d.enojado).toBe(true);
+    expect(d.despachados).toBe(1);
+    expect(d.pod.numero).toBe(2);
+    solvePod("p2"); // el rival, que también agotó el pod 1, sigue con el 2 sin ventaja
+    despachar("p1"); // sin reparar: se rechaza
+    expect(last("p1", "reject")).toBeDefined();
+  });
+
+  it("la práctica no tiene cuenta atrás", () => {
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, practica: true });
+    expect(arb.podLimitMs).toBe(0);
   });
 });

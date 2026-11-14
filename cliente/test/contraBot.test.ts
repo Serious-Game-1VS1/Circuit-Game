@@ -124,6 +124,12 @@ describe("ContraBotTransport", () => {
             vistas.add(z.circuito);
             continue;
           }
+          if (z.circuito === "perilla") { // la perilla acepta cualquier paso del verde: el bot halla uno con lo visible y la referencia también vale
+            expect(jugadasBot(vista).some((j) => veredicto(vista, j) === "correcto"), `${nivel}/${s}/perilla`).toBe(true);
+            expect(veredicto(vista, z.solucion)).toBe("correcto");
+            vistas.add(z.circuito);
+            continue;
+          }
           // Cadena: el bot primero localiza el hueco muerto midiendo continuidad (aquí se le da); luego evalúa «hueco:repuesto».
           const jugadas = z.cadena && (z.circuito as string) !== "diagnostico" ? vista.opciones.map((o) => `${z.muerta}:${o}`) : vista.opciones; // Diagnóstico: «marcar:k», con la pieza que localizó midiendo
           expect(jugadas.filter((o) => veredicto(vista, o, z.muerta) === "correcto"), `${nivel}/${s}/${z.circuito}`).toEqual([z.solucion]);
@@ -131,7 +137,7 @@ describe("ContraBotTransport", () => {
         }
       }
     }
-    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => c !== "invertido" && c !== "abierto").sort()); // las 10 familias que se sortean (invertido/abierto ya no; fusible3 es del nivel 3)
+    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => c !== "invertido" && c !== "abierto" && c !== "fusible").sort()); // las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
   });
 
   it("con el coste creciente de medir (M-1) el bot completa 5 pods en menos de 12 min en todo nivel y dificultad (peor caso, 12 semillas)", async () => {

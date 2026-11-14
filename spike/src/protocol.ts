@@ -74,7 +74,7 @@ import type { Label } from "./engine/circuit.js";
 export type Station = "A" | "B";
 export type Phase = "esperando" | "listo" | "cuenta" | "jugando" | "fin" | "anulada";
 export type RivalStatus = "reparando" | "penalizado" | "sin-conexion";
-export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3";
+export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3" | "perilla";
 /** `Circuito` + "diagnostico" (aditivo; aparte para que los `Record<Circuito, …>` del cliente compilen hasta que tenga la pantalla Diagnóstico). */
 export type Familia = Circuito | "diagnostico";
 export type ZonaNombre = "radar" | "cabina" | "turbina" | "reactor";
@@ -127,7 +127,7 @@ export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
 export interface Countdown { t: "countdown"; n: number }
 /** Inicio de partida o estado completo al reconectar. `limpios`: pods limpios seguidos (0-3); `sabotaje`: el que sigue activo contra ti (`ms` restantes). */
-export interface Snapshot { t: "start"; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
+export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración total y lo que queda del pod actual (ms); ausente en práctica/Oleadas. */ podLimiteMs?: number; podRestanteMs?: number; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
   /** Mejoras en duelo: pods limpios seguidos que dan un sabotaje (2; sin el campo, 3) y, al reconectar, la oferta pendiente y la mejora activa. */
   sabotajeLimpios?: number; oferta?: MejoraDuelo[]; mejora?: MejoraDuelo }
 /**
@@ -137,7 +137,7 @@ export interface Snapshot { t: "start"; limpios?: number; sabotaje?: { tipo: Tip
 export interface Result { t: "result"; seq: number; t0: number; zona: number; veredicto: Verdict; waitMs: number; despachados: number; pod: PodView; escudo?: boolean; hayMas?: boolean;
   /** Racha tras este intento (0-3). `bono`: «listo» al ganarlo, «usado» cuando el fallo lo consumió (waitMs ya viene reducido), «perdido» si una quemada lo borró. */ racha?: number; bono?: "listo" | "usado" | "perdido"; /** Pods limpios seguidos (0-3) tras este intento: un fallo lo pone en 0. */ limpios?: number }
 /** Despacho aceptado: `despachados` ya incluye este pod y `pod` es el siguiente. */
-export interface Dispatched { t: "despachado"; seq: number; t0: number; despachados: number; pod: PodView; limpios?: number; /** Sabotaje que ganaste con este despacho y ya se aplicó al rival. */ enviado?: TipoSabotaje }
+export interface Dispatched { t: "despachado"; seq: number; t0: number; despachados: number; pod: PodView; limpios?: number; /** Sabotaje que ganaste con este despacho y ya se aplicó al rival. */ enviado?: TipoSabotaje; /** El tiempo del pod se agotó: el pod se fue enojado (perdido) y `pod` es el siguiente; `seq` y `t0` valen 0. */ enojado?: boolean }
 export interface Reject { t: "reject"; seq: number; t0: number; reason: string; waitMs: number;
   /** Aditivo y opcional: causa concreta en español, pensada para mostrarse al estudiante. `reason` no cambia; los clientes viejos lo ignoran. */ detalle?: string }
 export type Tramo = "nada" | "parte" | "toda";
@@ -147,7 +147,7 @@ export interface Medida { t: "medida"; seq: number; t0: number; zona: number; mo
 export interface Rival extends RivalView { t: "rival"; t0?: number }
 export interface Score { alias: string; despachados: number; quemadas: number }
 /** Zona/circuito con fallos del jugador, para «Qué repasar» del podio. */
-export interface Repaso { zona: ZonaNombre; /** Puede ser "diagnostico" (ver `Familia`). */ circuito: Circuito; fallos: number; quemadas: number }
+export interface Repaso { zona: ZonaNombre; /** Puede ser "diagnostico" (ver `Familia`). */ circuito: Circuito; fallos: number; quemadas: number; /** Números (1-5) de los pods donde hubo fallos de este circuito; ausente en árbitros viejos. */ pods?: number[] }
 /** Carrera final y podio de un jugador. Solo celebra: el ganador ya lo decidió el árbitro. */
 export interface Carril {
   /** Número (1-5) del pod que corre; lo elige el azar del árbitro entre los despachados. */
@@ -156,6 +156,8 @@ export interface Carril {
   llamas: number;
   /** Duración de cada pod despachado (ms), cronómetro hacia arriba sin límite. */
   podMs: number[];
+  /** Números (1-5) de los pods que se fueron enojados por tiempo; ausente si ninguno. */
+  enojados?: number[];
   /** Ordenado de más a menos fallos; solo zonas con algún fallo. */
   repasar: Repaso[];
 }

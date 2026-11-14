@@ -45,8 +45,8 @@ import FAMILIAS from "./familias.json";
  * Familias de falla por zona y nivel, definidas en `familias.json` (la Tabla 25 no está en el texto; ver el supuesto allí).
  * Los pods 1 a 3 no piden cables, así que usan la columna `sinCables`.
  */
-export function familias(zona: number, nivel: Nivel, cables: boolean): readonly Circuito[] {
-  return FAMILIAS.zonas[nivel][cables ? "conCables" : "sinCables"][zona]! as Circuito[];
+export function familias(zona: number, nivel: Nivel, cables: boolean, fusible = fusiblePorDefecto()): readonly Circuito[] {
+  return (FAMILIAS.zonas[nivel][cables ? "conCables" : "sinCables"][zona]! as Circuito[]).map((c) => conFusible(c, fusible));
 }
 
 /**
@@ -63,6 +63,14 @@ const si = (v: string) => /^(1|true|si|sí)$/i.test(v);
 /** CIRCUITSYNC_SIN_DIAGNOSTICO=1 la apaga siempre; CIRCUITSYNC_DIAGNOSTICO=1 la enciende (solo Node: en el navegador manda `DIAGNOSTICO_POR_DEFECTO` o el argumento). */
 export const diagnosticoPorDefecto = (): boolean =>
   !si(envDe("CIRCUITSYNC_SIN_DIAGNOSTICO")) && (si(envDe("CIRCUITSYNC_DIAGNOSTICO")) || DIAGNOSTICO_POR_DEFECTO);
+
+/**
+ * Mecánica 3 de la demo: la perilla del potenciómetro ocupa el lugar del fusible de los niveles 1 y 2 (familias.json dice «perilla»). El fusible queda como
+ * variante: con `fusible` = true (argumento de `generar`, los tutoriales de Aprender o CIRCUITSYNC_FUSIBLE=1) «perilla» se lee «fusible» y el sorteo es EXACTAMENTE el de antes
+ * (mismo consumo del PRNG). El nivel 3 (fusible3) no cambia.
+ */
+export const fusiblePorDefecto = (): boolean => si(envDe("CIRCUITSYNC_FUSIBLE"));
+const conFusible = (c: Circuito, fusible: boolean): Circuito => (fusible && c === "perilla" ? "fusible" : c);
 
 /** Familias que deben aparecer en toda partida del nivel (cobertura de conceptos). */
 export const COBERTURA = FAMILIAS.cobertura as Record<Nivel, Circuito[]>;
@@ -96,16 +104,16 @@ function shuffle<T>(rnd: Rnd, xs: readonly T[]): T[] {
 
 const MAX_INTENTOS = 1000;
 /** Sortea la familia de una zona; con una sola no gasta el PRNG. */
-const familiaDe = (rnd: Rnd, zona: number, nivel: Nivel, cables: boolean) => {
-  const fs = familias(zona, nivel, cables);
+const familiaDe = (rnd: Rnd, zona: number, nivel: Nivel, cables: boolean, fusible?: boolean) => {
+  const fs = familias(zona, nivel, cables, fusible);
   return fs.length > 1 ? pick(rnd, fs) : fs[0]!;
 };
 
 /**
  * Modos demo (para mostrar una sola mecánica; las reglas son las mismas):
- *  - "cableado" (`npm run serve -- --demo`): cada pod trae Cabina (2 focos, montaje "luces") y/o
- *    Turbina (motor + interruptor, montaje "interruptor"); el jugador arrastra las piezas a la placa
- *    y las une con cables. Pods 1 a 3: una zona; pods 4 y 5: una o dos. Batería de 9 V.
+ *  - "cableado" (`npm run serve -- --demo`): pod 1 Radar (LED + resistencia, arrastrar), pod 3 perilla (Reactor);
+ *    pods 2, 4 y 5 con Cabina (2 focos, montaje "luces") y/o Turbina (motor + interruptor, montaje "interruptor"),
+ *    que se unen con cables. Pods 1 a 3: una zona; pods 4 y 5: una o dos. Cabina/Turbina a 9 V.
  *  - "radar" (`npm run serve -- --demo radar`): los 5 pods solo con Radar (LED + resistencia), con
  *    las 4 resistencias en la gaveta; solo varía la batería.
  * Apagado (false), todo sigue como antes.
@@ -114,7 +122,9 @@ export type Demo = false | "cableado" | "radar";
 // supuesto: el demo Radar usa 4,5 y 9 V (sin 3,7 V), como pidió el usuario.
 export const VOLTS_DEMO = [4.5, 9] as const;
 /** Zonas del demo de cableado: Cabina (1) y Turbina (2), con la familia de nivel 2 de cada una. */
-const ZONAS_CABLEADO: Record<number, Circuito> = { 1: "luces", 2: "interruptor" };
+const ZONAS_CABLEADO: Record<number, Circuito> = { 0: "led", 1: "luces", 2: "interruptor", 3: "perilla" };
+/** En el demo de cableado el pod 1 es Radar (LED) y el pod 3 la perilla: así la demo enseña las 3 mecánicas (índices desde 0). */
+const POD_RADAR_DEMO = 0, POD_PERILLA_DEMO = 2;
 
 /**
  * Perfil de niveles de la partida: 1 o 2 (los 5 pods del mismo nivel) o "mixto" (el del duelo por defecto en `npm run serve`), con rampa:
@@ -126,13 +136,13 @@ export type Perfil = Nivel | "mixto";
 /** Nivel del pod `i` (desde 0) según el perfil. */
 export const nivelDePod = (perfil: Perfil, i: number): Nivel => (perfil !== "mixto" ? perfil : i >= 3 ? 2 : 1);
 /** Familias que solo existen en el nivel 2; el perfil "mixto" pide al menos `MIN_N2` distintas en los pods 4 y 5. */
-const SOLO_N2: readonly Familia[] = ["luces", "interruptor", "fusible", "invertido", "abierto", "combinar", "divisor", "protegido", "cadena", "diagnostico"];
+const SOLO_N2: readonly Familia[] = ["luces", "interruptor", "fusible", "invertido", "abierto", "combinar", "divisor", "protegido", "cadena", "diagnostico", "perilla"];
 const MIN_N2 = 3;
 /** null si los circuitos por pod cumplen la cobertura del perfil; si no, el motivo. */
-function faltaCobertura(perfil: Perfil, cs: Circuito[][]): string | null {
+function faltaCobertura(perfil: Perfil, cs: Circuito[][], fusible = fusiblePorDefecto()): string | null {
   const usadas = cs.flat();
   if ((perfil === 1 || perfil === "mixto") && new Set(cs.slice(0, 3).flat()).size < 3) return "pods 1-3: mecánicas repetidas";
-  if (perfil !== "mixto") { const f = COBERTURA[perfil].find((x) => !usadas.includes(x)); return f ? `falta la familia ${f}` : null; }
+  if (perfil !== "mixto") { const f = COBERTURA[perfil].find((x) => !usadas.includes(conFusible(x, fusible))); return f ? `falta la familia ${f}` : null; }
   return new Set(cs.slice(3).flat().filter((c) => SOLO_N2.includes(c))).size < MIN_N2 ? "pods 4-5: pocas familias de nivel 2" : null;
 }
 
@@ -141,6 +151,7 @@ function sortearZona(rnd: Rnd, zona: number, circuito: Circuito, demo = false, e
   if (esDiag({ circuito })) return sortearDiagnostico(rnd, zona, igual);
   if (circuito === "cadena") return sortearCadena(rnd, zona);
   if (circuito === "fusible3") return sortearFusible3(rnd, zona);
+  if (circuito === "perilla") return sortearPerilla(rnd, zona);
   if (circuito === "placa3") { const p = sortearProblema(rnd); return { zona, nombre: ZONAS[zona]!, circuito, ...p }; }
   const resistencias = circuito === "led" || circuito === "cabina" || circuito === "divisor" || circuito === "protegido";
   const voltios: readonly number[] = circuito === "combinar" ? VOLTS_COMBINAR : circuito === "led" || circuito === "cabina" ? (demo ? VOLTS_DEMO : VOLTS_SORTEO) : circuito === "protegido" ? VOLTS_PROTEGIDO : [VOLTS_FIJO];
@@ -155,6 +166,19 @@ function sortearZona(rnd: Rnd, zona: number, circuito: Circuito, demo = false, e
     if (!validarZona(cand)) return cand;
   }
   throw new Error(`sin zona válida para ${circuito}`);
+}
+
+/** Perilla: batería de 6, 9 o 12 V (la zona verde cae en otro sitio del giro). */
+const VOLTS_PERILLA = [6, 9, 12] as const;
+/** Pasos de la perilla que dan «correcto» con la batería ±5 % (la zona verde que sirve siempre). */
+const verdesPerilla = (volts: number) => PIEZAS.perilla.filter((p) => MARGEN.every((f) => evaluar({ circuito: "perilla", volts: volts * f }, p) === "correcto"));
+/** Mecánica 3: el jugador gira la perilla (potenciómetro en serie con un LED) hasta la zona verde. `solucion` = el paso central de esa zona (solo la usa el bot; vale cualquiera del verde). */
+function sortearPerilla(rnd: Rnd, zona: number): ZonaPod {
+  const volts = pick(rnd, VOLTS_PERILLA), verdes = verdesPerilla(volts);
+  const cand: ZonaPod = { zona, nombre: ZONAS[zona]!, circuito: "perilla", volts, opciones: [...PIEZAS.perilla], solucion: verdes[Math.floor(verdes.length / 2)]! };
+  const e = validarZona(cand);
+  if (e) throw new Error(e);
+  return cand;
 }
 
 /**
@@ -219,16 +243,18 @@ export function sortearDiagnostico(rnd: Rnd, zona: number, igual?: ZonaPod): Zon
 }
 
 /** Los 5 pods de una partida. Pods 1 a 3: una zona sin cables; pods 4 y 5: de 1 a 4 zonas. Ver `Demo` para los modos demo y `diagnosticoPorDefecto`. */
-export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto()): Pod[] {
+export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto(), fusible = fusiblePorDefecto()): Pod[] {
   const rnd = mulberry32(semilla);
   if (demo === "radar") return Array.from({ length: PODS_POR_PARTIDA }, (_, p) => ({ numero: p + 1, zonas: [sortearZona(rnd, 0, "led", true)] }));
   if (demo === "cableado") {
     for (let i = 0; i < MAX_INTENTOS; i++) {
-      // Pods 1-3: Cabina o Turbina; pods 4-5: una o las dos.
+      // Pod 1: Radar (LED + resistencia, arrastrar); pod 3: perilla (Reactor); pods 2, 4 y 5: Cabina o Turbina (en el 4 y el 5, una o las dos).
       const zonasPorPod = [0, 1, 2, 3, 4].map((p) => shuffle(rnd, [1, 2]).slice(0, p < 3 ? 1 : 1 + Math.floor(rnd() * 2)).sort((a, b) => a - b));
-      // Las dos mecánicas deben salir en la partida (si no, se vuelve a sortear; sigue siendo determinista).
+      zonasPorPod[POD_RADAR_DEMO] = [0];
+      zonasPorPod[POD_PERILLA_DEMO] = [3];
+      // Cabina y Turbina deben salir en la partida (si no, se vuelve a sortear; sigue siendo determinista).
       if (![1, 2].every((z) => zonasPorPod.some((zs) => zs.includes(z)))) continue;
-      return zonasPorPod.map((zs, p) => ({ numero: p + 1, zonas: zs.map((z) => sortearZona(rnd, z, ZONAS_CABLEADO[z]!)) }));
+      return zonasPorPod.map((zs, p) => ({ numero: p + 1, zonas: zs.map((z) => sortearZona(rnd, z, ZONAS_CABLEADO[z]!, z === 0)) }));
     }
     throw new Error("sin partida demo con Cabina y Turbina");
   }
@@ -238,8 +264,8 @@ export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diag
       ...primeras.map((z) => [z]),
       ...[0, 1].map(() => shuffle(rnd, [0, 1, 2, 3]).slice(0, 1 + Math.floor(rnd() * (nivel === 1 ? 3 : 4))).sort((a, b) => a - b)),
     ];
-    const circuitos = zonasPorPod.map((zs, p) => zs.map((z) => familiaDe(rnd, z, nivelDePod(nivel, p), p >= 3)));
-    if (faltaCobertura(nivel, circuitos)) continue; // se vuelve a sortear; sigue siendo determinista
+    const circuitos = zonasPorPod.map((zs, p) => zs.map((z) => familiaDe(rnd, z, nivelDePod(nivel, p), p >= 3, fusible)));
+    if (faltaCobertura(nivel, circuitos, fusible)) continue; // se vuelve a sortear; sigue siendo determinista
     const pods = zonasPorPod.map((zs, p) => ({
       numero: p + 1,
       zonas: zs.map((z, k) => sortearZona(rnd, z, circuitos[p]![k]!)),
@@ -406,6 +432,11 @@ export function validarPodOleada(p: Pod, nivel: Nivel, diagnostico = diagnostico
 export function validarZona(z: ZonaPod): string | null {
   if (z.circuito === "placa3") return validarProblema(z); // vale cualquier montaje que cumpla el objetivo: la referencia cumple y las trampas no
   if (esDiag(z)) return z.cadena ? validarDiagnostico({ ...z, cadena: z.cadena }) : "diagnóstico: sin cadena"; // una sola jugada correcta: marcar la `muerta`
+  if (z.circuito === "perilla") { // vale cualquier paso de la zona verde; con la perilla al tope de corriente (paso 0) se quema y al otro extremo la luz es poca
+    const verdes = verdesPerilla(z.volts);
+    return z.opciones.length === PIEZAS.perilla.length && verdes.length >= 2 && verdes.includes(z.solucion) && MARGEN.every((f) => evaluar({ ...z, volts: z.volts * f }, "0") === "se quema")
+      ? null : `perilla ${z.volts} V: zona verde [${verdes}]`;
+  }
   if (z.opciones.length < 2 || new Set(z.opciones).size !== z.opciones.length) return "opciones repetidas o insuficientes";
   if (!z.opciones.every((p) => PIEZAS[z.circuito].includes(p))) return "pieza fuera de catálogo";
   // Cadena: la jugada es «hueco:repuesto»; se prueban todas (y no poner nada) y debe quedar una sola correcta.
@@ -431,8 +462,10 @@ export function validarPartida(pods: Pod[], nivel: Perfil, demo: Demo = false, d
       if (i < 3 ? zs.length !== 1 : zs.length < 1 || zs.length > 2) return `demo, pod ${i + 1}: ${zs.length} zonas`;
       if (new Set(zs).size !== zs.length) return `demo, pod ${i + 1}: zonas repetidas`;
       for (const z of p.zonas) {
-        if (ZONAS_CABLEADO[z.zona] !== z.circuito || z.nombre !== ZONAS[z.zona]) return `demo, pod ${i + 1}: no es Cabina/Turbina con cableado`;
-        if (z.volts !== VOLTS_FIJO || z.opciones.length !== PIEZAS[z.circuito].length) return `demo, pod ${i + 1}: batería u opciones`;
+        const fija = i === POD_RADAR_DEMO ? 0 : i === POD_PERILLA_DEMO ? 3 : undefined;
+        if (ZONAS_CABLEADO[z.zona] !== z.circuito || z.nombre !== ZONAS[z.zona] || (fija === undefined ? z.zona === 0 || z.zona === 3 : z.zona !== fija)) return `demo, pod ${i + 1}: no es la zona del demo`;
+        if (z.circuito === "led") { if (!VOLTS_DEMO.includes(z.volts as 4.5 | 9) || z.opciones.length !== PIEZAS.led.length) return `demo, pod ${i + 1}: batería u opciones`; }
+        else if (z.circuito !== "perilla" && (z.volts !== VOLTS_FIJO || z.opciones.length !== PIEZAS[z.circuito].length)) return `demo, pod ${i + 1}: batería u opciones`;
         const e = validarZona(z);
         if (e) return `demo, pod ${i + 1}: ${e}`;
       }

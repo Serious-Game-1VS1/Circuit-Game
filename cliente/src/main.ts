@@ -5,7 +5,7 @@ import type { Transport } from "../../spike/src/transport/transport";
 import { Carrera, Podio } from "./carrera";
 import type { Fase, Pantalla } from "./pantalla";
 import { Taller } from "./taller";
-import { cargarArte, letras, marco } from "./arte";
+import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
 import { inicial } from "./pantalla";
@@ -17,7 +17,7 @@ import { repasar } from "./dominio";
 import { menu } from "./inicio";
 import { Intro } from "./intro";
 import { MAX_LLAMAS } from "./progreso";
-import { CSS_RIVAL, CSS_TU } from "./colores";
+import { COLOR_RIVAL, COLOR_TU } from "./colores";
 
 const W = 360, H = 640; // diseño vertical; Scale.FIT lo ajusta a cualquier pantalla
 const ESCENA: Record<Fase, string> = { entrar: "Entrar", sala: "Sala", cuenta: "Cuenta", taller: "Taller", carrera: "Carrera", podio: "Podio", fin: "Fin" };
@@ -60,21 +60,24 @@ class Entrar extends Base {
 }
 
 class Sala extends Base {
-  private lista!: Phaser.GameObjects.Text[];
+  private lista!: ReturnType<typeof letras>[];
   private listo!: Phaser.GameObjects.Text;
   private version!: Phaser.GameObjects.Text;
+  private fondoListo!: Phaser.GameObjects.NineSlice;
+  private pintarListo(activo: boolean) { this.fondoListo.setTexture(activo ? "boton_primario" : "boton_secundario"); this.listo.setColor(activo ? "#140f1f" : "#ffffff"); }
   constructor() { super("Sala"); }
   create() {
-    texto(this, W / 2, 60, "Sala", 28);
+    this.add.image(0, 0, "fondo_taller").setOrigin(0).setScale(4); this.add.rectangle(0, 0, W, H, 0x0b1020, 0.55).setOrigin(0); // fondo del taller, atenuado
+    letras(this, W / 2, 8, "SALA", 3, 0xe0a43c).setOrigin(0.5, 0);
     // Tarjeta con el código grande para pasárselo a un amigo (copiar / compartir; el enlace lleva solo ?sala=).
-    marco(this, W / 2, 180, "panel_oscuro", 328, 160, 2);
-    letras(this, W / 2, 112, "Comparte este código con un amigo", 1.5, 0x9ab0c8).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
-    letras(this, W / 2, 140, net.codigo, 5, 0xe0a43c).setOrigin(0.5, 0);
+    marco(this, W / 2, 96, "panel_oscuro", 328, 104, 2);
+    letras(this, W / 2, 50, "Código para tu amigo", 1.5, 0x9ab0c8).setOrigin(0.5, 0);
+    letras(this, W / 2, 66, net.codigo, 4, 0xe0a43c).setOrigin(0.5, 0);
     const compartible = typeof navigator !== "undefined" && typeof navigator.share === "function";
     const btn = (x: number, w: number, t: string, primario: boolean, fn: (l: ReturnType<typeof letras>) => void) => {
-      marco(this, x, 230, primario ? "boton_primario" : "boton_secundario", w, 44, 4);
-      const l = letras(this, x, 230, t, 2.5).setOrigin(0.5);
-      this.add.zone(x, 230, w, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); sonar("clic"); fn(l); });
+      marco(this, x, 122, primario ? "boton_primario" : "boton_secundario", w, 36, 4);
+      const l = letras(this, x, 122, t, 2).setOrigin(0.5);
+      this.add.zone(x, 122, w, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); sonar("clic"); fn(l); });
     };
     btn(compartible ? W / 2 - 80 : W / 2, compartible ? 148 : 296, "COPIAR", true, (l) => {
       const aviso = (t: string) => { l.setText(t); this.time.delayedCall(1500, () => l.setText("COPIAR")); };
@@ -84,10 +87,23 @@ class Sala extends Base {
     if (compartible) btn(W / 2 + 80, 148, "COMPARTIR", false, () => {
       try { void navigator.share({ text: textoCompartir(location.href, net.codigo) }).catch(() => {}); } catch { /* sin compartir */ }
     });
-    this.lista = [texto(this, W / 2, 280, "", 20, CSS_TU), texto(this, W / 2, 350, "", 20, CSS_RIVAL)]; // tú (cian) arriba, el rival (magenta) abajo
-    this.listo = boton(this, W / 2, 520, "Listo", W - 32, "#3bb273", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive().setBackgroundColor("#232a44"); });
+    // Tarjetas TÚ (cian, arriba) y RIVAL (magenta, abajo): su pod sobre la bahía y, debajo, el alias y si está listo.
+    this.lista = [[158, COLOR_TU, "TÚ", "pod1_cometa_reparado_0"], [298, COLOR_RIVAL, "RIVAL", "pod2_burbuja_reparado_0"]].map(([y, color, rotulo, pod]) => {
+      this.add.rectangle(W / 2, (y as number) + 65, 328, 130, 0x0b1020, 0.85).setStrokeStyle(3, color as number);
+      letras(this, 28, (y as number) + 8, rotulo as string, 2, color as number);
+      this.add.image(W / 2, (y as number) + 92, "bahia_0").setScale(2);
+      const nave = img(this, W / 2, (y as number) + 92, pod as string, 2).setAlpha(0.35);
+      const t = letras(this, W / 2, (y as number) + 104, "", 2).setOrigin(0.5, 0);
+      t.setData("nave", nave);
+      return t;
+    });
+    // Botones con el marco del kit (verde = acción, gris = estado o secundario); el texto va encima sin fondo propio.
+    this.fondoListo = marco(this, W / 2, 520, "boton_primario", W - 32, 52);
+    this.listo = boton(this, W / 2, 520, "Listo", W - 32, "rgba(0,0,0,0)", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive(); this.pintarListo(false); });
+    this.pintarListo(true);
     this.version = this.add.text(W / 2, 550, "", { fontSize: "12px", color: "#e0a43c", align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
-    boton(this, W / 2, 594, "Salir", W - 32, "#3a4466", () => void net.salir());
+    marco(this, W / 2, 594, "boton_secundario", W - 32, 52);
+    boton(this, W / 2, 594, "Salir", W - 32, "rgba(0,0,0,0)", () => void net.salir());
     // Precarga el arte del Taller (~244 PNG): «Listo» espera a que termine, así la cuenta 3-2-1 (y el reloj) no
     // arranca con este equipo aún cargando ni deja la pantalla en negro tras la cuenta.
     cargarArte(this, 470);
@@ -97,26 +113,37 @@ class Sala extends Base {
   }
   pintar(p: Pantalla) {
     const yoJ = p.jugadores.find((j) => j.station === p.station), rivalJ = p.jugadores.find((j) => j.station !== p.station);
-    const fila = (rotulo: string, j?: { alias: string; ready: boolean }) => (j ? `${rotulo}: ${j.alias}\n${j.ready ? "✔ listo" : "…"}` : `${rotulo}: esperando…`);
-    this.lista[0]!.setText(fila("TÚ", yoJ)); this.lista[1]!.setText(fila("RIVAL", rivalJ));
+    const fila = (i: number, j?: { alias: string; ready: boolean }) => {
+      this.lista[i]!.setText(j ? `${j.alias}  ${j.ready ? "LISTO" : "..."}` : "Esperando...").setTint(j?.ready ? 0x6ee7a0 : 0xffffff);
+      (this.lista[i]!.getData("nave") as Phaser.GameObjects.Image).setAlpha(j ? 1 : 0.35);
+    };
+    fila(0, yoJ); fila(1, rivalJ);
     // El botón sigue al árbitro: si te desmarca (el rival se fue o reconectaste) vuelve a «Listo».
     this.version.setText(p.versionAviso ?? "");
     const yo = p.jugadores.find((j) => j.station === p.station);
     if (yo?.ready) this.listo.setText("Esperando al rival…").disableInteractive();
     else if (this.load.isLoading()) this.listo.setText("Cargando…").disableInteractive();
     else if (yo) this.listo.setText("Listo").setInteractive({ useHandCursor: true });
-    this.listo.setBackgroundColor(this.listo.input?.enabled ? "#3bb273" : "#232a44"); // verde = botón; gris = estado (esperando/cargando)
+    this.pintarListo(!!this.listo.input?.enabled); // verde = botón; gris = estado (esperando/cargando)
   }
 }
 
 class Cuenta extends Base {
-  private n!: Phaser.GameObjects.Text;
+  private n!: ReturnType<typeof letras>;
+  private luces!: Phaser.GameObjects.Arc[];
   constructor() { super("Cuenta"); }
   create() {
-    this.n = texto(this, W / 2, 240, "", 120);
+    this.add.image(0, 0, "fondo_taller").setOrigin(0).setScale(4); this.add.rectangle(0, 0, W, H, 0x0b1020, 0.55).setOrigin(0);
+    // Semáforo grande: 3 = rojo, 2 = ámbar, 1 = verde (la luz que toca va encendida).
+    this.add.rectangle(W / 2, 150, 120, 250, 0x1b2132).setStrokeStyle(4, 0x6f819a);
+    this.luces = [0xe8363c, 0xffd23f, 0x3bb273].map((c, i) => this.add.circle(W / 2, 90 + i * 60, 24, c));
+    this.n = letras(this, W / 2, 340, "", 20, 0xe0a43c).setOrigin(0.5, 0);
     this.pintar(net.estado);
   }
-  pintar(p: Pantalla) { this.n.setText(String(p.cuenta)); }
+  pintar(p: Pantalla) {
+    this.n.setText(String(p.cuenta));
+    this.luces.forEach((l, i) => l.setAlpha(i === Math.min(2, Math.max(0, 3 - p.cuenta)) ? 1 : 0.2));
+  }
 }
 
 class Fin extends Base {

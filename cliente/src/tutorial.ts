@@ -33,6 +33,8 @@ export interface EstadoTut {
   /** Placa experta: ids de las piezas puestas en la placa y cuántos cables hay. */
   piezas?: string[];
   cables?: number;
+  /** Turbina: interruptor encendido con el serie cableado (el motor gira antes de CHECK). */
+  vivo?: boolean;
 }
 
 /** Acción que el paso deja hacer: arrastrar una pieza al hueco (solo la coloca) o CHECK (validar; el verde despacha solo); lo demás se frena con un aviso. */
@@ -96,7 +98,7 @@ export const MECANICAS: Mecanica[] = [
     { titulo: "Cambia", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Ámbar: poca luz. Cambia a 470 Ω." },
     VALIDA("Pulsa CHECK otra vez.", SIN_FALLA),
     // Paso de «mirar» con la aguja ya en verde: el Taller retiene el despacho hasta el paso CHECK (programarAvance).
-    { titulo: "Multímetro", objetivo: "multimetro", dura: 3500, hecho: () => true, texto: "Mide tensión para saber si vas bien." },
+    { titulo: "Multímetro", objetivo: "multimetro", dura: 5000, hecho: () => true, texto: "Mide tensión: aguja verde = valor bueno." },
     CHECK,
     LISTO("¡Bien! Ya sabes jugar."),
   ] },
@@ -112,11 +114,11 @@ export const MECANICAS: Mecanica[] = [
   ] },
   { id: "multimetro", nombre: "Multímetro", ensena: "Medir tensión y continuidad sin gastar intentos.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
     { titulo: "Arrastra una", objetivo: "gaveta", pide: arrastra("1000"), hecho: elige("1000"), texto: "Arrastra 1000 Ω al hueco." },
-    MODO_TENSION("Toca Tensión: medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: la aguja mide la tensión." },
+    MODO_TENSION("Elige TENSIÓN (o CONTINUIDAD sin corriente). Medir es gratis."),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Punta roja en la pieza: tócala y mira la aguja." },
     QUITA,
     { titulo: "Mide el hueco", objetivo: "pieza", hecho: MIDE_CONT, texto: "Toca el hueco: sin pieza no pasa." },
-    { titulo: "Según la lectura", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "1000 Ω frena de más. Arrastra 470 Ω." },
+    { titulo: "Según la lectura", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Ámbar = frena de más. Verde = valor justo: 470 Ω." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
     LISTO("Medir no gasta intentos."),
@@ -160,7 +162,10 @@ export const MECANICAS: Mecanica[] = [
   ] },
   { id: "turbina", nombre: "Interruptor", ensena: "El interruptor va en serie con el motor.", nivel: 2, semilla: 10, pod: 3, circuito: "interruptor", pasos: [
     { titulo: "Piezas", objetivo: "gaveta", hecho: PIEZAS_PUESTAS, texto: "Arrastra el motor y el interruptor." },
-    { titulo: "Cables", objetivo: "pieza", hecho: CABLEADA, texto: "Une +, interruptor, motor y − en fila." },
+    { titulo: "Cable +", objetivo: "pieza", hecho: (e) => (e.cables ?? 0) >= 1, texto: "ARRASTRA un cable desde el riel + (rojo) hasta el motor." },
+    { titulo: "Cable medio", objetivo: "pieza", hecho: (e) => (e.cables ?? 0) >= 2, texto: "Arrastra otro: del motor al interruptor." },
+    { titulo: "Cable −", objetivo: "pieza", hecho: CABLEADA, texto: "Y uno del interruptor al riel − (azul)." },
+    { titulo: "Enciende", objetivo: "pieza", hecho: (e) => !!e.vivo, texto: "Toca el interruptor: el motor gira. Aún sin CHECK." },
     { titulo: "Prueba", objetivo: "check", pide: "check", hecho: SIN_FALLA, texto: "Pulsa CHECK: el motor debe girar." },
     { ...CHECK, texto: "En paralelo al motor haría corto." },
     LISTO("El interruptor va en serie."),
@@ -313,11 +318,12 @@ const APRENDER: Partial<Record<ClaveMec, string>> = { led: "resistencia", fusibl
 export type MedidaGuia = "tension" | "continuidad";
 /** Medida que estrena cada familia. */
 export const MEDIDA_DE: Record<Circuito, MedidaGuia> = { led: "tension", cabina: "tension", protegido: "tension", divisor: "tension", combinar: "tension", luces: "tension", interruptor: "tension", placa3: "tension",
-  fusible: "continuidad", fusible3: "continuidad", abierto: "continuidad", invertido: "continuidad", cadena: "continuidad", diagnostico: "continuidad" };
+  fusible: "continuidad", perilla: "tension", fusible3: "continuidad", abierto: "continuidad", invertido: "continuidad", cadena: "continuidad", diagnostico: "continuidad" };
 /** Tutoriales de Aprender que ya enseñan cada medida. */
 const APRENDER_MEDIDA: Record<MedidaGuia, string[]> = { tension: ["basico", "multimetro", "fusible", "placa", "divisor", "protegido", "placaExperta"], continuidad: ["multimetro", "cadena", "combinar", "diagnostico"] }; // «basico» ya no mide continuidad
 /** Textos de la guía (2 pasos por mecánica): cómo funciona la mecánica, nunca la respuesta del pod. */
 const GUIA_MEC: Record<ClaveMec, { titulo: string; pasos: string[] }> = {
+  perilla: { titulo: "Perilla", pasos: ["Gira la perilla con el dedo.", "Más Ω, menos corriente. Aguja en verde."] },
   led: { titulo: "Resistencia", pasos: ["Hueco rojo: arrastra una resistencia.", "Más Ω, más freno. Verde = bien."] },
   cabina: { titulo: "Cabina", pasos: ["Una resistencia frena la corriente.", "Más Ω, más freno. Pulsa CHECK."] },
   protegido: { titulo: "Protegido", pasos: ["Diodo, LED y R reparten la batería.", "Elige la R que deja al LED su parte."] },
@@ -329,14 +335,14 @@ const GUIA_MEC: Record<ClaveMec, { titulo: string; pasos: string[] }> = {
   fusible3: { titulo: "Fusibles", pasos: ["Elige por tamaño, marca y color.", "Que aguante el consumo normal."] },
   abierto: { titulo: "Cable roto", pasos: ["Un cable cortado frena la corriente.", "Empalma el corte o déjalo."] },
   invertido: { titulo: "LED girado", pasos: ["El LED solo conduce en un sentido.", "Gíralo o déjalo como está."] },
-  cadena: { titulo: "Pieza muerta", pasos: ["Toca CONTINUIDAD y mide cada pieza.", "«No pasa» = muerta: repónla."] },
+  cadena: { titulo: "Pieza muerta", pasos: ["Una pieza de la fila no deja pasar corriente.", "«No pasa» = muerta: repónla."] },
   placa3: { titulo: "Placa experta", pasos: ["Lee el globo: usa solo lo necesario.", "Cada tira de 5 agujeros es un punto."] },
   diagnostico: { titulo: "Diagnóstico", pasos: ["Mide, toca la averiada y pulsa MARCAR.", "Tienes 3 medidas por zona."] },
   colores: { titulo: "Colores", pasos: ["Las resistencias no traen su valor escrito.", "Bandas 1 y 2: cifras; la 3: ceros."] },
 };
 const GUIA_MEDIDA = (m: MedidaGuia, c: Circuito) => m === "tension"
-  ? { titulo: "Medir tensión", pasos: ["Toca TENSIÓN y luego una pieza."] }
-  : { titulo: "Medir continuidad", pasos: [c === "cadena" || c === "diagnostico" ? "Toca CONTINUIDAD y mide cada pieza." : "Toca CONTINUIDAD, quita la pieza y mide."] };
+  ? { titulo: "Medir tensión", pasos: ["Elige TENSIÓN (o CONTINUIDAD si no hay corriente).", "Punta roja en la pieza: tócala.", "Aguja verde: valor correcto. Ámbar: poco. Rojo: demasiado."], focos: ["tension", "pieza", "multimetro"] as Objetivo[] }
+  : { titulo: "Medir continuidad", pasos: [c === "cadena" || c === "diagnostico" ? "Toca CONTINUIDAD y mide cada pieza." : "Toca CONTINUIDAD, quita la pieza y mide."], focos: ["tension", "pieza"] as Objetivo[] };
 
 /** `focos[i]`: qué ilumina el velo (y señala la flecha) en el paso i; `cont`: el botón de modo es Continuidad. */
 export interface AvisoGuia { id: string; titulo: string; pasos: string[]; focos: Objetivo[]; cont?: boolean }
@@ -350,7 +356,8 @@ export function guiaPartida(c: Circuito, nivel: number | undefined, vistos: read
   if (enLinea) return []; // en el duelo 1v1 el reloj no se pausa: no hay guía y NO se marca como vista (sale en Jugar solo / Aprender)
   const k = claveMec(c, nivel), a = APRENDER[k];
   if (vistos.includes(`mec-${k}`) || (a && vistos.includes(a)) || (k === "led" && vistos.includes("basico"))) return []; // «Primeros pasos» ya enseña el LED
-  const m = MEDIDA_DE[c], medida: AvisoGuia[] = vistos.includes(`med-${m}`) || APRENDER_MEDIDA[m].some((x) => vistos.includes(x)) ? [] : [{ id: `med-${m}`, ...GUIA_MEDIDA(m, c), focos: ["tension", "pieza"], cont: m === "continuidad" }];
-  // Un solo globo por aviso (antes 2 OK por aviso): el primer paso de cada texto.
-  return [{ id: `mec-${k}`, ...GUIA_MEC[k], focos: ["circuito", "gaveta"] as Objetivo[] }, ...medida].map((a): AvisoGuia => ({ ...a, pasos: a.pasos.slice(0, 1), focos: a.focos.slice(0, 1) }));
+  const m = MEDIDA_DE[c], medida: AvisoGuia[] = vistos.includes(`med-${m}`) || APRENDER_MEDIDA[m].some((x) => vistos.includes(x)) ? [] : [{ id: `med-${m}`, ...GUIA_MEDIDA(m, c), cont: m === "continuidad" }];
+  // Un solo globo para la mecánica (el primer paso de su texto); la medida que estrena sí lleva todos sus pasos (cómo medir y leer la aguja).
+  const mec: AvisoGuia = { id: `mec-${k}`, ...GUIA_MEC[k], focos: ["circuito", "gaveta"] };
+  return [{ ...mec, pasos: mec.pasos.slice(0, 1), focos: mec.focos.slice(0, 1) }, ...medida.map((a): AvisoGuia => ({ ...a, focos: a.focos.slice(0, a.pasos.length) }))];
 }

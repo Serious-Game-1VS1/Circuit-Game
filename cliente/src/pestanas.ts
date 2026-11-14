@@ -8,7 +8,7 @@ import { spriteCarga } from "./sprites";
 
 /** Nombre corto (cabe en una pestaña de 84 px) de la mecánica de cada zona. */
 export const NOMBRE_MECANICA: Record<Familia, string> = {
-  led: "LED", cabina: "2 LED", luces: "Luces", interruptor: "Motor", fusible: "Fusible", invertido: "Polaridad", abierto: "Corte",
+  led: "LED", cabina: "2 LED", luces: "Luces", interruptor: "Motor", fusible: "Fusible", perilla: "Perilla", invertido: "Polaridad", abierto: "Corte",
   combinar: "Combinar", divisor: "Divisor", protegido: "Diodo", cadena: "Cadena", fusible3: "Fusible", placa3: "Placa",
   diagnostico: "Diagnóst.", // rótulo provisional («Diagnóstico» no cabe en 84 px)
 };

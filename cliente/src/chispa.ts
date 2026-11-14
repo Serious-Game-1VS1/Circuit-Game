@@ -122,10 +122,12 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
     decir(texto, ms, ancho) {
       quitar(); clearTimeout(tGlobo);
       const lado = op.lado ?? "der", t = letras(s, 0, 0, texto, 2, 0xe8f6ff).setOrigin(0, 0.5).setMaxWidth(ancho ?? op.ancho ?? 220);
-      const w = Math.ceil(t.width) + 16, h = Math.ceil(t.height) + 14, cy = -9.5 * k;
-      const cx = lado === "der" ? 9 * k + w / 2 : -9 * k - w / 2;
+      // Globo arriba-derecha de Chispa (como en un cómic): su base queda sobre la cabeza y la colita apunta a su boca.
+      const w = Math.ceil(t.width) + 16, h = Math.ceil(t.height) + 14, base = -11 * k, cy = base - h / 2;
+      const cx = lado === "der" ? 9 * k + w / 2 : -9 * k - w / 2, sg = lado === "der" ? 1 : -1, borde = cx - sg * (w / 2);
       t.setPosition(cx - w / 2 + 8, cy);
-      globo = s.add.container(0, 0, [marco(s, cx, cy, "panel_oscuro", w, h, 2), t]);
+      const cola = s.add.graphics().fillStyle(0x3a4a6a).fillTriangle(borde, base - 12, borde, base, sg * 2 * k, -8 * k); // colita hacia la boca
+      globo = s.add.container(0, 0, [marco(s, cx, cy, "panel_oscuro", w, h, 2), cola, t]);
       cont.add(globo);
       if (ms) tGlobo = window.setTimeout(quitar, ms);
     },

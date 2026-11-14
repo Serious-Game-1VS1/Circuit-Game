@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conDoble, elegir, etiquetas, medirMs, MEJORAS, OFERTA, ofrecer, sinMejoras } from "../src/mejoras";
+import { tocaMejora, conDoble, elegir, etiquetas, medirMs, MEJORAS, OFERTA, ofrecer, sinMejoras } from "../src/mejoras";
 import { MEDIR_MS } from "../src/multimetro";
 
 /** rnd determinista: recorre una lista de valores en [0, 1). */
@@ -35,5 +35,11 @@ describe("mejoras entre pods", () => {
   it("etiquetas del HUD de las activas", () => {
     expect(etiquetas(sinMejoras())).toBe("");
     expect(etiquetas(elegir(elegir(sinMejoras(), "doble"), "escudo"))).toBe("ESC X2");
+  });
+});
+
+describe("tocaMejora", () => {
+  it("cada 2 pods limpios acumulados", () => {
+    expect([0, 1, 2, 3, 4].map(tocaMejora)).toEqual([false, false, true, false, true]);
   });
 });

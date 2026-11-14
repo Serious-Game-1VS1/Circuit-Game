@@ -33,6 +33,7 @@ export const RETO: Record<Familia, string> = {
   luces: "Si una luz falla, la otra sigue",
   interruptor: "Haz girar el motor con el interruptor",
   fusible: "Elige el fusible que protege al calefactor",
+  perilla: "Gira hasta la zona verde",
   invertido: "El LED no enciende: averigua por qué",
   abierto: "El LED no enciende: busca el corte",
   combinar: "Combina las dos: el LED pide 10 a 20 mA",
@@ -47,7 +48,7 @@ export const RETO: Record<Familia, string> = {
 /** Qué se arrastra desde la gaveta al hueco: pieza o montaje. */
 export const GAVETA: Record<Familia, string> = {
   led: "Más Ω, más freno", cabina: "Más Ω, más freno", protegido: "Más Ω, más freno", luces: "Arma el montaje", interruptor: "Arma el montaje",
-  fusible: "A = lo que aguanta", invertido: "Gira o deja el LED", abierto: "Empalma o deja el corte", combinar: "Una, en serie o en paralelo", divisor: "R2: la de abajo",
+  perilla: "Gira la perilla", fusible: "A = lo que aguanta", invertido: "Gira o deja el LED", abierto: "Empalma o deja el corte", combinar: "Una, en serie o en paralelo", divisor: "R2: la de abajo",
   cadena: "Repuestos: arrastra uno a la pieza muerta",
   fusible3: "Lee su tamaño, marca y color",
   placa3: "Usa solo lo que pide el problema",
@@ -84,7 +85,7 @@ const MONTAJE: Record<string, string> = { serie: "Serie", paralelo: "Paralelo", 
 
 /** Hueco rojo con «?» donde falta la pieza: igual en todas las mecánicas de gaveta (la placa tiene su propia gaveta de piezas). */
 export const conHueco = (c: Circuito, elegida: string | undefined, reparada: boolean): boolean =>
-  !elegida && !reparada && c !== "luces" && c !== "interruptor" && c !== "cadena" && c !== "placa3" && !esDiagnostico(c); // la placa experta tiene sus gavetas; la cadena marca su propio hueco rojo en la pieza que localizas
+  !elegida && !reparada && c !== "luces" && c !== "interruptor" && c !== "cadena" && c !== "placa3" && c !== "perilla" && !esDiagnostico(c); // la placa experta tiene sus gavetas; la cadena marca su propio hueco rojo en la pieza que localizas
 
 /** Leyenda de los iconos de las pestañas de zona (rojo = alerta, verde = reparada, cian = la que ves). */
 export const LEYENDA_ZONAS = "Rojo: falla  Verde: lista  Cian: aquí";
@@ -128,8 +129,9 @@ export function rotuloConsumo(z: ZonaView): string {
 }
 
 const CARGA: Record<Familia, { poco: string; demasiado: string; quema: string }> = {
-  led: { poco: "Poca luz: la resistencia frena demasiado.", demasiado: "El LED sufre: la resistencia frena poco.", quema: "¡El LED se quemó! Prueba una que frene más." },
-  cabina: { poco: "Poca luz: la resistencia frena demasiado.", demasiado: "Los LED sufren: la resistencia frena poco.", quema: "¡Un LED se quemó! Prueba una que frene más." },
+  led: { poco: "Poca luz: resistencia grande, pasa poca corriente.", demasiado: "El LED sufre: resistencia pequeña, pasa mucha corriente.", quema: "¡El LED se quemó! Prueba una que frene más." },
+  perilla: { poco: "Poca luz: hay demasiada resistencia. Gira al otro lado.", demasiado: "Demasiada corriente: sube la resistencia.", quema: "¡El LED se quemó! Faltó resistencia." },
+  cabina: { poco: "Poca luz: resistencia grande, pasa poca corriente.", demasiado: "Los LED sufren: resistencia pequeña, pasa mucha corriente.", quema: "¡Un LED se quemó! Prueba una que frene más." },
   luces: { poco: "Las luces brillan débil: cambia la conexión.", demasiado: "Las luces sufren: revisa la conexión.", quema: "¡Una luz se quemó! Revisa la conexión." },
   interruptor: { poco: "El motor no arranca: revisa los cables.", demasiado: "El motor sufre: revisa los cables.", quema: "¡El motor se quemó! Revisa los cables." },
   invertido: { poco: "El LED no enciende: prueba girarlo.", demasiado: "El LED sufre. Revisa su posición.", quema: "¡El LED se quemó! Revisa su posición." },

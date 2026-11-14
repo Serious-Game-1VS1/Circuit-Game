@@ -27,7 +27,7 @@ export const PERFILES_BOT: Record<DificultadBot, { lectura: number; min: number;
  * (placa, divisor, combinar… tardan más en leerse y se equivocan más) para que no sea imbatible ni siquiera en Difícil.
  */
 export const COMPLEJIDAD: Record<Familia, number> = {
-  led: 1, cabina: 1, invertido: 1, abierto: 1, fusible: 1.2, combinar: 1.25, divisor: 1.3, protegido: 1.3, interruptor: 1.4, luces: 1.5, cadena: 1.4, fusible3: 1.5, placa3: 2, diagnostico: 1.4,
+  led: 1, cabina: 1, invertido: 1, abierto: 1, fusible: 1.2, perilla: 1.2, combinar: 1.25, divisor: 1.3, protegido: 1.3, interruptor: 1.4, luces: 1.5, cadena: 1.4, fusible3: 1.5, placa3: 2, diagnostico: 1.4,
 };
 const esDiag = (z: ZonaView) => (z.circuito as Familia) === "diagnostico";
 /** Complejidad de una zona: en nivel 3 las resistencias se leen por colores (más lentas y con más errores). */
@@ -80,7 +80,7 @@ export class ContraBotTransport implements Transport {
   private fin = false;
 
   constructor(nivel: Perfil = 1, semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
-    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; countdownMs?: number; diagnostico?: boolean } = {}) {
+    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; diagnostico?: boolean } = {}) {
     this.now = opts.now ?? Date.now;
     this.autoListo = opts.autoListo ?? true;
     this.dificultad = dificultad;
@@ -89,7 +89,7 @@ export class ContraBotTransport implements Transport {
     this.arbiter = new Arbiter(
       (peer, msg) => (peer === "bot" ? this.delBot(msg) : queueMicrotask(() => this.onMessage(msg, "arbitro"))),
       // mejorasDuelo: mejoras entre pods y sabotajes al 2.º pod limpio, también contra el bot (el árbitro aplica topes e inmunidad).
-      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, diagnostico: opts.diagnostico ?? DIAGNOSTICO_CLIENTE, mejorasDuelo: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
+      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, diagnostico: opts.diagnostico ?? DIAGNOSTICO_CLIENTE, mejorasDuelo: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
     );
   }
 

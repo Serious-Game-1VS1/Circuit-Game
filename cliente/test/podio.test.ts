@@ -8,7 +8,7 @@ const END: End = {
   score: { A: { alias: "ana", despachados: 3, quemadas: 1 }, B: { alias: "beto", despachados: 5, quemadas: 0 } },
   carrera: {
     A: { pod: 2, llamas: 1, podMs: [61_000, 95_500, 30_000], repasar: [
-      { zona: "reactor", circuito: "fusible", fallos: 3, quemadas: 1 },
+      { zona: "reactor", circuito: "fusible", fallos: 3, quemadas: 1, pods: [3, 1] },
       { zona: "radar", circuito: "led", fallos: 1, quemadas: 0 },
       { zona: "cabina", circuito: "cabina", fallos: 1, quemadas: 0 },
     ] },
@@ -43,40 +43,46 @@ describe("carrera final y podio", () => {
     expect(decision(END, "A")).not.toMatch(/beto|Ganó/);
   });
 
-  it("podio: ganador primero, tiempo total, limpios; qué repasar y pod más lento del jugador", () => {
+  it("podio: ganador primero, tiempo total solo de quien despachó los 5 («—» si no), limpios; qué repasar y pod más lento del jugador", () => {
     const p = podio(END, "A");
     expect(p.filas.map((x) => [x.puesto, x.alias, x.tiempo, x.limpios, x.yo])).toEqual([
       ["1.º", "beto", "0:50", 5, false],
-      ["2.º", "ana", "3:06", 1, true],
+      ["2.º", "ana", "—", 1, true],
     ]);
-    // Conceptos sin repetir (Radar y Cabina comparten concepto), de más a menos fallos.
-    expect(p.repasar).toEqual(["Elegir el fusible", "Frenar la corriente del LED"]);
+    // Una sola frase: el circuito más fallado y sus pods en orden.
+    expect(p.repasar).toBe("El fusible debe aguantar un poco más que el consumo: repasa los pods 1 y 3");
     expect(p.podLento).toBe("Tu pod más lento fue el 2 (1:35).");
-    expect(podio(END, "B")).toMatchObject({ repasar: ["Nada: todo salió a la primera."] });
+    expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
 
   it("podio: un fallo de placa/cables nombra su concepto, nunca el del LED", () => {
-    const cables = { luces: "Luces en paralelo", interruptor: "interruptor", fusible: "fusible", invertido: "polaridad", abierto: "circuito abierto" } as const;
+    const cables = { luces: "paralelo", interruptor: "interruptor", fusible: "fusible", invertido: "polaridad", abierto: "circuito abierto" } as const;
     for (const [circuito, texto] of Object.entries(cables)) {
       const end: End = { ...END, carrera: { A: { pod: 4, llamas: 3, podMs: [1, 1, 1, 1], repasar: [{ zona: "cabina", circuito: circuito as keyof typeof cables, fallos: 1, quemadas: 0 }] } } };
       const r = podio(end, "A").repasar;
-      expect(r).toHaveLength(1);
-      expect(r[0]).toContain(texto);
-      expect(r[0]).not.toMatch(/LED$|resistenc/i);
+      expect(r).toContain(texto);
+      expect(r).not.toMatch(/LED$|resistenc/i);
     }
+  });
+
+  it("podio: una resistencia y un pod enojado sin fallos", () => {
+    const led = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [{ zona: "radar" as const, circuito: "led" as const, fallos: 2, quemadas: 0, pods: [2] }] } } };
+    expect(podio(led, "A").repasar).toBe("Una resistencia mayor frena más la corriente: repasa el pod 2");
+    const tarde = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [], enojados: [4] } } };
+    expect(podio(tarde, "A").repasar).toMatch(/Se acabó el tiempo en el pod 4/);
   });
 
   it("podio: nivel 2 nombra su concepto", () => {
     const textos = { combinar: "paralelo", divisor: "divisor", protegido: "en serie" } as const;
     for (const [circuito, texto] of Object.entries(textos)) {
       const end: End = { ...END, carrera: { A: { pod: 4, llamas: 3, podMs: [1, 1, 1, 1], repasar: [{ zona: "radar", circuito: circuito as keyof typeof textos, fallos: 1, quemadas: 0 }] } } };
-      expect(podio(end, "A").repasar).toEqual([expect.stringContaining(texto)]);
+      expect(podio(end, "A").repasar).toContain(texto);
     }
   });
 
   it("podio: sin pods despachados,«qué repasar» manda a practicar", () => {
     const sin = { ...END, carrera: undefined, score: { ...END.score, A: { ...END.score.A!, despachados: 0 } } };
-    expect(podio(sin, "A").repasar).toEqual(["No despachaste ningún pod. Practica en el modo Practicar."]);
+    expect(podio(sin, "A").repasar).toBe("No despachaste ningún pod. Practica en el modo Practicar.");
   });
 
   it("utilidades", () => {

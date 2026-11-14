@@ -32,7 +32,8 @@ export const TEXTO_PRIVACIDAD = [
 
 export function menu(s: Phaser.Scene, net: Net) {
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  const sono = (fn: () => void) => () => { desbloquear(); sonar("clic"); fn(); };
+  const t0 = Date.now(); // el toque de «TOCA PARA EMPEZAR» de la intro llega aquí: se ignora el primer instante
+  const sono = (fn: () => void) => () => { if (Date.now() - t0 < 450) return; desbloquear(); sonar("clic"); fn(); };
 
   // --- Fondo: cielo y capa lejana de 360x800 recortadas al lienzo de 640; la lejana avanza despacio ---
   s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4);
@@ -48,6 +49,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   void cajaSil; pintarSil();
 
   // --- Título y eslogan ---
+  s.add.rectangle(W / 2, 84, 344, 78, 0x0b1020, 0.72).setStrokeStyle(2, 0x3a4466); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
   const titulo = letras(s, W / 2, 58, "CIRCUITSYNC", 4, AMBAR).setOrigin(0.5, 0);
   const led = s.add.image(W / 2 + titulo.width / 2 + 16, 74, "led_rojo_encendido").setScale(2);
   const cabecera = s.add.container(0, 0, [titulo, led]);
@@ -93,16 +95,18 @@ export function menu(s: Phaser.Scene, net: Net) {
   boton(W / 2 - 84, 541, 160, 48, "APRENDER", false, () => abrir(aprender));
   boton(W / 2 + 84, 541, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
   // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
-  letras(s, W - 20, 626, "PRIVACIDAD", 1.5, GRIS).setOrigin(1, 0);
-  s.add.zone(W - 56, 634, 90, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
+  const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, 0x10141e, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, 0x6f819a); // placa oscura: sobre el cielo naranja el gris no se leía
+  chip(630, 112); chip(630, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
+  letras(s, W - 14, 623, "PRIVACIDAD", 2, 0xffffff).setOrigin(1, 0);
+  s.add.zone(W - 56, 632, 100, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
   // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
-  letras(s, W - 20, 606, "INTRO", 1.5, GRIS).setOrigin(1, 0);
-  s.add.zone(W - 42, 614, 54, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
+  letras(s, W - 132, 623, "INTRO", 2, 0xffffff).setOrigin(1, 0);
+  s.add.zone(W - 158, 632, 60, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
   const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, 0x0b1020, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
   // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
-  const chispa = crearChispa(s, 30, 634, 3, "normal", { ancho: 250 });
+  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 240 });
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
   const rota = window.setInterval(() => { if (!chispa.cont.active) return; mi++; hablar(); }, 6000);
@@ -119,6 +123,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
   let abierto: Phaser.GameObjects.Container | null = null;
   const abrir = (c: Phaser.GameObjects.Container | null) => {
+    const antes = abierto;
     abierto?.setVisible(false);
     if (abierto === multi && c !== multi) { consulta++; net.dejarDeListar(); } // fuera de multijugador no queda conexión de lobby abierta
     abierto = c;
@@ -127,7 +132,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     aliasDom.setVisible(juego); codigoDom.setVisible(c === multi);
     aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 380 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === multi) void consultar();
-    if (!juego) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
+    if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
     if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
     if (!c) chispa.cont.setVisible(!aviso.text);
   };
@@ -161,7 +166,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const entrar = () => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); };
   multi.add(boton(W / 2, 220, 296, 44, "ENTRAR", true, entrar, 2.5));
   for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && abierto === multi) entrar(); });
-  aliasIn.addEventListener("input", () => refrescar());
+  aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
 
   // Partida rápida: entra sola a la sala «esperando» más llena; si se llenó o falló, una segunda consulta y luego el error de siempre.
   let ocupado = false;
@@ -176,14 +181,23 @@ export function menu(s: Phaser.Scene, net: Net) {
     ocupado = true; recordarAlias(alias()); aviso.setText("");
     try {
       for (let intento = 0; intento < 2; intento++) {
-        const sala = elegirSalaRapida((await net.listarSalas(8000)).salas, nivelRapida(filtro, nivBot));
-        if (!sala) { aviso.setText("Sin sala libre en ese nivel"); return; }
+        const r = await net.listarSalas(8000), nivel = nivelRapida(filtro, nivBot);
+        if (r.motivo) { aviso.setText(r.motivo); return; }
+        const sala = elegirSalaRapida(r.salas, nivel);
+        if (!sala) { aviso.setText((await net.crearSala(nivel, aliasIn.value)) ?? ""); return; } // nadie esperando: crea la suya
         await net.entrar(sala.codigo, aliasIn.value);
         if (net.codigo === sala.codigo) return; // entró; si falló, entrar() ya dejó el aviso legible
       }
     } finally { ocupado = false; }
   };
-  multi.add(boton(W / 2, 268, 296, 40, "PARTIDA RÁPIDA", true, () => void rapida(), 2.5, 0x0c2a14));
+  const crear = async () => {
+    if (ocupado) return;
+    if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
+    ocupado = true; recordarAlias(alias()); aviso.setText("");
+    try { aviso.setText((await net.crearSala(nivelRapida(filtro, nivBot), aliasIn.value)) ?? ""); } finally { ocupado = false; }
+  };
+  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => void rapida(), 1.6, 0x0c2a14));
+  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => void crear(), 1.6));
 
   // Salas abiertas: hasta 3 tarjetas, «MAS» pasa de página; se consultan cada 4 s mientras el duelo está abierto.
   const PAG = 3;
@@ -220,7 +234,7 @@ export function menu(s: Phaser.Scene, net: Net) {
       if (sala) f.l.setText(textoSala(sala));
     });
     mas.setText(ab.length > PAG ? `MÁS ${pagina + 1}/${Math.ceil(ab.length / PAG)}` : "");
-    vacio.setText(buscando ? "Buscando salas…" : motivo ? "Sin conexión a salas" : ab.length ? "" : "No hay salas libres. Cambia de nivel.");
+    vacio.setText(buscando ? "Buscando salas…" : motivo ? motivo : ab.length ? "" : "No hay salas libres. Cambia de nivel.");
   }
   const consultar = async () => {
     const mia = ++consulta;
@@ -287,10 +301,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   const quien = () => alias() || "Aprendiz";
   const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
   const aprender = panel(60, 450, "APRENDER");
-  aprender.add(boton(W / 2, 190, 296, 56, "MECÁNICAS", false, () => abrir(mecs)));
+  aprender.add(boton(W / 2, 190, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
 
   // Mecánicas: 2 columnas x 8 filas (14 tutoriales, «Primeros pasos» primero, + la tabla de colores), 46 px de paso.
-  const mecs = panel(40, 480, "MECÁNICAS"), PASO_MEC = 46; // 8 filas caben sobre VOLVER
+  const mecs = panel(40, 480, "TUTORIAL"), PASO_MEC = 46; // 8 filas caben sobre VOLVER
   const tarjetas = MECANICAS.map((m, k) => {
     const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + PASO_MEC * Math.floor(k / 2);
     const f = marco(s, x, y, "boton_secundario", 144, 44, 4);

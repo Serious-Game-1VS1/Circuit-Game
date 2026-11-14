@@ -12,6 +12,11 @@ import { marcar, partesDiag, type Averia } from "./diagnostico.js";
 export const HEATER_OHMS = { normal: 12.4, falla: 3.1 } as const;
 export const HEATER_MAX_A = 1.5;
 
+/** Perilla: 21 pasos de 50 Ω (0 a 1000 Ω) en serie con un LED; más resistencia = menos corriente. */
+export const PASOS_PERILLA = 20;
+export const OHMS_PASO = 50;
+export const ohmsPerilla = (paso: string | number): number => Math.max(1, Number(paso) * OHMS_PASO); // 1 Ω mínimo: el motor no admite un cable ideal en un resistor
+
 /** Qué piezas puede ofrecer la gaveta de cada familia (id de pieza = lo que manda el cliente). */
 export const PIEZAS: Record<Familia, readonly string[]> = {
   led: ["100", "220", "470", "1000"],
@@ -38,6 +43,8 @@ export const PIEZAS: Record<Familia, readonly string[]> = {
   ],
   // nivel 3, placa experta: piezas de las gavetas (la jugada es la placa entera; ver placa3.ts)
   placa3: CATALOGO,
+  // Mecánica 3 «Perilla del potenciómetro»: la jugada es el paso (0..20) al que el jugador deja la perilla; ver `ohmsPerilla`.
+  perilla: Array.from({ length: PASOS_PERILLA + 1 }, (_, k) => String(k)),
   // Diagnóstico: la jugada es marcar la pieza averiada (1..n) del circuito ya armado; ver diagnostico.ts
   diagnostico: [1, 2, 3, 4].map(marcar),
 };
@@ -84,6 +91,8 @@ export interface Montaje { parts: Part[]; puntos: Record<string, number> }
 export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number): Montaje {
   const bat: Part = { kind: "battery", a: 1, b: 0, volts: z.volts };
   switch (z.circuito) {
+    case "perilla": // potenciómetro → LED: mismo circuito que el Radar con R = paso × 50 Ω
+      return montar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
     case "led":
     case "cabina": {
       // Radar (y luz testigo): R → LED. Cabina de nivel 1: R → dos LED en paralelo.
@@ -148,6 +157,7 @@ export function evaluar(z: ZonaCircuito, pieza: string): Verdict {
   switch (z.circuito) {
     case "placa3": return evaluarPlaca3(z, pieza);
     case "diagnostico": return pieza === marcar(z.muerta ?? 0) ? "correcto" : "mal"; // marcar una sana: fallo normal (enfriamiento), nunca quema
+    case "perilla": return evaluar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
     case "led":
     case "cabina": {
       const r = solve(montar(z, pieza).parts);

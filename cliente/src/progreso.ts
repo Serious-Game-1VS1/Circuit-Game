@@ -10,9 +10,9 @@ import { RETO } from "./vista";
 /** PROVISIONAL: puntos del puntaje de fin de partida. Único sitio donde se cambian. */
 export const PUNTOS = { pod: 100, limpio: 20, quemada: -10 } as const;
 
-/** Puntaje del jugador: 100 por pod despachado, +20 por pod limpio (llamas), -10 por quemada; nunca menos de 0. */
+/** Puntaje del jugador: 100 por pod despachado (no cuentan los que se fueron enojados), +20 por pod limpio (llamas), -10 por quemada; nunca menos de 0. */
 export const puntosDe = (s: Score, c?: Carril) =>
-  Math.max(0, s.despachados * PUNTOS.pod + (c?.llamas ?? 0) * PUNTOS.limpio + s.quemadas * PUNTOS.quemada);
+  Math.max(0, (s.despachados - (c?.enojados?.length ?? 0)) * PUNTOS.pod + (c?.llamas ?? 0) * PUNTOS.limpio + s.quemadas * PUNTOS.quemada);
 
 /** Lo que gana el jugador al despachar un pod (limpio = sin ningún fallo en ese pod; la práctica no tiene carrera, no hay bono). */
 export const puntosPod = (limpio: boolean, practica = false) => PUNTOS.pod + (limpio && !practica ? PUNTOS.limpio : 0);

@@ -23,7 +23,7 @@ export class PracticaTransport implements Transport {
     if (pod !== undefined) semilla ??= Math.floor(Math.random() * 2 ** 32);
     // queueMicrotask: la respuesta llega después de enviar, como por la red.
     this.arbiter = new Arbiter((_peer, msg) => queueMicrotask(() => this.onMessage(msg, "arbitro")), { nivel, semilla, practica: true, oleadas, now: ahoraJuego, diagnostico: DIAGNOSTICO_CLIENTE,
-      ...(pod !== undefined && { pods: generar(semilla!, nivel, false, diag).slice(pod, pod + 1) }) });
+      ...(pod !== undefined && { pods: generar(semilla!, nivel, false, diag, true).slice(pod, pod + 1) }) });
   }
 
   async create(): Promise<void> {}

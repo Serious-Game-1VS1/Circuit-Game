@@ -4,7 +4,7 @@ import { actual, adelantar, avanzar, basicoVisto, esFin, esUltimo, iniciar, mano
 
 const base: EstadoTut = { modo: null, medido: false, quemado: false, reparada: false, despachados: 0, pruebas: 0, medidas: 0 };
 const e = (x: Partial<EstadoTut>): EstadoTut => ({ ...base, ...x });
-const zonaDe = (id: string) => { const m = mecanica(id)!; return generar(m.semilla, m.nivel, false, !!m.diagnostico)[m.pod]!.zonas; }; // Diagnóstico apagado salvo su tutorial: los demás pods no cambian
+const zonaDe = (id: string) => { const m = mecanica(id)!; return generar(m.semilla, m.nivel, false, !!m.diagnostico, true)[m.pod]!.zonas; }; // Diagnóstico apagado salvo su tutorial: los demás pods no cambian
 
 /** Qué fija la semilla de cada mecánica: familia, solución y opciones que usan los textos. */
 const SEMILLAS: Record<string, { circuito: string; volts?: number; r1?: number; solucion: string; opciones: string[] }> = {
@@ -37,7 +37,7 @@ const ESTADOS: Record<string, EstadoTut[]> = {
   cadena: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "3:r470" }), e({ elegida: "3:r470", reparada: true }), e({ despachados: 1 })],
   diagnostico: [base, e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "marcar:2" }), e({ elegida: "marcar:2", reparada: true })],
   placa: [e({ falta: "cablear" }), e({ falta: null }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
-  turbina: [e({ falta: "cablear" }), e({ falta: null }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
+  turbina: [e({ falta: "cablear" }), e({ falta: "cablear", cables: 1 }), e({ falta: "cablear", cables: 2 }), e({ falta: null, cables: 3 }), e({ falta: null, vivo: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
   combinar: [e({ elegida: "una" }), e({ elegida: "una", quemado: true }), e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "paralelo" }), e({ elegida: "serie" }), e({ elegida: "serie", reparada: true }), e({ despachados: 1 })],
   divisor: [e({ elegida: "470" }), e({ elegida: "470", modo: "tension" }), e({ elegida: "470", modo: "tension", medido: true }), e({ elegida: "220" }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
   protegido: [e({ elegida: "100" }), e({ elegida: "100", quemado: true }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "220" }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],

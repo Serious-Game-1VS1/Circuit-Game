@@ -8,15 +8,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { escribirJsonAtomico } from "../src/docente/almacen.js";
-import { configEnvio, cuerpoSupabaseP, encolarPartida, enviarPendientes, leerCsv, payloadDe, type ConfigEnvio } from "../src/docente/enviar.js";
+import { configEnvio, cuerpoSupabaseP, FAMILIAS_VALIDAS, encolarPartida, enviarPendientes, leerCsv, payloadDe, type ConfigEnvio } from "../src/docente/enviar.js";
 import { purgarVencidos } from "../src/docente/retencion.js";
 import type { Partida } from "../src/docente/types.js";
 
 const TOKEN = "tok-secreto-de-prueba-123";
 const APIKEY = "clave-publicable-ficticia-456";
 const RPC = "/rest/v1/rpc/registrar_partida";
-const CSV = "﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta\r\n" +
-  "A;1;0;\"r=220;led\";fallo;1500;si;1;;1;radar;R330\r\nA;;;;despacho;9000;no;1;9000;1;;\r\n";
+const CSV = "﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia\r\n" +
+  "A;1;0;\"r=220;led\";fallo;1500;si;1;;1;radar;R330;led\r\nA;;;;despacho;9000;no;1;9000;1;;;\r\n";
 const partida = (id = "20261101T100000-ABC234", inicio = "2026-11-01T10:00:00.000Z"): Partida => ({
   id, sala: "ABC234", sesion: "ABC234", nivel: 1, semilla: 424242, demo: false, inicio, fin: inicio, fase: "fin", ganador: "A", motivo: "tiempo",
   jugadores: [{ estacion: "A", alias: "Alfa", alumnoId: "al-1", despachados: 1, quemadas: 1, repasar: [{ zona: "radar", circuito: "led", fallos: 1, quemadas: 1 }], podMs: [9000] }],
@@ -91,8 +91,8 @@ describe("envío al API docente", () => {
     expect(r.headers["idempotency-key"]).toBe("20261101T100000-ABC234");
     expect(r.body).toMatchObject({ schema: "circuitsync.partida", version: 1, modo: "completo", partida: { id: "20261101T100000-ABC234", jugadores: [{ alias: "Alfa" }] } });
     expect((r.body as { intentos: unknown[] }).intentos).toEqual([
-      { jugador: "A", intento: "1", zona: "0", piezas: "r=220;led", resultado: "fallo", tiempo_ms: 1500, quemada: "si", pod: 1, tiempo_pod_ms: "", nivel: 1, zona_nombre: "radar" },
-      { jugador: "A", intento: "", zona: "", piezas: "", resultado: "despacho", tiempo_ms: 9000, quemada: "no", pod: 1, tiempo_pod_ms: "9000", nivel: 1, zona_nombre: "" },
+      { jugador: "A", intento: "1", zona: "0", piezas: "r=220;led", resultado: "fallo", tiempo_ms: 1500, quemada: "si", pod: 1, tiempo_pod_ms: "", nivel: 1, zona_nombre: "radar", familia: "led" },
+      { jugador: "A", intento: "", zona: "", piezas: "", resultado: "despacho", tiempo_ms: 9000, quemada: "no", pod: 1, tiempo_pod_ms: "9000", nivel: 1, zona_nombre: "", familia: "" },
     ]);
     expect(cola()).toEqual([]);
   });
@@ -238,12 +238,131 @@ describe("envío al API docente", () => {
 });
 
 describe("formato supabase-p (función del compañero registrar_partida(p))", () => {
-  it("manda { p: { partida, jugadores } } con alias no nulo, sin intentos ni solución", () => {
-    const { p } = cuerpoSupabaseP(payloadDe(partida(), CSV, { modo: "agregado", sal: "s" }));
+  const H = "\uFEFFjugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia\r\n";
+  const CSV_VARIOS = H + [
+    "A;1;0;\"r=220;led\";fallo;1500;si;1;;1;radar;R330;led",
+    "A;2;0;R330;ok;3000;no;1;;1;radar;R330;led",
+    "A;;;;despacho;3000;no;1;3000;1;;;",
+    "A;3;3;perilla=5;fallo;4000;no;2;;2;reactor;perilla=7;perilla", // perilla: catálogo cargado en Supabase
+    "A;4;1;cab;ok;5000;no;2;;2;cabina;x;diagnostico", // diagnóstico: también
+    "B;1;2;R1;fallo;2000;no;1;;1;turbina;R2;luces",
+    "B;2;9;R1;fallo;2500;no;1;;1;raro;R2;luces", // zona_nombre inválido
+    "B;;;;despacho;6000;no;1;6000;1;;;",
+  ].join("\r\n") + "\r\n";
+  const dosJug = (extra: Partial<Partida> = {}): Partida => { const b = partida(); return { ...b, ...extra, jugadores: [b.jugadores[0]!, { ...b.jugadores[0]!, estacion: "B" as const, alias: "Beta" }] }; };
+
+  /** Emula la función real: NOT NULL, tipos y los CHECK/FK confirmados. Devuelve las violaciones. */
+  function validar(body: ReturnType<typeof cuerpoSupabaseP>): string[] {
+    const err: string[] = [], { partida: pa, jugadores, intentos } = body.p as { partida: Record<string, unknown>; jugadores: Record<string, unknown>[]; intentos?: Record<string, unknown>[] };
+    if (!["1", "2", "3", "mixto"].includes(pa.nivel as string)) err.push(`nivel ${String(pa.nivel)}`);
+    if (!["fin", "anulada"].includes(pa.fase as string)) err.push(`fase ${String(pa.fase)}`);
+    if (!["A", "B", null].includes(pa.ganador as string | null)) err.push(`ganador ${String(pa.ganador)}`);
+    for (const j of jugadores) {
+      if (!["A", "B"].includes(j.estacion as string)) err.push("jugador.estacion");
+      if (typeof j.alias !== "string") err.push("jugador.alias");
+      if (!Array.isArray(j.pod_ms) || !(j.pod_ms as unknown[]).every(Number.isInteger)) err.push("pod_ms");
+    }
+    const tipos: Record<string, "string" | "number" | "boolean"> = { estacion: "string", n: "number", pod: "number", nivel_pod: "number", zona: "number", zona_nombre: "string",
+      familia: "string", pieza_elegida: "string", pieza_correcta: "string", resultado: "string", quemada: "boolean", t_ms: "number" };
+    (intentos ?? []).forEach((i, k) => {
+      for (const [c, t] of Object.entries(tipos)) {
+        if (i[c] === null || i[c] === undefined) err.push(`intento ${k}: ${c} nulo`);
+        else if (typeof i[c] !== t || (t === "number" && !Number.isInteger(i[c]))) err.push(`intento ${k}: ${c} tipo`);
+      }
+      for (const c of ["alumno_id", "medidas_previas"]) if (i[c] != null && typeof i[c] !== (c === "alumno_id" ? "string" : "number")) err.push(`intento ${k}: ${c} tipo`);
+      if (!["A", "B"].includes(i.estacion as string)) err.push(`intento ${k}: estacion`);
+      if (!["ok", "fallo"].includes(i.resultado as string)) err.push(`intento ${k}: resultado`);
+      if (!["radar", "cabina", "turbina", "reactor"].includes(i.zona_nombre as string)) err.push(`intento ${k}: zona_nombre`);
+      if (!FAMILIAS_VALIDAS.includes(i.familia as string)) err.push(`intento ${k}: familia FK`);
+    });
+    return err;
+  }
+
+  it("manda { p: { partida, jugadores, intentos } } válido, sin alias en intentos ni solución", () => {
+    const x = payloadDe(dosJug(), CSV_VARIOS, { modo: "agregado", sal: "s", formato: "supabase-p" });
+    const body = cuerpoSupabaseP(x), { p } = body;
     expect(p.partida).toMatchObject({ id: "20261101T100000-ABC234", demo: expect.any(Boolean), nivel: expect.any(String) });
-    expect(p.jugadores).toHaveLength(partida().jugadores.length);
-    for (const j of p.jugadores) { expect(j.alias).toBeTruthy(); expect(Array.isArray(j.pod_ms)).toBe(true); }
-    expect(JSON.stringify(p)).not.toMatch(/pieza_correcta|semilla/);
-    expect(p).not.toHaveProperty("intentos");
+    for (const j of p.jugadores) { expect(j.alias).toBeTruthy(); expect(j.alumno_id).toBeNull(); }
+    expect(validar(body)).toEqual([]);
+    // Encajan: radar led (fallo, ok), reactor perilla, cabina diagnóstico y turbina luces; zona rara y despachos se omiten.
+    expect(p.intentos).toEqual([
+      { estacion: "A", alumno_id: null, n: 1, pod: 1, nivel_pod: 1, zona: 0, zona_nombre: "radar", familia: "led", pieza_elegida: "r=220;led", pieza_correcta: "", resultado: "fallo", quemada: true, t_ms: 1500, medidas_previas: null },
+      expect.objectContaining({ estacion: "A", n: 2, resultado: "ok", quemada: false, pieza_elegida: "R330" }),
+      expect.objectContaining({ estacion: "A", zona_nombre: "reactor", familia: "perilla" }),
+      expect.objectContaining({ estacion: "A", zona_nombre: "cabina", familia: "diagnostico" }),
+      expect.objectContaining({ estacion: "B", zona_nombre: "turbina", familia: "luces" }),
+    ]);
+    expect(JSON.stringify(p)).not.toMatch(/semilla|Alfa|Beta|al-1|R2|perilla=7/);
+  });
+
+  it("modo completo no filtra por alias en intentos y una partida sin intentos válidos sigue siendo válida", () => {
+    const body = cuerpoSupabaseP(payloadDe(partida(), H, { modo: "completo", formato: "supabase-p" }));
+    expect(body.p.intentos).toEqual([]);
+    expect(validar(body)).toEqual([]);
+    expect(cuerpoSupabaseP(payloadDe(partida(), CSV_VARIOS, { modo: "agregado", formato: "supabase-p" }), true).p).not.toHaveProperty("intentos");
+  });
+
+  it("CSV viejo sin columna familia: no se envía ningún intento (no tumba la partida)", () => {
+    const viejo = "\uFEFFjugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta\r\nA;1;0;R1;fallo;100;no;1;;1;radar;R2\r\n";
+    expect(cuerpoSupabaseP(payloadDe(partida(), viejo, { modo: "agregado", formato: "supabase-p" })).p.intentos).toEqual([]);
+  });
+
+  it("marca abandono solo en quien se fue (el rival gana por abandono)", () => {
+    const { p } = cuerpoSupabaseP(payloadDe(dosJug({ motivo: "abandono" }), CSV, { modo: "agregado", formato: "supabase-p" }));
+    expect(p.jugadores.map((j) => j.abandono)).toEqual([false, true]);
+  });
+
+  it("red de seguridad: 400 con intentos reintenta una vez sin intentos y registra la degradación", async () => {
+    process.env.DOCENTE_API_URL = url; process.env.DOCENTE_API_FORMATO = "supabase-p";
+    estados.push(400, 204);
+    encolarPartida(dosJug(), CSV_VARIOS, configEnvio(), false);
+    const b = await enviarPendientes(configEnvio());
+    expect(b.enviados).toBe(1);
+    expect(recibidas).toHaveLength(2);
+    expect((recibidas[0]!.body as { p: Record<string, unknown> }).p.intentos).toHaveLength(5);
+    expect(recibidas[1]!.body).not.toHaveProperty("p.intentos");
+    expect(logs.join("\n")).toMatch(/degradado/);
+    expect(cola()).toEqual([]);
+  });
+
+  it("404 (URL o función no encontrada) es configuración: la partida se queda en la cola, no se descarta", async () => {
+    process.env.DOCENTE_API_URL = url; process.env.DOCENTE_API_FORMATO = "supabase-p";
+    estados.push(404);
+    encolarPartida(dosJug(), CSV_VARIOS, configEnvio(), false);
+    const b = await enviarPendientes(configEnvio());
+    expect([b.enviados, b.descartados, b.pendientes]).toEqual([0, 0, 1]);
+    expect(cola()).toHaveLength(1);
+    expect(logs.join("\n")).toMatch(/HTTP 404, error de configuración/);
+  });
+
+  it("valores fuera de rango se fuerzan a los CHECK reales (ganador, fase, nivel, pod_ms entero)", () => {
+    const rara = { ...dosJug(), ganador: "C", fase: "jugando", nivel: 9, sesion: undefined } as unknown as Partida;
+    rara.jugadores[0]!.podMs = [1200.7];
+    const body = cuerpoSupabaseP(payloadDe(rara, CSV_VARIOS, { modo: "agregado", formato: "supabase-p" }));
+    expect(body.p.partida).toMatchObject({ ganador: null, fase: "fin", nivel: "mixto", sesion_codigo: null });
+    expect(body.p.jugadores[0]!.pod_ms).toEqual([1201]);
+    expect(validar(body)).toEqual([]);
+  });
+
+  it("DOCENTE_API_V2: apagado no manda `enojados`; con =1 manda la cuenta de pods perdidos", () => {
+    const p = dosJug(); p.jugadores[0]!.enojados = [2, 5];
+    expect(configEnvio({ DOCENTE_API_URL: url })?.v2).toBe(false);
+    expect(configEnvio({ DOCENTE_API_URL: url, DOCENTE_API_V2: "1" })?.v2).toBe(true);
+    const sin = cuerpoSupabaseP(payloadDe(p, CSV, { modo: "agregado", formato: "supabase-p" }));
+    expect(sin.p.jugadores.some((j) => "enojados" in j)).toBe(false);
+    const con = cuerpoSupabaseP(payloadDe(p, CSV, { modo: "agregado", formato: "supabase-p", v2: true }));
+    expect(con.p.jugadores.map((j) => j.enojados)).toEqual([2, 0]);
+    expect(con.p.jugadores[0]!.repasar).toEqual(p.jugadores[0]!.repasar);
+  });
+
+  it("si el 400 persiste sin intentos se descarta; 401 no se reintenta sin intentos", async () => {
+    process.env.DOCENTE_API_URL = url; process.env.DOCENTE_API_FORMATO = "supabase-p";
+    estados.push(400, 400);
+    encolarPartida(dosJug(), CSV_VARIOS, configEnvio(), false);
+    expect((await enviarPendientes(configEnvio())).descartados).toBe(1);
+    estados.length = 0; recibidas.length = 0; estados.push(401);
+    encolarPartida(dosJug(), CSV_VARIOS, configEnvio(), false);
+    await enviarPendientes(configEnvio());
+    expect(recibidas).toHaveLength(1);
   });
 });

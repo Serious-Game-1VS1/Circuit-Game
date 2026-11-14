@@ -10,7 +10,7 @@ import { img, letras, marco } from "./arte";
 import { arrastrable, idPuntero, seguirPuntero, type Toque } from "./arrastre";
 import {
   ANCHO, ALTO, cableDelCorto, cableTocado, CARGAS, cargaEn, conectable, destinoSoltar, destinoValido, cargasPuestas, CASILLAS, colorCable, coord, K, piezaEn, poner, ponerCable,
-  medioRuta, motivoCableNoValido, puntoEn, quitarCable, quitarPieza, ranuraEn, rutas, ranuraValida, textoCorto, todasPuestas, type Cable, type Carga, type Puestas, type Punto,
+  medioRuta, montaje, motivoCableNoValido, puntoEn, quitarCable, quitarPieza, ranuraEn, rutas, ranuraValida, textoCorto, todasPuestas, type Cable, type Carga, type Puestas, type Punto,
 } from "./placa";
 import { INTERRUPTOR, spriteCarga } from "./sprites";
 import { textoVolts } from "./vista";
@@ -93,6 +93,8 @@ export class Tablero {
   private readonly suelta: Phaser.GameObjects.BitmapText[];
   private parpadeo?: Phaser.Tweens.Tween;
   private giro = 0;
+  /** Palanca del interruptor de la Turbina: solo vista previa (el árbitro no la conoce); con el serie cableado, encendida hace girar el motor antes de CHECK. */
+  private encendido = false;
 
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos) {
     this.c = s.add.container(x, y);
@@ -156,6 +158,7 @@ export class Tablero {
   pintar(circuito: Circuito, volts: number, cables: Cable[], puestas: Puestas, nivel: number, reparada: boolean) {
     if (cables !== this.cables || puestas !== this.puestas) { this.origen = null; this.arrastre = undefined; this.previa.clear(); this.selCable = null; }
     if (circuito !== this.circuito || puestas !== this.puestas) this.elegida = null;
+    if (circuito !== this.circuito) this.encendido = false;
     if (this.sel && !puestas[this.sel]) this.sel = null;
     this.cables = cables;
     this.puestas = puestas;
@@ -164,7 +167,7 @@ export class Tablero {
     // Cargas puestas en su casilla (entre sus dos bornes); las que faltan siguen en la gaveta.
     CARGAS.forEach((k, i) => {
       const puesta = cargasPuestas(puestas).find((x) => x.punto === k.punto);
-      this.cargas[i]!.setVisible(!!puesta).setTexture(spriteDe(circuito, i, nivel)).setScale(escalaDe(circuito, i)).setAngle(0);
+      this.cargas[i]!.setVisible(!!puesta).setTexture(circuito === "interruptor" && i === 1 && !(this.encendido || reparada) ? INTERRUPTOR.abierto : spriteDe(circuito, i, nivel)).setScale(escalaDe(circuito, i)).setAngle(0);
       if (puesta) this.cargas[i]!.setPosition(coord(puesta.a).x, (coord(puesta.a).y + coord(puesta.b).y) / 2);
       [puesta?.a, puesta?.b].forEach((p, j) => {
       });
@@ -229,6 +232,9 @@ export class Tablero {
     this.quitarCableB.zona.input!.enabled = ver && this.selCable !== null;
     CARGAS.forEach((k, i) => { this.gaveta[i]!.zona.input!.enabled = ver && !this.puestas[k.punto]; });
   }
+
+  /** ¿Interruptor encendido con el motor y el interruptor en serie? Entonces el motor gira (vista previa, sin árbitro). */
+  vivo() { return this.c.visible && this.circuito === "interruptor" && this.encendido && montaje(this.cables, cargasPuestas(this.puestas)) === "serie"; }
 
   /** El motor (carga 1 de la Turbina) gira cuando el árbitro dio la corriente correcta: alterna dos cuadros (la «M» y el eje no pueden rotar enteros). */
   girar(grados: number) { this.giro += grados; this.cargas[0]!.setTexture(Math.floor(this.giro / 40) % 2 ? "motor_brillante" : "motor_encendido"); }
@@ -327,6 +333,11 @@ export class Tablero {
         if (this.selCable !== null) this.ev.aviso(TC.cableSel);
         this.pintarCables();
         return this.pintarSel();
+      }
+      if (d.pieza === "carga2" && this.circuito === "interruptor" && montaje(this.cables, cargasPuestas(this.puestas)) === "serie") { // cableado en serie: el toque acciona la palanca
+        this.encendido = !this.encendido; this.sel = null; this.origen = null;
+        this.ev.poner(this.puestas); // repinta
+        return this.ev.aviso(this.encendido ? "Encendido: el motor gira. Toca otra vez para apagar." : "Apagado: el circuito está abierto.");
       }
       if (d.pieza) { // un toque en una pieza la selecciona (otro toque, o fuera, la suelta); Quitar es explícito
         this.sel = this.sel === d.pieza ? null : d.pieza;

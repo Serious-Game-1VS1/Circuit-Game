@@ -51,7 +51,7 @@ export function registrar(d: Dominio, m: ServerMsg, pod?: PodView): Dominio {
     const c = pod.zonas.find((z) => z.zona === m.zona)?.circuito;
     return c ? sumar(d, c, 0, 1) : d;
   }
-  return m.t === "despachado" ? pod.zonas.reduce((a, z) => sumar(a, z.circuito, 1, 0), d) : d;
+  return m.t === "despachado" && !m.enojado ? pod.zonas.reduce((a, z) => sumar(a, z.circuito, 1, 0), d) : d;
 }
 
 /** «Qué repasar» de una partida sin carrera (la práctica sin fin): conceptos con fallos, de más a menos. */

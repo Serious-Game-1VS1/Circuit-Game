@@ -16,13 +16,14 @@ export const TXT = {
   porQueMas: "{alias} despachó más pods cuando se acabó el tiempo.",
   porQueQuemados: "Mismos pods, pero {alias} quemó menos piezas.",
   carreraTitulo: "Carrera final",
-  carreraAyuda: "Así terminó la partida. Cada llama es un pod despachado sin quemar piezas.",
+  carreraAyuda: "Así terminó la partida. Cada llama es un pod limpio (sin fallos). Los pods perdidos por tiempo no suman llama.",
   saltar: "Toca la pantalla para saltar",
   podLuce: "Corre: Pod {n}",
   podio: "Podio",
   primero: "1.º", segundo: "2.º",
   repasar: "Qué repasar",
   repasarNada: "Nada: todo salió a la primera.",
+  repasarTiempo: "Se acabó el tiempo en {pods}: mide primero y no pruebes a ciegas.",
   repasarCero: "No despachaste ningún pod. Practica en el modo Practicar.",
   podLento: "Tu pod más lento fue el {n} ({t}).",
   fantasmaTitulo: "Contra tu récord",
@@ -37,7 +38,7 @@ export const TXT = {
 
 /** Nombres cortos de las habilidades (caben enteros en Logros y en la tarjeta de Recompensas). */
 export const HABILIDAD: Record<string, string> = {
-  led: "Frenar corriente LED", luces: "Luces en paralelo", interruptor: "Interruptor en serie", fusible: "Elegir el fusible",
+  led: "Frenar corriente LED", luces: "Luces en paralelo", interruptor: "Interruptor en serie", fusible: "Elegir el fusible", perilla: "Resistencia variable",
   invertido: "Polaridad del LED", abierto: "Circuito abierto", combinar: "Serie y paralelo", divisor: "Divisor de tensión",
   protegido: "Caída de tensión", cadena: "Continuidad abierta", fusible3: "Fusible por tamaño", placa3: "Conectar protoboard", diagnostico: "Hallar la avería",
 };
@@ -48,7 +49,7 @@ export const CONCEPTO: Record<Familia, string> = {
   cabina: "Frenar la corriente del LED",
   luces: "Luces en paralelo (un camino cada una)",
   interruptor: "El interruptor va en el camino de lo que controla",
-  fusible: "Elegir el fusible",
+  fusible: "Elegir el fusible", perilla: "Resistencia variable: más Ω, menos corriente",
   invertido: "El LED conduce en un solo sentido (polaridad)",
   abierto: "Un circuito abierto no deja pasar corriente",
   combinar: "La serie suma resistencias, el paralelo las reparte",
@@ -59,6 +60,19 @@ export const CONCEPTO: Record<Familia, string> = {
   placa3: "Conectar en la protoboard solo lo que pide el problema",
   diagnostico: "Medir cada pieza para hallar la averiada",
 };
+
+/** «Qué repasar» en una frase conceptual por circuito (la del circuito más fallado). */
+export const FRASE: Record<Familia, string> = {
+  led: "Una resistencia mayor frena más la corriente", cabina: "Una resistencia mayor frena más la corriente",
+  luces: "En paralelo cada luz tiene su propio camino", interruptor: "El interruptor va en el camino de lo que controla",
+  perilla: "Más resistencia deja pasar menos corriente",
+  fusible: "El fusible debe aguantar un poco más que el consumo", invertido: "El LED solo conduce en un sentido: cuida la polaridad",
+  abierto: "Un circuito abierto no deja pasar corriente", combinar: "La serie suma resistencias y el paralelo las reparte",
+  divisor: "El divisor reparte la tensión entre dos resistencias", protegido: "Cada componente en serie se come parte de la tensión",
+  cadena: "Mide continuidad para hallar la pieza abierta", fusible3: "Elige el fusible por tamaño y color",
+  placa3: "En la protoboard conecta solo lo que pide el problema", diagnostico: "Mide cada pieza antes de marcar la averiada",
+};
+const lista = (n: number[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n.at(-1)}` : String(n[0]));
 
 /** Sprite de carrera del pod N (1-5). supuesto: el pod N de la partida usa el chasis N del kit. */
 export const CHASIS = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "pod5_raya"] as const;
@@ -100,7 +114,7 @@ export function decision(e: End, yo?: Station): string {
 /** Máximo `max` conceptos (los primeros: el árbitro los manda de más a menos fallados); el resto se resume en «+N más». */
 export const recortar = (l: string[], max = 2) => (l.length > max ? [...l.slice(0, max), `+${l.length - max} más`] : l);
 
-export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; quemados: number; yo: boolean }
+export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; /** Pods que se fueron enojados (tiempo agotado): avanzan el marcador pero no dan puntos ni llama. */ perdidos: number; quemados: number; yo: boolean }
 
 /** Filas del podio (ganador primero) y «qué repasar» del jugador `yo`. */
 export function podio(e: End, yo?: Station) {
@@ -112,18 +126,19 @@ export function podio(e: End, yo?: Station) {
     return {
       puntos: puntosDe(sc, c),
       puesto: e.winner === null ? TXT.primero : i === 0 ? TXT.primero : TXT.segundo, alias: sc.alias, gana: s === e.winner,
-      tiempo: mmss(ms), pods: sc.despachados, limpios: c?.llamas ?? 0, quemados: sc.quemadas, yo: s === yo,
+      // Solo tiene sentido el tiempo de quien despachó los 5 pods (el desempate es quién llega primero); si no, «—».
+      tiempo: sc.despachados >= 5 ? mmss(ms) : "—", pods: sc.despachados, limpios: c?.llamas ?? 0, perdidos: c?.enojados?.length ?? 0, quemados: sc.quemadas, yo: s === yo,
     };
   });
   const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
   // Un concepto por línea; zonas distintas con el mismo concepto se juntan.
-  const repasar = [...new Set((mio?.repasar ?? []).map((r) => CONCEPTO[r.circuito]))];
+  // Una sola frase: el circuito con más fallos (el árbitro los manda ordenados) y los pods donde falló.
+  const top = mio?.repasar[0], enoj = mio?.enojados ?? [];
+  const repasar = top
+    ? `${FRASE[top.circuito]}${top.pods?.length ? `: repasa ${top.pods.length > 1 ? "los pods" : "el pod"} ${lista([...top.pods].sort((a, b) => a - b))}` : ""}`
+    : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los pods" : "el pod"} ${lista(enoj)}` }) : yo && e.score[yo]?.despachados === 0 ? TXT.repasarCero : TXT.repasarNada;
   const lento = mio?.podMs.reduce((m, ms, i) => (ms > m.ms ? { n: i + 1, ms } : m), { n: 0, ms: -1 });
-  return {
-    filas,
-    repasar: repasar.length ? recortar(repasar) : [yo && e.score[yo]?.despachados === 0 ? TXT.repasarCero : TXT.repasarNada],
-    podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null,
-  };
+  return { filas, repasar, podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null };
 }
 
 /** Una tarjeta de la pantalla de Recompensas: título corto, detalle (≤ 2 líneas) y si destaca (insignia nueva). */

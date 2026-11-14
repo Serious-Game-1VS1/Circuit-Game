@@ -119,7 +119,14 @@ if (photon) {
   setInterval(() => void asegurarSalaLibre(), 1000);
 } else {
   const PORT = Number(process.env.PORT) || 8787;
-  await startLocalRelay(PORT);
+  let extra = 0; // salas pedidas por clientes (además de la principal)
+  await startLocalRelay(PORT, async (nivelTxt) => {
+    const n: Perfil = nivelTxt === "mixto" ? "mixto" : nivelTxt === "3" ? 3 : nivelTxt === "2" ? 2 : nivelTxt === "1" ? 1 : nivel;
+    if (extra >= MAX_SALAS) throw new Error("Hay demasiadas salas abiertas. Entra a una de la lista.");
+    extra++;
+    let libre = false; const quitar = () => { if (!libre) { libre = true; extra--; } }; // al terminar la partida o caer el árbitro la sala se cierra (sin reabrir)
+    try { return (await abrir(new LocalTransport(`ws://localhost:${PORT}`), quitar, undefined, quitar, n)).code; } catch (e) { extra--; throw e; }
+  });
   // "Volver a jugar": al terminar la partida se reabre la sala con el mismo código, sin reiniciar el relé.
   const sala = async (codigo?: string): Promise<string> => {
     const { code } = await abrir(new LocalTransport(`ws://localhost:${PORT}`), () => void sala(code).catch(() => process.exit(1)), codigo);

@@ -10,7 +10,7 @@ import { anim, cargarArte, img, letras, marco, pintarMontaje, toque } from "./ar
 import { modoBloqueado, anguloLectura, ANGULO_LUZ, type Luz, AYUDA_USO, ayudaPrimerasVeces, COLOR_LUZ, LUZ_DIAL, lecturaLista, leerMedida, luzValidacion, TEXTO_LUZ, T as TM, textoMedida, textoModo, TRAMO, type LecturaVista, type Midiendo } from "./multimetro";
 import { generarPuerta, mostrarPuerta } from "./puerta";
 import { agujaEn, dibujarInsignia, dibujarPuntas, extremosPlaca, JACK, puntosMedida } from "./puntas";
-import { avisoVivo, checkActivo, despachable, terminada, textoCheck, faltan, pistaDemo, reloj, tarjetaVisible, nombreRival, textoRival, textoTu, type EcoTipo, type Falta, type Pantalla } from "./pantalla";
+import { avisoVivo, checkActivo, despachable, terminada, textoCheck, faltan, pistaDemo, reloj, tarjetaVisible, nombreRival, textoRival, textoTu, AVISO_ENOJADO, podRestante, type EcoTipo, type Falta, type Pantalla } from "./pantalla";
 import { COLOR_RIVAL, COLOR_TU } from "./colores";
 import { ahoraJuego, pausarJuego } from "./relojJuego";
 import { crearChispa, expresionGuia, reaccion, type Chispa } from "./chispa";
@@ -24,10 +24,13 @@ import { crearMano, type Mano } from "./mano";
 import { cableDelCorto, cargasPuestas, conPlaca, faltaColocar, faltaCablear, montaje, textoCorto, todasPuestas, type Cable, type Puestas } from "./placa";
 import { ayudaCables, Tablero } from "./tablero";
 import { Tablero3 } from "./tablero3";
+import { TEXTO_PERILLA, esPerilla } from "./perilla";
+import { PerillaVista } from "./perillaVista";
 import { codificar, faltaPlaca3, VACIO, X0, type Montaje3 } from "./placa3";
 import { QUEMADAS_OLEADAS } from "../../spike/src/arbiter/penalties";
 import { PRESUPUESTO_MEDIDAS } from "../../spike/src/engine/diagnostico";
-import { conDoble, etiquetas, MEJORAS, medirMs, ofrecer, type Mejora } from "./mejoras";
+import { CIRCUITO_VIVO, enRuta, flujo, RUTA_NEG, RUTA_POS } from "./vivo";
+import { COLOR_MEJORA, conDoble, MEJORAS, medirMs, ofrecer, tocaMejora, type Mejora } from "./mejoras";
 import { mecanica, actual, adelantar, avanzar, esFin, guiaPartida, iniciar, manoDe, marcarBasicoVisto, permite, siguiente, type EstadoTut, type Objetivo, type Tutorial } from "./tutorial";
 import { pestanasZonas } from "./pestanas";
 import { anotar, ayudaTras, SIN_RACHA, tipoFallo } from "./ayuda";
@@ -50,11 +53,19 @@ export function rectasTaller(dy = FILA_HUECO): Record<"circuito" | "gaveta" | "m
 /** Cian del contorno punteado de lo que se arrastra (distinto del amarillo de las pistas). */
 const CIAN = 0x5ee6ff;
 /** Color del marco de cada pestaña: rojo = falla, verde = reparada, cian = la que ves (leyenda del Taller). */
+/** Triángulo de alerta rojo con «!» centrado en (x, y), de `r` px de radio (marca de zona que falla, como en el diseño V4). */
+function trianguloAlerta(esc: Phaser.Scene, x: number, y: number, r: number) {
+  const g = esc.add.graphics({ x, y });
+  g.fillStyle(0xe8363c).lineStyle(2, 0x2a1018).fillTriangle(0, -r, r, r * 0.8, -r, r * 0.8).strokeTriangle(0, -r, r, r * 0.8, -r, r * 0.8);
+  g.fillStyle(0xffffff).fillRect(-1, -r * 0.4, 2, r * 0.6).fillRect(-1, r * 0.4, 2, 2);
+  return g;
+}
 const COLOR_PESTANA = { activa: 0x4fd8ff, alerta: 0xff6a5a, reparada: 0x5ee08a, inactiva: 0x7d8399 } as const;
 const OSCURO = 0x140f1f, ALERTA = 0xff8a7a, GRIS = 0x9aa4c0, PISTA = 0xffd23f;
 /** Coordenadas locales de la escena (bloque de 360 px de ancho). */
 // La bahía (nave) pierde SUBE px de alto (~16 %): el panel de juego sube lo mismo; la nave sube SUBE_POD (queda un poco más hundida en la plataforma).
 const SUBE = 84, SUBE_POD = 72, PANEL_Y = 430 - SUBE; // 12-nov: antes 56/44 (parte de arriba aún alta)
+const CHISPA_Y = 72 + 218 - SUBE, CHISPA_BAJA = 0; // Chispa se queda en su sitio: lo que sube es su bocadillo (chispa.ts)
 const POD_X = -12, POD_Y = 130 - SUBE_POD, BAHIA_Y = 294 - SUBE;
 /** Panel de juego: alto del fondo, aviso (sin placa) y CHECK; el aire ganado arriba se reparte entre circuito, gaveta, multímetro y CHECK. */
 const PANEL_H = 420, AVISO_Y = 318, CHECK_Y = 388;
@@ -83,6 +94,12 @@ export class Taller extends Phaser.Scene {
   /** Pieza de la gaveta elegida con un toque (alternativa al arrastre): el siguiente toque en el hueco la coloca. */
   private sel: string | null = null;
   private dibujarCables!: (hueco: boolean) => void;
+  /** Circuito vivo (vivo.ts): capa de pulsos/halo/humo (panel), cable roto, instante, y la última Vista vista por zona para animar solo veredictos nuevos. */
+  private vivoG!: Phaser.GameObjects.Graphics;
+  private vivoChispas: Phaser.GameObjects.Rectangle[] = [];
+  private cableRoto = false;
+  private vivoT = 0;
+  private vivoV?: { c: string; v: unknown };
   /** Pieza elegida por zona, con clave "pod-zona": la gaveta empieza sin elección. */
   private elegidas = new Map<string, string>();
   /** Pieza que se acaba de quitar del hueco (vuelve a la gaveta): con Continuidad se mide suelta; sin penalización. */
@@ -123,6 +140,8 @@ export class Taller extends Phaser.Scene {
   /** Cartel del rival en pantalla y panel de mejoras abierto: el cartel no se dibuja (ni sigue) sobre la oferta. */
   private cartelRival: Phaser.GameObjects.GameObject[] = [];
   private ofertaAbierta = false;
+  /** Indicador persistente en el HUD de cada mejora activa (visible solo mientras lo está). */
+  private mejoraIconos = new Map<Mejora, Phaser.GameObjects.Container>();
   private avisoLocal?: { texto: string; hasta: number };
   private podC?: Bloque;
   private podNum = 0;
@@ -136,6 +155,10 @@ export class Taller extends Phaser.Scene {
   /** Pausa del verde: pasado el AVANCE_MS el CHECK correcto despacha el pod o salta a la zona pendiente. */
   private avance?: Phaser.Time.TimerEvent;
   private despachadosVistos = 0;
+  /** Cuenta atrás por pod: barra bajo el reloj y último «enojado» ya contado / animado. */
+  private barraPod!: Phaser.GameObjects.Graphics;
+  private enojadosVistos = 0;
+  private enojadosAnim = 0;
   private hayMasVistas = 0;
   private diagVistos = 0;
   /** Última oferta de mejoras del árbitro ya mostrada (Jugar solo). */
@@ -162,6 +185,7 @@ export class Taller extends Phaser.Scene {
     return { elegida: this.elegidas.get(this.clave()), modo: this.modo, medido: this.lectura?.modo === "tension",
       aguja: v?.aguja, quemado: !!v?.quemado, reparada: z.reparada, despachados: d, circuito: z.circuito, falta: this.falta(z),
       pruebas: this.pruebas, medidas: this.medidas, localizada: this.muertaLocalizada() !== null || (esDiagnostico(z.circuito) && this.diagDelata(z)),
+      ...(conPlaca(z.circuito) && { cables: this.cablesZona().length, vivo: this.ui?.tablero.vivo() }),
       ...(z.circuito === "placa3" && { piezas: this.montajeZona().piezas.map((x) => x.id), cables: this.montajeZona().cables.length }) };
   }
   private pruebas = 0;
@@ -187,6 +211,23 @@ export class Taller extends Phaser.Scene {
   private hayPestanas = false;
   /** La leyenda de colores solo tiene sentido con pestañas a la vista y sin guía ni tutorial encima. */
   private verLeyenda() { return this.hayPestanas && !this.guiaP && !this.tut?.activo; }
+  /** La leyenda se explica UNA vez (6 s, o hasta tocarla); después solo vive tras el icono «?» (se recuerda en localStorage). */
+  private leyendaHasta = 0;
+  private leyendaLista = false;
+  private ayudaLey!: Phaser.GameObjects.Container;
+  private pintarLeyenda() {
+    const base = this.verLeyenda();
+    if (base && !this.leyendaLista) {
+      this.leyendaLista = true;
+      let vista = false;
+      try { vista = localStorage.getItem("cs.leyenda") === "1"; localStorage.setItem("cs.leyenda", "1"); } catch { /* sin disco: se explica en cada sesión */ }
+      if (!vista) this.leyendaHasta = Date.now() + 6000;
+    }
+    const abierta = base && Date.now() < this.leyendaHasta;
+    this.leyenda.setVisible(abierta);
+    this.ayudaLey.setVisible(base && !abierta);
+    for (const [c, on] of [[this.leyenda, abierta], [this.ayudaLey, base && !abierta]] as const) c.each((o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Zone) o.input!.enabled = on; });
+  }
   private aliasPerfil() { return ultimoAlias().trim() || this.net.estado.alias?.trim() || "Aprendiz"; }
   private rancio(z: ZonaView) { const k = this.probadas.get(this.clave()); return k !== undefined && !z.reparada && this.eleccion(z) !== k; }
   private vistasVivas(p: Pantalla) { const z = this.zonaActual(); return z && this.rancio(z) ? Object.fromEntries(Object.entries(p.vistas).filter(([k]) => Number(k) !== z.zona)) : p.vistas; }
@@ -221,7 +262,7 @@ export class Taller extends Phaser.Scene {
     pestanas: { cont: Phaser.GameObjects.Container; marco: Phaser.GameObjects.NineSlice; icono: Phaser.GameObjects.Image; marca: Phaser.GameObjects.Image; texto: Letras }[]; globo: Letras; bocadillo: Phaser.GameObjects.Image; cola: Bloque; bahia: Phaser.GameObjects.Sprite;
     circuito: Bloque; carga: Phaser.GameObjects.Image[]; aguja: Phaser.GameObjects.Image; aviso: Letras; gavetaC: Bloque;
     opciones: { fondo: Phaser.GameObjects.NineSlice; zona: Phaser.GameObjects.Zone; icono: Phaser.GameObjects.Container; clave: string; texto: Letras; nombre: Letras; borde: Phaser.GameObjects.Graphics }[]; golpes: Phaser.GameObjects.Zone[];
-    tarjeta: Bloque; cables: Phaser.GameObjects.Graphics; tablero: Tablero; tablero3: Tablero3; fila: Bloque; etiquetas: Letras[];
+    tarjeta: Bloque; cables: Phaser.GameObjects.Graphics; tablero: Tablero; tablero3: Tablero3; perilla: PerillaVista; fila: Bloque; etiquetas: Letras[];
     huecos: Phaser.GameObjects.Zone[];
     modos: { modo: ModoMedir; fondo: Phaser.GameObjects.NineSlice; icono: Phaser.GameObjects.Image; rotulo: Letras }[]; pasa: Phaser.GameObjects.Image; zonasMedir: Phaser.GameObjects.Zone[];
     flecha: Phaser.GameObjects.Sprite; resalteGaveta: Phaser.GameObjects.NineSlice; resalteCheck: Phaser.GameObjects.NineSlice;
@@ -405,6 +446,7 @@ export class Taller extends Phaser.Scene {
     img(this, 0, 0, an ? "hud_barra_ancho" : "hud_barra").setOrigin(0);
     img(this, 22, 20, "icono_reloj", 2);
     const relojT = letras(this, 36, 12, "", 2);
+    this.barraPod = this.add.graphics();
     const estado = letras(this, 86, 12, "", 2);
     const contador = img(this, an ? 1440 - 70 : 296, 20, "contador_pods_0", 2);
     this.podsT = letras(this, contador.x, 12, "", 2).setOrigin(0.5, 0); // práctica sin fin: «Pods: N» sin «/5»
@@ -434,7 +476,8 @@ export class Taller extends Phaser.Scene {
       const marcoP = marco(this, 0, 0, "boton_secundario", 84, 48, 4).setInteractive({ useHandCursor: true });
       const icono = this.add.image(0, -8, "led_rojo_encendido").setScale(2), marca = this.add.image(32, -17, "icono_pasa").setScale(2).setVisible(false);
       const texto = letras(this, 0, 15, "", 1.5).setOrigin(0.5);
-      const cont = this.add.container(0, 30, [marcoP, icono, texto, marca]).setVisible(false);
+      const alerta = trianguloAlerta(this, 32, -14, 8).setVisible(false);
+      const cont = this.add.container(0, 30, [marcoP, icono, texto, marca, alerta]).setVisible(false).setData("alerta", alerta);
       marcoP.on("pointerdown", () => {
         const z = cont.getData("zona") as number | undefined;
         if (z != null && z !== this.zona) { this.zona = z; this.limpiarMedida(); net.limpiarAviso(); this.pintar(net.estado); }
@@ -452,9 +495,13 @@ export class Taller extends Phaser.Scene {
     // Sobre las rayas de la plataforma no se leía: va en una caja oscura.
     const leyendaT = letras(this, 0, 0, LEYENDA_ZONAS, 2, GRIS).setOrigin(0.5);
     const leyenda = this.leyenda = this.add.container(180, 314 - SUBE, [this.add.rectangle(0, 0, leyendaT.width + 16, leyendaT.height + 10, 0x0b1020, 0.96).setStrokeStyle(1, 0x3a4466), leyendaT]);
-    escena.add([...pestanas.map((t) => t.cont), bocadillo, globo, colaC, bahia, podT, mejorasT, ...llamas, leyenda]);
+    // Icono «?» que reabre la leyenda (la caja ya no se queda fija); tocar la caja la cierra.
+    leyenda.add(toque(this, 0, 0, leyendaT.width + 16, 44, () => { this.leyendaHasta = 0; }));
+    this.ayudaLey = this.add.container(180, 314 - SUBE, [marco(this, 0, 0, "boton_secundario", 24, 24), letras(this, 0, 0, "?", 2).setOrigin(0.5), toque(this, 0, 0, 44, 44, () => { this.leyendaHasta = Date.now() + 6000; this.pintarLeyenda(); })]).setVisible(false);
+    escena.add([...pestanas.map((t) => t.cont), bocadillo, globo, colaC, bahia, podT, mejorasT, ...llamas, leyenda, this.ayudaLey]);
+    (Object.keys(MEJORAS) as Mejora[]).forEach((m, i) => { const c = this.iconoMejora(m, escena.x + 84 + i * 28, escena.y + 252 - SUBE).setVisible(false).setDepth(5); this.mejoraIconos.set(m, c); }); // fuera de `escena` y a la altura de «BONO» (depth 5): dentro quedaban bajo la nave
     this.rivalCasillas = this.add.graphics(); 
-    this.chispa = crearChispa(this, 28, 72 + 218 - SUBE, 2, "normal", { ancho: 230 });
+    this.chispa = crearChispa(this, 28, CHISPA_Y, 2, "normal", { ancho: 230 });
     this.chispa.cont.setDepth(20);
     const flechaS = anim(this, 0, 0, "flecha_guia", 2), chispitas = [0, 1, 2].map((i) => this.add.rectangle(0, 0, 6 - i, 6 - i, PISTA).setAlpha(0));
     this.senalTag = this.add.container(0, 0, [this.add.rectangle(0, 0, 150, 20, OSCURO, 0.92).setStrokeStyle(2, PISTA), letras(this, 0, 0, AYUDA_USO.senal, 1.5, PISTA).setOrigin(0.5)]).setVisible(false);
@@ -465,6 +512,7 @@ export class Taller extends Phaser.Scene {
     const panel = this.add.container(an ? 840 : 0, an ? 290 : PANEL_Y);
     const cables = this.add.graphics();
     this.dibujarCables = (hueco) => { // cable roto sin empalmar: el hilo rojo se interrumpe bajo la pieza del centro
+      this.cableRoto = hueco;
       cables.clear();
       cables.lineStyle(4, 0xe8363c);
       if (hueco) { cables.strokePoints(puntos([50, 50], [50, 34], [140, 34])); cables.strokePoints(puntos([220, 34], [310, 34], [310, 44])); }
@@ -473,6 +521,8 @@ export class Taller extends Phaser.Scene {
     };
     this.dibujarCables(false);
     const circuito = this.add.container(0, 0);
+    this.vivoG = this.add.graphics();
+    this.vivoChispas = Array.from({ length: 8 }, () => this.add.rectangle(0, 0, 6, 6, 0xffe27a).setVisible(false)); // 8 objetos reutilizados
     const carga = [0, 1].map(() => img(this, 310, 76, "led_rojo_apagado").setOrigin(0.5));
     const medidor = img(this, 180, 178, "medidor_fondo", 2).setOrigin(0.5);
     const aguja = img(this, 180, medidor.y - 22 + 40, "medidor_aguja", 2).setVisible(false);
@@ -533,6 +583,10 @@ export class Taller extends Phaser.Scene {
       medir: () => (this.modo ? (punto) => this.medir(punto) : null),
       bloqueado: () => !!this.zonaActual()?.reparada,
       gaveta: (g) => { sonar("clic"); if (g !== "medir") this.modo = null; this.limpiarMedida(); this.pintar(net.estado); },
+    });
+    const perilla = new PerillaVista(this, {
+      estado: () => { const z = this.zonaActual(); return z && esPerilla(z.circuito) ? { clave: this.clave(), volts: z.volts, reparada: z.reparada, quemado: !!this.vistasVivas(this.net.estado)[z.zona]?.quemado, espera: this.net.estado.esperaHasta > ahoraJuego() } : null; },
+      enviar: (paso) => this.probarPerilla(paso),
     });
     const aviso = letras(this, 180, AVISO_Y, "", 2).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(340); // bajo el multímetro, sobre CHECK
     // Hasta 4 botones (el modo demo ofrece las 4 resistencias); pintar() los reparte según cuántas opciones haya.
@@ -642,7 +696,7 @@ export class Taller extends Phaser.Scene {
     this.check = { c: this.add.container(180, CHECK_Y).setVisible(false), fondo: marco(this, 0, 0, "boton_primario", 300, 40), marca: checkMarca, texto: letras(this, 14, 0, "CHECK", 3, OSCURO).setOrigin(0.5) };
     this.check.c.add([this.check.fondo, checkMarca, this.check.texto]);
     panel.add([
-      marco(this, 180, PANEL_H / 2, "panel_oscuro", 360, PANEL_H), cables, this.hueco, circuito, resalteRanura, ...carga, ...zonasMedir, ...huecos, tablero.c, tablero3.c, fila, aviso,
+      marco(this, 180, PANEL_H / 2, "panel_oscuro", 360, PANEL_H), cables, this.vivoG, ...this.vivoChispas, this.hueco, circuito, resalteRanura, ...carga, ...zonasMedir, ...huecos, tablero.c, tablero3.c, perilla.c, fila, aviso,
       gavetaC, this.puntasG, this.check.c, resalteGaveta, resalteCheck, flecha, flechaPlaca, // las puntas cruzan la gaveta al medir: van encima
       golpes[0] = toque(this, 180, CHECK_Y, 300, 48, () => this.pulsarCheck()),
       tarjeta,
@@ -656,7 +710,7 @@ export class Taller extends Phaser.Scene {
     pintarMudo();
     this.ui = {
       escena, panel, estado, rival, salir, reloj: relojT, contador, podT, llamas, mejorasT, pestanas, globo, bocadillo, cola: colaC, bahia, circuito, carga, aguja, aviso, gavetaC, opciones, tarjeta,
-      cables, tablero, tablero3, fila, etiquetas, modos, pasa, zonasMedir, huecos, flecha, resalteGaveta, resalteCheck, flechaPlaca, resalteRanura, golpes,
+      cables, tablero, tablero3, perilla, fila, etiquetas, modos, pasa, zonasMedir, huecos, flecha, resalteGaveta, resalteCheck, flechaPlaca, resalteRanura, golpes,
     };
     this.crearGuia();
     this.veloR = []; this.veloG = undefined; this.veloClave = ""; this.manoClave = ""; this.manoOculta = 0; this.manoFant = undefined; this.saleBasico = false; // la escena se reusa: lo viejo ya se destruyó
@@ -686,7 +740,7 @@ export class Taller extends Phaser.Scene {
     this.sucio = false;
     this.racha = 0;
     this.reparadasVistas = net.estado.pod?.zonas.filter((z) => z.reparada).length ?? 0;
-    this.despachadosVistos = net.estado.despachados; this.rivalVisto = -1;
+    this.despachadosVistos = net.estado.despachados; this.rivalVisto = -1; this.enojadosVistos = this.enojadosAnim = net.estado.enojados;
     this.hayMasVistas = net.hayMas;
     this.avisoVisto = net.estado.aviso;
     this.bloqueado = false;
@@ -696,7 +750,7 @@ export class Taller extends Phaser.Scene {
     let almacen: Storage | null = null;
     try { almacen = localStorage; } catch { /* sin almacenamiento: sin ayuda sola */ }
     if (!this.tut?.activo && !tutorialCompletado(cargarPerfil(this.aliasPerfil()), "basico") && ayudaPrimerasVeces(this.aliasPerfil(), almacen)) { // «Primeros pasos» ya enseñó el multímetro
-      window.setTimeout(() => { if (this.chispa.cont.active && !this.guiaP) { /* la guía de mecánica nueva ya enseña a medir */ this.chispa.decir(AYUDA_USO.chispa, 7000); this.chispaHasta = Date.now() + 7000; this.mostrarCartelMulti(7000); } }, 1200);
+      window.setTimeout(() => { if (this.chispa.cont.active && !this.guiaP) { /* la guía de mecánica nueva ya enseña a medir */ this.chispa.decir(AYUDA_USO.chispa, 7000, 280); this.chispaHasta = Date.now() + 7000; this.mostrarCartelMulti(7000); } }, 1200);
     }
   }
 
@@ -714,6 +768,7 @@ export class Taller extends Phaser.Scene {
     if (this.check.texto.text !== rotuloCheck) this.check.texto.setText(rotuloCheck);
     this.ui.reloj.setText(p.practica ? "--:--" : reloj(p, juego)); // la práctica no tiene límite de tiempo
     this.ui.podT.setText(tiempoPod(juego - this.podDesde));
+    this.pintarBarraPod(p, juego);
     // Multímetro: «Midiendo…» (Medida.medirMs: ~1 s en todos los modos) con la aguja buscando; luego la lectura del árbitro.
     if (this.midiendo) {
       const l = lecturaLista(this.midiendo, p.medida, juego, this.durMedir(p, this.midiendo));
@@ -749,8 +804,9 @@ export class Taller extends Phaser.Scene {
     });
     if (this.despachoHasta && ahora >= this.despachoHasta) { // el «¡Pod despachado!» ya cumplió: al entrar el pod nuevo vuelve el objetivo
       this.despachoHasta = 0;
-      if (p.aviso === "¡Pod despachado!") this.net.limpiarAviso();
+      if (p.aviso === "¡Pod despachado!" || p.aviso === AVISO_ENOJADO) this.net.limpiarAviso();
     }
+    if (p.aviso === AVISO_ENOJADO && this.cartelRival.length) { this.cartelRival.forEach((g) => g.destroy()); this.cartelRival = []; this.cartelRivalHasta = 0; }
     const local = this.avisoLocal && ahora < this.avisoLocal.hasta ? this.avisoLocal.texto : null;
     const corto = z && conPlaca(z.circuito) ? cableDelCorto(this.cablesZona()) : null; // persiste mientras exista el cable que lo provoca
     const medidor = !this.modo ? null : this.midiendo ? TM.midiendo : this.lectura ? (this.leida?.estado ?? textoMedida(this.lectura, z?.circuito)) : textoModo(this.modo, z?.circuito);
@@ -762,7 +818,7 @@ export class Taller extends Phaser.Scene {
     const cartel = ahora < this.cartelRivalHasta, rivalFuera = !p.practica && p.rival?.estado === "sin-conexion";
     if (cartel && habla) this.chispa.callar();
     const texto = this.acabo(p) || cartel ? "" : (local ?? (corto && textoCorto(corto, z!.circuito, cargasPuestas(this.puestasZona()))) ?? medidor ?? (pista && PISTA_DEMO[pista]) ?? (z && this.rancio(z) ? null : this.sinRespuesta(z, enCartel ? null : avisoVivo(p, juego))) ?? (rivalFuera ? "Rival sin conexión" : null) ?? (despachable(p) || z?.reparada ? "¡Reparado!"
-      : habla ? "" : z!.circuito === "placa3" && falta === "colocar" ? faltaPlaca3(this.montajeZona())! : placa && falta === "colocar" ? faltaColocar(this.puestasZona(), z!.circuito)! : placa && falta ? ayudaCables(z!.circuito) : `${this.tut?.activo ? "" : `${textoObjetivo(p, sinPista(p, ahora))}. `}${placa ? "Pulsa CHECK para probar" : esDiagnostico(z!.circuito) ? (this.eleccion(z!) ? "Pulsa MARCAR o mide otra pieza" : "Mide y toca la pieza averiada") : this.eleccion(z!) ? "Mide si quieres y pulsa CHECK para validar" : z!.circuito === "cadena" ? (this.muertaLocalizada() ? "Arrastra un repuesto al hueco rojo" : "Halla la muerta con Continuidad") : `Arrastra ${["led", "cabina", "protegido", "divisor"].includes(z!.circuito) ? "una resistencia" : "una pieza"} al hueco rojo`}`)) as string;
+      : habla ? "" : esPerilla(z!.circuito) ? TEXTO_PERILLA : z!.circuito === "placa3" && falta === "colocar" ? faltaPlaca3(this.montajeZona())! : placa && falta === "colocar" ? faltaColocar(this.puestasZona(), z!.circuito)! : placa && falta ? ayudaCables(z!.circuito) : `${this.tut?.activo ? "" : `${textoObjetivo(p, sinPista(p, ahora))}. `}${placa ? "Pulsa CHECK para probar" : esDiagnostico(z!.circuito) ? (this.eleccion(z!) ? "Pulsa MARCAR o mide otra pieza" : "Mide y toca la pieza averiada") : this.eleccion(z!) ? "Mide si quieres y pulsa CHECK para validar" : z!.circuito === "cadena" ? (this.muertaLocalizada() ? "Arrastra un repuesto al hueco rojo" : "Halla la muerta con Continuidad") : `Arrastra ${["led", "cabina", "protegido", "divisor"].includes(z!.circuito) ? "una resistencia" : "una pieza"} al hueco rojo`}`)) as string;
     const tinte = this.modo && this.lectura && !this.midiendo && this.leida && texto === this.leida.estado ? COLOR_LUZ[this.leida.luz] : null; // el aviso lleva el color de la lectura
     const p3 = z?.circuito === "placa3", medirP3 = p3 && this.ui.fila.visible;
     const clave = `${placa}|${p3}|${medirP3}|${texto}|${tinte}`;
@@ -779,9 +835,12 @@ export class Taller extends Phaser.Scene {
     const verGlobo = !this.acabo(p) && !habla && !cartel; // el reto o el globo de Chispa, nunca los dos
     if (this.ui.globo.visible !== verGlobo) { this.ui.globo.setVisible(verGlobo); this.ui.bocadillo.setVisible(verGlobo); }
     if (placa) this.ui.aviso.setY(283 + PLACA_DY);
+    if (z && esPerilla(z.circuito)) this.ui.aviso.setY(366);
     if (p3) this.ui.aviso.setY((medirP3 ? 313 : 300) + P3_DY); // entre la fila de piezas (o el multímetro) y CHECK
+    this.pintarLeyenda(); // la caja caduca sola
+    this.pintarVivo(dt, p, z);
     // El motor (ícono de turbina) gira cuando la corriente es la correcta.
-    if (z?.circuito === "interruptor" && nivelCarga(z, p.vistas[z.zona]) === 2) this.ui.tablero.girar(dt * 0.3);
+    if (z?.circuito === "interruptor" && (nivelCarga(z, p.vistas[z.zona]) === 2 || this.ui.tablero.vivo())) this.ui.tablero.girar(dt * 0.3);
     // Tutorial: la lectura del multímetro llega aquí y no en pintar(), así que el paso se comprueba cada cuadro.
     const vistas = new Map(Object.entries(p.vistas)); // cada Vista es un objeto nuevo por veredicto
     for (const [k, v] of vistas) if (this.vistasVistas.get(k) !== v) { this.pruebas++; this.ayudarTrasVeredicto(p, Number(k), v); }
@@ -856,7 +915,8 @@ export class Taller extends Phaser.Scene {
     const largo = p.practica ? "Práctica" : textoRival(p.rival, p.total, this.net.botDificultad);
     // El HUD debe acabar antes de «SABOTAJE ■■■» (x 246): el rival dispone de 130 px (x 112-242); en los demás modos, 204 px.
     for (const k of [16, 12]) { u.rival.setText(largo).setFontSize(k); if (u.rival.width <= (compite ? 130 : 204)) break; }
-    u.mejorasT.setText(etiquetas(this.net.mejoras));
+    u.mejorasT.setText("");
+    this.mejoraIconos.forEach((c, m) => c.setVisible(this.net.mejoras[m]));
     u.salir.input!.enabled = p.practica;
     this.pintarSalir(p);
     // Pestañas: solo las zonas del pod y solo con 2 o más (con una no hay a dónde ir); centradas, con estado en el marco.
@@ -870,9 +930,10 @@ export class Taller extends Phaser.Scene {
       t.marco.setTint(COLOR_PESTANA[d.estado]);
       t.icono.setVisible(!!d.sprite); if (d.sprite) t.icono.setTexture(d.sprite);
       t.marca.setVisible(d.reparada);
+      (t.cont.getData("alerta") as Phaser.GameObjects.Graphics).setVisible(d.estado === "alerta");
       t.texto.setText(d.texto).setTint(d.estado === "alerta" ? ALERTA : d.estado === "inactiva" ? GRIS : 0xffffff).setY(d.sprite ? 15 : 0);
     });
-    this.leyenda.setVisible(this.verLeyenda());
+    this.pintarLeyenda();
     u.globo.setText(textoGlobo(z, pod));
     // El bocadillo mide 3 líneas: con más (retos largos) se estira hacia abajo para que el texto no se corte.
     u.bocadillo.setScale(3, 3 * Math.max(1, (u.globo.height + 26) / 80));
@@ -927,13 +988,15 @@ export class Taller extends Phaser.Scene {
     const placa = conPlaca(z.circuito), p3 = z.circuito === "placa3";
     u.tablero.mostrar(placa);
     if (placa) u.tablero.pintar(z.circuito, z.volts, this.cablesZona(), this.puestasZona(), nivel, z.reparada);
+    const pr = esPerilla(z.circuito); // perilla: gira y se cierra sola; sin gaveta, multímetro ni CHECK
+    u.perilla.mostrar(pr && !fin);
     u.tablero3.mostrar(p3 && !fin);
     if (p3) u.tablero3.pintar(z.opciones, z.volts, this.montajeZona(), z.reparada ? "encendido" : v?.quemado ? "quemado" : "normal");
-    for (const o of [u.circuito, u.cables, ...u.carga]) o.setVisible(!placa && !p3 && (o !== u.carga[1] || n === 2) && !((mc || cad) && (o === u.cables || u.carga.includes(o as Phaser.GameObjects.Image))));
-    for (const o of u.zonasMedir) o.input!.enabled = !placa && !p3 && !cad; // una Zone invisible sigue recibiendo toques
+    for (const o of [u.circuito, u.cables, ...u.carga]) o.setVisible(!placa && !p3 && !pr && (o !== u.carga[1] || n === 2) && !((mc || cad) && (o === u.cables || u.carga.includes(o as Phaser.GameObjects.Image))));
+    for (const o of u.zonasMedir) o.input!.enabled = !placa && !p3 && !cad && !pr; // una Zone invisible sigue recibiendo toques
     // Mientras quedan piezas en la gaveta de la placa, esta ocupa el lugar del medidor.
-    u.fila.setY(this.filaDy(z)).setVisible(p3 ? u.tablero3.gavetaActual === "medir" && !fin : !placa || !u.tablero.faltanPiezas()); // placa experta: el multímetro es la pestaña «Medir»
-    u.aviso.setY(placa ? 283 + PLACA_DY : p3 ? 300 + P3_DY : AVISO_Y);
+    u.fila.setY(this.filaDy(z)).setVisible(pr ? false : p3 ? u.tablero3.gavetaActual === "medir" && !fin : !placa || !u.tablero.faltanPiezas()); // placa experta: el multímetro es la pestaña «Medir»
+    u.aviso.setY(pr ? 366 : placa ? 283 + PLACA_DY : p3 ? 300 + P3_DY : AVISO_Y);
     u.etiquetas[1]!.setY(146);
     if (this.clave() !== this.aparecio) { this.aparecio = this.clave(); this.aparecer(); }
     // Pieza puesta en el circuito: se puede arrastrar de vuelta, lleva el mismo contorno que las de la gaveta.
@@ -944,7 +1007,7 @@ export class Taller extends Phaser.Scene {
     }
 
     this.hueco.setVisible(conHueco(z.circuito, elegida, z.reparada) && !fin);
-    const botones = botonesGaveta(z, elegida);
+    const botones = pr ? [] : botonesGaveta(z, elegida);
     // 3 botones de 104 px o 4 de 82 px, centrados en el panel de 360 px.
     const nb = botones.length, ancho = nb > 3 ? 82 : 104, paso = nb > 3 ? 88 : 116;
     u.opciones.forEach((b, i) => {
@@ -971,7 +1034,7 @@ export class Taller extends Phaser.Scene {
     // Modo demo: sin multímetro (solo se usa en otras zonas).
     if (p.demo) this.modo = null;
     for (const m of u.modos) { m.fondo.setVisible(!p.demo); m.icono.setVisible(!p.demo); m.rotulo.setVisible(!p.demo).setY(150); }
-    const pista = pistaDemo(p, this.intento, this.falta(z));
+    const pista = pr ? null : pistaDemo(p, this.intento, this.falta(z));
     u.flecha.setVisible(pista === "elegir");
     u.flechaPlaca.setVisible(pista === "colocar");
     // El mismo recuadro resalta la gaveta (Radar), la gaveta de la placa (colocar) o la placa entera (cablear).
@@ -980,9 +1043,9 @@ export class Taller extends Phaser.Scene {
       .setPosition(recuadro[0], recuadro[1]).setSize(recuadro[2]! / 4, recuadro[3]! / 4);
     const e = this.eleccion(z), probable = !z.reparada && !!e && e !== this.probadas.get(this.clave());
     const verde = z.reparada && !p.despachando; // CHECK habilitado: el multímetro está en verde (o, en la placa, el circuito está listo para probar)
-    u.resalteCheck.setVisible(!fin && (verde || pista === "probar" || probable)).setY(p3 || placa ? CHECK_Y + 10 : CHECK_Y);
-    u.golpes[0]!.input!.enabled = !fin;
-    this.check.c.setVisible(!fin).setY(p3 || placa ? CHECK_Y + 10 : CHECK_Y);
+    u.resalteCheck.setVisible(!fin && !pr && (verde || pista === "probar" || probable)).setY(p3 || placa ? CHECK_Y + 10 : CHECK_Y);
+    u.golpes[0]!.input!.enabled = !fin && !pr;
+    this.check.c.setVisible(!fin && !pr).setY(p3 || placa ? CHECK_Y + 10 : CHECK_Y);
     u.golpes[0]!.setY(p3 || placa ? CHECK_Y + 10 : Math.max(CHECK_Y, GY + Math.max(GH, this.golpe) / 2 + this.golpe / 2));
     const activo = checkActivo(verde, probable, p.esperaHasta, ahoraJuego()); // gris sin pieza o en enfriamiento (ver pantalla.ts)
     this.check.fondo.setTexture(activo ? "boton_primario" : "boton_secundario");
@@ -995,6 +1058,46 @@ export class Taller extends Phaser.Scene {
     u.aviso.setTint(v?.quemado || v?.cortocircuito ? ALERTA : pista ? PISTA : 0xffffff);
     if (v?.cortocircuito && v !== this.sacudida) this.cameras.main.shake(250, 0.01); // pintar() se llama muchas veces por veredicto: tiembla solo con la Vista nueva
     this.sacudida = v?.cortocircuito ? v : undefined;
+    // Circuito vivo: efecto solo ante un veredicto NUEVO de esta misma zona (al cambiar de zona no se repite el anterior).
+    const cv = this.clave();
+    if (CIRCUITO_VIVO && v && this.vivoV?.c === cv && this.vivoV.v !== v) this.eventoVivo(z, v);
+    this.vivoV = { c: cv, v };
+  }
+
+  /** Acierto: chispas desde la ranura (el sonido ya lo da audio.ts); fallo: sacudida corta (el cortocircuito ya tiembla aparte). */
+  private eventoVivo(z: ZonaView, v: Vista) {
+    if (v.aguja === "correcto" && !v.quemado && !REDUCIDO) {
+      this.vivoChispas.forEach((c, i) => {
+        const a = (i / this.vivoChispas.length) * Math.PI * 2;
+        this.tweens.killTweensOf(c);
+        c.setPosition(this.ranura.x, this.ranura.y).setAlpha(1).setVisible(true);
+        this.tweens.add({ targets: c, x: this.ranura.x + Math.cos(a) * 46, y: this.ranura.y + Math.sin(a) * 34, alpha: 0, duration: 450, ease: "Cubic.Out", onComplete: () => c.setVisible(false) });
+      });
+    } else if (!v.cortocircuito && !REDUCIDO) this.cameras.main.shake(150, 0.004);
+  }
+
+  /** Cada cuadro: pulsos de corriente sobre los cables rojo/azul (más rápidos con más corriente), halo del LED y humo si se quemó. Un solo Graphics reutilizado. */
+  private pintarVivo(dt: number, p: Pantalla, z: ZonaView | undefined) {
+    const g = this.vivoG;
+    g.clear();
+    if (!CIRCUITO_VIVO || !z || !this.ui.cables.visible) return;
+    const nivel = nivelCarga(z, this.vistasVivas(p)[this.zona]), n = cargas(z.circuito), f = flujo(nivel);
+    if (!REDUCIDO) this.vivoT += dt / 1000;
+    const t = this.vivoT;
+    if (f.n && !this.cableRoto) {
+      for (let k = 0; k < f.n; k++) {
+        const fr = (k / f.n + t * f.v) % 1;
+        g.fillStyle(0xffe27a, f.a); // pulso amarillo sobre el trazo rojo (+) y sobre el azul (−)
+        for (const r of [RUTA_POS, RUTA_NEG]) { const [x, y] = enRuta(r, fr); g.fillRect(x - 3, y - 3, 6, 6); }
+      }
+    }
+    for (let i = 0; i < n; i++) { // halo y humo sobre cada carga (misma posición que `carga` en pintar)
+      const x = 310, y = n === 2 ? 52 + i * 48 : 76;
+      if (nivel === 2) g.fillStyle(0x5bd16f, 0.12 + 0.08 * Math.sin(t * 5)).fillCircle(x, y, 28);
+      else if (nivel === 1) g.fillStyle(0xe0a43c, 0.14).fillCircle(x, y, 20);
+      else if (nivel === 3) g.fillStyle(0xff7a3c, 0.14 + 0.1 * Math.sin(t * 18)).fillCircle(x, y, 32);
+      else if (nivel === 4) for (let k = 0; k < 4; k++) { const u = (t * 0.7 + k / 4) % 1; g.fillStyle(0x6f819a, 0.7 * (1 - u)).fillRect(x - 6 + Math.sin(u * 6 + k) * 8, y - 10 - u * 40, 8, 8); }
+    }
   }
 
   /**
@@ -1073,7 +1176,12 @@ export class Taller extends Phaser.Scene {
     if (rv > this.rivalVisto && this.rivalVisto >= 0 && !p.practica) this.avisoRival(`${nombreRival(p.rival, this.net.botDificultad)} reparó el pod ${rv}`);
     this.rivalVisto = rv;
     if (Object.values(p.vistas).some((v) => v.aguja !== "correcto")) this.sucio = true;
-    if (p.despachados > this.despachadosVistos) {
+    if (p.despachados > this.despachadosVistos && p.enojados > this.enojadosVistos) { // pod perdido por tiempo: sin puntos, sin récord y la racha se rompe
+      this.enojadosVistos = p.enojados;
+      this.sucio = false;
+      this.racha = rachaLlamas(this.racha, false);
+      this.flotar("Pod perdido");
+    } else if (p.despachados > this.despachadosVistos) {
       const limpio = !this.sucio, d = conDoble(this.net.mejoras, puntosPod(limpio, p.practica));
       this.net.mejoras = d.a;
       this.net.extra += d.extra;
@@ -1082,8 +1190,9 @@ export class Taller extends Phaser.Scene {
       this.net.mejorRacha = Math.max(this.net.mejorRacha, this.racha);
       this.sucio = false;
       if (!this.net.tutorial && !p.oleadas) this.anotarTiempo(p);
-      // Mejoras entre pods: tras un pod limpio de la práctica (no tras el último de las 5, que termina la partida).
-      if (limpio && p.practica && !this.net.tutorial && !(p.total && p.despachados >= p.total)) this.ofertar();
+      // Mejoras entre pods: cada 2 pods limpios ACUMULADOS de la práctica (un fallo no los reinicia; no tras el último, que termina la partida).
+      if (limpio && p.practica && !this.net.tutorial) this.net.limpiosAcum++;
+      if (limpio && p.practica && !this.net.tutorial && tocaMejora(this.net.limpiosAcum) && !(p.total && p.despachados >= p.total)) this.ofertar();
     } else if (rep > this.reparadasVistas) { this.destello(); this.programarAvance(); }
     // Jugar solo: el árbitro ofrece 2 mejoras tras un pod limpio (o si vas detrás); se elige 1 con la misma pantalla de la práctica.
     const oferta = this.net.ofertaDuelo;
@@ -1134,16 +1243,36 @@ export class Taller extends Phaser.Scene {
     op.forEach((m, i) => {
       const y = y0 + i * alto, d = MEJORAS[m], dy = discreto ? 9 : 14;
       poner(marco(this, cx, y, "boton_secundario", 320, fila));
-      poner(letras(this, cx, y - dy, d.nombre, discreto ? 1.5 : 2).setOrigin(0.5));
-      poner(letras(this, cx, y + dy, d.texto, 1.5, GRIS).setOrigin(0.5));
+      const tx = cx + 26, ajusta = (t: Phaser.GameObjects.BitmapText) => { if (t.width > 262) t.setScale(t.scaleX * 262 / t.width); return t; }; // icono a la izquierda: el texto cabe en 262 px
+      poner(this.iconoMejora(m, cx - 134, y, discreto ? 1.5 : 2.5));
+      poner(ajusta(letras(this, tx, y - dy, d.nombre, discreto ? 2 : 2.5, PISTA).setOrigin(0.5)));
+      poner(ajusta(letras(this, tx, y + dy, d.texto, discreto ? 1.5 : 2, 0xffffff).setOrigin(0.5))); // blanco y una sola línea
       poner(toque(this, cx, y, 320, fila, () => {
         sonar("clic");
         elegirla(m);
         cerrar();
+        this.animarMejora(m);
         this.pintar(this.net.estado);
       }));
     });
     return cerrar;
+  }
+
+  /** Icono de una mejora dibujado con rectángulos: placa de su color con la etiqueta; `k` = tamaño (1 = 22 px). */
+  private iconoMejora(m: Mejora, x: number, y: number, k = 1) {
+    const w = 22 * k, c = COLOR_MEJORA[m];
+    return this.add.container(x, y, [this.add.rectangle(0, 0, w, w, 0x10141e).setStrokeStyle(2, c), this.add.rectangle(0, 0, w - 8 * k, w - 8 * k, c, 0.25),
+      letras(this, 0, 0, MEJORAS[m].tag, Math.max(1, Math.floor(k * 0.75)), c).setOrigin(0.5)]);
+  }
+
+  /** Al elegir una mejora: icono grande que salta sobre la nave con su nombre y se desvanece; el indicador queda en el HUD mientras esté activa. */
+  private animarMejora(m: Mejora) {
+    const ico = this.iconoMejora(m, 180, POD_Y + 60, 4).setDepth(965).setScale(0.3), nom = letras(this, 180, POD_Y + 120, MEJORAS[m].nombre.toUpperCase(), 2, COLOR_MEJORA[m]).setOrigin(0.5).setDepth(965);
+    this.ui.escena.add([ico, nom]);
+    this.tweens.add({ targets: ico, scale: 1, duration: 260, ease: "Back.Out" });
+    this.tweens.add({ targets: [ico, nom], alpha: 0, y: "-=30", delay: 1100, duration: 500, onComplete: () => { ico.destroy(); nom.destroy(); } });
+    const h = this.mejoraIconos.get(m);
+    if (h) this.tweens.add({ targets: h, scale: { from: 2, to: 1 }, duration: 350, ease: "Back.Out" });
   }
 
   /** Récord personal: guarda el tiempo del pod despachado (`p.despachados` = su número) y muestra la medalla frente a la marca anterior. */
@@ -1170,7 +1299,7 @@ export class Taller extends Phaser.Scene {
 
   /** Aviso destacado (magenta) cuando el rival despacha un pod: placa oscura sobre la bahía, un poco más larga que «+N puntos». */
   private avisoRival(t: string) {
-    if (this.ofertaAbierta) return;
+    if (this.ofertaAbierta || this.net.estado.aviso === AVISO_ENOJADO) return; // el aviso del pod enojado manda: el del rival no lo tapa
     // Placa magenta opaca con letra oscura (antes oscura al 92 %: la primera vez casi no se leía sobre el pod); por encima de la guía (960).
     this.cartelRivalHasta = Date.now() + 2800;
     const x = letras(this, 180, 300 - SUBE_POD, t, 2, OSCURO).setOrigin(0.5).setDepth(971);
@@ -1230,6 +1359,16 @@ export class Taller extends Phaser.Scene {
       this.avanzarPod();
     };
     this.avance = this.time.delayedCall(this.tut?.activo ? AVANCE_TUT_MS : AVANCE_MS, ya);
+  }
+
+  /** La perilla se cerró sola (verde sostenido o quemada): manda el paso al árbitro, que juzga con el mismo motor. */
+  private probarPerilla(paso: number) {
+    const z = this.zonaActual();
+    if (!z || z.reparada || this.net.estado.esperaHasta > ahoraJuego()) return;
+    const no = permite(this.tut, "check", this.estTut());
+    if (no) return this.avisar(no);
+    sonar("clic");
+    this.net.probar(z.zona, String(paso)); this.intento = true; this.pintar(this.net.estado);
   }
 
   private probarZona(z: ZonaView) {
@@ -1440,10 +1579,14 @@ export class Taller extends Phaser.Scene {
     this.chispa.poner("senalando"); this.chispaHasta = Infinity; // pintarChispa no le cambia la cara mientras la guía está abierta
     this.pintarGuiaPartida();
   }
+  /** Chispa habla desde abajo (sobre la bahía/barra inferior) mientras guía; en reposo vuelve a su sitio. `CHISPA_BAJA` px más abajo; 0 = como antes. */
+  private chispaAbajo(baja: boolean) { this.chispa.cont.y = CHISPA_Y + (baja ? CHISPA_BAJA : 0); }
   private pintarGuiaPartida() {
     const s = this.guiaP;
+    this.chispaAbajo(!!s || !!this.tut?.activo);
     this.guia.partida.caja.setVisible(!!s);
-    this.leyenda.setVisible(this.verLeyenda());
+    if (s) this.quitarCartelMulti(); // el cartel «usa el multímetro» no se suma al bocadillo de la guía
+    this.pintarLeyenda();
     this.chispa.cont.setDepth(s || this.tut?.activo ? 892 : 20); // sobre el velo (880) mientras habla de la guía o del tutorial
     if (!s) return this.chispa.callar();
     this.chispa.decir(s.pasos[s.i]!.texto, undefined, 280); // sin caja: Chispa dice el paso
@@ -1498,6 +1641,15 @@ export class Taller extends Phaser.Scene {
     const clave = `${p.pod!.numero}-${zona}`, f = tipoFallo(z.circuito, v);
     this.rachaAyuda = anotar(this.rachaAyuda, clave, f !== null);
     if (f === null) { this.senalAyuda = undefined; return; }
+    // Primer ámbar (poca luz) de la sesión: la causa en una frase y el cartel animado sobre el multímetro, para medir V e I antes de seguir probando valores.
+    if (f === "poco" && this.rachaAyuda.n === 1 && !this.ambarEnsenado && !this.net.enLinea && !this.net.tutorial && ["led", "cabina", "combinar", "protegido"].includes(z.circuito)) {
+      this.ambarEnsenado = true;
+      window.setTimeout(() => {
+        if (!this.chispa.cont.active || this.guiaP || this.tut?.activo || this.clave() !== clave) return;
+        this.chispa.decir("Ámbar: pasa poca corriente. Mide la tensión y la corriente para ver por qué.", 6000); this.chispaHasta = Date.now() + 6000;
+        this.mostrarCartelMulti(6000);
+      }, 1500);
+    }
     const a = ayudaTras(this.rachaAyuda.n, z.circuito, f, { enLinea: this.net.enLinea, tutorial: !!this.net.tutorial });
     if (!a) return;
     window.setTimeout(() => { // después de la cara del fallo (reaccionar, 2,8 s): el veredicto de abajo ya se leyó y no se pisa
@@ -1506,6 +1658,7 @@ export class Taller extends Phaser.Scene {
       if (a.nivel === 4) this.senalAyuda = { clave, obj: a.obj, cont: a.cont, hasta: Date.now() + 6000 };
     }, 1500);
   }
+  private ambarEnsenado = false;
   private senalAyudaViva() { const s = this.senalAyuda; return s && s.clave === this.clave() && Date.now() < s.hasta && this.rachaAyuda.clave === s.clave ? s : undefined; }
 
   /** Chispa reacciona al aviso del árbitro (racha, bono, fallo): ánimo y enfriamiento, nunca el contenido del pod. */
@@ -1674,8 +1827,9 @@ export class Taller extends Phaser.Scene {
     if (clave === this.guiaClave) return;
     this.guiaClave = clave;
     g.caja.setVisible(activo);
-    this.leyenda.setVisible(this.verLeyenda()); // bajo la caja del tutorial quedaba ilegible
+    this.pintarLeyenda(); // bajo la caja del tutorial quedaba ilegible
     this.chispa.cont.setDepth(activo || this.guiaP ? 892 : 20);
+    this.chispaAbajo(activo || !!this.guiaP);
     if (!t || !activo) return g.resaltes.forEach((r) => r.setVisible(false));
     const paso = actual(t), fin = esFin(t), basico = t.id === "basico";
     g.esquema.setVisible(!!paso.esquema);
@@ -1760,6 +1914,35 @@ export class Taller extends Phaser.Scene {
     });
   }
 
+  /** Barra de cuenta atrás del pod bajo el reloj del HUD: se agota y pasa de verde a ámbar y a roja. */
+  private pintarBarraPod(p: Pantalla, juego: number) {
+    const g = this.barraPod, f = podRestante(p, juego);
+    g.clear();
+    if (!p.podLimite || p.fase !== "taller") return;
+    const color = f > 0.5 ? 0x4ade80 : f > 0.25 ? 0xf5a524 : 0xef4444;
+    g.fillStyle(0x0b1020, 0.9).fillRect(22, 32, 60, 7).fillStyle(color).fillRect(23, 33, Math.round(58 * f), 5);
+  }
+
+  /** El pod se va enojado: ceño y ojos enojados, tiembla, se tiñe de rojo y suelta vapor por la bahía mientras sale. */
+  private enojar(viejo: Phaser.GameObjects.Container) {
+    sonar("rechazo");
+    const cx = 200, cy = 108; // cara sobre el chasis (coordenadas del contenedor del pod)
+    const cara = this.add.graphics();
+    for (const d of [-1, 1]) {
+      cara.fillStyle(0xffffff).fillEllipse(cx + d * 26, cy, 22, 16).fillStyle(0xd22b2b).fillCircle(cx + d * 24, cy + 2, 5);
+      cara.lineStyle(5, 0x3a0d0d).lineBetween(cx + d * 40, cy - 16, cx + d * 14, cy - 8); // ceño: la ceja baja hacia el centro
+    }
+    viejo.add(cara);
+    for (const o of viejo.list) if (o instanceof Phaser.GameObjects.Image || o instanceof Phaser.GameObjects.Sprite) o.setTint(0xff8a80);
+    if (!REDUCIDO) this.tweens.add({ targets: viejo, x: viejo.x + 6, duration: 45, yoyo: true, repeat: 6 });
+    const bx = POD_X + cx, by = POD_Y + cy + 40;
+    for (let i = 0; i < 6; i++) {
+      const v = this.add.circle(bx + (i - 2.5) * 22, by, 10 + (i % 3) * 3, 0xeeeeee, 0.8).setDepth(930);
+      this.ui.escena.add(v);
+      this.tweens.add({ targets: v, y: by - 70 - (i % 3) * 18, alpha: 0, scale: 1.8, duration: 900, delay: i * 80, onComplete: () => v.destroy() });
+    }
+  }
+
   /** Cartel que aparece tras `retraso` ms, se queda `ms` y se desvanece (SCRUM-145). */
   private cartel(c: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, retraso: number, ms: number) {
     this.ui.escena.add(c);
@@ -1786,19 +1969,20 @@ export class Taller extends Phaser.Scene {
   private pintarPod(p: Pantalla) {
     const pod = p.pod!, num = p.oleadas || pod.numero <= p.total ? pod.numero : 0;
     if (num !== this.podNum) {
-      const viejo = this.podC;
-      if (viejo) this.tweens.add({ targets: viejo, x: 420, alpha: 0, duration: 450, ease: "Cubic.In", onComplete: () => viejo.destroy() });
+      const viejo = this.podC, enoj = p.enojados > this.enojadosAnim;
+      if (viejo) this.tweens.add({ targets: viejo, x: 420, alpha: 0, duration: 450, delay: enoj ? 1100 : 0, ease: "Cubic.In", onComplete: () => viejo.destroy() }); // el enojado se queda un momento con su cara
       this.podC = num ? this.add.container(REDUCIDO ? POD_X : -400, POD_Y) : undefined;
       const nuevo = this.podC;
       if (nuevo && !REDUCIDO) {
         this.ui.escena.add(nuevo);
-        const retraso = viejo ? 250 : 0;
+        const retraso = viejo ? (enoj ? 1350 : 250) : 0;
         // Llega desde fuera de pantalla con un leve rebote (~1 s, ease-out).
         this.tweens.add({ targets: nuevo, x: POD_X, duration: 1000, ease: "Back.Out", easeParams: [0.8], delay: retraso, onStart: () => sonar("clic"), onComplete: () => nuevo.setX(POD_X) });
         setTimeout(() => { if (nuevo.active) { this.tweens.killTweensOf(nuevo); nuevo.setX(POD_X); } }, retraso + 1300); // tiempo real: pestaña oculta
       } else if (nuevo) this.ui.escena.add(nuevo);
       this.ui.bahia.play(num ? "bahia_ocupada" : "bahia");
-      if (viejo) this.cartel(img(this, 180, 210 - SUBE_POD, "cartel_reparado", 3), 0, CARTEL.reparadoMs);
+      if (enoj) { this.enojadosAnim = p.enojados; if (viejo) this.enojar(viejo); }
+      if (viejo && !enoj) this.cartel(img(this, 180, 210 - SUBE_POD, "cartel_reparado", 3), 0, CARTEL.reparadoMs);
       if (num) this.cartel(anim(this, 180, 210 - SUBE_POD, "cartel_averia"), viejo ? CARTEL.averiaRetraso : 0, 1500);
       this.podNum = num;
       this.podDesde = ahoraJuego();
@@ -1818,6 +2002,7 @@ export class Taller extends Phaser.Scene {
       if (estado === "averiado" || estado === "quemado") {
         const h = (s.puntos?.humo as { x: number; y: number } | undefined) ?? { x: s.ancho / 2, y: 0 };
         this.podC.add(anim(this, (o.x + h.x) * K, (o.y + h.y) * K, estado === "quemado" ? "humo_negro" : "humo"));
+        this.podC.add(trianguloAlerta(this, (o.x + s.ancho / 2) * K, (o.y + h.y) * K + 4, 11));
       }
     }
   }

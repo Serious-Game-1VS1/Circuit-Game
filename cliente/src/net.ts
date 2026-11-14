@@ -41,6 +41,8 @@ export class Net {
   public mejoras = sinMejoras();
   public extra = 0;
   public mejorRacha = 0;
+  /** Pods limpios ACUMULADOS de la práctica (un fallo no los reinicia): cada LIMPIOS_POR_MEJORA da una oferta de mejora. */
+  public limpiosAcum = 0;
   /** Oleadas, falla encadenada: segundas fallas reveladas, la que está en curso (¿midió? ¿falló ya?) y diagnósticos premiados (suman DIAGNOSTICO al XP). */
   public hayMas = 0;
   public segunda?: { zona: number; medido: boolean; fallo: boolean };
@@ -114,7 +116,8 @@ export class Net {
     await this.salir();
     this.tutorial = false; this.idTutorial = null;
     this.reiniciarPartida();
-    this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego }); // reloj pausable: la guía «NUEVO» detiene también al bot
+    const podMsUrl = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("podMs")) : 0;
+    this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas); reloj pausable: la guía «NUEVO» detiene también al bot
     this.ultima = { alias: alias.trim(), nivel, dificultad };
     this.conectar(this.transport);
     await this.transport.join("");
@@ -123,7 +126,7 @@ export class Net {
 
   /** Estado de partida del cliente a cero: partida nueva (práctica, bot, duelo o revancha). */
   private reiniciarPartida(): void {
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
+    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.limpiosAcum = 0; this.podMs = []; this.usadas = [];
     this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
     this.dominio = {}; this.ofertaDuelo = null; this.revancha = null;
   }
@@ -170,13 +173,25 @@ export class Net {
     return (this.listando ??= this.consultarSalas(esperaMs).finally(() => { this.listando = undefined; })); // una sola consulta a la vez
   }
 
+  /** Pide una sala nueva del nivel dado y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
+  public async crearSala(nivel: SalaInfo["nivel"], alias: string): Promise<string | null> {
+    if (!this.duelo.nuevaSala) return "Este servidor no crea salas. Entra a una de la lista o juega Solitario.";
+    let codigo: string;
+    try { codigo = await this.duelo.nuevaSala(nivel); } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      return m && !/conexión cerrada|no se pudo crear/i.test(m) ? m : SIN_CONEXION;
+    }
+    await this.entrar(codigo, alias);
+    return this.codigo === codigo ? null : this.estado.aviso || SIN_CONEXION;
+  }
+
   /** Cierra la conexión de lobby (panel o escena cerrados). */
   public dejarDeListar(): void {
     this.duelo.soltarLobby?.();
   }
 
   private async consultarSalas(esperaMs: number): Promise<{ salas: SalaInfo[]; motivo?: string }> {
-    const sinConexion = { salas: [], motivo: "No se pudo consultar las salas. Revisa tu conexión." };
+    const sinConexion = { salas: [], motivo: SIN_CONEXION };
     if (!this.duelo.listar) return sinConexion;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -356,13 +371,15 @@ export class Net {
   }
 }
 
+export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
+
 /** Qué falló al entrar: sala inexistente o llena (relé: "no existe"; Photon: 32758/32765), App ID o región inválidos (32767/32756) o la conexión. Sin valores de configuración. */
 export function avisoDeJoin(e: unknown): string {
   const m = e instanceof Error ? e.message : "";
   if (/no existe|error 32758|error 32765/i.test(m)) return "No hay una sala abierta con ese código";
   if (/error 32764/i.test(m)) return "La sala está cerrada. Pide un código nuevo.";
   if (/error 32767|error 32756/i.test(m)) return "El servidor de juego no está bien configurado. Avisa al docente.";
-  return "Sin conexión con el servidor. Revisa tu red.";
+  return SIN_CONEXION;
 }
 
 /** VITE_TRANSPORT=photon|local; por defecto Photon se usa solo cuando hay App ID. */

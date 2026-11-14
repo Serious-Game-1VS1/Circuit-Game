@@ -1,5 +1,5 @@
 /**
- * Mejoras entre pods (solo práctica): tras despachar un pod limpio se ofrecen hasta 3 al azar y se elige 1.
+ * Mejoras entre pods (solo práctica): cada LIMPIOS_POR_MEJORA pods limpios (acumulados; un fallo no los reinicia) se ofrecen hasta 3 al azar y se elige 1.
  * Lógica pura, sin Phaser (prueba en test/mejoras.test.ts). El árbitro local aplica el enfriamiento y el escudo
  * (Arbiter.ajustar); aquí quedan el catálogo, la oferta, el Doble puntos y el tiempo de medir.
  * PROVISIONAL: nombres, factores y tamaño de la oferta se afinarán al probarlas. Único sitio donde se cambian.
@@ -9,14 +9,17 @@ import { MEDIR_MS } from "./multimetro";
 export const MEJORAS = {
   enfriamiento: { nombre: "Enfriamiento corto", texto: "Si fallas, esperas la mitad.", tag: "ENFR" },
   multimetro: { nombre: "Multímetro rápido", texto: "Medir tarda la mitad.", tag: "MULT" },
-  escudo: { nombre: "Escudo", texto: "Salva tu próxima pieza quemada.", tag: "ESC" },
-  doble: { nombre: "Doble puntos", texto: "El siguiente pod vale el doble.", tag: "X2" },
+  escudo: { nombre: "Escudo", texto: "Salva 1 pieza quemada.", tag: "ESC" },
+  doble: { nombre: "Doble puntos", texto: "El próximo pod vale x2.", tag: "X2" },
 } as const;
 export type Mejora = keyof typeof MEJORAS;
 export type Activas = Record<Mejora, boolean>;
 
 /** Cuántas mejoras se ofrecen a la vez, y los factores de Enfriamiento corto y Multímetro rápido. */
-export const OFERTA = 3, COOLDOWN_CORTO = 0.5, MEDIR_RAPIDO = 0.5;
+export const LIMPIOS_POR_MEJORA = 2, OFERTA = 3, COOLDOWN_CORTO = 0.5, MEDIR_RAPIDO = 0.5;
+
+/** Color del icono de cada mejora (HUD, oferta y animación al elegirla). */
+export const COLOR_MEJORA: Record<Mejora, number> = { enfriamiento: 0x7fe0ff, multimetro: 0xffd23f, escudo: 0x5bd16f, doble: 0xff7ad9 };
 
 export const sinMejoras = (): Activas => ({ enfriamiento: false, multimetro: false, escudo: false, doble: false });
 
@@ -40,3 +43,6 @@ export const medirMs = (a: Activas) => (a.multimetro ? MEDIR_MS * MEDIR_RAPIDO :
 
 /** Doble puntos: duplica los puntos de este pod y se gasta. `extra` es lo que se suma al XP final (el árbitro solo cuenta 1×). */
 export const conDoble = (a: Activas, pts: number) => ({ a: { ...a, doble: false }, pts: a.doble ? pts * 2 : pts, extra: a.doble ? pts : 0 });
+
+/** ¿Toca ofrecer mejora con `n` pods limpios acumulados? */
+export const tocaMejora = (n: number) => n > 0 && n % LIMPIOS_POR_MEJORA === 0;

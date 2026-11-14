@@ -187,16 +187,19 @@ describe("cliente conectado al árbitro", () => {
       }
       reparar(ana);
     }
-    expect([...vistos].sort()).toEqual(expect.arrayContaining(["fusible", "cadena", "led", "luces"]));
+    expect([...vistos].sort()).toEqual(expect.arrayContaining(["perilla", "cadena", "led", "luces"]));
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
   });
 
-  it("demo de cableado: el cliente lo sabe por el start y cada pod trae solo Cabina y/o Turbina con su placa", async () => {
+  it("demo de cableado: el cliente lo sabe por el start y el pod 1 es Radar (LED), el 3 la perilla y los demás Cabina y/o Turbina con su placa", async () => {
     arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, demo: "cableado" });
     await empezar();
     expect(ana.estado.demo).toBe(true);
     for (let i = 0; i < 5 && ana.estado.fase === "taller"; i++) {
-      expect(ana.estado.pod!.zonas.every((z) => conPlaca(z.circuito) && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true);
+      const zs = ana.estado.pod!.zonas;
+      if (i === 0) expect(zs.map((z) => z.circuito)).toEqual(["led"]);
+      else if (i === 2) expect(zs.map((z) => z.circuito)).toEqual(["perilla"]);
+      else expect(zs.every((z) => conPlaca(z.circuito) && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true);
       reparar(ana);
     }
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
@@ -264,8 +267,8 @@ describe("cliente conectado al árbitro", () => {
     expect(await falla("Photon op 226 error 32765: Game full")).toBe("No hay una sala abierta con ese código");
     expect(await falla("Photon op 226 error 32764: Game closed")).toBe("La sala está cerrada. Pide un código nuevo.");
     expect(await falla("Photon op 230 error 32767: Invalid AppId")).toMatch(/configurado.*docente/);
-    expect(await falla("desconectado de Photon")).toBe("Sin conexión con el servidor. Revisa tu red.");
-    expect(await falla("conexión cerrada")).toMatch(/Sin conexión con el servidor/);
+    expect(await falla("desconectado de Photon")).toBe("No se pudo conectar. Juega Solitario o reintenta.");
+    expect(await falla("conexión cerrada")).toMatch(/No se pudo conectar/);
   });
 
   it("rechazo del árbitro (alias en uso): suelta la sala y se puede volver a entrar con otro alias", async () => {
@@ -509,7 +512,7 @@ describe("listarSalas", () => {
     for (const net of [conLista(async () => { throw new Error("caído"); }), conLista(), conLista(() => new Promise(() => {}))]) {
       const r = await net.listarSalas(20);
       expect(r.salas).toEqual([]);
-      expect(r.motivo).toMatch(/consultar/);
+      expect(r.motivo).toMatch(/No se pudo conectar/);
     }
   });
   it("no abre una segunda consulta mientras hay una en curso, y dejarDeListar suelta el lobby", async () => {
@@ -529,7 +532,7 @@ describe("listarSalas", () => {
     let soltadas = 0, llamadas = 0;
     const tr = { ...new Mem("x"), listar: () => { llamadas++; return new Promise<typeof sala[]>(() => {}); }, soltarLobby: () => { soltadas++; } };
     const net = new Net(tr as unknown as Transport, () => 0);
-    expect((await net.listarSalas(10)).motivo).toMatch(/consultar/);
+    expect((await net.listarSalas(10)).motivo).toMatch(/No se pudo conectar/);
     expect(soltadas).toBe(1);
     void net.listarSalas(10);
     expect(llamadas).toBe(2);

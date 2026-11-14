@@ -54,6 +54,11 @@ export interface Pantalla {
   vistas: Record<number, Vista>;
   /** Hora local (ms) en que se acaba el tiempo de partida. */
   terminaEn: number;
+  /** Cuenta atrás por pod (T13): duración total (ms) y hora local en que se agota el pod actual; sin ellas (práctica/Oleadas) no hay barra. */
+  podLimite?: number;
+  podHasta: number;
+  /** Pods que se fueron enojados por tiempo; `n` crece para que la escena anime la salida una vez. */
+  enojados: number;
   /** Hora local (ms) en que termina el bloqueo que anuncia el aviso ("espera N s"). */
   esperaHasta: number;
   fin?: { titulo: string; detalle: string };
@@ -93,7 +98,9 @@ export function inicial(): Pantalla {
     tarjeta: null,
     vistas: {},
     terminaEn: 0,
-    esperaHasta: 0
+    esperaHasta: 0,
+    podHasta: 0,
+    enojados: 0
   };
 }
 
@@ -126,8 +133,8 @@ export function validarEntrada(codigo: string, alias: string): string | null {
 
 const BOT: Record<DificultadBot, string> = { facil: "SUAVE", normal: "MEDIO", dificil: "DURO" };
 /** Nombre del rival en el HUD: «BOT SUAVE/MEDIO/DURO» al jugar solo; su alias en línea. */
-export const nombreRival = (r: RivalView | null, bot: DificultadBot | null = null) => (bot ? `BOT ${BOT[bot]}` : r?.alias ?? "RIVAL").toUpperCase();
-/** Marcador del HUD (pods despachados): «TÚ 2/5» y «ANA 1/5». */
+export const nombreRival = (r: RivalView | null, bot: DificultadBot | null = null) => (bot ? `BOT ${BOT[bot]}` : "RIVAL"); // en el HUD el rival no lleva apodo: TÚ vs RIVAL
+/** Marcador del HUD (pods despachados): «TÚ 2/5» y «RIVAL 1/5». */
 export const textoTu = (n: number, total = 5) => `TÚ ${n}/${total}`;
 export const textoRival = (r: RivalView | null, total = 5, bot: DificultadBot | null = null) => `${nombreRival(r, bot)} ${r?.despachados ?? 0}/${total}`;
 
@@ -147,6 +154,11 @@ export function textoFin(e: End, yo?: Station): { titulo: string; detalle: strin
     .join("\n");
   return { titulo, detalle: `${e.reason}\n${detalle}` };
 }
+
+export const AVISO_ENOJADO = "Se acabó el tiempo: el pod se fue enojado";
+
+/** Fracción (0-1) que queda del tiempo del pod actual; 1 sin cuenta atrás. */
+export const podRestante = (p: Pantalla, ahora: number) => (p.podLimite ? Math.min(1, Math.max(0, (p.podHasta - ahora) / p.podLimite)) : 1);
 
 /** "mm:ss" del tiempo restante. */
 export const reloj = (p: Pantalla, ahora: number) => {
@@ -186,6 +198,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
       ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, demo: m.demo ?? false, practica: m.practica ?? false, oleadas: m.oleadas ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, limpios: m.limpios ?? 0, limpiosMeta: m.sabotajeLimpios, pod: m.pod, rival: m.rival, medirBase: m.medirBase, proxMedir: m.proxMedir ?? {},
       sabotaje: m.sabotaje && { tipo: m.sabotaje.tipo, hasta: ahora + m.sabotaje.ms, n: (p.sabotaje?.n ?? 0) + 1 }, enviado: undefined,
       despachando: false, vistas: {}, tarjeta: null, terminaEn: ahora + m.restanteMs, end: undefined,
+      podLimite: m.podLimiteMs, podHasta: m.podLimiteMs ? ahora + (m.podRestanteMs ?? m.podLimiteMs) : 0, enojados: m.despachados === 0 ? 0 : p.enojados,
     };
     case "result": {
       const circuito = p.pod?.zonas.find((z) => z.zona === m.zona)?.circuito;
@@ -210,7 +223,8 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     // El contador sube solo aquí: cuando el árbitro confirma el despacho.
     case "despachado": return {
       ...p, despachados: m.despachados, pod: m.pod, despachando: false, vistas: {}, tarjeta: null, limpios: m.limpios ?? p.limpios, proxMedir: {},
-      aviso: "¡Pod despachado!", // el sabotaje enviado ya sale en su cartel: un solo texto
+      podHasta: p.podLimite ? ahora + p.podLimite : 0, // cada pod nuevo arranca con la cuenta atrás completa
+      aviso: m.enojado ? AVISO_ENOJADO : "¡Pod despachado!", ...(m.enojado && { enojados: p.enojados + 1 }), // el sabotaje enviado ya sale en su cartel: un solo texto
       ...(m.enviado && { enviado: { tipo: m.enviado, hasta: ahora + ENVIADO_MS, n: (p.enviado?.n ?? 0) + 1 }, eco: { n: (p.eco?.n ?? 0) + 1, tipo: "ataque" as const } }),
     };
     case "sabotaje": return {

@@ -11,6 +11,9 @@ import { BURN_BLOCK_MS, csvField, PenaltyTracker, QUEMADAS_OLEADAS } from "./pen
 export const PODS_TO_WIN = 5;
 // supuesto: límite de 12 min pendiente de confirmar con el tutor; configurable por opción.
 export const MATCH_LIMIT_MS = 12 * 60_000;
+/** Cuenta atrás por pod (T13): al agotarse el pod «se va enojado» (cuenta como perdido y pasa al siguiente). Demo de 5 min con 5 pods: menos. */
+export const POD_LIMIT_MS = 90_000;
+export const POD_LIMIT_DEMO_MS = 50_000;
 export const RECONNECT_MS = 300_000; // 5 min para volver a una partida en marcha (mismo alias)
 /** Lo que cuesta medir con el multímetro: ~1 s en todos los modos (práctica, tutorial, oleadas, 1v1 y bot); el freno a medirlo todo es el CHECK fallido (2/4/8 s), no medir. */
 export const MEDIR_MS = 1000;
@@ -55,12 +58,14 @@ export const SABOTAJE_LIMPIOS_DUELO = 2;
 export const REVANCHA_MS = 60_000;
 /** Mínimo entre el End y el inicio de la revancha (aunque ambos acepten antes). */
 export const REVANCHA_PAUSA_MS = 1000;
-export const CSV_HEADER = "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta";
+export const CSV_HEADER = "jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia";
 
 export interface ArbiterOptions {
   now?: () => number;
   countdownMs?: number;
   limitMs?: number;
+  /** Duración de cada pod (ms); 0 = sin cuenta atrás. Por defecto POD_LIMIT_MS (POD_LIMIT_DEMO_MS en demo); práctica y Oleadas nunca la tienen. */
+  podLimitMs?: number;
   reconnectMs?: number;
   /** Semilla de los pods; por defecto se sortea. Nunca se envía a los clientes. */
   semilla?: number;
@@ -112,6 +117,8 @@ interface Seat {
   /** Inicio (reloj del árbitro) del pod actual: cronómetro por pod hacia arriba, sin límite ni castigo. */
   podInicio: number;
   podMs: number[];
+  /** Números (1-5) de los pods que se fueron enojados (cuenta atrás agotada). */
+  enojados: number[];
   /** Fallos (incluye quemadas) del pod actual: 0 al despachar = despacho limpio = una llama. */
   podFallos: number;
   llamas: number;
@@ -140,7 +147,7 @@ interface Seat {
 const asiento = (station: Station, alias: string, peer: string | null, now: () => number): Seat => ({
   station, alias, peer, goneAt: 0, ready: false, penalties: new PenaltyTracker(now),
   despachados: 0, repaired: new Set(), lastPieza: new Map(), penalUntil: 0, lastRival: "",
-  podInicio: 0, podMs: [], podFallos: 0, llamas: 0, intentoPod: [], intentoZona: [], revelada: false,
+  podInicio: 0, podMs: [], enojados: [], podFallos: 0, llamas: 0, intentoPod: [], intentoZona: [], revelada: false,
   medirLibre: 0, medidas: new Map(), limpios: 0, sabRecibidos: 0, sabPods: new Set(), inmuneHasta: 0, sab: null, recientes: [],
   oferta: null, mejora: null, revancha: false,
 });
@@ -186,6 +193,8 @@ export class Arbiter {
   private readonly now: () => number;
   private readonly countdownMs: number;
   private readonly limitMs: number;
+  /** Duración de cada pod (ms); 0 = sin cuenta atrás. */
+  readonly podLimitMs: number;
   private readonly reconnectMs: number;
   private readonly azar: () => number;
   /** Azar de los sabotajes: derivado de la semilla, así que la secuencia de tipos es reproducible. */
@@ -221,6 +230,7 @@ export class Arbiter {
     this.countdownMs = opts.countdownMs ?? COUNTDOWN_MS;
     this.limitMs = opts.limitMs ?? MATCH_LIMIT_MS;
     this.reconnectMs = opts.reconnectMs ?? RECONNECT_MS;
+    this.podLimitMs = opts.practica ? 0 : opts.podLimitMs ?? (opts.demo ? POD_LIMIT_DEMO_MS : POD_LIMIT_MS);
     this.azar = opts.azar ?? Math.random;
     this.medirMs = opts.medirMs ?? MEDIR_MS;
     this.semillaFija = opts.semilla;
@@ -350,6 +360,7 @@ export class Arbiter {
       this.outcome = { t: "end", phase: "anulada", winner: null, reason: `ambos sin conexión ${this.reconnectMs / 1000} s`, score: this.score() };
       return;
     }
+    if (this.podLimitMs) for (const s of this.seats) if (this.phase === "jugando" && t - s.podInicio >= this.podLimitMs) this.dispatch(s, 0, 0, true);
     for (const s of this.seats) this.syncRival(s);
   }
 
@@ -367,12 +378,12 @@ export class Arbiter {
       const despacho = () => {
         const ms = s.podMs[hechos++]!;
         fin += ms;
-        rows.push(`${s.station};;;;despacho;${fin};no;${hechos};${ms};${nivelDePod(this.nivel, hechos - 1)};;`);
+        rows.push(`${s.station};;;;despacho;${fin};no;${hechos};${ms};${nivelDePod(this.nivel, hechos - 1)};;;`);
       };
       s.penalties.attemptsLog.forEach((a, i) => {
         const pod = s.intentoPod[i]!;
         while (hechos < pod - 1) despacho();
-        rows.push([s.station, i + 1, a.zone, a.pieces.join("|"), a.passed ? "ok" : "fallo", a.atMs, a.burned ? "si" : "no", pod, "", nivelDePod(this.nivel, pod - 1), s.intentoZona[i]!.nombre, s.intentoZona[i]!.solucion]
+        rows.push([s.station, i + 1, a.zone, a.pieces.join("|"), a.passed ? "ok" : "fallo", a.atMs, a.burned ? "si" : "no", pod, "", nivelDePod(this.nivel, pod - 1), s.intentoZona[i]!.nombre, s.intentoZona[i]!.solucion, s.intentoZona[i]!.circuito]
           .map((v) => csvField(String(v))).join(";"));
       });
       while (hechos < s.podMs.length) despacho();
@@ -561,15 +572,18 @@ export class Arbiter {
   }
 
   /** "Despachar": el pod cuenta solo si todas sus zonas están reparadas (RF-03). */
-  private dispatch(s: Seat, seq: number, t0: number): void {
+  private dispatch(s: Seat, seq: number, t0: number, enojado = false): void {
     const reject = (reason: string, detalle?: string) => this.send(s.peer!, { t: "reject", seq, t0, reason, waitMs: 0, ...(detalle && { detalle }) });
-    if (this.phase !== "jugando") return reject("la partida no está en juego", DETALLE_FUERA_DE_JUEGO);
-    if (s.repaired.size < this.podAt(s, s.despachados).zonas.length) return reject("faltan zonas por reparar");
-    const limpio = s.podFallos === 0;
+    if (!enojado) {
+      if (this.phase !== "jugando") return reject("la partida no está en juego", DETALLE_FUERA_DE_JUEGO);
+      if (s.repaired.size < this.podAt(s, s.despachados).zonas.length) return reject("faltan zonas por reparar");
+    }
+    const limpio = !enojado && s.podFallos === 0;
+    if (enojado) s.enojados.push(s.despachados + 1); // el pod sigue al siguiente sin repararse: perdido, sin llama ni sabotaje
     s.despachados++;
     s.podMs.push(this.now() - s.podInicio);
     s.podInicio = this.now();
-    if (s.podFallos === 0) s.llamas++;
+    if (limpio) s.llamas++;
     s.podFallos = 0;
     s.repaired.clear();
     s.medidas.clear();
@@ -579,11 +593,12 @@ export class Arbiter {
     if (limpio) s.limpios = Math.min(this.sabLimpios, s.limpios + 1);
     const enviado = limpio && s.limpios >= this.sabLimpios && (this.oleadas || s.despachados < this.pods.length) ? this.sabotear(s) : undefined;
     if (enviado) s.limpios = 0;
-    this.send(s.peer!, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }) });
+    if (s.peer) this.send(s.peer, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }), ...(enojado && { enojado }) });
     if (this.mejorasDuelo) this.ofrecerMejora(s, limpio);
     this.syncRival(s, t0);
     // Despachos casi simultáneos: gana el primero que llega aquí (el árbitro procesa en orden de llegada).
-    if (!this.oleadas && s.despachados >= this.pods.length) this.finish("5 pods despachados", s.station);
+    // Con pods perdidos (enojados) quien llega primero no gana solo por eso: decide el desempate (pods buenos, luego quemadas).
+    if (!this.oleadas && s.despachados >= this.pods.length) this.finish("5 pods despachados", s.enojados.length ? undefined : s.station);
   }
 
   /** Mejoras en duelo, al despachar: la activa caduca y la oferta sin elegir también; luego, si toca, oferta nueva (nunca tras el último pod). */
@@ -630,7 +645,7 @@ export class Arbiter {
     const [a, b] = this.seats;
     if (!winner && a && b) {
       // Desempate: más pods despachados, luego menos piezas quemadas, luego empate.
-      const d = a.despachados - b.despachados || burned(b) - burned(a);
+      const d = a.despachados - a.enojados.length - (b.despachados - b.enojados.length) || burned(b) - burned(a);
       winner = d > 0 ? a.station : d < 0 ? b.station : undefined;
     }
     this.phase = "fin";
@@ -653,13 +668,14 @@ export class Arbiter {
     s.penalties.attemptsLog.forEach((a, i) => {
       if (a.passed) return;
       const z = (s.station === "B" ? this.podsB : this.pods)[s.intentoPod[i]! - 1]!.zonas.find((x) => x.zona === a.zone)!;
-      const r = porCircuito.get(z.circuito) ?? { zona: z.nombre, circuito: z.circuito as Circuito, fallos: 0, quemadas: 0 }; // "diagnostico" viaja con el tipo viejo (ver `Familia`)
+      const r = porCircuito.get(z.circuito) ?? { zona: z.nombre, circuito: z.circuito as Circuito, fallos: 0, quemadas: 0, pods: [] as number[] }; // "diagnostico" viaja con el tipo viejo (ver `Familia`)
       r.fallos++;
+      if (!r.pods!.includes(s.intentoPod[i]!)) r.pods!.push(s.intentoPod[i]!);
       if (a.burned) r.quemadas++;
       porCircuito.set(z.circuito, r);
     });
     const repasar = [...porCircuito.values()].sort((a, b) => b.fallos - a.fallos);
-    return { pod, llamas: s.llamas, podMs: [...s.podMs], repasar };
+    return { pod, llamas: s.llamas, podMs: [...s.podMs], repasar, ...(s.enojados.length && { enojados: [...s.enojados] }) };
   }
 
   private score(): End["score"] {
@@ -691,7 +707,7 @@ export class Arbiter {
   private snapshot(s: Seat): ServerMsg {
     const other = this.seats.find((x) => x !== s);
     return {
-      t: "start", restanteMs: this.practica ? 0 : this.limitMs - (this.now() - this.startAt), despachados: s.despachados,
+      t: "start", ...(this.podLimitMs && { podLimiteMs: this.podLimitMs, podRestanteMs: Math.max(0, this.podLimitMs - (this.now() - s.podInicio)) }), restanteMs: this.practica ? 0 : this.limitMs - (this.now() - this.startAt), despachados: s.despachados,
       total: this.oleadas ? 0 : this.pods.length, nivel: nivelDePod(this.nivel, 0), demo: this.demo !== false, pod: this.podView(s), rival: other ? this.rivalView(other) : null,
       racha: s.penalties.racha,
       ...(this.escalaMedir && { medirBase: this.medirMs * this.medirFactor }), ...(this.escalaMedir && s.medidas.size > 0 && { proxMedir: Object.fromEntries([...s.medidas.keys()].map((z) => [z, this.proxMedir(s, z)])) }),

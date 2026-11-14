@@ -13,7 +13,7 @@ describe("PracticaTransport de un solo pod", () => {
     await Promise.resolve();
     const start = msgs.find((m) => m.t === "start")!;
     expect(start).toMatchObject({ total: 1, despachados: 0 });
-    expect(tr.arbiter.pods).toEqual(generar(77, 1).slice(2, 3));
+    expect(tr.arbiter.pods).toEqual(generar(77, 1, false, false, true).slice(2, 3));
     await tr.close();
   });
   it("sin pod sigue siendo de 5", () => {
