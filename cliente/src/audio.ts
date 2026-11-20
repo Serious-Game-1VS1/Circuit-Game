@@ -5,6 +5,7 @@
  * Regla de gesto: acierto = ascendente y mayor; fallo = descendente o con ruido. La tabla SONIDOS y eventosDe() son puras
  * (test/audio.test.ts); lo demás toca AudioContext y es un no-op silencioso si el navegador no lo tiene. La música vive en musica.ts.
  */
+import { PALETA, CSS } from "./paleta";
 import type { End, Station } from "../../spike/src/protocol";
 import type { Pantalla } from "./pantalla";
 
@@ -216,7 +217,7 @@ export function reiniciar(): void {
 
 /** Botón ♪/× de silencio (zona táctil 44×44). Importa Phaser solo como tipo. */
 export function botonSilencio(s: import("phaser").Scene, x: number, y: number) {
-  const t = s.add.text(x, y, "", { fontSize: "22px", color: "#fff", backgroundColor: "#3a4466", fixedWidth: 44, fixedHeight: 44, align: "center", padding: { y: 8 } })
+  const t = s.add.text(x, y, "", { fontSize: "22px", color: CSS.marfil, backgroundColor: CSS.pizarra, fixedWidth: 44, fixedHeight: 44, align: "center", padding: { y: 8 } })
     .setOrigin(0.5).setDepth(1000).setInteractive({ useHandCursor: true });
   const pintar = () => t.setText(silenciado() ? "×" : "♪");
   t.on("pointerdown", () => { desbloquear(); alternarSilencio(); pintar(); });

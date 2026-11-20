@@ -3,13 +3,14 @@
  * Solo capa visual: todo se dibuja con bloques en UN Graphics que el Taller reutiliza y repinta ~10 veces por segundo (`t` = ms; con
  * prefers-reduced-motion el Taller pasa t = 0 y repinta solo al cambiar el estado). Sin assets ni partículas del motor.
  */
+import { PALETA, CSS } from "./paleta";
 import type * as Phaser from "phaser";
 import type { TipoSabotaje } from "../../spike/src/protocol";
 import type { Activas, Mejora } from "./mejoras";
 
 type G = Phaser.GameObjects.Graphics;
 export interface Elipse { cx: number; cy: number; rx: number; ry: number }
-const VERDE = 0x5bd16f, CIAN = 0x5ee6ff, HIELO = 0xbfe9ff, ORO = 0xffd23f, MORADO = 0xb06cff, ACERO = 0xaab4c8, BLANCO = 0xffffff;
+const VERDE = PALETA.salvia, CIAN = PALETA.cian, HIELO = 0xbfe9ff, ORO = PALETA.ambar, MORADO = 0xb06cff, ACERO = PALETA.niebla, BLANCO = PALETA.marfil;
 /** Color del aura de cada poder (el icono del HUD conserva COLOR_MEJORA). */
 export const COLOR_AURA: Record<Mejora, number> = { escudo: VERDE, multimetro: CIAN, enfriamiento: HIELO, doble: ORO };
 
@@ -119,7 +120,7 @@ export function pintarHerramientas(g: G, a: Activas, multi: { x: number; y: numb
   if (a.multimetro && multi) {
     g.lineStyle(2, CIAN, 0.45 + 0.5 * pulso).strokeRect(multi.x - multi.w / 2, multi.y - multi.h / 2, multi.w, multi.h);
     const n = Math.floor(t / 260), x = multi.x + multi.w / 2 - 14, y = multi.y - multi.h / 2 - 8;
-    rayo(g, x, y, Math.PI / 2 + 0.25, 22, 0xffe27a, n, 3); rayo(g, x, y, Math.PI / 2 + 0.25, 22, BLANCO, n, 1);
+    rayo(g, x, y, Math.PI / 2 + 0.25, 22, PALETA.ambarClaro, n, 3); rayo(g, x, y, Math.PI / 2 + 0.25, 22, BLANCO, n, 1);
   }
   if (a.enfriamiento) { destello(g, reloj.x, reloj.y, 4 + Math.round(3 * pulso), BLANCO, 0.6 + 0.4 * pulso); copo(g, reloj.x + 12, reloj.y + 9, 3, HIELO, 0.9); }
 }

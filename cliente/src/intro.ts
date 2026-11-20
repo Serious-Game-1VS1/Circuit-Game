@@ -2,6 +2,7 @@
  * Intro (escena Intro): una pantalla con Chispa y una frase. Sale en cada carga (?intro=0 la omite), EMPEZAR o SALTAR van al menú. Se relanza desde el menú con lanzarIntro(escena). Al terminar pasa a Entrar.
  * El audio no se toca aquí: main.ts ya lo desbloquea en el primer gesto y el toque lo cuenta como tal.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { anim, cargarArte, img, letras, marco, toque } from "./arte";
 import { desbloquear, sonar } from "./audio";
@@ -35,8 +36,8 @@ export class Intro extends Phaser.Scene {
       desbloquear(); sonar("clic");
       this.scene.start("Entrar");
     };
-    this.add.rectangle(W - 6, 6, 88, 44, 0x10141e, 0.85).setOrigin(1, 0).setStrokeStyle(2, 0x6f819a).setDepth(101);
-    letras(this, W - 50, 20, "SALTAR", 2, 0xdde8f2).setOrigin(0.5, 0).setDepth(102);
+    this.add.rectangle(W - 6, 6, 88, 44, PALETA.noche, 0.85).setOrigin(1, 0).setStrokeStyle(2, PALETA.pizarra).setDepth(101);
+    letras(this, W - 50, 20, "SALTAR", 2, PALETA.marfil).setOrigin(0.5, 0).setDepth(102);
     toque(this, W - 50, 28, 88, 44, salir).setDepth(103); // siempre visible, zona táctil de 44 px
     // Una sola pantalla (V4-02): fondo del taller, pod averiado con humo sobre la bahía, Chispa con UNA frase y EMPEZAR.
     img(this, 0, 0, "fondo_taller", 4).setOrigin(0);
@@ -46,7 +47,7 @@ export class Intro extends Phaser.Scene {
     if (reducido) humo.stop(); else this.tweens.add({ targets: pod, y: 340, angle: -3, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.InOut" });
     crearChispa(this, 96, 520, 5, "normal", { lado: "der", ancho: 200 }).decir("Soy Chispa. Arreglemos naves antes que tu rival.", 3600000);
     marco(this, W / 2, 604, "boton_primario", 328, 52, 4);
-    letras(this, W / 2, 604, "EMPEZAR", 3, 0x140f1f).setOrigin(0.5);
+    letras(this, W / 2, 604, "EMPEZAR", 3, PALETA.noche).setOrigin(0.5);
     toque(this, W / 2, 604, 328, 52, salir).setDepth(100);
   }
 }

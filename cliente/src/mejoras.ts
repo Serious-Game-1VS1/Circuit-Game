@@ -5,6 +5,7 @@
  * (Arbiter.ajustar); aquí quedan el catálogo, la oferta, el Doble puntos y el tiempo de medir.
  * PROVISIONAL: nombres, factores y tamaño de la oferta se afinarán al probarlas. Único sitio donde se cambian.
  */
+import { PALETA, CSS } from "./paleta";
 import { LIMPIOS_POR_PODER } from "../../spike/src/protocol";
 import { MEDIR_MS } from "./multimetro";
 
@@ -21,7 +22,7 @@ export type Activas = Record<Mejora, boolean>;
 export const LIMPIOS_POR_MEJORA = LIMPIOS_POR_PODER, OFERTA = 3, COOLDOWN_CORTO = 0.5, MEDIR_RAPIDO = 0.5;
 
 /** Color del icono de cada mejora (HUD, oferta y animación al elegirla). */
-export const COLOR_MEJORA: Record<Mejora, number> = { enfriamiento: 0x7fe0ff, multimetro: 0xffd23f, escudo: 0x5bd16f, doble: 0xff7ad9 };
+export const COLOR_MEJORA: Record<Mejora, number> = { enfriamiento: PALETA.cian, multimetro: PALETA.ambar, escudo: PALETA.salvia, doble: PALETA.rival };
 
 export const sinMejoras = (): Activas => ({ enfriamiento: false, multimetro: false, escudo: false, doble: false });
 

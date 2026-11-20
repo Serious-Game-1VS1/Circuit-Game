@@ -4,6 +4,7 @@
  */
 import * as Phaser from "phaser";
 import { colorDe } from "./colores";
+import { CSS, PALETA } from "./paleta";
 import { infoFusible } from "./colores";
 import { PIEZAS_CODIGO } from "./pixeles";
 import { ANIMACIONES, type Montaje, sprite, SPRITES } from "./sprites";
@@ -14,6 +15,8 @@ export const FUENTE = "pixel";
 export const FUENTE_TITULO = "titulo";
 /** Legibilidad (13-nov): espacio extra entre letras de la fuente pixel, en px de sprite (×k en pantalla). 0 = como antes (respaldo); 0,5 = +1 px a k = 2. Único sitio. */
 export const ESPACIADO = 0.5;
+/** Escala tipográfica mínima (k de `letras`). */
+export const MIN_K = 2;
 
 /**
  * Carga el kit en el preload de la escena que lo usa (las texturas quedan para todo el juego). La Sala lo precarga
@@ -34,18 +37,18 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
   if (!s.cache.bitmapFont.exists(FUENTE_TITULO)) s.load.bitmapFont(FUENTE_TITULO, "ui/fuente_titulo.png", "ui/fuente_titulo.xml");
   s.load.setPath("");
   // Sin nada que cargar el preload no emite "complete": el aviso solo se crea si hay archivos en cola.
-  const aviso = s.load.list.size ? s.add.text(180, y, "Cargando taller… 0 %", { fontSize: "16px", color: "#9ab" }).setOrigin(0.5) : null;
+  const aviso = s.load.list.size ? s.add.text(180, y, "Cargando taller… 0 %", { fontSize: "16px", color: CSS.niebla }).setOrigin(0.5) : null;
   const progreso = (f: number) => aviso?.setText(`Cargando taller… ${Math.round(f * 100)} %`);
   // Consejo de electrónica bajo el porcentaje, cambia cada ~3 s (setInterval: el reloj de la escena no corre durante el preload).
   let n = Math.floor(Math.random() * CONSEJOS.length);
-  const consejo = aviso ? s.add.text(180, y + 30, CONSEJOS[n]!, { fontSize: "14px", color: "#e0a43c", align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
+  const consejo = aviso ? s.add.text(180, y + 30, CONSEJOS[n]!, { fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   // Multímetro dibujado con una flecha: para qué sirve (≤ 8 palabras); lo dibujado se destruye al terminar la carga.
   const mm = aviso ? s.add.graphics() : null;
-  mm?.fillStyle(0x232a42, 1).fillRoundedRect(150, y + 96, 60, 38, 6).lineStyle(2, 0xd9a21b, 1).strokeRoundedRect(150, y + 96, 60, 38, 6)
-    .lineStyle(2, 0xf4f7ff, 1).beginPath().arc(180, y + 124, 14, Math.PI * 1.15, Math.PI * 1.85).strokePath().lineStyle(2, 0xff4a4a, 1).lineBetween(180, y + 124, 188, y + 111)
-    .fillStyle(0xff4a4a, 1).fillCircle(165, y + 130, 3).fillStyle(0x0b0d14, 1).fillCircle(195, y + 130, 3).lineStyle(2, 0xf4f7ff, 1).strokeCircle(195, y + 130, 3)
-    .fillStyle(0xffd23f, 1).fillTriangle(180, y + 142, 172, y + 154, 188, y + 154);
-  const uso = aviso ? s.add.text(180, y + 160, "Mide con el multímetro, luego valida", { fontSize: "14px", color: "#ffd23f", align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
+  mm?.fillStyle(PALETA.pizarra, 1).fillRoundedRect(150, y + 96, 60, 38, 6).lineStyle(2, PALETA.ambar, 1).strokeRoundedRect(150, y + 96, 60, 38, 6)
+    .lineStyle(2, PALETA.marfil, 1).beginPath().arc(180, y + 124, 14, Math.PI * 1.15, Math.PI * 1.85).strokePath().lineStyle(2, PALETA.coral, 1).lineBetween(180, y + 124, 188, y + 111)
+    .fillStyle(PALETA.coral, 1).fillCircle(165, y + 130, 3).fillStyle(PALETA.noche, 1).fillCircle(195, y + 130, 3).lineStyle(2, PALETA.marfil, 1).strokeCircle(195, y + 130, 3)
+    .fillStyle(PALETA.ambar, 1).fillTriangle(180, y + 142, 172, y + 154, 188, y + 154);
+  const uso = aviso ? s.add.text(180, y + 160, "Mide con el multímetro, luego valida", { fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   const rota = consejo && window.setInterval(() => consejo.setText(CONSEJOS[++n % CONSEJOS.length]!), 3000);
   s.load.on("progress", progreso);
   if (rota) s.events.once("shutdown", () => clearInterval(rota)); // escena parada en pleno preload: "complete" no llega
@@ -54,15 +57,45 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
     aviso?.destroy();
     consejo?.destroy(); mm?.destroy(); uso?.destroy();
     if (rota) clearInterval(rota);
-    for (const k of [...SPRITES.map((x) => x.nombre), FUENTE]) s.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    for (const k of [...SPRITES.map((x) => x.nombre).filter((n) => !SUAVES[n]), FUENTE]) s.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
     for (const x of ANIMACIONES) {
       if (!s.anims.exists(x.clave)) s.anims.create({ key: x.clave, frames: x.frames.map((key) => ({ key })), frameRate: x.frameRate, repeat: x.repeat });
     }
   });
 }
 
+/**
+ * Botones y paneles con degradado continuo (20-nov, crítica «degradado fluido, sin bandas, un solo delineado»): se dibujan con canvas a
+ * 4 px de textura por px de sprite, sustituyen a los PNG de 14 px de alto (que escalonaban el degradado) y se estiran en 9 cortes.
+ * `b` = borde del corte en px de textura; `r` = radio de las esquinas; `luz`/`sombra` = extremos del degradado vertical.
+ */
+export const SUAVES: Record<string, { w: number; h: number; b: number; r: number; luz: number; sombra: number; borde: number; ancho: number; hueco?: boolean }> = {
+  boton_primario: { w: 176, h: 56, b: 16, r: 12, luz: 0x6fc08e, sombra: 0x3f8b65, borde: 0x2c6648, ancho: 2 },
+  boton_secundario: { w: 176, h: 56, b: 16, r: 12, luz: 0x424e72, sombra: 0x2a3252, borde: 0x636a8c, ancho: 2 },
+  panel_oscuro: { w: 72, h: 72, b: 16, r: 12, luz: 0x1d2440, sombra: 0x141a2e, borde: 0x4a4d68, ancho: 2 },
+  panel_fondo: { w: 72, h: 72, b: 16, r: 16, luz: 0x1c2238, sombra: 0x121726, borde: 0, ancho: 0 }, // panel de juego a todo el ancho: sin contorno (sin línea azul de layout)
+  recuadro_resaltado: { w: 72, h: 72, b: 16, r: 12, luz: 0, sombra: 0, borde: PALETA.ambar, ancho: 3, hueco: true }, // foco de la guía: ámbar continuo en lugar del cian punteado
+  panel_alerta: { w: 72, h: 72, b: 16, r: 12, luz: 0x3c2428, sombra: 0x28181f, borde: PALETA.coral, ancho: 2 },
+};
+const FACTOR_SUAVE = 4; // px de textura por px de sprite
+
+function texturasSuaves(s: Phaser.Scene) {
+  const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
+  for (const [nombre, d] of Object.entries(SUAVES)) {
+    if (s.textures.exists(nombre)) continue;
+    const t = s.textures.createCanvas(nombre, d.w, d.h)!, c = t.getContext(), m = d.ancho / 2;
+    const g = c.createLinearGradient(0, 0, 0, d.h); // dos paradas: mezcla lineal, sin raya de luz
+    g.addColorStop(0, hex(d.luz)); g.addColorStop(1, hex(d.sombra));
+    c.beginPath(); c.roundRect(m, m, d.w - d.ancho, d.h - d.ancho, d.r); if (!d.hueco) { c.fillStyle = g; c.fill(); }
+    if (d.ancho) { c.lineWidth = d.ancho; c.strokeStyle = hex(d.borde); c.stroke(); }
+    t.refresh();
+    t.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  }
+}
+
 /** Texturas de las piezas dibujadas por código (pixeles.ts: motor, interruptor, LED quemado, fusibles del nivel 2, batería de 3,7 V): se crean una vez, sin descarga, y valen en todas las escenas. */
 export function texturasCodigo(s: Phaser.Scene) {
+  texturasSuaves(s);
   for (const [nombre, dibujar] of Object.entries(PIEZAS_CODIGO)) {
     if (s.textures.exists(nombre)) continue;
     const { w, h, px } = dibujar(), t = s.textures.createCanvas(nombre, w, h)!, ctx = t.getContext(), datos = ctx.createImageData(w, h);
@@ -90,14 +123,17 @@ export const anim = (s: Phaser.Scene, x: number, y: number, clave: string, k = 4
 
 /** Panel o botón nine-slice del kit, de `w`×`h` px de pantalla, centrado en (x, y). */
 export const marco = (s: Phaser.Scene, x: number, y: number, nombre: string, w: number, h: number, k = 4) => {
+  const d = SUAVES[nombre];
+  if (d) { const e = k / FACTOR_SUAVE; return s.add.nineslice(x, y, nombre, undefined, w / e, h / e, d.b, d.b, d.b, d.b).setScale(e); } // textura de 4 px por px de sprite: escala k/4
   const n = sprite(nombre)?.nineSlice;
   return s.add.nineslice(x, y, nombre, undefined, w / k, h / k, n?.izq ?? 0, n?.der ?? 0, n?.arr ?? 0, n?.aba ?? 0).setScale(k);
 };
 
 /** Texto con la fuente pixel del kit (glifos de 8 px de alto × k). Ancho ≈ 4·k px por letra. `fuente`: FUENTE_TITULO solo con k = 3. */
-export const letras = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color = 0xffffff, fuente = FUENTE) => {
+export const letras = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color: number = PALETA.marfil, fuente = FUENTE) => {
+  k = Math.max(k, MIN_K); // escala tipográfica: etiqueta/texto = 2 (16 px de alto), título = 3 o 4; nada por debajo de 2 (legible en móvil 360x640)
   const b = s.add.bitmapText(x, y, fuente, aPixel(t), 8 * k).setTint(color), poner = b.setText.bind(b);
-  if (fuente === FUENTE && ESPACIADO) {
+  if (fuente === FUENTE && ESPACIADO && k < 3) { // el texto grande ya tiene 1 px de aire entre letras: más espacio rompía las palabras (APRENDER, LOGROS)
     b.setLetterSpacing(ESPACIADO);
     const ajusta = b.setMaxWidth.bind(b); // Phaser parte las líneas sin contar el espaciado (letra ≈ 3 u de avance): se reduce el ancho para que el texto no se salga
     b.setMaxWidth = (w, c) => ajusta(w ? (w * 3) / (3 + ESPACIADO) : w, c);
@@ -137,7 +173,7 @@ export function fusibleGraf(s: Phaser.Scene, x: number, y: number, k: number, id
   if (!f) return g;
   const px = (c: number, r: number, w: number, h: number, color: number, alpha = 1) => g.fillStyle(color, alpha).fillRect(x + c * k, y + r * k, w * k, h * k);
   if (f.tipo === "cuchilla") { // 14×16 px: cuerpo de color, ventana con el hilo y dos patas
-    px(-7, -8, 14, 11, f.color!.hex); px(-4, -6, 8, 4, 0xffffff, 0.55); px(-3, -4, 6, 1, 0x4a4a52); px(-3, -4, 1, 3, 0x4a4a52); px(2, -4, 1, 3, 0x4a4a52);
+    px(-7, -8, 14, 11, f.color!.hex); px(-4, -6, 8, 4, PALETA.marfil, 0.55); px(-3, -4, 6, 1, 0x4a4a52); px(-3, -4, 1, 3, 0x4a4a52); px(2, -4, 1, 3, 0x4a4a52);
     px(-5, 3, 3, 5, 0xb0b0b8); px(2, 3, 3, 5, 0xb0b0b8);
     return g;
   }

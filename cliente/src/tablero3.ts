@@ -5,6 +5,7 @@
  * gaveta). Los cables se arrastran de una tira a otra (o toque y toque); tocar un cable lo SELECCIONA (resalte y «Quitar»; arrastrarlo fuera de la placa también lo quita). Con el multímetro encendido, dos toques miden entre dos agujeros.
  * La lógica pura vive en placa3.ts; el árbitro decide si el montaje cumple el problema.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { diodo, img, letras, marco, resistenciaBandas } from "./arte";
 import { arrastrable, type Toque } from "./arrastre";
@@ -17,7 +18,7 @@ import {
 import { INTERRUPTOR } from "./sprites";
 import { textoVolts } from "./vista";
 
-const OSCURO = 0x140f1f, CIAN = 0x5ef0ff, GRIS = 0x9aa4c0;
+const OSCURO = PALETA.noche, CIAN = PALETA.cian, GRIS = PALETA.niebla;
 /** Pestañas (y local −30) y fila de piezas (y local 277), en coordenadas del tablero. Zonas táctiles ≥ 55 de lienzo (44 px en pantalla). */
 export const GAV3 = { tabY: -30, tabW: 60, tabH: 56, filaY: 277, slotW: 82, slotH: 50 } as const;
 export type Estado3 = "normal" | "encendido" | "quemado";
@@ -40,15 +41,15 @@ export function dibujoPieza(s: Phaser.Scene, id: string, girada = false, estado:
   if (t === "R") c.add(resistenciaBandas(s, 0, 0, 2, bandas(Number(v))).setAngle(90));
   else if (t === "D") c.add(diodo(s, 0, 0, 2, girada).setAngle(90));
   else if (t === "L") {
-    const color = COLOR_LED[v] ?? 0xff3b3b, y = girada ? 5 : -5, d = s.add.graphics();
+    const color = COLOR_LED[v] ?? PALETA.coral, y = girada ? 5 : -5, d = s.add.graphics();
     if (estado === "encendido") d.fillStyle(color, 0.35).fillCircle(0, y, 19);
     d.fillStyle(estado === "quemado" ? 0x3a3438 : color, estado === "normal" ? 0.45 : 1).fillCircle(0, y, 10).fillRect(-10, y, 20, girada ? -8 : 8)
-      .fillStyle(0xffffff, estado === "quemado" ? 0.1 : 0.55).fillRect(-5, y - 6, 3, 5)
+      .fillStyle(PALETA.marfil, estado === "quemado" ? 0.1 : 0.55).fillRect(-5, y - 6, 3, 5)
       .fillStyle(0xd8dee9).fillRect(-12, girada ? y - 9 : y + 7, 24, 3); // aro de la base
-    c.add([d, letras(s, 13, girada ? h - 14 : -h + 2, "+", 1.5, 0xffe27a)]); // + = pata larga (ánodo)
+    c.add([d, letras(s, 13, girada ? h - 14 : -h + 2, "+", 1.5, PALETA.ambarClaro)]); // + = pata larga (ánodo)
   } else if (t === "S") {
     if (v === "int") c.add(img(s, 0, 0, INTERRUPTOR.cerrado, 2).setOrigin(0.5).setAngle(90));
-    else c.add(s.add.graphics().fillStyle(0x2a2433).fillRect(-10, -10, 20, 20).fillStyle(0xe8363c).fillCircle(0, 0, 6).lineStyle(2, 0xd8dee9).strokeRect(-10, -10, 20, 20));
+    else c.add(s.add.graphics().fillStyle(PALETA.noche).fillRect(-10, -10, 20, 20).fillStyle(PALETA.coral).fillCircle(0, 0, 6).lineStyle(2, 0xd8dee9).strokeRect(-10, -10, 20, 20));
   } else c.add(s.add.graphics().fillStyle(0x2f5fd0).fillRoundedRect(-8, -13, 16, 26, 3).fillStyle(0xd8dee9).fillRect(3, -13, 3, 26).fillStyle(0x9ab0e8).fillRect(-8, -13, 16, 3));
   return c;
 }
@@ -129,8 +130,8 @@ export class Tablero3 {
   /** Protoboard: cuerpo crema, rieles rojo (+) y azul (−), canal central y tiras de 5 agujeros unidas por su pletina. */
   private dibujarPlaca() {
     const g = this.fondo, CREMA = 0xf1e8cf, HOYO = 0x5a5444;
-    g.fillStyle(0x2a2433).fillRoundedRect(-4, -4, ANCHO3 + 8, ALTO3 + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO3, ALTO3, 6);
-    ([[RIEL_MAS, 0xe8363c], [RIEL_MENOS, 0x3e6af0]] as const).forEach(([x, color]) => g.fillStyle(color, 0.25).fillRoundedRect(x - 11, Y0, 22, PASO * 4, 4).fillStyle(color).fillRect(x + (x < CANAL ? 10 : -12), Y0, 2, PASO * 4));
+    g.fillStyle(PALETA.noche).fillRoundedRect(-4, -4, ANCHO3 + 8, ALTO3 + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO3, ALTO3, 6);
+    ([[RIEL_MAS, PALETA.coral], [RIEL_MENOS, PALETA.azul]] as const).forEach(([x, color]) => g.fillStyle(color, 0.25).fillRoundedRect(x - 11, Y0, 22, PASO * 4, 4).fillStyle(color).fillRect(x + (x < CANAL ? 10 : -12), Y0, 2, PASO * 4));
     g.fillStyle(0xa79a74).fillRect(CANAL - 5, 4, 10, ALTO3 - 8).fillStyle(0x6d6652).fillRect(CANAL - 3, 4, 6, ALTO3 - 8);
     for (let f = 0; f < 4; f++) {
       const y = filaY(f);
@@ -138,7 +139,7 @@ export class Tablero3 {
       if (f) g.fillStyle(0xd9cca6).fillRect(28, Y0 + PASO * f - 1, ANCHO3 - 56, 2);
     }
     for (const h of TODOS) { const { x, y } = coordHoyo(h); g.fillStyle(HOYO).fillRect(x - 4, y - 4, 8, 8); }
-    return ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(this.s, x, ALTO3 - 2, signo, 2, x < CANAL ? 0xe8363c : 0x3e6af0).setOrigin(0.5, 1));
+    return ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(this.s, x, ALTO3 - 2, signo, 2, x < CANAL ? PALETA.coral : PALETA.azul).setOrigin(0.5, 1));
   }
 
   private local(p: Toque) { const v = this.c.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY); return { x: v.x, y: v.y }; }
@@ -188,12 +189,12 @@ export class Tablero3 {
     for (const [i, k] of m.cables.entries()) {
       const r = ruta(k[0], k[1]).map(({ x, y }) => new Phaser.Math.Vector2(x, y)), A = r[0]!, B = r.at(-1)!;
       if (i === this.selCable) this.cablesG.lineStyle(11, CIAN).strokePoints(r); // seleccionado: borde cian
-      this.cablesG.lineStyle(7, OSCURO).strokePoints(r).lineStyle(4, this.estado === "encendido" ? 0xfff3a0 : colorCable3(k)).strokePoints(r)
+      this.cablesG.lineStyle(7, OSCURO).strokePoints(r).lineStyle(4, this.estado === "encendido" ? PALETA.ambarClaro : colorCable3(k)).strokePoints(r)
         .fillStyle(OSCURO).fillCircle(A.x, A.y, 5).fillCircle(B.x, B.y, 5).fillStyle(colorCable3(k)).fillCircle(A.x, A.y, 3).fillCircle(B.x, B.y, 3);
     }
     // Gaveta: pestaña activa y sus piezas (las ya puestas no salen).
     const ver = this.c.visible;
-    for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : 0xffffff); t.zona.input!.enabled = ver; }
+    for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : PALETA.marfil); t.zona.input!.enabled = ver; }
     const piezas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual);
     this.slots.forEach((sl, i) => {
       const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir";
@@ -202,7 +203,7 @@ export class Tablero3 {
       sl.zona.input!.enabled = ver && vis;
       if (sl.clave !== (id ?? "")) { sl.clave = id ?? ""; sl.dib.removeAll(true); if (id) sl.dib.add(dibujoPieza(s, id).setAngle(-90)); }
       sl.dib.setVisible(vis);
-      sl.nombre.setVisible(vis).setText(id && tipoDe(id) !== "R" ? nombrePieza(id) : "").setTint(id === this.elegida ? OSCURO : 0xffffff);
+      sl.nombre.setVisible(vis).setText(id && tipoDe(id) !== "R" ? nombrePieza(id) : "").setTint(id === this.elegida ? OSCURO : PALETA.marfil);
     });
     const vacia = this.gavetaActual !== "medir" && this.gavetaActual !== "cable" && !piezas.length;
     this.ayuda.setVisible(this.gavetaActual === "cable" || vacia).setText(vacia ? "Gaveta vacía: lo que había está en la placa." : AYUDA_CABLES);
@@ -315,7 +316,7 @@ export class Tablero3 {
       for (const h of TODOS) {
         if (us.has(h) || (!dedo && (h[0] === "+" || h[0] === "-"))) continue;
         const { x, y } = coordHoyo(h);
-        g.fillStyle(0x56d364, 0.8).fillCircle(x, y, 5).lineStyle(2, 0x56d364, 0.9).strokeCircle(x, y, 8);
+        g.fillStyle(PALETA.salvia, 0.8).fillCircle(x, y, 5).lineStyle(2, PALETA.salvia, 0.9).strokeCircle(x, y, 8);
       }
     }
     if (desde) {
@@ -325,10 +326,10 @@ export class Tablero3 {
       const fin = sobre ? coordHoyo(sobre) : dedo;
       if (fin && dedo) g.lineStyle(4, CIAN, sobre ? 1 : 0.5).strokePoints([new Phaser.Math.Vector2(A.x, A.y), new Phaser.Math.Vector2(fin.x, A.y), new Phaser.Math.Vector2(fin.x, fin.y)]);
     }
-    for (const [h, color] of [[this.punta, 0xff4a4a], ...(this.medida ? [[this.medida[0], 0xff4a4a], [this.medida[1], 0x202432]] : [])] as [Hoyo | null, number][]) {
+    for (const [h, color] of [[this.punta, PALETA.coral], ...(this.medida ? [[this.medida[0], PALETA.coral], [this.medida[1], 0x202432]] : [])] as [Hoyo | null, number][]) {
       if (!h) continue;
       const { x, y } = coordHoyo(h);
-      g.lineStyle(3, 0xffffff).strokeCircle(x, y, 10).lineStyle(3, color).strokeCircle(x, y, 7);
+      g.lineStyle(3, PALETA.marfil).strokeCircle(x, y, 10).lineStyle(3, color).strokeCircle(x, y, 7);
     }
   }
 }

@@ -4,6 +4,7 @@
  * el reloj de Phaser se congela con la pestaña oculta. Con prefers-reduced-motion queda quieta.
  * La lógica pura (pixeles, expresionGuia, mensajesMenu) no toca el motor y está probada en test/chispa.test.ts.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { CONSEJOS } from "./vista";
 import type { EcoTipo } from "./pantalla";
@@ -13,8 +14,8 @@ export type Expresion = "normal" | "feliz" | "preocupada" | "senalando";
 /** Celda x, celda y, ancho, alto (en celdas) y color. */
 export type Rect = [number, number, number, number, number];
 
-const METAL = 0xb8c4d6, SOMBRA = 0x7a879b, VISOR = 0x10141e, CIAN = 0x7fe0ff, AMBAR = 0xe0a43c, NARANJA = 0xd9742b, OSCURO = 0xa5531a;
-const BLANCO = 0xffffff, AMARILLO = 0xffe27a, HUMO = 0x6f819a, GOTA = 0x7fb8ff, ROJO = 0xff6b6b;
+const METAL = 0xb8c4d6, SOMBRA = 0x7a879b, VISOR = PALETA.noche, CIAN = PALETA.cian, AMBAR = PALETA.ambar, NARANJA = 0xd9742b, OSCURO = 0xa5531a;
+const BLANCO = PALETA.marfil, AMARILLO = PALETA.ambarClaro, HUMO = PALETA.pizarra, GOTA = PALETA.cian, ROJO = PALETA.coral;
 export const CELDAS = 16;
 
 /** Rectángulos de la cuadrícula 16x16 para una expresión (con `parpadeo`, los ojos se cierran). Función pura. */
@@ -94,7 +95,7 @@ export interface Chispa {
  * (x, y) = centro de los pies. `escala` = px de pantalla por celda. `lado`: hacia dónde sale el bocadillo; `ancho`: ancho máximo del texto.
  * `blanco` (Taller): el globo es el blanco del reto (globo_sintoma, 216 px = 60 % del ancho), ENCIMA de Chispa y hacia la derecha, con su colita ancha bajando hasta ella.
  */
-export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, expresion: Expresion = "normal", op: { lado?: "izq" | "der"; ancho?: number; blanco?: boolean } = {}): Chispa {
+export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, expresion: Expresion = "normal", op: { lado?: "izq" | "der"; ancho?: number; blanco?: boolean; sinCuerpo?: boolean } = {}): Chispa {
   const k = escala, reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const g = s.add.graphics(), cuerpo = s.add.container(0, 0, [g]), cont = s.add.container(x, y, [cuerpo]);
   let expr = expresion, cierra = false, globo: Phaser.GameObjects.Container | null = null, tGlobo = 0, salto = 0;
@@ -103,6 +104,7 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
     for (const [cx, cy, w, h, c] of pixeles(expr, cierra)) g.fillStyle(c).fillRect((cx - CELDAS / 2) * k, (cy - CELDAS) * k, w * k, h * k);
   };
   pintar();
+  if (op.sinCuerpo) cuerpo.setVisible(false); // el avatar de la notificación ya es Chispa
 
   // Tiempo real: flotación (±1 celda a media escala), parpadeo cada 3-5 s y salto.
   let sigue = 0, parp = 0;
@@ -124,26 +126,24 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
     poner(e) { if (e !== expr) { expr = e; pintar(); } },
     decir(texto, ms, ancho) {
       quitar(); clearTimeout(tGlobo);
-      if (op.blanco) {
-        // Mismo sitio y aspecto que el globo del reto: texto oscuro de 190 px (más ancho solo si pasaría de 3 líneas, para no tapar la nave ni las pestañas).
-        const t = letras(s, 0, 0, texto, 2, 0x140f1f).setMaxWidth(190);
-        if (t.height > 60) t.setMaxWidth(316);
-        const w = Math.max(216, Math.ceil(t.width) + 28), h = Math.max(81, Math.ceil(t.height) + 26), pie = -16 * k + 5; // la punta de la colita (24 px) toca la antena
-        const izq = Math.max(4 - cont.x, -22), arr = pie - 24 - h;
-        // 9 cortes: la colita (izquierda/abajo) no se estira.
-        globo = s.add.container(0, 0, [s.add.nineslice(izq, arr, "globo_sintoma", undefined, w / 3, h / 3 + 8, 20, 3, 3, 10).setOrigin(0).setScale(3), t.setPosition(izq + 14, arr + 10)]);
-        cont.addAt(globo, 0);
-        if (ms) tGlobo = window.setTimeout(quitar, ms);
-        return;
+      // Notificación (crítica 14): ficha compacta tipo chat, Chispa de avatar a la izquierda y el texto a la derecha; un solo estilo en el menú, la intro y el Taller.
+      const AV = 36, PAD = 8, tope = ancho ?? op.ancho ?? (op.blanco ? 190 : 270);
+      const t = letras(s, 0, 0, texto, 2, PALETA.marfil).setMaxWidth(tope);
+      if (op.blanco && t.height > 54) t.setMaxWidth(270); // tres líneas o más: se ensancha para no tapar la nave ni las pestañas
+      const w = Math.ceil(t.width) + AV + PAD * 3 + 4, h = Math.max(AV + PAD * 2, Math.ceil(t.height) + PAD * 2);
+      const pie = -16 * k + 5; // antena de Chispa
+      const izq = Math.max(4 - cont.x, -22), arr = (op.blanco ? pie - 4 : -9 * k) - h;
+      const caja = s.add.graphics();
+      caja.fillStyle(PALETA.noche, 0.94).fillRoundedRect(izq, arr, w, h, 10).lineStyle(1, 0x4a4d68, 1).strokeRoundedRect(izq + 0.5, arr + 0.5, w - 1, h - 1, 10);
+      const ay = arr + (h - AV) / 2, ax = izq + PAD;
+      caja.fillStyle(PALETA.pizarra, 1).fillRoundedRect(ax, ay, AV, AV, 8).lineStyle(1, PALETA.cian, 0.8).strokeRoundedRect(ax + 0.5, ay + 0.5, AV - 1, AV - 1, 8);
+      for (const [cx, cy, rw, rh, c] of pixeles(expr, cierra)) { // solo la cabeza (filas 0-9, columnas 2-14): foto de perfil
+        if (cy >= 10 || cx < 2 || cx > 14) continue;
+        caja.fillStyle(c).fillRect(ax + 5 + (cx - 2) * 2, ay + 7 + cy * 2, Math.min(rw, 15 - cx) * 2, rh * 2);
       }
-      const lado = op.lado ?? "der", t = letras(s, 0, 0, texto, 2, 0xe8f6ff).setOrigin(0, 0.5).setMaxWidth(ancho ?? op.ancho ?? 220);
-      // Globo arriba-derecha de Chispa (como en un cómic): su base queda sobre la cabeza y la colita apunta a su boca.
-      const w = Math.ceil(t.width) + 16, h = Math.ceil(t.height) + 14, base = -11 * k, cy = base - h / 2;
-      const cx = lado === "der" ? 9 * k + w / 2 : -9 * k - w / 2, sg = lado === "der" ? 1 : -1, borde = cx - sg * (w / 2);
-      t.setPosition(cx - w / 2 + 8, cy);
-      const cola = s.add.graphics().fillStyle(0x3a4a6a).fillTriangle(borde, base - 12, borde, base, sg * 2 * k, -8 * k); // colita hacia la boca
-      globo = s.add.container(0, 0, [marco(s, cx, cy, "panel_oscuro", w, h, 2), cola, t]);
-      cont.add(globo);
+      t.setPosition(ax + AV + PAD, arr + (h - t.height) / 2);
+      globo = s.add.container(0, 0, [caja, t]);
+      cont.addAt(globo, 0);
       if (ms) tGlobo = window.setTimeout(quitar, ms);
     },
     callar() { quitar(); clearTimeout(tGlobo); },

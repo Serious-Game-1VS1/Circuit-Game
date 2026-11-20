@@ -3,11 +3,12 @@
  * Dos gestos en bucle, «tocar» y «arrastrar», definidos por `poseMano` (pura, probada en test/mano.test.ts); `crearMano` solo dibuja.
  * Tiempo real con setInterval (el reloj de Phaser se congela con la pestaña oculta). Con prefers-reduced-motion queda quieta señalando.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import type { Rect } from "./chispa";
 import type { Gesto } from "./tutorial";
 
-const BLANCO = 0xf4f7ff, BORDE = 0x10141e, PULSO = 0xc9d6ea, CIAN = 0x7fe0ff;
+const BLANCO = PALETA.marfil, BORDE = PALETA.noche, PULSO = 0xc9d6ea, CIAN = PALETA.cian;
 export const MANO_W = 10, MANO_H = 12;
 /** Celda de la punta del índice: (x, y) de la pose cae aquí. */
 const PUNTA_X = 3.5, PUNTA_Y = 0;

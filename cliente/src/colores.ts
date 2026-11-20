@@ -2,6 +2,7 @@
  * Nivel 3 «Experto»: código de colores de las resistencias y marcado de los fusibles. Lógica pura, sin Phaser (prueba en test/colores.test.ts).
  * La tabla de colores se enseña en el tutorial y en Aprender > Tabla de colores; durante la partida no se muestra ningún valor.
  */
+import { CSS, PALETA } from "./paleta";
 export interface Color { nombre: string; hex: number; /** Cifra (0-9) cuando es banda de cifra; undefined en oro/plata. */ cifra?: number }
 
 /** Orden = cifra: negro 0 … blanco 9; oro (×0,1, ±5 %) y plata (×0,01, ±10 %) solo como multiplicador o tolerancia. */
@@ -43,5 +44,5 @@ export function infoFusible(id: string): InfoFusible | null {
 }
 
 /** Quién es quién en toda la partida: TÚ siempre cian y el rival siempre magenta (HUD, sala, carrera y podio). */
-export const COLOR_TU = 0x7fe0ff, COLOR_RIVAL = 0xff5fd2;
-export const CSS_TU = "#7fe0ff", CSS_RIVAL = "#ff5fd2";
+export const COLOR_TU: number = PALETA.cian, COLOR_RIVAL: number = PALETA.rival;
+export const CSS_TU = CSS.cian, CSS_RIVAL = CSS.rival;

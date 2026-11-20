@@ -3,6 +3,7 @@
  * de la Medida del árbitro. Medir cuesta ~1 s en todos los modos (MEDIR_MS; manda Medida.medirMs del árbitro) y no cuenta como «Probar».
  * Textos de diseno-taller/prototipo-v3/textos.js (T.medidor, T.ayudas) salvo los marcados.
  */
+import { PALETA, CSS } from "./paleta";
 import type { Dial, Medida, ModoMedir, Tramo } from "../../spike/src/protocol";
 
 export const MEDIR_MS = 1000;
@@ -81,7 +82,7 @@ export const lecturaLista = (m: Midiendo, medida: Medida | undefined, ahora: num
 export type Luz = "verde" | "ambar" | "rojo" | "gris";
 export const luzValidacion = (v?: { aguja: string | null; quemado: boolean; cortocircuito?: boolean } | null): Luz | null =>
   v?.cortocircuito ? "rojo" : !v?.aguja ? null : v.quemado ? "rojo" : v.aguja === "correcto" ? "verde" : "ambar";
-export const COLOR_LUZ: Record<Luz, number> = { verde: 0x6ee7a0, ambar: 0xffc23f, rojo: 0xff5a4a, gris: 0xaab4c8 };
+export const COLOR_LUZ: Record<Luz, number> = { verde: PALETA.salvia, ambar: PALETA.ambar, rojo: PALETA.coral, gris: PALETA.niebla };
 export const TEXTO_LUZ: Record<Luz, string> = { verde: "Verde", ambar: "Ámbar", rojo: "Rojo", gris: "Gris" };
 
 /** Dial del árbitro -> luz: correcto verde ✓, poco ámbar !, demasiado rojo ✗; sin zona (la medición no la distingue) gris ?. */

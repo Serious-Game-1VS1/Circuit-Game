@@ -7,6 +7,7 @@
  * Coordenadas: las del sprite `placa_4x4` (100×80, casillas de 16 px cada 17 px, riel + a la
  * izquierda y riel − a la derecha) multiplicadas por la escala K.
  */
+import { PALETA, CSS } from "./paleta";
 import type { Circuito } from "../../spike/src/protocol";
 
 /** "+" y "-" son los rieles; "f,c" una casilla (fila, columna de 0 a 3). */
@@ -182,7 +183,7 @@ export const motivoCableNoValido = (cables: Cable[], a: Punto, b: Punto) =>
 export const quitarCable = (cables: Cable[], i: number) => cables.filter((_, k) => k !== i);
 
 /** Color del cable: rojo si toca el +, azul si toca el −, amarillo entre casillas. */
-export const colorCable = (c: Cable) => (c.a === "+" || c.b === "+" ? 0xe8363c : c.a === "-" || c.b === "-" ? 0x3e6af0 : 0xf6c63a);
+export const colorCable = (c: Cable) => (c.a === "+" || c.b === "+" ? PALETA.coral : c.a === "-" || c.b === "-" ? PALETA.azul : PALETA.ambar);
 
 /** La carga que tiene un borne en ese punto (para medirla al tocarlo). */
 export const cargaEn = (p: Punto | null, cargas: Carga[] = CARGAS) => cargas.find((k) => k.a === p || k.b === p);

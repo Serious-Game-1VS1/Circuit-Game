@@ -4,6 +4,7 @@
  * arrastra (como `previaSVG` del prototipo v3). También vale tocar: pieza y luego su casilla; punto de
  * origen y luego destino. Tocar un cable lo SELECCIONA (resalte y botón X para quitarlo; arrastrarlo fuera de la placa también lo quita); tocar una pieza puesta la SELECCIONA y su botón «Quitar» (fila D, bajo ella) la devuelve con sus cables. La lógica pura vive en placa.ts y arrastre.ts.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import type { Circuito } from "../../spike/src/protocol";
 import { img, letras, marco } from "./arte";
@@ -16,7 +17,7 @@ import {
 import { INTERRUPTOR, spriteCarga } from "./sprites";
 import { textoVolts } from "./vista";
 
-const OSCURO = 0x140f1f, CIAN = 0x5ef0ff;
+const OSCURO = PALETA.noche, CIAN = PALETA.cian;
 const REDUCIDO = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const v2 = (r: { x: number; y: number }[]) => r.map(({ x, y }) => new Phaser.Math.Vector2(x, y));
 // Textos de diseno-taller/prototipo-v3/textos.js (T.circuito y T.gaveta), salvo los marcados.
@@ -42,7 +43,7 @@ export const TC = {
 export const ayudaCables = (c: Circuito) => c === "luces" ? `${TC.cablesAyuda} ${TC.ordenNoImporta}` : TC.cablesAyuda;
 
 /** Gaveta de la placa, en coordenadas de la placa (debajo de ella). Huecos de 64×56 px (≥ 44). */
-export const GAVETA_PLACA = { y: 268, x: [100, 200], w: 64, h: 56 } as const;
+export const GAVETA_PLACA = { y: 276, x: [100, 200], w: 64, h: 56 } as const;
 
 export interface Eventos {
   /** Los cables cambiaron (la escena los guarda por pod y zona). */
@@ -114,7 +115,7 @@ export class Tablero {
       return [p, img(s, (16 + 17 * col) * K, (6 + 17 * f) * K, "casilla_vacia", K).setOrigin(0).setVisible(false)];
     }));
     this.cargas = CARGAS.map(() => img(s, 0, 0, "foco_apagado", 2).setOrigin(0.5).setVisible(false));
-    this.volts = letras(s, 0, -26, "", 2, 0xff8a7a); // sobre el panel oscuro (antes iba sobre la plataforma clara de la bahía)
+    this.volts = letras(s, 0, -26, "", 2, PALETA.coral); // sobre el panel oscuro (antes iba sobre la plataforma clara de la bahía)
     this.suelta = [27, 273].map((x) => letras(s, x, -6, TC.sueltaAqui, 1, CIAN).setOrigin(0.5, 0).setVisible(false));
     // Un área táctil para toda la placa: el punto o cable se busca con placa.ts (objetivos ≥ 44 px).
     this.zona = s.add.zone(-12, 0, 100 * K + 24, 80 * K).setOrigin(0).setInteractive({ useHandCursor: true });
@@ -153,10 +154,10 @@ export class Tablero {
     this.quitarCableB = { fondo: marco(s, 0, 0, "boton_primario", 36, 36).setVisible(false), t: letras(s, 0, 0, "X", 2, OSCURO).setOrigin(0.5).setVisible(false), zona: zx };
     zx.input!.enabled = false;
     this.helice = s.add.graphics().setVisible(false);
-    for (const a of [0, 60, 120]) { const r = (a * Math.PI) / 180, dx = Math.cos(r) * 17, dy = Math.sin(r) * 17; this.helice.lineStyle(7, OSCURO).lineBetween(-dx, -dy, dx, dy).lineStyle(4, 0xfff3a0).lineBetween(-dx, -dy, dx, dy); } // 3 aspas
-    this.helice.fillStyle(OSCURO).fillCircle(0, 0, 5).fillStyle(0xffffff).fillCircle(0, 0, 2);
-    this.chispas = Array.from({ length: 6 }, () => s.add.rectangle(0, 0, 6, 6, 0xffe27a).setVisible(false));
-    this.aro = s.add.circle(0, 0, 12).setStrokeStyle(3, 0xffffff).setVisible(false);
+    for (const a of [0, 60, 120]) { const r = (a * Math.PI) / 180, dx = Math.cos(r) * 17, dy = Math.sin(r) * 17; this.helice.lineStyle(7, OSCURO).lineBetween(-dx, -dy, dx, dy).lineStyle(4, PALETA.ambarClaro).lineBetween(-dx, -dy, dx, dy); } // 3 aspas
+    this.helice.fillStyle(OSCURO).fillCircle(0, 0, 5).fillStyle(PALETA.marfil).fillCircle(0, 0, 2);
+    this.chispas = Array.from({ length: 6 }, () => s.add.rectangle(0, 0, 6, 6, PALETA.ambarClaro).setVisible(false));
+    this.aro = s.add.circle(0, 0, 12).setStrokeStyle(3, PALETA.marfil).setVisible(false);
     this.c.add([...this.protoboard(), ...this.marcas.values(), this.rieles, ...this.cargas, this.helice, this.pines, this.trazo, this.previa, this.signos, this.aro, ...this.chispas,
       this.volts, letras(s, 100 * K, -26, TC.rielMenos, 2, 0x8ab4ff).setOrigin(1, 0), this.zona,
       ...this.gaveta.flatMap((g) => [g.fondo, g.pieza, g.zona]), ...this.quitarB.flatMap((b) => [b.fondo, b.t, b.zona]), ...this.suelta,
@@ -198,7 +199,7 @@ export class Tablero {
     const rs = rutas(this.cables, cargasPuestas(this.puestas));
     rs.forEach((pts, i) => {
       if (i === this.selCable) this.trazo.lineStyle(12, CIAN).strokePoints(v2(pts));
-      this.trazo.lineStyle(8, OSCURO).strokePoints(v2(pts)).lineStyle(5, reparada ? 0xfff3a0 : colorCable(this.cables[i]!)).strokePoints(v2(pts));
+      this.trazo.lineStyle(8, OSCURO).strokePoints(v2(pts)).lineStyle(5, reparada ? PALETA.ambarClaro : colorCable(this.cables[i]!)).strokePoints(v2(pts));
     });
     const r = this.selCable !== null ? rs[this.selCable] : undefined, b = this.quitarCableB;
     if (r) { const m = medioRuta(r); b.fondo.setPosition(m.x, m.y); b.t.setPosition(m.x, m.y); b.zona.setPosition(m.x, m.y); }
@@ -208,12 +209,12 @@ export class Tablero {
   /** Dibujo de la placa como un protoboard: cuerpo crema con agujeros, canal central y carriles rojo (+) y azul (−). Mismas coordenadas que placa.ts. */
   private protoboard() {
     const g = this.s.add.graphics(), CREMA = 0xf1e8cf, SOMBRA = 0xc9bb93, HOYO = 0x6d6652;
-    g.fillStyle(0x2a2433).fillRoundedRect(-4, -4, ANCHO + 8, ALTO + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO, ALTO, 6);
+    g.fillStyle(PALETA.noche).fillRoundedRect(-4, -4, ANCHO + 8, ALTO + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO, ALTO, 6);
     // Carriles: franja de color a lo largo, agujeros y un disco grande con el signo.
-    ([["+", 27, 0xe8363c, 36], ["-", 273, 0x3e6af0, -36]] as const).forEach(([r, x, color, d]) => {
+    ([["+", 27, PALETA.coral, 36], ["-", 273, PALETA.azul, -36]] as const).forEach(([r, x, color, d]) => {
       g.fillStyle(color).fillRect(x + (d > 0 ? 9 : -13), 8, 4, ALTO - 16);
       for (let y = 12; y <= 228; y += 12) if (![36, 120, 204].some((s) => Math.abs(s - y) < 14)) g.fillStyle(HOYO).fillRect(x - 2, y - 2, 4, 4);
-      [36, 120, 204].forEach((y) => { g.fillStyle(color).fillCircle(x, y, 13).lineStyle(2, 0x2a2433).strokeCircle(x, y, 13); this.signo(g, x, y, r === "+", 0xffffff, 5); });
+      [36, 120, 204].forEach((y) => { g.fillStyle(color).fillCircle(x, y, 13).lineStyle(2, PALETA.noche).strokeCircle(x, y, 13); this.signo(g, x, y, r === "+", PALETA.marfil, 5); });
     });
     g.fillStyle(SOMBRA).fillRect(46, 6, 2, ALTO - 12).fillRect(252, 6, 2, ALTO - 12);
     // Canal central entre las dos mitades (entre las columnas 2 y 3).
@@ -421,16 +422,16 @@ export class Tablero {
     // Pines de la rejilla: todos del mismo color tenue; verdes si son destino válido del cable que se arrastra.
     for (const p of CASILLAS) {
       const { x, y } = coord(p), ok = !!desde && destinoValido(this.puestas, desde, p);
-      this.pines.fillStyle(OSCURO).fillCircle(x, y, ok ? 9 : 5).fillStyle(ok ? 0x56d364 : 0x3a3550).fillCircle(x, y, ok ? 6 : 3);
+      this.pines.fillStyle(OSCURO).fillCircle(x, y, ok ? 9 : 5).fillStyle(ok ? PALETA.salvia : 0x3a3550).fillCircle(x, y, ok ? 6 : 3);
     }
     // Terminales de las luces puestas: aro amarillo (los pines de la rejilla no lo llevan).
     for (const p of bornes) {
       const { x, y } = coord(p), ok = !!desde && destinoValido(this.puestas, desde, p), con = this.cables.some((c) => c.a === p || c.b === p);
       const claro = ok || con, k = cargasPuestas(this.puestas).find((q) => q.a === p || q.b === p)!;
-      this.pines.fillStyle(OSCURO).fillCircle(x, y, 14).fillStyle(ok ? 0x56d364 : con ? 0xf6c63a : OSCURO).fillCircle(x, y, 11)
-        .lineStyle(3, 0xf6c63a).strokeCircle(x, y, 13);
+      this.pines.fillStyle(OSCURO).fillCircle(x, y, 14).fillStyle(ok ? PALETA.salvia : con ? PALETA.ambar : OSCURO).fillCircle(x, y, 11)
+        .lineStyle(3, PALETA.ambar).strokeCircle(x, y, 13);
       // Polaridad dentro del aro (solo en Cabina: el motor y el interruptor no la tienen): + en el punto de arriba, − en el de abajo.
-      if (this.circuito === "luces") this.signo(this.signos, x, y, p === k.a, claro ? OSCURO : 0xffffff, 6);
+      if (this.circuito === "luces") this.signo(this.signos, x, y, p === k.a, claro ? OSCURO : PALETA.marfil, 6);
     }
     const ps = this.sel ? cargasPuestas(this.puestas).find((q) => q.punto === this.sel) : undefined;
     if (ps) { const A = coord(ps.a), B = coord(ps.b); this.signos.lineStyle(3, CIAN).strokeRoundedRect(A.x - 30, A.y - 18, 60, B.y - A.y + 36, 8); } // pieza seleccionada

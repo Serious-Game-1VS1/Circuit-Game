@@ -3,6 +3,7 @@
  * viene decidido en el End del árbitro; el pod que corre, las llamas y «qué repasar» también.
  * Sprites del kit (arte/carrera, arte/pods/*_carrera_*, arte/ui/cartel_*). Escala 2 en la carrera.
  */
+import { PALETA, CSS } from "./paleta";
 import { cargarPerfil, mejorNave } from "./perfil";
 import { panelRecompensas, tomarFantasma, tomarPendiente } from "./recompensas";
 import * as Phaser from "phaser";
@@ -41,14 +42,14 @@ const CAPA = { confeti: 5, texto: 10 } as const;
  * Texto centrado con la fuente pixel del kit (k = escala: 2 -> 16 px de alto, ~8 px por letra),
  * con sombra oscura para leerse sobre el fondo y el confeti. Corta líneas al ancho de la pantalla.
  */
-const texto = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color = 0xffffff) =>
-  letras(s, x, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 24).setDropShadow(1, 1, 0x140f1f, 1).setDepth(CAPA.texto);
+const texto = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color = PALETA.marfil) =>
+  letras(s, x, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 24).setDropShadow(1, 1, PALETA.noche, 1).setDepth(CAPA.texto);
 
 /**
  * Texto de longitud libre (motivo del ganador): empieza a escala 2 y baja a 1,5 y 1 hasta caber en `alto` px. Así el bloque que
  * va debajo (que se coloca con `y + height`) no se pisa con textos de 1 a 4 líneas.
  */
-export function texto2(s: Phaser.Scene, x: number, y: number, t: string, alto: number, color = 0xffffff) {
+export function texto2(s: Phaser.Scene, x: number, y: number, t: string, alto: number, color = PALETA.marfil) {
   let k = 2, o = texto(s, x, y, t, k, color);
   while (o.height > alto && k > 1) { o.destroy(); o = texto(s, x, y, t, (k -= 0.5), color); }
   return o;
@@ -59,7 +60,7 @@ function fondoEspacial(s: Phaser.Scene) {
   const g = s.add.graphics();
   g.fillStyle(0x0b0f24).fillRect(0, 0, 360, 640);
   let r = 7;
-  for (let i = 0; i < 70; i++) { r = (r * 16807) % 2147483647; const x = r % 360; r = (r * 16807) % 2147483647; const y = r % 640; g.fillStyle(i % 9 === 0 ? 0xffd23f : 0xdde8f2, i % 3 ? 0.55 : 1).fillRect(x, y, i % 5 ? 2 : 4, i % 5 ? 2 : 4); }
+  for (let i = 0; i < 70; i++) { r = (r * 16807) % 2147483647; const x = r % 360; r = (r * 16807) % 2147483647; const y = r % 640; g.fillStyle(i % 9 === 0 ? PALETA.ambar : PALETA.marfil, i % 3 ? 0.55 : 1).fillRect(x, y, i % 5 ? 2 : 4, i % 5 ? 2 : 4); }
   g.fillStyle(0x3b4a8a).fillCircle(24, 330, 14).fillStyle(0x59a0e0).fillCircle(334, 330, 8); // un par de planetas
   return g;
 }
@@ -67,7 +68,7 @@ function fondoEspacial(s: Phaser.Scene) {
 /** Confeti simple de ¡GANASTE!: 26 papelitos reutilizados que caen en bucle, bajo los textos. Nada con prefers-reduced-motion. */
 function confeti(s: Phaser.Scene) {
   if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const colores = [0xffd23f, COLOR_TU, COLOR_RIVAL, 0x6ee7a0, 0xffffff];
+  const colores = [PALETA.ambar, COLOR_TU, COLOR_RIVAL, PALETA.salvia, PALETA.marfil];
   for (let i = 0; i < 26; i++) {
     const x = (i * 97) % W, c = s.add.rectangle(x, -12, i % 3 ? 6 : 4, i % 2 ? 6 : 10, colores[i % colores.length]).setDepth(CAPA.confeti).setAlpha(0.9);
     s.tweens.add({ targets: c, y: H + 12, x: x + (i % 2 ? 28 : -28), angle: i % 2 ? 360 : -360, duration: 2600 + (i % 5) * 380, delay: (i * 137) % 2400, repeat: -1 });
@@ -129,14 +130,14 @@ export class Carrera extends Phaser.Scene {
     }
     texto(this, W / 2, 16, g ? TXT.fantasmaTitulo : TXT.carreraTitulo, 3);
     const motivo = texto2(this, W / 2, 56, sub, 48);
-    texto(this, W / 2, Math.max(100, motivo.y + motivo.height + 6), ayuda, 2, 0xccddee);
+    texto(this, W / 2, Math.max(100, motivo.y + motivo.height + 6), ayuda, 2, PALETA.marfil);
 
     const Y = [400, 540]; // 140 px entre carriles: la etiqueta del segundo (126 px sobre su suelo) no pisa la nave del primero
     for (const y of Y.slice(0, lanes.length)) this.add.tileSprite(0, y - 12, 180, 24, "pista_recta").setOrigin(0).setScale(2);
     this.add.tileSprite(META, Y[0]! - 70, 4, 100, "meta").setOrigin(0).setScale(2);
     this.add.image(META + 4, Y[0]! - 70, "cartel_meta").setScale(2);
     // Mejoras que elegiste en la partida (solo práctica), bajo el último carril (entre carriles pisaría la etiqueta del segundo).
-    if (g?.mejoras) texto(this, W / 2, Y[lanes.length - 1]! + 22, f(TXT.mejoras, { m: g.mejoras }), 2, 0xccddee);
+    if (g?.mejoras) texto(this, W / 2, Y[lanes.length - 1]! + 22, f(TXT.mejoras, { m: g.mejoras }), 2, PALETA.marfil);
 
     const pods = lanes.map((l, i) => {
       const y = Y[i]!;
@@ -159,7 +160,7 @@ export class Carrera extends Phaser.Scene {
     this.tick = 0; this.t0 = Date.now(); this.fin = false;
     // «Toca para saltar» visible desde el primer segundo. Usa eventos del DOM y un timer real (no el reloj de Phaser):
     // con la pestaña en segundo plano el lienzo no avanza y la escena no debe quedarse colgada.
-    texto(this, W / 2, H - 40, TXT.saltar, 2, 0xccddee);
+    texto(this, W / 2, H - 40, TXT.saltar, 2, PALETA.marfil);
     let salio = false;
     const ir = () => { if (salio) return; salio = true; limpiar(); this.salir(); };
     const toque = () => { if (Date.now() - this.t0 > 400) ir(); }; // 0,4 s de guarda: no saltar por el toque del despacho
@@ -217,10 +218,10 @@ export class Podio extends Phaser.Scene {
     fondoEspacial(this);
     sonar(medallaDe(e, yo));
     const cartel = e.winner === null ? "cartel_empate" : e.winner === yo ? "cartel_ganaste" : "cartel_perdiste";
-    if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, 0xffd23f).setOrigin(0.5).setDropShadow(2, 2, 0x140f1f, 1); // el PNG decía «PARTIDA ANULADA»
+    if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, PALETA.ambar).setOrigin(0.5).setDropShadow(2, 2, PALETA.noche, 1); // el PNG decía «PARTIDA ANULADA»
     else this.add.image(W / 2, 40, cartel).setScale(3);
     const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined), 48);
-    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.5, 0xccddee); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
+    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.5, PALETA.marfil); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
     if (e.winner === yo && yo) confeti(this);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
@@ -238,8 +239,8 @@ export class Podio extends Phaser.Scene {
       yTabla += t.height;
     }
 
-    const caja = this.add.rectangle(W / 2, 498, W - 24, 124, 0x140f1f, 0.85).setStrokeStyle(2, 0xe0a43c);
-    texto(this, W / 2, caja.y - 54, TXT.repasar, 2, 0xe0a43c);
+    const caja = this.add.rectangle(W / 2, 498, W - 24, 124, PALETA.noche, 0.85).setStrokeStyle(2, PALETA.ambar);
+    texto(this, W / 2, caja.y - 54, TXT.repasar, 2, PALETA.ambar);
     texto2(this, W / 2, caja.y - 30, repasar, 80);
 
     // Contra el bot, «OTRA VEZ» repite la partida (mismo nivel, dificultad y alias; semilla nueva) sin pasar por el menú.
@@ -255,7 +256,7 @@ export class Podio extends Phaser.Scene {
     const etiquetas = botones.map(([tex, t, x, fn]) => {
       marco(this, x, 604, tex, 160, 52);
       toque(this, x, 604, 160, 52, fn);
-      return texto(this, x, 604 - 8, t, 2, 0x140f1f).setDropShadow(0, 0, 0, 0);
+      return texto(this, x, 604 - 8, t, 2, PALETA.noche).setDropShadow(0, 0, 0, 0);
     });
     this.rev = { boton: etiquetas[0]!, tu: texto(this, 54, 562, "", 1.5, COLOR_TU), centro: texto(this, W / 2, 562, "", 1.5), rival: texto(this, W - 54, 562, "", 1.5, COLOR_RIVAL) };
     this.pintar();

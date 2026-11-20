@@ -5,6 +5,7 @@
  *
  * Coordenadas locales del tablero (346 × 248, ocupa casi todo el ancho del panel de 360): tiras de 128 × 58 px, agujeros cada 26 px.
  */
+import { PALETA, CSS } from "./paleta";
 import { COLUMNAS, FILAS, MITAD, RIEL, esHoyo, nodoDe, patas, polar, tipoDe, valorDe, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
 
 export { codificar } from "../../spike/src/engine/placa3";
@@ -99,12 +100,12 @@ export function cableEn3(m: Montaje3, x: number, y: number): number {
   return mejor;
 }
 /** Color del cable: rojo si toca el +, azul si toca el −, verde entre tiras. */
-export const colorCable3 = ([a, b]: [Hoyo, Hoyo]) => (a[0] === "+" || b[0] === "+" ? 0xe8363c : a[0] === "-" || b[0] === "-" ? 0x3e6af0 : 0x4cc764);
+export const colorCable3 = ([a, b]: [Hoyo, Hoyo]) => (a[0] === "+" || b[0] === "+" ? PALETA.coral : a[0] === "-" || b[0] === "-" ? PALETA.azul : 0x4cc764);
 
 /** Gavetas (pestañas): cada pieza va a la de su tipo; «Medir» muestra el multímetro. */
 export type Gaveta = "R" | "LD" | "S" | "C" | "cable" | "medir";
 export const GAVETAS: { id: Gaveta; titulo: string }[] = [
-  { id: "R", titulo: "Resist." }, { id: "LD", titulo: "LED/Diodo" }, { id: "S", titulo: "Interr." },
+  { id: "R", titulo: "Resis." }, { id: "LD", titulo: "Diodos" }, { id: "S", titulo: "Inter." },
   { id: "C", titulo: "Otros" }, { id: "cable", titulo: "Cables" }, { id: "medir", titulo: "Medir" },
 ];
 export const gavetaDe = (id: string): Gaveta => { const t = tipoDe(id); return t === "R" ? "R" : t === "L" || t === "D" ? "LD" : t === "S" ? "S" : "C"; };
@@ -123,7 +124,7 @@ export function nombrePieza(id: string): string {
     case "C": return "Capacitor";
   }
 }
-export const COLOR_LED: Record<string, number> = { rojo: 0xff3b3b, verde: 0x3cdc5a, amarillo: 0xffd23f };
+export const COLOR_LED: Record<string, number> = { rojo: PALETA.coral, verde: 0x3cdc5a, amarillo: PALETA.ambar };
 export { polar, tipoDe, valorDe };
 
 /** Qué falta para poder validar (null = se puede pulsar CHECK). */

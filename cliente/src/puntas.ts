@@ -4,6 +4,7 @@
  * con un destello, la aguja se mueve y se retiran. Todo es función del tiempo transcurrido (sin tweens ni timers): si la medición se
  * cancela, basta con dejar de llamar a dibujarPuntas y limpiar el Graphics.
  */
+import { PALETA, CSS } from "./paleta";
 import type * as Phaser from "phaser";
 import type { ModoMedir } from "../../spike/src/protocol";
 import { coord } from "./placa";
@@ -94,11 +95,11 @@ export function agujaEn(fase: Fase, t: number, objetivo: number | null, ahora = 
   return -60 + (objetivo + 60) * atras(Math.min(1, t * 1.4));
 }
 
-export const COLOR_ROJO = 0xff4a4a, COLOR_NEGRO = 0x202432, CONTORNO = 0xf4f7ff;
+export const COLOR_ROJO = PALETA.coral, COLOR_NEGRO = 0x8d97b3; // 20-nov: cables y puntas sin contorno; el «negro» es un gris azulado para leerse sin borde sobre el panel oscuro
 
 type Dib = Pick<Phaser.GameObjects.Graphics, "clear" | "lineStyle" | "strokePoints" | "fillStyle" | "fillCircle" | "strokeCircle" | "lineBetween">;
 
-/** Dibuja las dos puntas en este instante: cable con contorno claro, punta y, al tocar, un destello que se apaga. Devuelve la fase. */
+/** Dibuja las dos puntas en este instante: cable sin contorno, punta y, al tocar, un destello que se apaga. Devuelve la fase. */
 export function dibujarPuntas(g: Dib, o: { transcurrido: number; medirMs: number; reducido: boolean; rojo: Pt; negro: Pt; jackRojo?: Pt; jackNegro?: Pt; destello?: number }): { fase: Fase; t: number } {
   const f = faseEn(o.transcurrido, o.medirMs, o.reducido);
   g.clear();
@@ -107,13 +108,12 @@ export function dibujarPuntas(g: Dib, o: { transcurrido: number; medirMs: number
   const cables: [Pt, Pt, number][] = [[o.jackRojo ?? JACK.rojo, o.rojo, COLOR_ROJO], [o.jackNegro ?? JACK.negro, o.negro, COLOR_NEGRO]];
   for (const [jack, punta, color] of cables) {
     const tramo = curva(jack, punta), hasta = Math.max(1, Math.round(ext * (tramo.length - 1))), pts = tramo.slice(0, hasta + 1);
-    g.lineStyle(5, CONTORNO, 0.95).strokePoints(pts as never);
-    g.lineStyle(3, color, 1).strokePoints(pts as never);
-    const p = pts.at(-1)!; // punta: bolita con contorno
-    g.fillStyle(color, 1).fillCircle(p.x, p.y, 4).lineStyle(1.5, CONTORNO, 1).strokeCircle(p.x, p.y, 4);
+    g.lineStyle(4, color, 1).strokePoints(pts as never);
+    const p = pts.at(-1)!; // punta: bolita del mismo color, sin contorno
+    g.fillStyle(color, 1).fillCircle(p.x, p.y, 5);
     if (f.fase === "contacto" && !o.reducido && f.t < 0.25) { // destello: rayitos y anillo que se apagan en el primer cuarto del contacto
       const s = f.t / 0.25, a = 1 - s;
-      g.lineStyle(2, 0xffe27a, a);
+      g.lineStyle(2, PALETA.ambarClaro, a);
       for (let k = 0; k < 6; k++) { const ang = (k * Math.PI) / 3 + 0.4; g.lineBetween(p.x + Math.cos(ang) * 5, p.y + Math.sin(ang) * 5, p.x + Math.cos(ang) * (6 + 9 * s), p.y + Math.sin(ang) * (6 + 9 * s)); }
       g.strokeCircle(p.x, p.y, 6 + 8 * s);
     }
@@ -123,12 +123,12 @@ export function dibujarPuntas(g: Dib, o: { transcurrido: number; medirMs: number
 
 /** Insignia del resultado junto al dial: círculo del color de la luz con ✓ / ! / ✗. */
 export function dibujarInsignia(g: Dib, x: number, y: number, luz: "verde" | "ambar" | "rojo" | "gris", color: number) {
-  g.fillStyle(color, 1).fillCircle(x, y, 9).lineStyle(2, 0x0b1020, 1);
+  g.fillStyle(color, 1).fillCircle(x, y, 9).lineStyle(2, PALETA.noche, 1);
   const marca: Record<typeof luz, [number, number][]> = {
     verde: [[-4, 0], [-1, 3], [4, -3]], rojo: [[-3, -3], [3, 3]], ambar: [[0, -4], [0, 1]], gris: [[0, 0], [0, 0]],
   };
   const m = marca[luz];
   g.strokePoints(m.map(([dx, dy]) => ({ x: x + dx, y: y + dy })) as never);
   if (luz === "rojo") g.lineBetween(x + 3, y - 3, x - 3, y + 3);
-  if (luz === "ambar") g.fillStyle(0x0b1020, 1).fillCircle(x, y + 4, 1.3);
+  if (luz === "ambar") g.fillStyle(PALETA.noche, 1).fillCircle(x, y + 4, 1.3);
 }

@@ -3,6 +3,7 @@
  * Saltable, sin penalización de tiempo ni de puntos: solo refuerzo. La lógica es pura y determinista (generarPuerta);
  * el dibujo (mostrarPuerta) usa Phaser, temporizadores reales y respeta prefers-reduced-motion.
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
 import { letras, marco, toque } from "./arte";
@@ -105,20 +106,20 @@ export function mostrarPuerta(s: Phaser.Scene, p: Puerta, onFin: (acierto: boole
   const ms = opts.ms ?? duracionPuerta(p), quieto = reducido(), t0 = Date.now() + (quieto ? 0 : ENTRADA_MS);
   const o: Phaser.GameObjects.GameObject[] = [];
   const poner = <T extends Phaser.GameObjects.GameObject>(g: T, d = 1) => { o.push(g); (g as unknown as Phaser.GameObjects.Components.Depth).setDepth(DEPTH + d); return g; };
-  const hojaI = poner(s.add.rectangle(0, H / 2, W / 2, H, 0x1c2233).setOrigin(0, 0.5).setStrokeStyle(3, 0x3a4466).setInteractive(), 0); // tapan y bloquean lo de abajo
-  const hojaD = poner(s.add.rectangle(W, H / 2, W / 2, H, 0x1c2233).setOrigin(1, 0.5).setStrokeStyle(3, 0x3a4466).setInteractive(), 0);
+  const hojaI = poner(s.add.rectangle(0, H / 2, W / 2, H, 0x1c2233).setOrigin(0, 0.5).setStrokeStyle(3, PALETA.pizarra).setInteractive(), 0); // tapan y bloquean lo de abajo
+  const hojaD = poner(s.add.rectangle(W, H / 2, W / 2, H, 0x1c2233).setOrigin(1, 0.5).setStrokeStyle(3, PALETA.pizarra).setInteractive(), 0);
   if (!quieto) {
     hojaI.x = -W / 2; hojaD.x = W + W / 2;
     s.tweens.add({ targets: hojaI, x: 0, duration: 220 }); s.tweens.add({ targets: hojaD, x: W, duration: 220 });
   }
-  const txt = (y: number, t: string, k: number, color = 0xffffff) => poner(letras(s, W / 2, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 40));
-  txt(36, "PASO 1", 2, 0xe0a43c);
+  const txt = (y: number, t: string, k: number, color = PALETA.marfil) => poner(letras(s, W / 2, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 40));
+  txt(36, "PASO 1", 2, PALETA.ambar);
   txt(64, p.pregunta, 2.5);
   if (p.imagen) { // resistencia: cuerpo beige, patas y 3 bandas
     const g = poner(s.add.graphics());
     g.fillStyle(0xaab4c0).fillRect(40, 168, 280, 6).fillStyle(0xd8c49a).fillRoundedRect(90, 146, 180, 50, 14);
-    p.imagen.bandas.forEach((b, i) => g.fillStyle(COLORES[b] ?? 0xffffff).fillRect(116 + i * 42, 146, 22, 50));
-    g.fillStyle(0xe0a43c).fillRect(236, 146, 10, 50); // tolerancia
+    p.imagen.bandas.forEach((b, i) => g.fillStyle(COLORES[b] ?? PALETA.marfil).fillRect(116 + i * 42, 146, 22, 50));
+    g.fillStyle(PALETA.ambar).fillRect(236, 146, 10, 50); // tolerancia
   }
 
   let cerrado = false, respondido = false;
@@ -146,16 +147,16 @@ export function mostrarPuerta(s: Phaser.Scene, p: Puerta, onFin: (acierto: boole
     if (respondido || cerrado) return; respondido = true;
     const ok = i === p.correcta;
     sonar("clic");
-    botones[i]!.setTint(ok ? 0x8fe3a0 : 0xe57373);
-    botones[p.correcta]!.setTint(0x8fe3a0);
-    txt(470, ok ? "¡CORRECTO! +XP" : "NO ES ESA", 3, ok ? 0x8fe3a0 : 0xe57373); // antes «CASI» con cualquier error
+    botones[i]!.setTint(ok ? PALETA.salvia : 0xe57373);
+    botones[p.correcta]!.setTint(PALETA.salvia);
+    txt(470, ok ? "¡CORRECTO! +XP" : "NO ES ESA", 3, ok ? PALETA.salvia : 0xe57373); // antes «CASI» con cualquier error
     txt(510, p.explicacion, 2);
     window.clearTimeout(tCierre);
     tCierre = window.setTimeout(() => cierre(ok), LEER_MS);
   }
   // Tiempo real; la barra solo informa, nunca castiga.
-  poner(s.add.rectangle(30, 568, W - 60, 8, 0x3a4466).setOrigin(0, 0.5), 0);
-  const barra = poner(s.add.rectangle(30, 568, W - 60, 8, 0x3bb273).setOrigin(0, 0.5));
+  poner(s.add.rectangle(30, 568, W - 60, 8, PALETA.pizarra).setOrigin(0, 0.5), 0);
+  const barra = poner(s.add.rectangle(30, 568, W - 60, 8, PALETA.salvia).setOrigin(0, 0.5));
   reloj = window.setInterval(() => { barra.width = Math.max(0, Math.min(W - 60, (W - 60) * (1 - (Date.now() - t0) / ms))); }, 60);
   tCierre = window.setTimeout(() => cierre(null), ms + ENTRADA_MS);
   poner(marco(s, W / 2, 606, "boton_secundario", 140, 44));

@@ -3,6 +3,7 @@
  * jugador sobre la bahía, placa de perfil y acciones (duelo, aprender, logros). Solo dibuja: la entrada y la
  * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, textoNivel).
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import type { Nivel } from "../../spike/src/protocol";
 import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
@@ -19,8 +20,8 @@ import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
 import { panelLogros } from "./recompensas";
 
 const W = 360, D = 1900; // el panel de recompensas/logros va a 2000: queda encima
-const AMBAR = 0xe0a43c, CIAN = 0x7fe0ff, GRIS = 0x9ab0c8, ROJO = 0xff6b6b, VERDE = 0x8fe3a0;
-const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Courier New",monospace;letter-spacing:2px;color:#e8f6ff;background:#10141e;border:3px solid ${"#7fe0ff"};border-radius:0;padding:0 10px;outline:none`;
+const AMBAR = PALETA.ambar, CIAN = PALETA.cian, GRIS = PALETA.niebla, ROJO = PALETA.coral, VERDE = PALETA.salvia;
+const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Courier New",monospace;letter-spacing:2px;color:${CSS.marfil};background:${CSS.noche};border:2px solid ${CSS.niebla};border-radius:8px;padding:0 10px;outline:none`;
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
 export const TEXTO_PRIVACIDAD = [
@@ -36,20 +37,26 @@ export function menu(s: Phaser.Scene, net: Net) {
   const sono = (fn: () => void) => () => { if (Date.now() - t0 < 450) return; desbloquear(); sonar("clic"); fn(); };
 
   // --- Fondo: cielo y capa lejana de 360x800 recortadas al lienzo de 640; la lejana avanza despacio ---
-  s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4);
-  const lejana = s.add.tileSprite(0, 0, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4);
+  // 20-nov: cielo con degradado continuo (el PNG escalonaba en franjas y traía un sol grande): sin sol, colores más suaves.
+  if (!s.textures.exists("cielo_suave")) {
+    const t = s.textures.createCanvas("cielo_suave", 4, 640)!, c = t.getContext(), g = c.createLinearGradient(0, 0, 0, 640);
+    for (const [f, col] of [[0, "#2a1b4a"], [0.2, "#4a2f66"], [0.34, "#a24b68"], [0.46, "#d9805e"], [0.6, "#e58f58"], [1, "#df8d58"]] as const) g.addColorStop(f, col);
+    c.fillStyle = g; c.fillRect(0, 0, 4, 640); t.refresh();
+  }
+  s.add.image(0, 0, "cielo_suave").setOrigin(0).setDisplaySize(360, 640);
+  const lejana = s.add.tileSprite(0, 24, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4).setAlpha(0.8); // más abajo y más tenue (20-nov)
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
   // Silencio: sobre los paneles (D+300), dentro del borde del panel (no sobre su esquina); 32x32 visibles, zona táctil 44x44.
   const SX = W - 50, SY = 46;
-  const cajaSil = s.add.rectangle(SX, SY, 32, 32, 0x3a4466).setStrokeStyle(2, CIAN).setDepth(D + 300);
-  const iconoSil = s.add.text(SX, SY + 1, "", { fontSize: "22px", color: "#fff" }).setOrigin(0.5).setDepth(D + 301);
-  const pintarSil = () => { iconoSil.setText(silenciado() ? "×" : "♪").setColor(silenciado() ? "#ff6b6b" : "#8fe3a0"); };
+  const cajaSil = s.add.rectangle(SX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D + 300);
+  const iconoSil = s.add.text(SX, SY + 1, "", { fontSize: "22px", color: CSS.marfil }).setOrigin(0.5).setDepth(D + 301);
+  const pintarSil = () => { iconoSil.setText(silenciado() ? "×" : "♪").setColor(silenciado() ? CSS.coral : CSS.salvia); };
   s.add.zone(SX, SY, 44, 44).setDepth(D + 302).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarSil(); });
   void cajaSil; pintarSil();
 
   // --- Título y eslogan ---
-  s.add.rectangle(W / 2, 84, 344, 78, 0x0b1020, 0.72).setStrokeStyle(2, 0x3a4466); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
+  s.add.rectangle(W / 2, 84, 344, 78, PALETA.noche, 0.72).setStrokeStyle(2, PALETA.pizarra); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
   const titulo = letras(s, W / 2, 58, "CIRCUITSYNC", 4, AMBAR).setOrigin(0.5, 0);
   const led = s.add.image(W / 2 + titulo.width / 2 + 16, 74, "led_rojo_encendido").setScale(2);
   const cabecera = s.add.container(0, 0, [titulo, led]);
@@ -70,43 +77,43 @@ export function menu(s: Phaser.Scene, net: Net) {
   if (reducido) { humo.stop(); llama.stop(); }
   else s.tweens.add({ targets: flota, y: 214 - 6, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.InOut" }); // ±3 px
 
-  const bien = letras(s, W / 2, 290, "", 2, 0xdde8f2).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
+  const bien = letras(s, W / 2, 290, "", 2, PALETA.marfil).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
 
   // --- Placa de perfil (toca para abrir Logros) ---
-  marco(s, W / 2, 386, "panel_oscuro", 328, 118, 2);
-  const rango = letras(s, 34, 341, "", 2, 0xffffff);
+  marco(s, W / 2, 384, "panel_oscuro", 328, 112, 2); // rejilla de 8 px: placa 328-440, JUGAR 448-504, secundarios 512-560, notificación de Chispa 568-620
+  const rango = letras(s, 34, 341, "", 2, PALETA.marfil);
   const xp = letras(s, 326, 341, "", 2, GRIS).setOrigin(1, 0);
-  s.add.rectangle(34, 368, 292, 10, 0x3a4466).setOrigin(0, 0.5);
+  s.add.rectangle(34, 368, 292, 10, PALETA.pizarra).setOrigin(0, 0.5);
   const barra = s.add.rectangle(34, 368, 292, 10, CIAN).setOrigin(0, 0.5);
   s.add.image(45, 392, "icono_estrella").setScale(2);
-  const insignias = letras(s, 62, 384, "", 2, 0xffffff);
+  const insignias = letras(s, 62, 384, "", 2, PALETA.marfil);
   const iconoN2 = s.add.image(45, 418, "icono_pasa").setScale(2);
   const nivel2 = letras(s, 62, 410, "", 2, GRIS);
-  s.add.zone(W / 2, 386, 328, 118).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
+  s.add.zone(W / 2, 384, 328, 112).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
 
   // --- Botones ---
-  const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = 0xffffff) => {
+  const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = primario ? PALETA.noche : PALETA.marfil) => {
     const m = marco(s, x, y, primario ? "boton_primario" : "boton_secundario", w, h, 4);
     const l = letras(s, x, y, t, k, color).setOrigin(0.5);
     const z = s.add.zone(x, y, w, Math.max(h, 44)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil >= 44 px
     return [m, l, z];
   };
-  boton(W / 2, 481, 328, 56, "JUGAR", true, () => abrir(modos));
-  boton(W / 2 - 84, 541, 160, 48, "APRENDER", false, () => abrir(aprender));
-  boton(W / 2 + 84, 541, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
+  boton(W / 2, 476, 328, 56, "JUGAR", true, () => abrir(modos));
+  boton(W / 2 - 84, 536, 160, 48, "APRENDER", false, () => abrir(aprender));
+  boton(W / 2 + 84, 536, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
   // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
-  const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, 0x10141e, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, 0x6f819a); // placa oscura: sobre el cielo naranja el gris no se leía
+  const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, PALETA.noche, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, PALETA.pizarra); // placa oscura: sobre el cielo naranja el gris no se leía
   chip(630, 112); chip(630, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
-  letras(s, W - 14, 623, "PRIVACIDAD", 2, 0xffffff).setOrigin(1, 0);
+  letras(s, W - 14, 623, "PRIVACIDAD", 2, PALETA.marfil).setOrigin(1, 0);
   s.add.zone(W - 56, 632, 100, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
   // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
-  letras(s, W - 132, 623, "INTRO", 2, 0xffffff).setOrigin(1, 0);
+  letras(s, W - 132, 623, "INTRO", 2, PALETA.marfil).setOrigin(1, 0);
   s.add.zone(W - 158, 632, 60, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
-  const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, 0x0b1020, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
+  const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, PALETA.noche, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
   // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
-  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 240 });
+  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 262, sinCuerpo: true });
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
   const rota = window.setInterval(() => { if (!chispa.cont.active) return; mi++; hablar(); }, 6000);
@@ -115,7 +122,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   // --- Paneles emergentes (se crean ocultos; los campos HTML se esconden con ellos) ---
   const panel = (y: number, h: number, t: string) => {
     const c = s.add.container(0, 0).setDepth(D).setVisible(false);
-    c.add(s.add.rectangle(W / 2, 320, W, 640, 0x0b0e16, 0.88).setInteractive()); // tapa y bloquea lo de abajo
+    c.add(s.add.rectangle(W / 2, 320, W, 640, PALETA.noche, 0.88).setInteractive()); // tapa y bloquea lo de abajo
     c.add(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2));
     c.add(letras(s, W / 2, y + 16, t, 3, AMBAR).setOrigin(0.5, 0));
     return c;
@@ -141,8 +148,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   const campoDom = (y: number, nombre: string, extra: string) => {
     const d = s.add.dom(W / 2, y).createFromHTML(`<div style="width:296px"><input name="${nombre}" autocomplete="off" ${extra} style="${CAMPO}"></div>`).setVisible(false);
     const i = d.node.querySelector("input")!; // sin onfocus/onblur en línea: la CSP (script-src 'self') los bloquea
-    i.addEventListener("focus", () => { i.style.borderColor = "#e0a43c"; });
-    i.addEventListener("blur", () => { i.style.borderColor = "#7fe0ff"; });
+    i.addEventListener("focus", () => { i.style.borderColor = CSS.ambar; });
+    i.addEventListener("blur", () => { i.style.borderColor = CSS.niebla; });
     return d;
   };
   const aliasDom = campoDom(104, "alias", `maxlength="12" placeholder="Tu alias" aria-label="Alias"`);
@@ -209,7 +216,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const filas = [0, 1, 2].map((k) => {
     const y = 326 + 34 * k;
     const m = marco(s, W / 2, y, "boton_secundario", 296, 32, 4);
-    const l = letras(s, 50, y, "", 2, 0x140f1f).setOrigin(0, 0.5); // oscuro sobre la tarjeta clara
+    const l = letras(s, 50, y, "", 2, PALETA.marfil).setOrigin(0, 0.5);
     const z = s.add.zone(W / 2, y, 296, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       const sala = salasAbiertas(salas, filtro ?? undefined)[pagina * PAG + k];
       if (!sala) return;
@@ -251,7 +258,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
   // Una línea por opción (verdad según generador.ts y PERFILES_BOT): mixto = pods 1-3 de nivel 1 y 4-5 de nivel 2.
   const DESC_NIV: Record<NivelBot, string> = { "1": "Pods sencillos, pocas piezas", "2": "Más piezas y fallas", mixto: "Empieza fácil y sube de dificultad", "3": "Colores, fusibles y placa de pruebas" };
-  const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival se equivoca más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
+  const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
   let { dif, nivBot } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y nivel 1
@@ -260,24 +267,23 @@ export function menu(s: Phaser.Scene, net: Net) {
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
     const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
     const m = marco(s, x, yk, "boton_secundario", ancho, 36, 4);
-    const l = letras(s, x, yk, nombre, 2, 0x140f1f).setOrigin(0.5);
+    const l = letras(s, x, yk, nombre, 2, PALETA.marfil).setOrigin(0.5);
     const z = s.add.zone(x, yk, ancho, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegir(v)));
     solo.add([m, l, z]);
-    return { m, v };
+    return { m, l, v };
   });
-  solo.add(letras(s, W / 2, 184, "NIVEL", 2, 0xdde8f2).setOrigin(0.5));
+  solo.add(letras(s, W / 2, 184, "NIVEL", 2, PALETA.marfil).setOrigin(0.5));
   const cNiv = fila(210, NIVS, (v) => {
     aviso.setText(""); nivBot = v; pintarSalas(); try { localStorage.setItem("circuitsync.nivelbot", v); } catch { /* sin disco */ } pintarBot();
   });
-  solo.add(letras(s, W / 2, 312, "RIVAL", 2, 0xdde8f2).setOrigin(0.5));
+  solo.add(letras(s, W / 2, 312, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
   const cDif = fila(338, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
   const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const dDif = letras(s, W / 2, 364, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
     dNiv.setText(DESC_NIV[nivBot]); dDif.setText(DESC_DIF[dif]);
     const nb = String(nivelBotElegido(pf, nivBot));
-    for (const c of cNiv) c.m.setTexture(c.v === nb ? "boton_primario" : "boton_secundario");
-    for (const c of cDif) c.m.setTexture(c.v === dif ? "boton_primario" : "boton_secundario");
+    for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
   solo.add([dNiv, dDif]);
   solo.add(boton(W / 2, 412, 296, 44, "JUGAR SOLO", true, () => {
@@ -291,7 +297,7 @@ export function menu(s: Phaser.Scene, net: Net) {
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;
-  const txtPriv = s.add.text(W / 2, 80, TEXTO_PRIVACIDAD[0]!, { fontFamily: "Courier New, monospace", fontSize: "12px", color: "#dde8f2", wordWrap: { width: 296 }, lineSpacing: 4 }).setOrigin(0.5, 0);
+  const txtPriv = s.add.text(W / 2, 80, TEXTO_PRIVACIDAD[0]!, { fontFamily: "Courier New, monospace", fontSize: "12px", color: CSS.marfil, wordWrap: { width: 296 }, lineSpacing: 4 }).setOrigin(0.5, 0);
   privacidad.add(txtPriv);
   privacidad.add(boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5));
   privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
@@ -300,15 +306,15 @@ export function menu(s: Phaser.Scene, net: Net) {
   let sel: Nivel = 1, pf = cargarPerfil(alias() || "Aprendiz");
   const quien = () => alias() || "Aprendiz";
   const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
-  const aprender = panel(60, 450, "APRENDER");
-  aprender.add(boton(W / 2, 190, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
+  const aprender = panel(60, 416, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
+  aprender.add(boton(W / 2, 136, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
 
   // Mecánicas: 2 columnas x 8 filas (14 tutoriales, «Primeros pasos» primero, + la tabla de colores), 46 px de paso.
-  const mecs = panel(40, 480, "TUTORIAL"), PASO_MEC = 46; // 8 filas caben sobre VOLVER
+  const mecs = panel(28, 492, "TUTORIAL"), PASO_MEC = 46; // 8 filas caben sobre VOLVER
   const tarjetas = MECANICAS.map((m, k) => {
     const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + PASO_MEC * Math.floor(k / 2);
     const f = marco(s, x, y, "boton_secundario", 144, 44, 4);
-    const nombre = letras(s, x - 6, y, m.nombre.toUpperCase(), 1.5).setOrigin(0.5);
+    const nombre = letras(s, x, y + 1, m.nombre.toUpperCase(), 2).setOrigin(0.5);
     const marca = s.add.image(x + 58, y - 16, "icono_pasa").setScale(1.5);
     const z = s.add.zone(x, y, 144, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       void net.practicar(jugar(), m.nivel, true, false, m.id);
@@ -321,17 +327,17 @@ export function menu(s: Phaser.Scene, net: Net) {
   const paginas: Phaser.GameObjects.GameObject[][] = [[], []];
   const fila2 = (pag: number, y: number, hex: number, a: string, b: string, c = "") => {
     const x0 = 36;
-    paginas[pag]!.push(s.add.rectangle(x0 + 16, y, 32, 14, hex).setStrokeStyle(1, 0xf4f7ff), letras(s, x0 + 42, y, a, 2).setOrigin(0, 0.5), letras(s, 196, y, b, 2).setOrigin(0, 0.5), letras(s, 262, y, c, 2).setOrigin(0, 0.5));
+    paginas[pag]!.push(s.add.rectangle(x0 + 16, y, 32, 14, hex).setStrokeStyle(1, PALETA.marfil), letras(s, x0 + 42, y, a, 2).setOrigin(0, 0.5), letras(s, 196, y, b, 2).setOrigin(0, 0.5), letras(s, 262, y, c, 2).setOrigin(0, 0.5));
   };
   const cab = (pag: number, y: number, a: string, b: string, c = "") => paginas[pag]!.push(letras(s, 78, y, a, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 196, y, b, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 262, y, c, 1.5, GRIS).setOrigin(0, 0.5));
   const MULT = ["x1", "x10", "x100", "x1k", "x10k", "x100k", "x1M", "x10M", "", ""];
   cab(0, 78, "COLOR", "CIFRA", "BANDA 3");
   COLORES.forEach((c, k) => fila2(0, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), String(k), MULT[k]));
   fila2(0, 100 + 26 * 10, ORO.hex, "ORO", "", "+/-5 %");
-  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (oro +/-5 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, 0xffffff).setOrigin(0.5, 0).setCenterAlign());
+  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (oro +/-5 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
   cab(1, 78, "CUCHILLA", "AMPERIOS");
   Object.entries(CUCHILLAS).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([a, c], k) => fila2(1, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), `${a.replace(".", ",")} A`));
-  paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, 0xffffff).setOrigin(0.5, 0).setCenterAlign());
+  paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
   tabla.add(paginas.flat());
   let pagTabla = 0;
   const verTabla = (p: number) => { pagTabla = p; paginas.forEach((l, k) => l.forEach((o) => (o as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.GameObject).setVisible(k === p))); pasar.setText(p ? "RESISTENCIAS" : "FUSIBLES"); (tabla.list[2] as Phaser.GameObjects.BitmapText).setText(p ? "TABLA DE FUSIBLES" : "TABLA DE COLORES"); }; // list[2]: el título de panel()
@@ -345,16 +351,16 @@ export function menu(s: Phaser.Scene, net: Net) {
   mecs.add(boton(W / 2, 486, 296, 44, "VOLVER", false, () => abrir(aprender)));
   const fichas = ([1, 2, 3] as Nivel[]).map((n) => {
     const x = W / 2 + (n - 2) * 100;
-    const m = marco(s, x, 276, "boton_secundario", 96, 48, 4);
-    const l = letras(s, x, 280, etiquetaNivel(n), 1.5).setOrigin(0.5);
-    const z = s.add.zone(x, 276, 96, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { if (n !== sel) { sel = n; refrescar(); } }));
+    const m = marco(s, x, 212, "boton_secundario", 96, 48, 4);
+    const l = letras(s, x, 212, etiquetaNivel(n), 2).setOrigin(0.5);
+    const z = s.add.zone(x, 212, 96, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { if (n !== sel) { sel = n; refrescar(); } }));
     aprender.add([m, l, z]);
     return { m, n };
   });
-  const textoSel = letras(s, W / 2, 308, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
-  aprender.add(boton(W / 2, 396, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
-  aprender.add(boton(W / 2, 460, 296, 48, "VOLVER", false, () => abrir(null)));
+  aprender.add(boton(W / 2, 358, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
+  aprender.add(boton(W / 2, 434, 296, 48, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
   function refrescar() {
