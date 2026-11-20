@@ -89,49 +89,43 @@ export interface Mecanica {
 }
 
 export const MECANICAS: Mecanica[] = [
+  // Regla de todos los tutoriales (20-nov): NUNCA piden una pieza equivocada para luego corregirla; van directo a la correcta, explican por qué,
+  // enseñan a medir con el multímetro para confirmarla y validan con CHECK. Las semillas fijas permiten la guía exacta (solo aquí, no en pods reales).
   // «Primeros pasos»: el mismo pod que «multimetro» (semilla 84: LED a 9 V, gaveta 220/470/1000). Frases de Chispa ≤ 8 palabras.
-  // Orden: mirar → 1000 Ω → CHECK ámbar → cambiar a 470 Ω → CHECK verde → el multímetro (opcional) → despacho. La continuidad vive en «Pieza muerta».
-  { id: "basico", nombre: "Primeros pasos", ensena: "Mirar, arrastrar, validar y medir: lo básico.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
+  { id: "basico", nombre: "Primeros pasos", ensena: "Mirar, arrastrar, medir y validar: lo básico.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
     { titulo: "Problema", objetivo: "circuito", dura: 4000, hecho: () => true, texto: "Mira: LED apagado y hueco rojo." },
-    { titulo: "Mover", objetivo: "gaveta", pide: arrastra("1000"), hecho: elige("1000"), texto: "Arrastra 1000 Ω al hueco." }, // con el valor: «una pieza» llevaba a probar la de 220 Ω, que el paso rechaza
-    VALIDA("Pulsa CHECK.", (e) => e.aguja === "poco"),
-    { titulo: "Cambia", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Ámbar: poca luz. Cambia a 470 Ω." },
-    VALIDA("Pulsa CHECK otra vez.", SIN_FALLA),
-    // Paso de «mirar» con la aguja ya en verde: el Taller retiene el despacho hasta el paso CHECK (programarAvance).
-    { titulo: "Multímetro", objetivo: "multimetro", dura: 5000, hecho: () => true, texto: "Mide tensión: aguja verde = valor bueno." },
+    { titulo: "Mover", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: frena justo." }, // la correcta de entrada (9 V − 2 V del LED = 7 V sobre 470 Ω ≈ 15 mA)
+    MODO_TENSION("Toca TENSIÓN: medir es gratis."),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: aguja verde, valor bueno." },
+    VALIDA("Pulsa CHECK.", SIN_FALLA),
     CHECK,
     LISTO("¡Bien! Ya sabes jugar."),
   ] },
   { id: "resistencia", nombre: "Resistencia", ensena: "La resistencia frena la corriente: ni mucha ni poca.", nivel: 1, semilla: 12, pod: 0, circuito: "led", pasos: [
-    { titulo: "Falta la resistencia", objetivo: "gaveta", pide: arrastra("1000"), hecho: elige("1000"), texto: "Arrastra 1000 Ω al hueco rojo." },
-    VALIDA("Pulsa CHECK. Ámbar: frena de más.", (e) => e.aguja === "poco"),
-    { titulo: "Frena poco", objetivo: "gaveta", pide: arrastra("100"), hecho: elige("100"), texto: "Cambia a 100 Ω: frena poco." },
-    VALIDA("Pulsa CHECK. Rojo: el LED se quema.", QUEMADO),
-    { titulo: "La buena", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: ni mucho ni poco." },
+    { titulo: "Falta la resistencia", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: unos 15 mA, justo para el LED." },
+    MODO_TENSION("Toca Tensión: medir es gratis."),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: la aguja en verde confirma el valor." },
     VALIDA("Pulsa CHECK. Verde = bien.", SIN_FALLA),
     CHECK,
-    LISTO("El valor justo depende de la batería."),
+    LISTO("Poca R quema el LED; mucha lo deja casi apagado."),
   ] },
   { id: "multimetro", nombre: "Multímetro", ensena: "Medir tensión y continuidad sin gastar intentos.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
-    { titulo: "Arrastra una", objetivo: "gaveta", pide: arrastra("1000"), hecho: elige("1000"), texto: "Arrastra 1000 Ω al hueco." },
-    MODO_TENSION("Elige TENSIÓN (o CONTINUIDAD sin corriente). Medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Punta roja en la pieza: tócala y mira la aguja." },
-    QUITA,
+    MODO_CONT("Toca CONTINUIDAD: sin corriente, medir es gratis."),
     { titulo: "Mide el hueco", objetivo: "pieza", hecho: MIDE_CONT, texto: "Toca el hueco: sin pieza no pasa." },
-    { titulo: "Según la lectura", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Ámbar = frena de más. Verde = valor justo: 470 Ω." },
+    { titulo: "La pieza justa", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: unos 15 mA, justo para el LED." },
+    MODO_TENSION("Toca TENSIÓN: mide con la pieza puesta."),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Punta roja en la pieza: aguja verde = valor justo." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
     LISTO("Medir no gasta intentos."),
   ] },
   { id: "fusible", nombre: "Fusible", ensena: "El fusible justo aguanta lo normal y corta la falla.", nivel: 2, semilla: 2, pod: 1, circuito: "fusible", pasos: [
-    { titulo: "Fusible grueso", objetivo: "gaveta", pide: arrastra("3"), hecho: elige("3"), texto: "Arrastra el de 3 A al hueco: solo lo coloca." },
+    { titulo: "El justo", objetivo: "gaveta", pide: arrastra("1"), hecho: elige("1"), texto: "Arrastra 1 A: aguanta 0,7 A y corta 2,5 A." },
     MODO_TENSION("Toca Tensión: medir es gratis."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca el fusible: casi no cae tensión." },
-    VALIDA("Pulsa CHECK: 3 A no corta la falla.", QUEMADO),
-    { titulo: "El justo", objetivo: "gaveta", pide: arrastra("1"), hecho: elige("1"), texto: "Arrastra 1 A: aguanta 0,7 A, corta 2,5 A." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
-    LISTO("Aguanta lo normal, corta la falla."),
+    LISTO("Uno más grande (3 A) no cortaría la falla."),
   ] },
   { id: "cadena", nombre: "Pieza muerta", ensena: "Con Continuidad se halla la pieza abierta de una cadena y se cambia por un repuesto.", nivel: 2, semilla: 1619, pod: 3, circuito: "cadena", pasos: [
     MODO_CONT("Hay una pieza muerta. Toca Continuidad."),
@@ -171,55 +165,43 @@ export const MECANICAS: Mecanica[] = [
     LISTO("El interruptor va en serie."),
   ] },
   { id: "combinar", nombre: "Combinar", ensena: "Dos resistencias en serie suman; en paralelo se reparten.", nivel: 2, semilla: 136, pod: 3, circuito: "combinar", pasos: [
-    { titulo: "Una sola", objetivo: "gaveta", pide: arrastra("una"), hecho: elige("una"), texto: "Arrastra «Una sola» al hueco." },
-    VALIDA("Pulsa CHECK: una sola quema el LED.", QUEMADO),
-    QUITA,
+    MODO_CONT("Toca Continuidad: sin corriente, medir es gratis."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_CONT, texto: "Toca el hueco: lee 220 Ω." },
-    { titulo: "En paralelo", objetivo: "gaveta", pide: arrastra("paralelo"), hecho: elige("paralelo"), texto: "Arrastra «En paralelo»: baja a 110 Ω." },
-    { titulo: "En serie", objetivo: "gaveta", pide: arrastra("serie"), hecho: elige("serie"), texto: "Arrastra «En serie»: suma 440 Ω." },
+    { titulo: "En serie", objetivo: "gaveta", pide: arrastra("serie"), hecho: elige("serie"), texto: "Arrastra «En serie»: 220 + 220 = 440 Ω, justo." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
-    LISTO("Serie suma; paralelo baja el total."),
+    LISTO("Serie suma; paralelo baja a 110 Ω y quema."),
   ] },
   { id: "divisor", nombre: "Divisor", ensena: "Dos resistencias en fila se reparten la tensión.", nivel: 2, semilla: 487, pod: 3, circuito: "divisor", pasos: [
-    { titulo: "R2 de 470 Ω", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra R2 de 470 Ω al hueco." },
+    { titulo: "R2 igual a R1", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra R2 de 220 Ω: igual a R1, reparten igual." },
     MODO_TENSION("Toca Tensión: mide entre R1 y R2."),
-    { titulo: "Mide R2", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca R2: la aguja mide su tensión." },
-    { titulo: "R2 igual a R1", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra R2 de 220 Ω: reparten por igual." },
+    { titulo: "Mide R2", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca R2: la aguja mide su mitad de la tensión." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
     LISTO("El divisor reparte la tensión según las dos resistencias."),
   ] },
   { id: "protegido", nombre: "Protegido", ensena: "Diodo, LED y resistencia en serie se reparten la batería.", nivel: 2, semilla: 151, pod: 3, circuito: "protegido", pasos: [
-    { titulo: "Poca R", objetivo: "gaveta", pide: arrastra("100"), hecho: elige("100"), texto: "Arrastra la más pequeña: 100 Ω." },
-    VALIDA("Pulsa CHECK: pasa de más y se quema.", QUEMADO),
+    { titulo: "La que sobra", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra 220 Ω: a R le quedan 3,3 V; diodo y LED, el resto." },
     MODO_TENSION("Toca Tensión: mide diodo, LED y R."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca una pieza: cada una toma su parte." },
-    { titulo: "El diodo", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra 220 Ω: a R le quedan 3,3 V." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
     LISTO("Cada pieza en serie toma su parte."),
   ] },
   // Nivel 3 «Experto»: las piezas no llevan texto de valor; se reconocen por sus bandas y por su aspecto.
   { id: "colores", nombre: "Colores", ensena: "Leer las 4 bandas de una resistencia: cifra, cifra, ceros y tolerancia.", nivel: 3, semilla: 16, pod: 2, circuito: "led", pasos: [
-    { titulo: "Marrón-negro-rojo", objetivo: "gaveta", pide: arrastra("1000"), hecho: elige("1000"), texto: "Cifra, cifra, ceros: 1-0-00 = 1 kΩ. Arrástrala." },
-    VALIDA("Pulsa CHECK: ámbar, frena de más.", (e) => e.aguja === "poco"),
-    { titulo: "Marrón-negro-marrón", objetivo: "gaveta", pide: arrastra("100"), hecho: elige("100"), texto: "Marrón-negro-marrón = 100 Ω. Arrástrala." },
-    VALIDA("Pulsa CHECK: rojo, frena poco.", QUEMADO),
-    { titulo: "Amarillo-violeta", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Amarillo-violeta-marrón = 470 Ω. Es la justa." },
+    { titulo: "Amarillo-violeta", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Amarillo-violeta-marrón: 4-7 y un cero = 470 Ω. Arrástrala." },
+    MODO_TENSION("Toca Tensión: medir es gratis."),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: aguja verde = valor justo." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
     LISTO("Dorado = tolerancia de 5 %."),
   ] },
   { id: "fusibles", nombre: "Fusibles", ensena: "Elegir el fusible por su tamaño, marca (F rápido, T lento) y color.", nivel: 3, semilla: 27, pod: 2, circuito: "fusible3", pasos: [
-    { titulo: "Cuchilla marrón", objetivo: "gaveta", pide: arrastra("car:7.5"), hecho: elige("car:7.5"), texto: "Cuchilla marrón = 7,5 A. Arrástrala." },
-    VALIDA("Pulsa CHECK: 7,5 A no corta los 2,3 A.", QUEMADO),
-    { titulo: "Vidrio rápido", objetivo: "gaveta", pide: arrastra("5x20F:2"), hecho: elige("5x20F:2"), texto: "Vidrio F2: rápido, 2 A. Arrástralo." },
-    VALIDA("Pulsa CHECK: la F se funde al arrancar.", (e) => e.aguja === "poco"),
-    { titulo: "Vidrio lento", objetivo: "gaveta", pide: arrastra("5x20T:2"), hecho: elige("5x20T:2"), texto: "Arrastra T2: lento, aguanta el arranque." },
+    { titulo: "Vidrio lento", objetivo: "gaveta", pide: arrastra("5x20T:2"), hecho: elige("5x20T:2"), texto: "Vidrio T2: aguanta el arranque y corta 2,3 A. Arrástralo." },
     VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
     CHECK,
-    LISTO("Colores de cuchilla: mira Aprender."),
+    LISTO("F se funde al arrancar y la cuchilla de 7,5 A no corta."),
   ] },
   // Placa experta (placa3): «Enciende el LED con el interruptor» a 5 V; gavetas con diodo, capacitor y una resistencia de más (sobrantes).
   { id: "placaExperta", nombre: "Placa exp.", ensena: "Resolver un problema en la protoboard usando solo las piezas necesarias.", nivel: 3, semilla: 32, pod: 4, circuito: "placa3", pasos: [
@@ -320,7 +302,7 @@ export type MedidaGuia = "tension" | "continuidad";
 export const MEDIDA_DE: Record<Circuito, MedidaGuia> = { led: "tension", cabina: "tension", protegido: "tension", divisor: "tension", combinar: "tension", luces: "tension", interruptor: "tension", placa3: "tension",
   fusible: "continuidad", perilla: "tension", fusible3: "continuidad", abierto: "continuidad", invertido: "continuidad", cadena: "continuidad", diagnostico: "continuidad" };
 /** Tutoriales de Aprender que ya enseñan cada medida. */
-const APRENDER_MEDIDA: Record<MedidaGuia, string[]> = { tension: ["basico", "multimetro", "fusible", "placa", "divisor", "protegido", "placaExperta"], continuidad: ["multimetro", "cadena", "combinar", "diagnostico"] }; // «basico» ya no mide continuidad
+const APRENDER_MEDIDA: Record<MedidaGuia, string[]> = { tension: ["basico", "resistencia", "multimetro", "fusible", "placa", "divisor", "protegido", "colores", "placaExperta"], continuidad: ["multimetro", "cadena", "combinar", "diagnostico"] }; // «basico» y «resistencia» miden tensión
 /** Textos de la guía (2 pasos por mecánica): cómo funciona la mecánica, nunca la respuesta del pod. */
 const GUIA_MEC: Record<ClaveMec, { titulo: string; pasos: string[] }> = {
   perilla: { titulo: "Perilla", pasos: ["Gira la perilla con el dedo.", "Más Ω, menos corriente. Aguja en verde."] },

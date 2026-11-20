@@ -30,20 +30,20 @@ const SEMILLAS: Record<string, { circuito: string; volts?: number; r1?: number; 
 
 /** Un estado por paso (menos el último): el que confirma ese paso, con los contadores como los lleva el Taller. */
 const ESTADOS: Record<string, EstadoTut[]> = {
-  basico: [base, e({ elegida: "1000" }), e({ elegida: "1000", aguja: "poco" }), e({ elegida: "470" }), e({ elegida: "470", reparada: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
-  resistencia: [e({ elegida: "1000" }), e({ elegida: "1000", aguja: "poco" }), e({ elegida: "100" }), e({ elegida: "100", quemado: true }), e({ elegida: "470" }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
-  multimetro: [e({ elegida: "1000" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "470" }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
-  fusible: [e({ elegida: "3" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "3", quemado: true }), e({ elegida: "1" }), e({ elegida: "1", reparada: true }), e({ despachados: 1 })],
+  basico: [base, e({ elegida: "470" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
+  resistencia: [e({ elegida: "470" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
+  multimetro: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "470" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
+  fusible: [e({ elegida: "1" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "1", reparada: true }), e({ despachados: 1 })],
   cadena: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "3:r470" }), e({ elegida: "3:r470", reparada: true }), e({ despachados: 1 })],
   diagnostico: [base, e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "marcar:2" }), e({ elegida: "marcar:2", reparada: true })],
   placa: [e({ falta: "cablear" }), e({ falta: null }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
   turbina: [e({ falta: "cablear" }), e({ falta: "cablear", cables: 1 }), e({ falta: "cablear", cables: 2 }), e({ falta: null, cables: 3 }), e({ falta: null, vivo: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
-  combinar: [e({ elegida: "una" }), e({ elegida: "una", quemado: true }), e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "paralelo" }), e({ elegida: "serie" }), e({ elegida: "serie", reparada: true }), e({ despachados: 1 })],
-  divisor: [e({ elegida: "470" }), e({ elegida: "470", modo: "tension" }), e({ elegida: "470", modo: "tension", medido: true }), e({ elegida: "220" }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
-  protegido: [e({ elegida: "100" }), e({ elegida: "100", quemado: true }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "220" }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
-  colores: [e({ elegida: "1000" }), e({ elegida: "1000", aguja: "poco" }), e({ elegida: "100" }), e({ elegida: "100", quemado: true }), e({ elegida: "470" }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
+  combinar: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "serie" }), e({ elegida: "serie", reparada: true }), e({ despachados: 1 })],
+  divisor: [e({ elegida: "220" }), e({ elegida: "220", modo: "tension" }), e({ elegida: "220", modo: "tension", medido: true }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
+  protegido: [e({ elegida: "220" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
+  colores: [e({ elegida: "470" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
   placaExperta: [e({ piezas: ["S:int:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"], cables: 2 }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ reparada: true }), e({ despachados: 1 })],
-  fusibles: [e({ elegida: "car:7.5" }), e({ elegida: "car:7.5", quemado: true }), e({ elegida: "5x20F:2" }), e({ elegida: "5x20F:2", aguja: "poco" }), e({ elegida: "5x20T:2" }), e({ elegida: "5x20T:2", reparada: true }), e({ despachados: 1 })],
+  fusibles: [e({ elegida: "5x20T:2" }), e({ elegida: "5x20T:2", reparada: true }), e({ despachados: 1 })],
 };
 
 describe("mini-tutoriales por mecánica", () => {
@@ -116,7 +116,7 @@ describe("mini-tutoriales por mecánica", () => {
       const ultima = "check"; // todas las mecánicas cierran con CHECK
       for (let n = 0; n < 20 && actual(t).pide !== ultima && !esFin(t); n++) t = avanzar(t, rep, (ms += 1500));
       expect(actual(t).pide, `${id} no llegó a CHECK`).toBe(ultima);
-      expect(permite(iniciar(id), ultima, e({ elegida: sol, falta: null })), `${id} deja CHECK desde el paso 1`).not.toBeNull(); // colocada pero sin validar
+      if (iniciar(id).pasos[1]!.pide !== ultima) expect(permite(iniciar(id), ultima, e({ elegida: sol, falta: null })), `${id} deja CHECK desde el paso 1`).not.toBeNull(); // colocada pero sin validar
       for (let n = 0; n < 10 && !esFin(t); n++) t = avanzar(t, e({ despachados: 1, reparada: true }), (ms += 1500));
       expect(esFin(t), `${id} sin cierre`).toBe(true);
     });
@@ -135,39 +135,40 @@ describe("mini-tutoriales por mecánica", () => {
 describe("mecánica del tutorial", () => {
   it("avanza solo con la acción pedida (otra resistencia no vale)", () => {
     const t = iniciar("resistencia");
-    expect(avanzar(t, e({ elegida: "470" })).i).toBe(0);
-    expect(avanzar(t, e({ elegida: "1000" })).i).toBe(1);
+    expect(avanzar(t, e({ elegida: "1000" })).i).toBe(0);
+    expect(avanzar(t, e({ elegida: "470" })).i).toBe(1);
   });
 
-  it("probar → quemado: cada número se muestra ≥1,4 s y en orden, aunque la condición ya se cumpla", () => {
-    const est = (ms: number): Partial<EstadoTut> => ms < 7000 ? { elegida: "100", aguja: "poco" } : { elegida: "100", quemado: true, aguja: "demasiado" };
-    let t = avanzar(avanzar(iniciar("resistencia"), e({ elegida: "1000" }), 2000), e({ aguja: "poco" }), 4000); // paso 3 («Frena poco») desde t=4000
-    const vistos: { n: number; desde: number; hasta: number }[] = [];
-    for (let ms = 4000; ms < 12000; ms += 16) {
-      const antes = t.i;
-      t = avanzar(t, e(est(ms)), ms);
-      if (t.i !== antes) { vistos.at(-1)!.hasta = ms; vistos.push({ n: t.i + 1, desde: ms, hasta: Infinity }); }
-      else if (!vistos.length) vistos.push({ n: t.i + 1, desde: 4000, hasta: Infinity });
+  it("ningún tutorial pide una pieza equivocada: cada pieza pedida es la solución del pod, sin repetir ni «cambiar»", () => {
+    for (const m of MECANICAS) {
+      const pides = m.pasos.flatMap((p) => (typeof p.pide === "object" ? [p.pide.arrastrar] : [])), sol = SEMILLAS[m.id]!.solucion;
+      expect(new Set(pides).size, m.id).toBe(pides.length);
+      if (m.id !== "placa" && m.id !== "turbina" && m.id !== "placaExperta" && m.id !== "diagnostico") for (const x of pides) expect(sol === x || sol.endsWith(`:${x}`), `${m.id} pide ${x}`).toBe(true);
+      for (const p of m.pasos) expect(p.texto, `${m.id} ${p.titulo}`).not.toMatch(/cambia a|ámbar|poca luz|se quema el LED/i);
     }
-    expect(vistos.map((v) => v.n)).toEqual([3, 4, 5]);
-    vistos.slice(0, -1).forEach((v) => expect(v.hasta - v.desde).toBeGreaterThanOrEqual(1400));
-    expect(vistos[1]!.desde).toBeGreaterThanOrEqual(5400);
+  });
+
+  it("cada número se muestra ≥1,4 s y en orden, aunque la condición ya se cumpla", () => {
+    let t = iniciar("resistencia");
+    t = avanzar(t, e({ elegida: "470" }), 100);
+    expect(t.i).toBe(0); // el paso 1 aún no lleva 1,4 s visible
+    t = avanzar(t, e({ elegida: "470" }), 1400);
+    expect(t.i).toBe(1);
+    expect(avanzar(t, e({ modo: "tension" }), 1400 + 1399)).toBe(t); // el paso 2 tampoco
+    expect(avanzar(t, e({ modo: "tension" }), 1400 + 1400).i).toBe(2);
   });
 
   it("solo deja arrastrar la pieza del paso; CHECK solo en sus pasos", () => {
     const t = iniciar("fusible");
-    expect(permite(t, { arrastrar: "3" })).toBeNull();
-    expect(permite(t, { arrastrar: "1" })).toBe(t.pasos[0]!.texto); // el aviso repite la frase accionable del paso
+    expect(permite(t, { arrastrar: "1" })).toBeNull();
+    expect(permite(t, { arrastrar: "3" })).toBe(t.pasos[0]!.texto); // el aviso repite la frase accionable del paso
     expect(permite(t, "check")).not.toBeNull();
-    const t2 = { ...t, i: t.pasos.findIndex((p) => typeof p.pide === "object" && p.pide.arrastrar === "1") };
-    expect(permite(t2, { arrastrar: "1" })).toBeNull();
-    expect(permite(t2, { arrastrar: "3" })).not.toBeNull();
   });
 
   it("resistencia: arrastrar solo la pieza del paso; CHECK solo en su paso", () => {
     const t = iniciar("resistencia");
-    expect(permite(t, { arrastrar: "1000" })).toBeNull();
-    expect(permite(t, { arrastrar: "470" })).toBe(t.pasos[0]!.texto);
+    expect(permite(t, { arrastrar: "470" })).toBeNull();
+    expect(permite(t, { arrastrar: "1000" })).toBe(t.pasos[0]!.texto);
     expect(permite(t, "check")).not.toBeNull();
     const ck = { ...t, i: t.pasos.findIndex((p) => p.pide === "check") };
     expect(permite(ck, "check")).toBeNull();
@@ -176,9 +177,9 @@ describe("mecánica del tutorial", () => {
   });
 
   it("en «Valida» se puede volver a poner la pieza del paso anterior (si la devolvió a la gaveta no queda atascado)", () => {
-    const t = { ...iniciar("resistencia"), i: 1 };
-    expect(permite(t, { arrastrar: "1000" })).toBeNull();
-    expect(permite(t, { arrastrar: "470" })).not.toBeNull();
+    const t = { ...iniciar("fusibles"), i: 1 };
+    expect(permite(t, { arrastrar: "5x20T:2" })).toBeNull();
+    expect(permite(t, { arrastrar: "car:7.5" })).not.toBeNull();
   });
 
   it("CHECK solo termina con el pod despachado; reparada no basta para saltar su paso", () => {
@@ -187,20 +188,19 @@ describe("mecánica del tutorial", () => {
     expect(avanzar(t, e({ despachados: 1 }), 5000).i).toBe(t.i + 1);
   });
 
-  it("jugador rápido: con el paso cumplido acepta la acción del siguiente (<1,4 s), pero no la de dos pasos más allá", () => {
-    const t = { ...iniciar("resistencia"), i: 1, desde: 0 }; // «Valida» (ámbar); el siguiente pide arrastrar 100 Ω
-    const ambar = e({ elegida: "1000", aguja: "poco" });
-    expect(permite(t, { arrastrar: "100" }, ambar)).toBeNull();
-    expect(permite(t, { arrastrar: "100" }, base)).not.toBeNull();
-    expect(permite(t, { arrastrar: "470" }, ambar)).not.toBeNull(); // dos pasos más allá, no
-    expect(avanzar(t, ambar, 100)).toBe(t);
+  it("jugador rápido: con el paso cumplido acepta la acción del siguiente (<1,4 s)", () => {
+    const t = { ...iniciar("fusibles"), desde: 0 }; // arrastrar T2; el siguiente es «Valida»
+    const puesta = e({ elegida: "5x20T:2" });
+    expect(permite(t, "check", puesta)).toBeNull();
+    expect(permite(t, "check", base)).not.toBeNull();
+    expect(avanzar(t, puesta, 100)).toBe(t);
   });
 
   it("saltar lo desactiva, libera todo y no pierde el paso", () => {
-    const t = saltar(avanzar(iniciar("resistencia"), e({ elegida: "1000" })));
+    const t = saltar(avanzar(iniciar("resistencia"), e({ elegida: "470" })));
     expect(t.activo).toBe(false);
-    expect(actual(t).titulo).toBe("Valida");
-    expect(permite(t, { arrastrar: "470" })).toBeNull();
+    expect(actual(t).titulo).toBe("Tensión");
+    expect(permite(t, { arrastrar: "1000" })).toBeNull();
     expect(permite(null, "check")).toBeNull();
   });
 
@@ -219,13 +219,13 @@ describe("mecánica del tutorial", () => {
     });
     const i = iniciar("combinar").pasos.findIndex((p) => p.titulo === "Valida");
     const t = { ...iniciar("combinar"), i, desde: 0 };
-    expect(avanzar(t, e({ elegida: "una" }), 5000)).toBe(t); // solo colocada: sin veredicto
-    expect(avanzar(t, e({ elegida: "una", quemado: true }), 5000).i).toBe(i + 1);
+    expect(avanzar(t, e({ elegida: "serie" }), 5000)).toBe(t); // solo colocada: sin veredicto
+    expect(avanzar(t, e({ elegida: "serie", reparada: true }), 5000).i).toBe(i + 1);
   });
 
   it("con la pieza ya colocada el tutorial deja medir y pulsar CHECK en el paso siguiente (flujo del tutor)", () => {
     const t = iniciar("multimetro");
-    expect(permite(t, { arrastrar: "1000" })).toBeNull();
+    expect(permite({ ...t, i: 2 }, { arrastrar: "470" })).toBeNull();
     const idx = t.pasos.findIndex((p) => p.titulo === "Valida");
     expect(t.pasos.slice(1, idx).some((p) => p.objetivo === "tension" || p.objetivo === "pieza")).toBe(true); // mide antes de validar
   });
@@ -250,23 +250,21 @@ describe("Primeros pasos (basico)", () => {
     }
   });
 
-  it("orden: mirar, arrastrar 1000, CHECK (ámbar), cambiar a 470, CHECK (verde), multímetro, despacho solo, fin", () => {
-    expect(m.pasos.map((p) => p.objetivo)).toEqual(["circuito", "gaveta", "check", "gaveta", "check", "multimetro", "contador", "contador"]);
-    expect(m.pasos.map((p) => p.pide)).toEqual([undefined, { arrastrar: "1000" }, "check", { arrastrar: "470" }, "check", undefined, "check", undefined]);
-    expect(m.pasos.map(manoDe)).toEqual([null, "arrastrar", "tocar", "arrastrar", "tocar", null, null, null]);
+  it("orden: mirar, arrastrar 470 (la correcta), tensión, medir la pieza, CHECK (verde), despacho solo, fin", () => {
+    expect(m.pasos.map((p) => p.objetivo)).toEqual(["circuito", "gaveta", "tension", "pieza", "check", "contador", "contador"]);
+    expect(m.pasos.map((p) => p.pide)).toEqual([undefined, { arrastrar: "470" }, undefined, undefined, "check", "check", undefined]);
+    expect(m.pasos.map(manoDe)).toEqual([null, "arrastrar", "tocar", "tocar", "tocar", null, null]);
     expect(m.pasos.some((p) => /continuidad/i.test(p.texto)), "sin desvío a continuidad").toBe(false);
   });
 
-  it("tras el ámbar el paso siguiente pide CAMBIAR la pieza y luego CHECK otra vez hasta el verde", () => {
-    let t = { ...iniciar("basico"), i: 2, desde: 0 };
-    expect(avanzar(t, e({ elegida: "1000" }), 5000)).toBe(t); // colocada sin veredicto: no avanza
-    t = avanzar(t, e({ elegida: "1000", aguja: "poco" }), 5000);
-    expect(actual(t).pide).toEqual({ arrastrar: "470" });
-    expect(permite(t, { arrastrar: "470" }, e({ elegida: "1000", aguja: "poco", pruebas: 1 }))).toBeNull();
-    t = avanzar(t, e({ elegida: "470" }), 9000);
+  it("colocada la 470 se mide con TENSIÓN y solo CHECK da el verde (colocar no valida)", () => {
+    let t = { ...iniciar("basico"), i: 1, desde: 0 };
+    t = avanzar(t, e({ elegida: "470" }), 5000);
+    expect(actual(t).objetivo).toBe("tension");
+    t = avanzar(avanzar(t, e({ elegida: "470", modo: "tension" }), 9000), e({ elegida: "470", modo: "tension", medido: true }), 13000);
     expect(actual(t).pide).toBe("check");
-    expect(avanzar(t, e({ elegida: "470" }), 13000)).toBe(t); // el verde lo da CHECK, no colocar
-    expect(actual(avanzar(t, e({ elegida: "470", reparada: true }), 13000)).objetivo).toBe("multimetro");
+    expect(avanzar(t, e({ elegida: "470", modo: "tension", medido: true }), 17000)).toBe(t); // el verde lo da CHECK
+    expect(actual(avanzar(t, e({ elegida: "470", reparada: true }), 17000)).objetivo).toBe("contador");
   });
 
   it("los pasos de «mirar» esperan su `dura`; un toque (adelantar) los pasa ya", () => {

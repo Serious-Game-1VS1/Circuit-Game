@@ -50,3 +50,12 @@ describe("chispa: reacciones de partida (sin pistas)", () => {
     for (const t of ["acierto", "listo", "usado", "perdido", "fallo"] as const) expect(reaccion(t, 3, 4).texto).not.toMatch(/Ω|ohm|[0-9]+ ?A\b|pieza|fusible|resistencia|arrastra/i);
   });
 });
+
+import { duracionNotif } from "../src/chispa";
+describe("duracionNotif", () => {
+  it("entre 4 y 6 s según la longitud", () => {
+    expect(duracionNotif("Hola")).toBe(4000);
+    expect(duracionNotif("x".repeat(60))).toBe(5200);
+    expect(duracionNotif("x".repeat(200))).toBe(6000);
+  });
+});

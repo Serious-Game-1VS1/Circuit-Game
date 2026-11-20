@@ -17,6 +17,10 @@ export type Rect = [number, number, number, number, number];
 const METAL = 0xb8c4d6, SOMBRA = 0x7a879b, VISOR = PALETA.noche, CIAN = PALETA.cian, AMBAR = PALETA.ambar, NARANJA = 0xd9742b, OSCURO = 0xa5531a;
 const BLANCO = PALETA.marfil, AMARILLO = PALETA.ambarClaro, HUMO = PALETA.pizarra, GOTA = PALETA.cian, ROJO = PALETA.coral;
 export const CELDAS = 16;
+/** Notificación del Taller: ancho (90 % del lienzo de 360), y de la tarjeta bajo las pestañas. */
+const NOTIF_W = 324, NOTIF_Y = 130;
+/** Cuánto se queda visible una notificación: 2,5 s + 45 ms por letra, entre 4 y 6 s. */
+export const duracionNotif = (texto: string) => Math.min(6000, Math.max(4000, 2500 + texto.length * 45));
 
 /** Rectángulos de la cuadrícula 16x16 para una expresión (con `parpadeo`, los ojos se cierran). Función pura. */
 export function pixeles(e: Expresion, parpadeo = false): Rect[] {
@@ -86,6 +90,8 @@ export interface Chispa {
   callar(): void;
   /** ¿Tiene el bocadillo a la vista? (el Taller oculta entonces el globo del reto: un solo texto de guía). */
   hablando(): boolean;
+  /** Vuelve a mostrar el último mensaje temporal (Taller). */
+  reabrir(): void;
   /** Saltito de alegría. */
   animar(): void;
   destruir(): void;
@@ -120,19 +126,30 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
   if (reducido) clearInterval(ciclo);
   cont.once("destroy", limpiar);
 
-  const quitar = () => { globo?.destroy(); globo = null; };
-  return {
+  // Notificación del Taller (`blanco`): tarjeta que cae desde arriba, se recoge sola y se reabre al tocar a Chispa; sin `ms` queda fija (guía obligatoria).
+  let ultimo = "", vivo = false, fija = false;
+  const punto = s.add.graphics().setVisible(false);
+  punto.fillStyle(PALETA.noche).fillCircle(7 * k, -14 * k, 5).fillStyle(AMBAR).fillCircle(7 * k, -14 * k, 3.5);
+  cont.add(punto);
+  const quitar = (g = globo) => { if (g === globo) { globo = null; vivo = false; } if (g) { s.tweens?.killTweensOf(g); g.destroy(); } };
+  const retraer = () => {
+    const g = globo; if (!g?.active) return;
+    vivo = false; punto.setVisible(!!ultimo);
+    if (reducido || !g.getData("fuera")) return quitar(g);
+    s.tweens.add({ targets: g, y: g.getData("fuera"), alpha: 0, duration: 220, ease: "Cubic.In", onComplete: () => quitar(g) });
+    window.setTimeout(() => quitar(g), 500); // tiempo real: el reloj de Phaser se congela con la pestaña oculta
+  };
+  const chispa: Chispa = {
     cont,
     poner(e) { if (e !== expr) { expr = e; pintar(); } },
     decir(texto, ms, ancho) {
       quitar(); clearTimeout(tGlobo);
-      // Notificación (crítica 14): ficha compacta tipo chat, Chispa de avatar a la izquierda y el texto a la derecha; un solo estilo en el menú, la intro y el Taller.
-      const AV = 36, PAD = 8, tope = ancho ?? op.ancho ?? (op.blanco ? 190 : 270);
+      const nota = !!op.blanco;
+      // Ficha compacta tipo chat, Chispa de avatar a la izquierda y el texto a la derecha; un solo estilo en el menú, la intro y el Taller.
+      const AV = 36, PAD = 8, tope = nota ? NOTIF_W - AV - PAD * 3 - 4 : ancho ?? op.ancho ?? 270;
       const t = letras(s, 0, 0, texto, 2, PALETA.marfil).setMaxWidth(tope);
-      if (op.blanco && t.height > 54) t.setMaxWidth(270); // tres líneas o más: se ensancha para no tapar la nave ni las pestañas
-      const w = Math.ceil(t.width) + AV + PAD * 3 + 4, h = Math.max(AV + PAD * 2, Math.ceil(t.height) + PAD * 2);
-      const pie = -16 * k + 5; // antena de Chispa
-      const izq = Math.max(4 - cont.x, -22), arr = (op.blanco ? pie - 4 : -9 * k) - h;
+      const w = nota ? NOTIF_W : Math.ceil(t.width) + AV + PAD * 3 + 4, h = Math.max(AV + PAD * 2, Math.ceil(t.height) + PAD * 2);
+      const izq = nota ? (360 - NOTIF_W) / 2 - cont.x : Math.max(4 - cont.x, -22), arr = (nota ? NOTIF_Y - cont.y : -9 * k) - (nota ? 0 : h);
       const caja = s.add.graphics();
       caja.fillStyle(PALETA.noche, 0.94).fillRoundedRect(izq, arr, w, h, 10).lineStyle(1, 0x4a4d68, 1).strokeRoundedRect(izq + 0.5, arr + 0.5, w - 1, h - 1, 10);
       const ay = arr + (h - AV) / 2, ax = izq + PAD;
@@ -142,13 +159,27 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
         caja.fillStyle(c).fillRect(ax + 5 + (cx - 2) * 2, ay + 7 + cy * 2, Math.min(rw, 15 - cx) * 2, rh * 2);
       }
       t.setPosition(ax + AV + PAD, arr + (h - t.height) / 2);
-      globo = s.add.container(0, 0, [caja, t]);
-      cont.addAt(globo, 0);
-      if (ms) tGlobo = window.setTimeout(quitar, ms);
+      const g = globo = s.add.container(0, 0, [caja, t]);
+      cont.addAt(g, 0);
+      if (!nota) { if (ms) tGlobo = window.setTimeout(() => quitar(g), ms); return; }
+      vivo = true; fija = ms === undefined; punto.setVisible(false);
+      if (ms !== undefined) ultimo = texto; // la guía fija no se guarda: al terminar el tutorial no debe reaparecer
+      const hit = s.add.zone(izq, arr, w, h).setOrigin(0).setInteractive(); // tocar la tarjeta la recoge antes
+      hit.on("pointerdown", retraer); g.add(hit);
+      if (!reducido) {
+        const fuera = -(NOTIF_Y + h + 4); // fuera del lienzo por arriba
+        g.setData("fuera", fuera).setY(fuera).setAlpha(0);
+        s.tweens.add({ targets: g, y: 0, alpha: 1, duration: 280, ease: "Cubic.Out" });
+      }
+      if (ms !== undefined) tGlobo = window.setTimeout(retraer, duracionNotif(texto)); // aquí `ms` solo distingue temporal de fija
     },
-    callar() { quitar(); clearTimeout(tGlobo); },
-    hablando: () => !!globo?.active,
+    /** Vuelve a desplegar el último mensaje guardado (tocar a Chispa). */
+    reabrir() { if (ultimo) chispa.decir(ultimo, 1); },
+    callar() { quitar(); clearTimeout(tGlobo); punto.setVisible(!!op.blanco && !!ultimo); },
+    hablando: () => vivo || (!op.blanco && !!globo?.active),
     animar() { if (!reducido) { salto = 8; if (!cont.active) return; } },
     destruir() { limpiar(); cont.destroy(); },
   };
+  if (op.blanco) cont.setInteractive(new Phaser.Geom.Rectangle(-18, -26, 36, 36), Phaser.Geom.Rectangle.Contains).on("pointerdown", () => { if (!(vivo && fija)) chispa.reabrir(); });
+  return chispa;
 }

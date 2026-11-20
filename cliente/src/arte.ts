@@ -93,9 +93,34 @@ function texturasSuaves(s: Phaser.Scene) {
   }
 }
 
+/**
+ * Fondo del circuito (20-nov): una protoboard crema con rejilla de agujeros (paso de 8 px) y rieles rojo/azul, montada en un panel de compuerta metálico
+ * con tornillos y remaches (reparar un pod = abrir su panel de servicio). 360×152 px, 1 px de textura = 1 px de pantalla; el rótulo lo pone el Taller con la fuente.
+ */
+function texturaProtoboard(s: Phaser.Scene) {
+  if (s.textures.exists("protoboard")) return;
+  const t = s.textures.createCanvas("protoboard", 360, 152)!, c = t.getContext();
+  const r = (x: number, y: number, w: number, h: number, col: number) => { c.fillStyle = `#${col.toString(16).padStart(6, "0")}`; c.fillRect(x, y, w, h); };
+  const disco = (x: number, y: number, rad: number, col: number) => { c.fillStyle = `#${col.toString(16).padStart(6, "0")}`; c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill(); };
+  const X = 8, Y = 20, W = 344, H = 128; // la placa; alrededor, el marco metálico (arriba 20 px para el rótulo)
+  r(0, 0, 360, 152, 0x3a4264); r(0, 0, 360, 2, 0x5d6690); r(0, 0, 2, 152, 0x5d6690); r(0, 150, 360, 2, 0x232a45); r(358, 0, 2, 152, 0x232a45); // metal con bisel
+  for (let x = 28; x <= 332; x += 24) if (x < 84 || x > 276) { disco(x, 10, 2, 0x232a45); r(x - 1, 9, 1, 1, 0x7a84a8); } // remaches; el centro es del rótulo
+  r(X - 2, Y - 2, W + 4, H + 4, 0x232a45); r(X, Y, W, H, 0xe4d9be); // placa hundida
+  r(X, Y, W, 1, 0xf0e8d4); r(X, Y + H - 1, W, 1, 0xc9bd9f);
+  for (let y = Y + 12; y < Y + H - 8; y += 8) for (let x = X + 12; x < X + W - 8; x += 8) { r(x, y, 3, 3, 0xaa9f84); r(x, y, 2, 2, 0x8c8268); } // agujeros
+  for (let x = X + 12; x < X + W - 8; x += 40) r(x + 5, Y + 12, 1, H - 24, 0xd2c7a8); // separadores de bloques de 5 agujeros
+  r(X + 4, Y + 4, W - 8, 2, 0xe0705f); r(X + 4, Y + H - 6, W - 8, 2, 0x5c7fd0); // rieles: + rojo arriba, − azul abajo
+  r(X + 4, Y + 8, 2, H - 16, 0xe0705f); r(X + W - 6, Y + 8, 2, H - 16, 0x5c7fd0); // y a los lados
+  for (const [x, y, rad] of [[12, 10, 5], [348, 10, 5]] as const) { disco(x, y, rad, 0x232a45); disco(x, y, rad - 1, 0x9aa9bf); r(x - 3, y, 6, 1, 0x3a4264); r(x, y - 3, 1, 6, 0x3a4264); } // tornillos de cabeza en cruz
+  for (const x of [4, 356, 180]) disco(x, 148, 1.5, 0x232a45); // remaches abajo
+  t.refresh();
+  t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+
 /** Texturas de las piezas dibujadas por código (pixeles.ts: motor, interruptor, LED quemado, fusibles del nivel 2, batería de 3,7 V): se crean una vez, sin descarga, y valen en todas las escenas. */
 export function texturasCodigo(s: Phaser.Scene) {
   texturasSuaves(s);
+  texturaProtoboard(s);
   for (const [nombre, dibujar] of Object.entries(PIEZAS_CODIGO)) {
     if (s.textures.exists(nombre)) continue;
     const { w, h, px } = dibujar(), t = s.textures.createCanvas(nombre, w, h)!, ctx = t.getContext(), datos = ctx.createImageData(w, h);
@@ -194,8 +219,8 @@ export function fusibleGraf(s: Phaser.Scene, x: number, y: number, k: number, id
 
 /** Pinta un montaje (sprites, diodo y cables) centrado en (x, y); devuelve los objetos para meterlos en un contenedor. */
 export function pintarMontaje(s: Phaser.Scene, m: Montaje, x: number, y: number) {
-  const g = s.add.graphics().lineStyle(4, 0x8a94a6);
-  for (const [a, b, c, d] of m.cables) g.lineBetween(x + a, y + b, x + c, y + d);
+  const g = s.add.graphics();
+  for (const [ancho, color] of [[7, PALETA.noche], [4, 0x8a94a6]] as const) { g.lineStyle(ancho, color); for (const [a, b, c, d] of m.cables) g.lineBetween(x + a, y + b, x + c, y + d); } // con contorno: legible sobre la placa clara
   for (const [a, b] of m.puntos ?? []) g.fillStyle(0xe0a43c).fillCircle(x + a, y + b, 5);
   return [g, ...m.elementos.map((e) => (e.diodo ? diodo(s, x + e.x, y + e.y, e.k, e.giro) : e.bandas ? resistenciaBandas(s, x + e.x, y + e.y, e.k, e.bandas) : e.fusible ? fusibleGraf(s, x + e.x, y + e.y, e.k, e.fusible) : img(s, x + e.x, y + e.y, e.sprite!, e.k))),
     ...(m.textos ?? []).map((t) => letras(s, x + t.x, y + t.y, t.t, t.k ?? 2).setOrigin(0.5, 0))];
