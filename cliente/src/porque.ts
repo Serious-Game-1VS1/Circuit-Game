@@ -34,7 +34,7 @@ function razon(z: ZonaView, pieza: string | undefined): string {
   const c = z.circuito as Familia, v = z.volts;
   if (pieza && (c === "led" || c === "protegido")) {
     const caida = LED_VF + (c === "protegido" ? DIODO_V : 0);
-    return `(${num(v)} - ${num(caida)}) V / ${pieza} Ω = ${num(miliamperios(z, pieza))} mA: el LED pide de 10 a 20.`;
+    return `(${num(v)} - ${num(caida)}) V / ${pieza} Ω = ${num(((v - caida) / Number(pieza)) * 1000)} mA: el LED pide de 10 a 20.`;
   }
   if (pieza && c === "cabina") return `Con ${pieza} Ω cada LED recibe ${num(miliamperios(z, pieza))} mA, y pide de 10 a 20.`;
   if (pieza && c === "combinar") return `Así pasan ${num(miliamperios(z, pieza))} mA por el LED, que pide de 10 a 20.`;

@@ -53,7 +53,7 @@ export function spriteCarga(c: Circuito, nivel: number, fija?: string): string {
 /** Nivel 3: «Motor 1,8 A» = carga con arranque fuerte; «Consumo 0,9 A» = calefactor. */
 const esMotor = (fija?: string) => /^Motor /.test(fija ?? "");
 /** Rótulo bajo la carga: el dato fijo del árbitro («R1 470 Ω») o, en Turbina, «DIODO» (se dibuja con montajeCarga). */
-export const etiquetaCarga = (z: ZonaView) => z.fija ?? (z.circuito === "protegido" ? "DIODO" : "");
+export const etiquetaCarga = (z: ZonaView) => z.fija?.replace(/(\d)\.(\d)/g, "$1,$2") ?? (z.circuito === "protegido" ? "DIODO" : "");
 
 /**
  * Montaje de varias piezas, sin Phaser: coordenadas relativas al centro (px de pantalla).
@@ -173,6 +173,6 @@ export const spriteBateria = (volts: number) => BATERIA[volts] ?? "icono_bateria
 /** Tarjeta de quemado del kit; null = tarjeta genérica con texto e ícono de la carga quemada (luces, motor, el resto). */
 export function spriteTarjeta(c: Circuito, v: Vista | undefined, fija?: string): string | null {
   if (v?.cortocircuito) return "tarjeta_quemado_cortocircuito";
-  if (c === "led" || c === "cabina") return "tarjeta_quemado_led";
+  if (c === "led") return "tarjeta_quemado_led"; // su dibujo habla de UN LED: la cabina usa la tarjeta genérica
   return c === "fusible" || (c === "fusible3" && !esMotor(fija)) ? "tarjeta_quemado_calefactor" : null;
 }

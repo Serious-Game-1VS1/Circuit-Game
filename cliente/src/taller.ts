@@ -518,6 +518,7 @@ export class Taller extends Phaser.Scene {
     this.chispaHasta = Date.now() + duracionNotif(t);
     this.chispa.decir(t, 1);
   }
+  private brilloHasta = 0;
   private medirPieza(punto: string) {
     const z = this.zonaActual();
     if (!z || conPlaca(z.circuito) || !this.modo) return;
@@ -778,6 +779,8 @@ export class Taller extends Phaser.Scene {
       sonar("elegir");
       if (this.elegidas.get(this.clave()) !== jugada) this.limpiarMedida();
       this.elegidas.set(this.clave(), jugada);
+      if (this.brilloHasta > Date.now()) { this.chispa.callar(); this.chispaHasta = this.brilloHasta = 0; } // hablaba de la pieza anterior
+      this.avisoLocal = undefined;
       this.ensenarColores();
       if (hueco && this.tramos.delete(`${this.clave()}|t${hueco}`)) this.avisar("Repuesto puesto. Ahora pulsa CHECK."); // la marca era de la pieza vieja
       this.retiradas.delete(this.clave());
@@ -785,7 +788,7 @@ export class Taller extends Phaser.Scene {
       this.pintar(net.estado);
       if (this.tut?.activo) { // reto del tutorial: una pieza errada orienta; tras dos, Chispa dice cuál es
         const paso = actual(this.tut), fallos = this.fallosReto() + 1, pista = pistaReto(paso, o, this.zonaActual()?.circuito ?? "led", fallos);
-        if (pista) { this.reto = { paso: this.tut.i, fallos }; if (pista !== paso.ayuda) this.avisar(pista); this.pintarGuia(conPlaca(this.zonaActual()?.circuito ?? "led")); }
+        if (pista) { this.reto = { paso: this.tut.i, fallos }; if (pista !== paso.ayuda) this.avisoLocal = { texto: `${pista} Cambia la pieza.`, hasta: Date.now() + 9000 }; /* CHECK espera la correcta: se deja leer */ this.pintarGuia(conPlaca(this.zonaActual()?.circuito ?? "led")); }
       }
       return true;
     };
@@ -1006,7 +1009,7 @@ export class Taller extends Phaser.Scene {
       // en la placa el aviso cabe entre «Correcto» y Probar (44 px): 1-2 líneas a 16 px, 3 a 12 px
       this.avisoClave = clave;
       this.ui.aviso.setText(texto);
-      const tope = p3 ? (medirP3 ? 16 : 36) : placa ? 44 : 38; // sin placa: 2 líneas a 16 px (36) caben; antes 32 bajaba a 12 px el objetivo de 2 líneas // p3: 1 o 2 líneas de ~13,5 px
+      const tope = p3 ? (medirP3 ? 28 : 36) : placa ? 44 : 38; // sin placa: 2 líneas a 16 px (36) caben; antes 32 bajaba a 12 px el objetivo de 2 líneas // p3: 1 o 2 líneas de ~13,5 px
       for (const k of p3 ? [16, 13, 12, 11] : [16, 12, 11]) { this.ui.aviso.setFontSize(k); if (this.ui.aviso.height <= tope) break; }
       // placa experta: el aviso no puede pisar CHECK; si aun a 11 px no cabe, se recorta (el multímetro repite el veredicto)
       for (let t = texto; p3 && this.ui.aviso.height > tope && t.length > 12;) this.ui.aviso.setText((t = t.slice(0, -6).trimEnd()) + "…"); // sin placa: de y 286 a 318, sin rozar CHECK (316): 2 líneas a 16 px, 3-4 a 12 u 11 (mínimo legible)
@@ -1137,8 +1140,8 @@ export class Taller extends Phaser.Scene {
     if (elegida && hayLupa(pod.nivel, z.circuito, !!this.net.tutorial)) u.circuito.add(this.pintarLupa(Number(elegida), z.circuito === "protegido"));
     if (z.circuito === "divisor" && AJUSTES_GAVETA.ocultarValor) { // R1 (fija) y R2 (la puesta), cada una con sus colores
       const r1 = Number(/^R1 (\d+)/.exec(z.fija ?? "")?.[1]);
-      if (r1) u.circuito.add(this.miniResistencia(r1, 88, 146, "R1"));
-      if (elegida) u.circuito.add(this.miniResistencia(Number(elegida), 88, 163, "R2"));
+      if (r1) u.circuito.add(this.miniResistencia(r1, 88, 142, "R1"));
+      if (elegida) u.circuito.add(this.miniResistencia(Number(elegida), 88, 157, "R2"));
     }
     this.dibujarCables(z.circuito === "abierto" && elegida === "dejar" && !z.reparada, pb ? { cargas: n, puesta: !!elegida } : undefined);
     const diag = esDiagnostico(z.circuito), cad = z.circuito === "cadena" || diag; // Diagnóstico: misma fila de piezas que la cadena, sin repuestos
@@ -1325,7 +1328,7 @@ export class Taller extends Phaser.Scene {
       const h = hs[k - 1]!;
       c.add([this.add.rectangle(h.x, h.y, h.w - 4, h.h - 4, PALETA.coral, 0.45).setStrokeStyle(2, ALERTA), img(this, h.x, y + 44, "icono_no_pasa", 2).setOrigin(0.5),
         letras(this, 200, 140, `Repón la misma: ${textoPiezaCadena(cad[k - 1]!)}`, 1.5, ALERTA).setOrigin(0.5, 0)]);
-    } else if (this.muertaLocalizada()) c.add(letras(this, 200, 140, "Pieza dañada. Cámbiala por una igual.", 1.5, ALERTA).setOrigin(0.5, 0));
+    } else if (this.muertaLocalizada()) c.add(letras(this, 180, 140, "Pieza dañada. Cámbiala por una igual.", 1.5, ALERTA).setOrigin(0.5, 0));
     else c.add(letras(this, 200, 140, k ? "Repuesto puesto." : `Medidas: ${medidas}/${cad.length}`, 1.5, GRIS).setOrigin(0.5, 0));
   }
 
@@ -1392,7 +1395,7 @@ export class Taller extends Phaser.Scene {
     if (p.despachados > this.despachadosVistos && p.enojados > this.enojadosVistos) { // pod perdido por tiempo: sin puntos, sin récord y la racha se rompe
       this.enojadosVistos = p.enojados;
       const antes = this.podPrevio, sin = antes?.zonas.filter((z) => !z.reparada) ?? [];
-      if (sin.length && !this.tut?.activo) this.mostrarPista(sin.map((z) => `Se acabó el tiempo. En la zona ${nombreZona(antes!, z)}: ${solucion(z)}`), 0, false, "ASÍ SE RESOLVÍA", true);
+      if (sin.length && !this.tut?.activo) this.mostrarPista(sin.map((z) => `Se acabó el tiempo. En la zona ${nombreZona(antes!, z).replace("Diagnóst.", "Diagnóstico")}: ${solucion(z)}`), 0, false, "ASÍ SE RESOLVÍA", true);
       this.sucio = false;
       this.racha = rachaLlamas(this.racha, false);
     } else if (p.despachados > this.despachadosVistos) {
@@ -1676,8 +1679,9 @@ export class Taller extends Phaser.Scene {
     const partes: Phaser.GameObjects.GameObject[] = [this.add.rectangle(180, 121, 200, 3, 0xc9c9d4), this.add.rectangle(180, 121, 164, 28, 0xd9b27c).setStrokeStyle(2, OSCURO)];
     bs.forEach((b, i) => partes.push(this.add.rectangle(X[i]!, 121, 13, 28, b.hex).setStrokeStyle(1, OSCURO)));
     // Los colores también escritos (no depender solo de verlos); cifras y valor, no.
-    partes.push(this.add.rectangle(180, 145, 190, 13, 0xf0e8d4, 0.94), letras(this, 180, 145, bs.map((b) => b.nombre).join(" - "), 1, OSCURO).setOrigin(0.5));
-    return this.add.container(0, 0, partes);
+    const nombres = letras(this, 180, 145, leerColores(ohms).replace(/-/g, " - "), 1, OSCURO).setOrigin(0.5);
+    partes.push(this.add.rectangle(180, 145, nombres.width + 6, 13, 0xf0e8d4, 0.94), nombres);
+    return this.add.container(10, 0, partes); // el cable azul baja por x≈77
   }
   /** Resistencia pequeña con sus colores y sus nombres (diodo y divisor, donde no cabe la grande). */
   private miniResistencia(ohms: number, x: number, y: number, rotulo: string) {
@@ -1953,8 +1957,8 @@ export class Taller extends Phaser.Scene {
     if (f === "poco" && this.rachaAyuda.n === 1 && !this.ambarEnsenado && !this.net.enLinea && !this.net.tutorial && ["led", "cabina", "combinar", "protegido"].includes(z.circuito)) {
       this.ambarEnsenado = true;
       window.setTimeout(() => {
-        if (!this.chispa.cont.active || this.guiaP || this.tut?.activo || this.clave() !== clave) return;
-        this.chispa.decir("Brilla poco: pasa poca corriente. Prueba una resistencia más chica.", 6000); this.chispaHasta = Date.now() + 6000;
+        if (!this.chispa.cont.active || this.guiaP || this.tut?.activo || this.clave() !== clave || this.eleccion(z) !== this.probadas.get(clave)) return;
+        this.chispa.decir("Brilla poco: pasa poca corriente. Prueba una resistencia con menos ohmios.", 6000); this.chispaHasta = this.brilloHasta = Date.now() + 6000;
       }, 1500);
     }
     const pista = this.pistaDePlaca(z, this.rachaAyuda.n);
@@ -1994,9 +1998,9 @@ export class Taller extends Phaser.Scene {
     c.add([this.add.rectangle(cam.width / 2 - c.x, cam.height / 2 - c.y, cam.width, cam.height, OSCURO, 0.01).setInteractive().on("pointerdown", cerrar), // un toque en cualquier sitio la cierra
       this.add.rectangle(0, 30, 332, 292, OSCURO, 0.97).setStrokeStyle(2, PISTA),
       letras(this, 0, 66, "CÓMO LEERLA", 1.5, PISTA).setOrigin(0.5),
-      letras(this, 0, 77, "La banda dorada va a la derecha.\nDe izquierda: cifra, cifra, ceros.\nEj.: amarillo-violeta-marrón es\n4, 7 y un cero: 470 Ω", 1, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(316),
+      letras(this, 0, 77, "Dorada a la derecha. De izquierda\na derecha: cifra, cifra, ceros.\nEj.: naranja-blanco-marrón es\n3, 9 y un cero: 390 Ω", 1, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(316),
       letras(this, 0, -104, "CÓDIGO DE COLORES", 2, PISTA).setOrigin(0.5),
-      letras(this, 0, -90, "Bandas 1 y 2: cifra · banda 3: ×", 1, GRIS).setOrigin(0.5)]);
+      letras(this, 0, -90, "Bandas 1-2: cifra · 3: ×100 es 00", 1, GRIS).setOrigin(0.5)]);
     COLORES.forEach((col, i) => {
       const x = i % 2 ? 80 : -80, y = -66 + Math.floor(i / 2) * 25, claro = ["amarillo", "blanco", "naranja", "verde", "gris"].includes(col.nombre), tinta = claro ? OSCURO : PALETA.marfil;
       c.add([this.add.rectangle(x, y, 152, 22, col.hex).setStrokeStyle(2, PALETA.pizarra),
@@ -2037,7 +2041,7 @@ export class Taller extends Phaser.Scene {
     const ayudas = pl ? (insistio ? [...(mia ? [mia] : []), idea, CAMINO[pl]] : [primera, idea])
       : z.circuito === "cadena" || esDiagnostico(z.circuito) ? [sig.texto, explicaNovato(z.circuito, null)]
         : [...(sig.texto ? [sig.texto] : []), explicaNovato(z.circuito, null), ...base.map((x) => x.replace(/^Pista: /, ""))];
-    const pod = this.net.estado.pod, faltanZ = pod?.zonas.filter((x) => !x.reparada).length ?? 0, donde = pod && pod.zonas.length > 1 ? `${faltanZ > 1 ? `Quedan ${faltanZ} zonas.` : "Es la última zona."} Estás en la zona ${nombreZona(pod, z)}.\n` : "";
+    const pod = this.net.estado.pod, faltanZ = pod?.zonas.filter((x) => !x.reparada).length ?? 0, donde = pod && pod.zonas.length > 1 ? `${faltanZ > 1 ? `Quedan ${faltanZ} zonas.` : "Es la última zona."} Estás en la zona ${nombreZona(pod, z).replace("Diagnóst.", "Diagnóstico")}.\n` : "";
     const lista = sinPista(this.net.estado, ahoraJuego()) ? ["Sabotaje: ahora mismo no hay pista."] : [donde + ayudas[0]!, ...ayudas.slice(1)];
     this.pistasPedidas.set(clave, n + 1);
     this.flechaPista = sinPista(this.net.estado, ahoraJuego()) ? undefined : { clave, obj: sig.obj, cont: !!sig.cont, pieza: sig.pieza, hasta: Date.now() + 12000, paso: insistio };

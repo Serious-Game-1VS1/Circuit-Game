@@ -308,7 +308,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   let sel: Nivel = 1, pf = cargarPerfil(alias() || "Aprendiz");
   const quien = () => alias() || "Aprendiz";
   const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
-  const aprender = panel(60, 470, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
+  // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
+  const conTest = import.meta.env.DEV;
+  const aprender = panel(60, conTest ? 470 : 416, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
   aprender.add(boton(W / 2, 136, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
 
   // Tutoriales: 2 columnas x 3 filas (6 tutoriales, 26-nov; cada uno encadena sus partes) y debajo la tabla de colores.
@@ -362,8 +364,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
   aprender.add(boton(W / 2, 358, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
-  aprender.add(boton(W / 2, 424, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
-  aprender.add(boton(W / 2, 484, 296, 48, "VOLVER", false, () => abrir(null)));
+  if (conTest) aprender.add(boton(W / 2, 424, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
+  aprender.add(boton(W / 2, conTest ? 484 : 434, 296, 48, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
   function refrescar() {

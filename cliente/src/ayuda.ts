@@ -70,7 +70,7 @@ export function explicaNovato(c: Circuito, f: Fallo | null): string {
   if (c === "led" || c === "cabina" || c === "protegido")
     return f === "poco" ? "Al LED le llega muy poca energía: la resistencia frena demasiado. Prueba una con menos ohmios (Ω)."
       : f === "demasiado" || f === "quema" ? "Al LED le llega demasiada energía: la resistencia frena muy poco. Prueba una con más ohmios (Ω)."
-      : "La resistencia frena la energía para que el LED no se queme. Se mide en Ω (ohmios): con un número grande el LED casi no alumbra; con uno pequeño se quema.";
+      : "La resistencia frena la energía para que el LED no se queme. Se mide en Ω (ohmios): con muchos ohmios el LED casi no alumbra; con pocos se quema.";
   if (c === "divisor") return f === "poco" ? "Llega poca tensión. Prueba otra R2 más grande." : f ? "Llega demasiada tensión. Prueba otra R2 más pequeña." : "La meta: que salgan entre 4 y 5 V. Las dos resistencias se reparten la batería. Arrastra la R2.";
   if (c === "combinar") return "En fila (serie) los ohmios se suman. Lado a lado (paralelo) quedan menos. Elige la forma de unirlas.";
   if (c === "fusible" || c === "fusible3")

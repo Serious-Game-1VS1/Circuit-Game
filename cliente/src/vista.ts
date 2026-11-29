@@ -132,7 +132,7 @@ export function rotuloConsumo(z: ZonaView): string {
   const a = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
   if (z.circuito === "fusible") return `Normal ${a(z.volts / (HEATER_OHMS.normal + R_INTERNA))} A · Falla ${a(z.volts / (HEATER_OHMS.falla + R_INTERNA))} A`;
   const m = z.circuito === "fusible3" ? /^(Consumo|Motor) ([\d,.]+) A$/.exec(z.fija ?? "") : null; // «Motor» se mantiene: pide fusible lento (T)
-  return m ? `${m[1] === "Motor" ? "Motor" : "Normal"} ${m[2]} A · Falla ${a(1.3 * Number(m[2]!.replace(",", ".")))} A` : "";
+  return m ? `${m[1] === "Motor" ? "Motor" : "Normal"} ${m[2]!.replace(".", ",")} A · Falla ${a(1.3 * Number(m[2]!.replace(",", ".")))} A` : "";
 }
 
 const CARGA: Record<Familia, { poco: string; demasiado: string; quema: string }> = {

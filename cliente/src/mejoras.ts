@@ -10,7 +10,7 @@ import { LIMPIOS_POR_PODER } from "../../spike/src/protocol";
 import { MEDIR_MS } from "./multimetro";
 
 export const MEJORAS = {
-  enfriamiento: { nombre: "Enfriamiento corto", texto: "Si fallas, esperas la mitad.", tag: "ESPERA" },
+  enfriamiento: { nombre: "Enfriamiento corto", texto: "Media espera al fallar.", tag: "ESPERA" },
   multimetro: { nombre: "Multímetro rápido", texto: "Medir tarda la mitad.", tag: "MEDIR" },
   escudo: { nombre: "Escudo", texto: "Evita que se queme 1 pieza.", tag: "ESCUDO" },
   doble: { nombre: "Doble puntos", texto: "El próximo pod vale x2.", tag: "X2" },
