@@ -80,7 +80,7 @@ const POD_X = -12, POD_Y = 130 - SUBE_POD, BAHIA_Y = 294 - SUBE;
 /** Panel de juego: alto del fondo, aviso (sin placa) y CHECK; el aire ganado arriba se reparte entre circuito, gaveta, multímetro y CHECK. */
 const PANEL_H = 420, AVISO_Y = 328, CHECK_Y = 388;
 /** 26-nov: la ayuda («PISTA») va junto a CHECK, donde está el pulgar. */
-const CHECK_X = 234, CHECK_W = 236, PISTA_X = 58;
+const CHECK_X = 234, CHECK_W = 236, PISTA_X = 44, TABLA_X = 124;
 /** Placa con cables (Tablero): baja con todo lo suyo (gaveta, multímetro, aviso) para no pisar la plataforma de la bahía, que ahora queda más arriba. */
 const PLACA_DY = 48;
 /** Placa experta: sus pestañas (y -30) bajan para no quedar bajo la leyenda de la bahía; su gaveta, multímetro y aviso bajan igual. */
@@ -514,7 +514,7 @@ export class Taller extends Phaser.Scene {
     const z = this.zonaActual();
     if (!z || !AJUSTES_GAVETA.ocultarValor || !esResistencia(z.circuito) || this.tut?.activo || this.guiaP) return;
     try { if (localStorage.getItem("cs.colores")) return; localStorage.setItem("cs.colores", "1"); } catch { return; }
-    const t = "Como en la vida real, no trae número: lee sus colores con la TABLA (botón junto a PISTA).";
+    const t = "Como en la vida real, no trae número: tienes que leer sus colores con el botón TABLA.";
     this.chispaHasta = Date.now() + duracionNotif(t);
     this.chispa.decir(t, 1);
   }
@@ -898,7 +898,7 @@ export class Taller extends Phaser.Scene {
     // Phaser reusa la escena: sin esto, la pieza del pod 1 del tutorial salía ya elegida en el pod 1 de la práctica.
     this.previas.clear(); this.modo = null; this.sel = null; this.limpiarMedida(); // la escena se reusa: el modo del multímetro de la partida anterior no pasa a la nueva
     this.retiradas.clear(); this.zona = 0; this.chispaHasta = 0; this.retoClave = ""; this.sacudida = undefined; // la escena se reusa: nada de la partida abandonada
-    this.elegidas.clear(); this.probadas.clear(); this.tramos.clear(); this.lecturasDiag.clear(); this.medidasDiag.clear(); this.restantesDiag.clear(); this.malas.clear(); this.cables.clear(); this.puestas.clear(); this.montajes.clear();
+    this.elegidas.clear(); this.probadas.clear(); this.tramos.clear(); this.lecturasDiag.clear(); this.medidasDiag.clear(); this.restantesDiag.clear(); this.malas.clear(); this.tablaUsada = false; this.cables.clear(); this.puestas.clear(); this.montajes.clear();
     this.guiaClave = ""; this.avisoClave = ""; this.aparecio = "";
     this.ecoVisto = net.estado.eco?.n ?? 0; this.fusibleVisto.clear(); this.fusibleAnim = undefined;
     this.humoToques = 0; this.humoLimpio = 0; this.humoVisto = 0; this.sinPistaVisto = false;
@@ -1002,7 +1002,7 @@ export class Taller extends Phaser.Scene {
     if (habla && Date.now() >= this.porqueHasta && (cartel || (p.aviso === AVISO_ENOJADO && !this.tut?.activo && !this.guiaP))) this.chispa.callar(); // el porqué de lo reparado se deja leer // su globo tapaba el cartel
     const texto = this.acabo(p) ? "" : (local ?? (corto && textoCorto(corto, z!.circuito, cargasPuestas(this.puestasZona()))) ?? medidor ?? (pista && PISTA_DEMO[pista]) ?? (z && this.rancio(z) ? null : this.sinRespuesta(z, enCartel ? null : avisoVivo(p, juego))) ?? (rivalFuera ? "Rival sin conexión" : null) ?? (despachable(p) || z?.reparada ? "¡Reparado!"
       : z!.circuito === "placa3" && z!.enunciado ? `${this.cuantas(p)}Meta: ${z!.enunciado}.` // el objetivo de la placa siempre a la vista, también con Chispa hablando
-      : habla ? "" : this.piezaEquivocada() ? "Esa pieza no va en este paso. Arrastra otra." : z!.circuito === "divisor" ? (this.eleccion(z!) ? "Meta: 4 a 5 V. Pulsa CHECK" : "Meta: 4 a 5 V. Arrastra la R2") : esPerilla(z!.circuito) ? TEXTO_PERILLA : placa && falta === "colocar" ? faltaColocar(this.puestasZona(), z!.circuito)! : placa && falta ? ayudaCables(z!.circuito) : `${this.tut?.activo ? "" : `${textoObjetivo(p, sinPista(p, ahora))}. `}${placa ? "Pulsa CHECK para probar" : esDiagnostico(z!.circuito) ? (sinMedidas ? TM.sinMedidas : this.eleccion(z!) ? "Pulsa MARCAR o mide otra pieza" : "Mide y toca la pieza dañada") : this.eleccion(z!) ? "Pulsa CHECK para probarla" : z!.circuito === "cadena" ? (this.muertaLocalizada() ? "Arrastra un repuesto al hueco rojo" : "Mide con CONTINUIDAD") : `Arrastra ${["led", "cabina", "protegido", "divisor"].includes(z!.circuito) ? "una resistencia" : "una pieza"} al hueco`}`)) as string;
+      : habla ? "" : this.piezaEquivocada() ? "Esa pieza no va en este paso. Arrastra otra." : z!.circuito === "divisor" ? (this.eleccion(z!) ? "Meta: 4 a 5 V. Pulsa CHECK" : AJUSTES_GAVETA.ocultarValor ? "Meta: 4 a 5 V. Mira la TABLA de colores y arrastra la R2" : "Meta: 4 a 5 V. Arrastra la R2") : !this.tut?.activo && AJUSTES_GAVETA.ocultarValor && esResistencia(z!.circuito) && !this.eleccion(z!) ? "Usa la TABLA de colores para leerlas y arrastra una al hueco" : esPerilla(z!.circuito) ? TEXTO_PERILLA : placa && falta === "colocar" ? faltaColocar(this.puestasZona(), z!.circuito)! : placa && falta ? ayudaCables(z!.circuito) : `${this.tut?.activo ? "" : `${textoObjetivo(p, sinPista(p, ahora))}. `}${placa ? "Pulsa CHECK para probar" : esDiagnostico(z!.circuito) ? (sinMedidas ? TM.sinMedidas : this.eleccion(z!) ? "Pulsa MARCAR o mide otra pieza" : "Mide y toca la pieza dañada") : this.eleccion(z!) ? "Pulsa CHECK para probarla" : z!.circuito === "cadena" ? (this.muertaLocalizada() ? "Arrastra un repuesto al hueco rojo" : "Mide con CONTINUIDAD") : `Arrastra ${["led", "cabina", "protegido", "divisor"].includes(z!.circuito) ? "una resistencia" : "una pieza"} al hueco`}`)) as string;
     const p3 = z?.circuito === "placa3", medirP3 = p3 && this.ui.fila.visible;
     const clave = `${placa}|${p3}|${medirP3}|${texto}`;
     if (clave !== this.avisoClave) {
@@ -1982,12 +1982,17 @@ export class Taller extends Phaser.Scene {
   /** Tabla de colores (26-nov, opción A): botón entre PISTA y CHECK; abre la tabla sobre la nave para que la fila de resistencias siga a la vista. */
   private tablaB!: Phaser.GameObjects.Container;
   private tablaC?: Phaser.GameObjects.Container;
+  private tablaAro!: Phaser.GameObjects.Graphics;
+  private tablaUsada = false;
+  /** El botón se encoge al tocarlo: se nota que respondió. */
+  private pulsado(b: Phaser.GameObjects.Container) { if (!REDUCIDO) this.tweens.add({ targets: b, scale: 0.88, duration: 90, yoyo: true }); }
   private checkGeo(): [number, number] { return this.tablaB?.visible ? [262, 180] : [CHECK_X, CHECK_W]; }
   private crearBotonTabla(panel: Bloque) {
-    const g = this.add.graphics().fillStyle(PALETA.cian).fillRoundedRect(-24, -20, 48, 40, 8).lineStyle(2, OSCURO).strokeRoundedRect(-24, -20, 48, 40, 8);
-    g.fillStyle(0xd9b27c).fillRoundedRect(-14, -6, 28, 12, 4).lineStyle(1.5, OSCURO).strokeRoundedRect(-14, -6, 28, 12, 4); // resistencia con 3 bandas
-    [0xf2d03a, 0x8a4fd0, 0x8a5a2b].forEach((c, i) => g.fillStyle(c).fillRect(-9 + i * 6, -6, 3, 12));
-    this.tablaB = this.add.container(panel.x + 140, panel.y + CHECK_Y, [g, toque(this, 0, 0, 52, 48, () => this.abrirTabla())]).setVisible(false).setDepth(this.net.tutorial ? 893 : 30); // fuera del panel: en un tutorial va sobre el velo, como PISTA
+    const g = this.add.graphics().fillStyle(PALETA.cian).fillRoundedRect(-30, -22, 60, 44, 8).lineStyle(2, OSCURO).strokeRoundedRect(-30, -22, 60, 44, 8);
+    g.fillStyle(0xd9b27c).fillRoundedRect(-14, -15, 28, 12, 4).lineStyle(1.5, OSCURO).strokeRoundedRect(-14, -15, 28, 12, 4); // resistencia con 3 bandas
+    [0xf2d03a, 0x8a4fd0, 0x8a5a2b].forEach((c, i) => g.fillStyle(c).fillRect(-9 + i * 6, -15, 3, 12));
+    this.tablaAro = this.add.graphics().lineStyle(3, PISTA).strokeRoundedRect(-34, -26, 68, 52, 10).setVisible(false);
+    this.tablaB = this.add.container(panel.x + TABLA_X, panel.y + CHECK_Y, [this.tablaAro, g, letras(this, 0, 11, "TABLA", 1.5, OSCURO).setOrigin(0.5), toque(this, 0, 0, 60, 48, () => { this.pulsado(this.tablaB); this.tablaUsada = true; this.abrirTabla(); })]).setVisible(false).setDepth(this.net.tutorial ? 893 : 30); // fuera del panel: en un tutorial va sobre el velo, como PISTA
   }
   private abrirTabla() {
     const MULT = ["1", "10", "100", "1k", "10k", "100k", "1M", "10M", "100M", "1G"]; // la 3.ª banda multiplica (cuántos ceros)
@@ -2013,9 +2018,15 @@ export class Taller extends Phaser.Scene {
   private pistaB!: Phaser.GameObjects.Container;
   private falloZona = new Map<string, Fallo>();
   private pistasPedidas = new Map<string, number>();
+  private focoLuz!: Phaser.GameObjects.Graphics;
   private crearBotonPista() {
-    const fondo = this.add.graphics().fillStyle(PISTA).fillRoundedRect(-50, -20, 100, 40, 8).lineStyle(2, OSCURO).strokeRoundedRect(-50, -20, 100, 40, 8);
-    this.pistaB = this.add.container(0, 0, [fondo, letras(this, 0, 0, "PISTA", 2, OSCURO).setOrigin(0.5), toque(this, 0, 0, 100, 48, () => this.pedirPista())]).setVisible(false);
+    const fondo = this.add.graphics().fillStyle(PISTA).fillRoundedRect(-30, -22, 60, 44, 8).lineStyle(2, OSCURO).strokeRoundedRect(-30, -22, 60, 44, 8);
+    fondo.fillStyle(0xfff6c2).fillCircle(0, -10, 8).lineStyle(2, OSCURO).strokeCircle(0, -10, 8); // el foco
+    fondo.fillStyle(0x8a93a8).fillRect(-4, -3, 8, 5).strokeRect(-4, -3, 8, 5);
+    this.focoLuz = this.add.graphics().lineStyle(2.5, OSCURO);
+    for (const [x1, y1, x2, y2] of [[-19, -10, -13, -10], [13, -10, 19, -10], [-15, -19, -11, -15], [11, -15, 15, -19]] as const) this.focoLuz.lineBetween(x1, y1, x2, y2);
+    this.focoLuz.setVisible(false);
+    this.pistaB = this.add.container(0, 0, [fondo, this.focoLuz, letras(this, 0, 11, "PISTA", 1.5, OSCURO).setOrigin(0.5), toque(this, 0, 0, 60, 48, () => { this.pulsado(this.pistaB); this.pedirPista(); })]).setVisible(false);
   }
   /** En todos los modos (en el 1v1 los dos tienen el mismo botón). En un tutorial va sobre el velo para poder tocarlo. */
   private pintarBotonPista() {
@@ -2024,6 +2035,10 @@ export class Taller extends Phaser.Scene {
     // Junto a CHECK (baja lo mismo que él en las placas); la perilla no tiene CHECK y su texto va justo encima.
     const y = z && esPerilla(z.circuito) ? 403 : z && (conPlaca(z.circuito) || z.circuito === "placa3") ? CHECK_Y + 10 : CHECK_Y;
     this.pistaB.setPosition(this.ui.panel.x + PISTA_X, this.ui.panel.y + y);
+    // Rayos del foco: tras un fallo sin pista pedida. Aro de la tabla: la resistencia no trae número y aún no la ha abierto.
+    const latido = REDUCIDO ? 1 : 0.35 + 0.65 * Math.abs(Math.sin(Date.now() / 350)), clave = this.clave();
+    this.focoLuz.setVisible(this.falloZona.has(clave) && !this.pistasPedidas.has(clave)).setAlpha(latido);
+    this.tablaAro.setVisible(!this.tablaUsada && !!z && AJUSTES_GAVETA.ocultarValor && esResistencia(z.circuito)).setAlpha(latido);
   }
   private pedirPista() {
     const z = this.zonaActual();

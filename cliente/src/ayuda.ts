@@ -52,7 +52,7 @@ export function pistaHerramienta(c: Circuito): { texto: string; obj: Objetivo; c
   if (c === "diagnostico") return { texto: "Usa el multímetro antes de marcar.", obj: "tension", cont: false };
   if (c === "abierto") return { texto: "Busca el corte con continuidad.", obj: "tension", cont: true };
   if (esFusible(c)) return { texto: "Compara el consumo con el fusible.", obj: "circuito", cont: false }; // el rótulo Normal/Falla está en el circuito
-  return { texto: "La tabla de colores (botón junto a PISTA) dice cuánto frena cada resistencia.", obj: "tension", cont: false };
+  return { texto: "El botón TABLA dice cuánto frena cada resistencia según sus colores.", obj: "tension", cont: false };
 }
 
 export type Ayuda = { nivel: 2; texto: string } | { nivel: 4; texto: string; obj: Objetivo; cont: boolean };
@@ -149,5 +149,6 @@ export function siguientePaso(c: Circuito, j: Jugada): Siguiente {
     if (c === "fusible3" && (alta || baja)) return otra(baja ? "Tu fusible se fundió sin falla: es muy fino o muy rápido. Arrastra otro." : "Tu fusible no cortó la falla. Arrastra uno que corte antes.");
     return otra("Esa opción no funcionó. Arrastra otra de las de abajo.");
   }
+  if (j.ocultar && (c === "led" || c === "cabina" || c === "protegido" || c === "divisor")) return { obj: "gaveta", texto: "Tienes que usar la TABLA de colores: lee las de abajo y arrastra una hasta el hueco rojo. Después pulsa CHECK." };
   return { obj: "gaveta", texto: "Arrastra una pieza de las de abajo hasta el hueco rojo. Después pulsa CHECK." };
 }
