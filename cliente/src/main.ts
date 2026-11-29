@@ -14,6 +14,7 @@ import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, mejorNave, regis
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { MEJORAS } from "./mejoras";
 import { repasar } from "./dominio";
+import { CONCEPTO } from "./podio";
 import { menu } from "./inicio";
 import { Intro } from "./intro";
 import { MAX_LLAMAS } from "./progreso";
@@ -75,7 +76,7 @@ class Sala extends Base {
     // Tarjeta con el código grande para pasárselo a un amigo (copiar / compartir; el enlace lleva solo ?sala=).
     marco(this, W / 2, 96, "panel_oscuro", 328, 104, 2);
     letras(this, W / 2, 50, "Código para tu amigo", 1.5, PALETA.niebla).setOrigin(0.5, 0);
-    letras(this, W / 2, 66, net.codigo, 4, PALETA.ambar).setOrigin(0.5, 0);
+    this.add.text(W / 2, 62, net.codigo, { fontFamily: "Consolas, 'Courier New', monospace", fontStyle: "bold", fontSize: "36px", color: CSS.ambar }).setOrigin(0.5, 0); // letra del sistema: la pixel confundía Z/2, 0/D y 8/B
     const compartible = typeof navigator !== "undefined" && typeof navigator.share === "function";
     const btn = (x: number, w: number, t: string, primario: boolean, fn: (l: ReturnType<typeof letras>) => void) => {
       marco(this, x, 122, primario ? "boton_primario" : "boton_secundario", w, 36, 4);
@@ -104,6 +105,7 @@ class Sala extends Base {
     this.fondoListo = marco(this, W / 2, 520, "boton_primario", W - 32, 52);
     this.listo = boton(this, W / 2, 520, "Listo", W - 32, "rgba(0,0,0,0)", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive(); this.pintarListo(false); });
     this.pintarListo(true);
+    letras(this, W / 2, 436, "Repara sin fallar: ganas un poder\ny tu rival recibe una traba.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign();
     this.version = this.add.text(W / 2, 550, "", { fontFamily: FUENTE_UI, fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
     marco(this, W / 2, 594, "boton_secundario", W - 32, 52);
     boton(this, W / 2, 594, "Salir", W - 32, "rgba(0,0,0,0)", () => void net.salir());
@@ -117,7 +119,7 @@ class Sala extends Base {
   pintar(p: Pantalla) {
     const yoJ = p.jugadores.find((j) => j.station === p.station), rivalJ = p.jugadores.find((j) => j.station !== p.station);
     const fila = (i: number, j?: { alias: string; ready: boolean }) => {
-      this.lista[i]!.setText(j ? `${j.alias}  ${j.ready ? "LISTO" : "..."}` : "Esperando...").setTint(j?.ready ? PALETA.salvia : PALETA.marfil);
+      this.lista[i]!.setText(j ? `${j.alias}  ${j.ready ? "LISTO" : "..."}` : "Esperando (máx. 2 min)").setTint(j?.ready ? PALETA.salvia : PALETA.marfil);
       (this.lista[i]!.getData("nave") as Phaser.GameObjects.Image).setAlpha(j ? 1 : 0.35);
     };
     fila(0, yoJ); fila(1, rivalJ);
@@ -191,7 +193,7 @@ net.onCambio = (p) => {
       const perfil = total?.perfil ?? oleada?.perfil ?? aplicado.perfil;
       guardarPerfil(perfil);
       const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: mejorNave(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: net.usadas.map((m) => MEJORAS[m].tag).join(" ") };
-      const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos, repasar: repasar(net.dominio) } }) };
+      const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos, repasar: [...new Set([...repasar(net.dominio), ...net.sinTiempo.map((x) => CONCEPTO[x.circuito])])] } }) };
       guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel, oleadas: anterior.oleadas } : undefined, fantasma ?? undefined);
     }
   }

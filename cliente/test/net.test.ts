@@ -187,7 +187,7 @@ describe("cliente conectado al árbitro", () => {
       }
       reparar(ana);
     }
-    expect([...vistos].sort()).toEqual(expect.arrayContaining(["perilla", "cadena", "led", "luces"]));
+    expect([...vistos].sort()).toEqual(expect.arrayContaining(["perilla", "cadena", "led", "placa3"])); // luces e interruptor: gabinetes de la placa (26-nov)
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
   });
 
@@ -199,7 +199,7 @@ describe("cliente conectado al árbitro", () => {
       const zs = ana.estado.pod!.zonas;
       if (i === 0) expect(zs.map((z) => z.circuito)).toEqual(["led"]);
       else if (i === 2) expect(zs.map((z) => z.circuito)).toEqual(["perilla"]);
-      else expect(zs.every((z) => conPlaca(z.circuito) && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true);
+      else expect(zs.every((z) => z.circuito === "placa3" && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true); // gabinetes de la Placa libre
       reparar(ana);
     }
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");

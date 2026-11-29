@@ -115,6 +115,8 @@ export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "
   enunciado?: string;
   /** Diagnóstico: medidas del multímetro que quedan en esta zona (de 3; se repone al despachar el pod). */
   medidasRestantes?: number;
+  /** Diagnóstico en dos ramas (Averías, etapa 2): primera pieza (1..n) de la rama de abajo; las anteriores van en la de arriba. */
+  rama?: number;
   /** Diagnóstico, solo con `reparada`: qué tenía la pieza que marcó bien (abierta, en corto o con otro valor). */
   averia?: "abierto" | "corto" | "valor" }
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
@@ -144,7 +146,7 @@ export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración tot
 export interface Result { t: "result"; seq: number; t0: number; zona: number; veredicto: Verdict; waitMs: number; despachados: number; pod: PodView; escudo?: boolean; hayMas?: boolean;
   /** Racha tras este intento (0-3). `bono`: «listo» al ganarlo, «usado» cuando el fallo lo consumió (waitMs ya viene reducido), «perdido» si una quemada lo borró. */ racha?: number; bono?: "listo" | "usado" | "perdido"; /** Pods limpios seguidos (0-3) tras este intento: un fallo lo pone en 0. */ limpios?: number }
 /** Despacho aceptado: `despachados` ya incluye este pod y `pod` es el siguiente. */
-export interface Dispatched { t: "despachado"; seq: number; t0: number; despachados: number; pod: PodView; limpios?: number; /** Sabotaje que ganaste con este despacho y ya se aplicó al rival. */ enviado?: TipoSabotaje; /** El tiempo del pod se agotó: el pod se fue enojado (perdido) y `pod` es el siguiente; `seq` y `t0` valen 0. */ enojado?: boolean }
+export interface Dispatched { t: "despachado"; seq: number; t0: number; despachados: number; pod: PodView; limpios?: number; /** Límite del pod nuevo (ms; aditivo): con zonas de placa es mayor. */ podLimiteMs?: number; /** Sabotaje que ganaste con este despacho y ya se aplicó al rival. */ enviado?: TipoSabotaje; /** El tiempo del pod se agotó: el pod se fue enojado (perdido) y `pod` es el siguiente; `seq` y `t0` valen 0. */ enojado?: boolean }
 export interface Reject { t: "reject"; seq: number; t0: number; reason: string; waitMs: number;
   /** Aditivo y opcional: causa concreta en español, pensada para mostrarse al estudiante. `reason` no cambia; los clientes viejos lo ignoran. */ detalle?: string }
 export type Tramo = "nada" | "parte" | "toda";

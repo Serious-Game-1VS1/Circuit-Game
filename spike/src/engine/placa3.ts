@@ -16,7 +16,7 @@
  * capacitor = circuito abierto (CC estacionaria), LED dañado si soporta > 5 V en inversa; para eso, solo al probar la batería invertida,
  * cada LED fuga 1 MΩ y cada diodo 100 MΩ (el diodo en serie se queda casi toda la tensión inversa).
  */
-import { classify, solve, type Part, type SolveResult } from "./circuit.js";
+import { classify, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
 import type { Verdict } from "../protocol.js";
 
 export const FILAS = 4, COLUMNAS = 10, MITAD = 5, RIEL = 8;
@@ -25,13 +25,15 @@ export type Hoyo = string;
 export interface Puesta { id: string; f: number; c: number; g: boolean }
 export interface Montaje3 { piezas: Puesta[]; cables: [Hoyo, Hoyo][] }
 
-/** Catálogo: «tipo:valor:n». R = resistencia (Ω), L = LED (color), D = diodo, S = interruptor («int») o pulsador («pul»), C = capacitor. */
+/** Catálogo: «tipo:valor:n». R = resistencia (Ω), L = LED (color), D = diodo, S = interruptor («int») o pulsador («pul»), C = capacitor,
+ * F = foco, M = motor, U = fusible (amperios). Los tres últimos son de la Placa libre (26-nov): gabinetes Luces, Motor y Protección. */
 export const VALORES_R = [100, 150, 220, 330, 470, 560, 680, 1000, 1500, 2200] as const;
 export const CATALOGO: readonly string[] = [
   ...VALORES_R.flatMap((v) => [1, 2].map((n) => `R:${v}:${n}`)),
   "L:rojo:1", "L:rojo:2", "L:verde:1", "L:amarillo:1", "D:1N4007:1", "S:int:1", "S:pul:1", "C:100uF:1",
+  "F:foco:1", "F:foco:2", "M:motor:1", "U:0.5:1", "U:0.1:1",
 ];
-export const tipoDe = (id: string) => id[0] as "R" | "L" | "D" | "S" | "C";
+export const tipoDe = (id: string) => id[0] as "R" | "L" | "D" | "S" | "C" | "F" | "M" | "U";
 export const valorDe = (id: string) => id.split(":")[1]!;
 export const polar = (id: string) => tipoDe(id) === "L" || tipoDe(id) === "D";
 
@@ -52,7 +54,7 @@ export const patas = (p: Puesta): [Hoyo, Hoyo] => {
 export const codificar = (m: Montaje3) =>
   `${m.piezas.map((p) => `${p.id}@${p.f},${p.c}${p.g ? "^" : ""}`).join(";")}|${m.cables.map(([a, b]) => `${a}>${b}`).join(";")}`;
 
-const RE_PIEZA = /^([RLDSC]:[\w.]+:\d)@([0-2]),([0-9])(\^?)$/;
+const RE_PIEZA = /^([RLDSCFMU]:[\w.]+:\d)@([0-2]),([0-9])(\^?)$/;
 const MAX_JUGADA = 2000, MAX_CABLES = 24;
 /** Jugada del cliente → montaje; null si no es válida (formato, piezas fuera de la gaveta, repetidas, agujeros ocupados dos veces). */
 export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 | null {
@@ -76,14 +78,17 @@ export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 |
   return { piezas, cables };
 }
 
-interface Red { parts: Part[]; leds: Map<string, number> }
-/** Netlist del montaje. `abiertos`: interruptores abiertos; `inversa`: batería al revés con las fugas de LED y diodo. */
-function red(m: Montaje3, volts: number, o: { abiertos?: boolean; inversa?: boolean } = {}): Red {
+interface Red { parts: Part[]; leds: Map<string, number>; /** Índice de cada foco, motor y LED. */ cargas: Map<string, number> }
+/** Netlist del montaje. `abiertos`: interruptores abiertos; `inversa`: batería al revés con las fugas de LED y diodo; `sinFusible`: fusibles quitados. */
+function red(m: Montaje3, volts: number, o: { abiertos?: boolean; inversa?: boolean; sinFusible?: boolean } = {}): Red {
   const parts: Part[] = [o.inversa ? { kind: "battery", a: 0, b: 1, volts } : { kind: "battery", a: 1, b: 0, volts }];
-  const leds = new Map<string, number>();
+  const leds = new Map<string, number>(), cargas = new Map<string, number>();
   for (const p of m.piezas) {
     const [a, b] = patas(p).map((h) => indice(nodoDe(h))) as [number, number], t = tipoDe(p.id);
+    if (t === "F" || t === "M" || t === "L") cargas.set(p.id, parts.length);
     if (t === "R") parts.push({ kind: "resistor", a, b, ohms: Number(valorDe(p.id)) });
+    else if (t === "F" || t === "M") parts.push({ kind: t === "F" ? "lamp" : "motor", a, b });
+    else if (t === "U") { if (!o.sinFusible) parts.push({ kind: "fuse", a, b, maxA: Number(valorDe(p.id)) }); }
     else if (t === "L" || t === "D") {
       if (t === "L") leds.set(p.id, parts.length);
       parts.push({ kind: t === "L" ? "led" : "diode", a, b });
@@ -92,7 +97,21 @@ function red(m: Montaje3, volts: number, o: { abiertos?: boolean; inversa?: bool
     // C: abierto en CC; S abierto: nada
   }
   for (const [x, y] of m.cables) parts.push({ kind: "wire", a: indice(nodoDe(x)), b: indice(nodoDe(y)) });
-  return { parts, leds };
+  return { parts, leds, cargas };
+}
+
+/** Corriente de cada pieza (por id) y cable (por índice) con los interruptores cerrados, en amperios y con signo (de la pata de arriba / primer
+ * agujero a la otra): el cliente la dibuja para que se VEA qué está unido y por dónde pasa energía (27-nov). No juzga el montaje. */
+export function corrientes3(m: Montaje3, volts: number): { corto: boolean; piezas: Record<string, number>; cables: number[] } {
+  const n = red(m, volts), r = solve(n.parts);
+  if (r.short) return { corto: true, piezas: {}, cables: m.cables.map(() => 0) };
+  let k = 1; // parts[0] es la batería; cada pieza (menos el capacitor) y cada cable añaden una parte, en orden
+  const piezas = Object.fromEntries(m.piezas.map((p) => {
+    if (tipoDe(p.id) === "C") return [p.id, 0];
+    const a = r.parts[k++]!.amps;
+    return [p.id, p.g && !polar(p.id) ? -a : a]; // LED y diodo ya van de ánodo a cátodo según sus patas
+  }));
+  return { corto: false, piezas, cables: m.cables.map(() => r.parts[k++]!.amps) };
 }
 
 /** Objetivo eléctrico de un problema (lo arma `objetivoDe`; no viaja: se deduce del enunciado y de la gaveta). */
@@ -107,7 +126,15 @@ export interface Objetivo {
   independientes?: boolean;
   /** Con la batería invertida ningún LED soporta más de 5 V en inversa. */
   inversa?: boolean;
+  /** Focos que deben dar toda su luz (≥ 90 % de la corriente con la batería sola). Con `independientes`, cuentan como los LED. */
+  focos?: string[];
+  /** Motores que giran (≥ 90 %) con los interruptores cerrados y se paran (< 10 mA) abiertos. */
+  motores?: string[];
+  /** Hay un fusible y, quitándolo, se apaga todo: toda la corriente pasa por él (un corto lo fundiría). */
+  fusible?: boolean;
 }
+/** Corriente de un foco o un motor solo con la batería (A). */
+const pleno = (t: "F" | "M", volts: number) => volts / ((t === "F" ? LAMP_OHMS : MOTOR_OHMS) + R_INTERNA);
 
 const RANGO: Verdict[] = ["correcto", "poco", "mal", "demasiado", "se quema", "corto"];
 const ma = (r: SolveResult & { short: false }, i: number) => Math.abs(r.parts[i]!.amps) * 1000;
@@ -127,7 +154,14 @@ export function evaluarMontaje(m: Montaje3, volts: number, obj: Objetivo): Verdi
     if (i === undefined || ma(r, i) < 0.5) subir("mal");
     else if (ma(r, i) < 10) subir("poco");
   }
-  const todos = idx.every((i) => i !== undefined) ? (idx as number[]) : null;
+  const enMarcha = (rr: SolveResult & { short: false }, i: number, id: string) => Math.abs(rr.parts[i]!.amps) >= 0.9 * pleno(tipoDe(id) as "F" | "M", volts);
+  for (const id of [...obj.focos ?? [], ...obj.motores ?? []]) {
+    const i = base.cargas.get(id);
+    if (i === undefined || ma(r, i) < 10) subir("mal");
+    else if (!enMarcha(r, i, id)) subir("poco");
+  }
+  const todos = [...idx, ...(obj.focos ?? []).map((id) => base.cargas.get(id))].every((i) => i !== undefined)
+    ? [...(idx as number[]), ...(obj.focos ?? []).map((id) => base.cargas.get(id)!)] : null;
   if (obj.apaga) {
     const ab = red(m, volts, { abiertos: true }), ra = solve(ab.parts);
     if (ra.short) return "corto";
@@ -137,13 +171,19 @@ export function evaluarMontaje(m: Montaje3, volts: number, obj: Objetivo): Verdi
       if (i === undefined) continue;
       if (obj.apaga.includes(id) ? ma(ra, i) >= 1 : ra.parts[i]!.label !== "correcto") subir("mal");
     }
+    for (const id of obj.motores ?? []) { const i = ab.cargas.get(id); if (i !== undefined && ma(ra, i) >= 10) subir("mal"); } // el interruptor no lo para
+  }
+  if (obj.fusible) {
+    if (!m.piezas.some((p) => tipoDe(p.id) === "U")) subir("mal");
+    const sf = red(m, volts, { sinFusible: true }), rs = solve(sf.parts);
+    if (rs.short || [...sf.cargas.values()].some((i) => ma(rs, i) >= 1)) subir("mal"); // algo sigue encendido sin el fusible: no protege todo
   }
   if (obj.serie && todos && classify(base.parts, todos) !== "serie") subir("mal");
   if (obj.independientes && todos) {
     for (const i of todos) {
       const sin = solve(base.parts.filter((_, k) => k !== i));
       if (sin.short) return "corto";
-      for (const j of todos) if (j !== i && Math.abs(ma(sin, j > i ? j - 1 : j) - ma(r, j)) > 0.1 * ma(r, j)) subir("mal");
+      for (const j of todos) if (j !== i && Math.abs(ma(sin, j > i ? j - 1 : j) - ma(r, j)) > 0.1 * ma(r, j)) subir(obj.focos ? "poco" : "mal"); // focos en serie: brillan poco
     }
   }
   if (obj.inversa) {
@@ -160,7 +200,7 @@ export function evaluarMontaje(m: Montaje3, volts: number, obj: Objetivo): Verdi
 
 // ---------------------------------------------------------------- Problemas-plantilla
 
-export type Plantilla = "led" | "interruptor" | "dosR" | "serie2" | "paralelo2" | "protegido" | "soloRojo";
+export type Plantilla = "led" | "interruptor" | "dosR" | "serie2" | "paralelo2" | "protegido" | "soloRojo" | "luces" | "motor" | "proteccion";
 /** Enunciados (lo único del problema que viaja, junto a batería y piezas). Orden = dificultad creciente. */
 export const ENUNCIADOS: Record<Plantilla, string> = {
   led: "Enciende el LED sin quemarlo",
@@ -170,15 +210,25 @@ export const ENUNCIADOS: Record<Plantilla, string> = {
   paralelo2: "Dos LED en paralelo, cada uno con su resistencia",
   protegido: "Protege el LED de la polaridad invertida",
   soloRojo: "El interruptor debe apagar solo el LED rojo",
+  luces: "Enciende los dos focos: si uno falla, el otro sigue",
+  motor: "El interruptor mueve el motor y un LED avisa que hay tensión", // sin «;»: la fuente pixel no lo tiene
+  proteccion: "Motor con interruptor y LED de aviso, todo tras el fusible",
 };
 export const PLANTILLAS = Object.keys(ENUNCIADOS) as Plantilla[];
+/** Gabinetes de la Placa libre (26-nov), por etapa: 1 y 2 en nivel 2 (antes «Placa» e «Interruptor»), 3 en nivel 3 con los problemas de la placa experta. */
+export const GABINETES = ["luces", "motor", "proteccion"] as const satisfies readonly Plantilla[];
+/** Problemas del nivel 3: los de la placa experta y el gabinete 3. */
+export const PLANTILLAS_N3: readonly Plantilla[] = PLANTILLAS.filter((p) => p !== "luces" && p !== "motor");
 export const plantillaDe = (enunciado: string | undefined): Plantilla | undefined =>
   PLANTILLAS.find((p) => ENUNCIADOS[p] === enunciado);
 
 /** Objetivo a partir de la plantilla y de la gaveta (los LED que trae): lo mismo que entiende un jugador al leer el enunciado. */
 export function objetivoDe(p: Plantilla, opciones: readonly string[]): Objetivo {
-  const leds = opciones.filter((o) => tipoDe(o) === "L");
+  const leds = opciones.filter((o) => tipoDe(o) === "L"), de = (t: string) => opciones.filter((o) => tipoDe(o) === t);
   switch (p) {
+    case "luces": return { leds: [], focos: de("F"), independientes: true };
+    case "motor": return { leds, motores: de("M"), apaga: [] };
+    case "proteccion": return { leds, motores: de("M"), apaga: [], fusible: true };
     case "led": case "dosR": return { leds };
     case "interruptor": return { leds, apaga: leds };
     case "serie2": return { leds, serie: true };
@@ -199,6 +249,11 @@ export function rama(elems: Elem[], lado: 0 | 1, g: string[] = []): Montaje3 {
   return { piezas, cables: [[`+${lado}`, `0,${borne}`], [`${elems.length},${borne}`, `-${2 * elems.length + lado}`]] };
 }
 export const unir = (...ms: Montaje3[]): Montaje3 => ({ piezas: ms.flatMap((m) => m.piezas), cables: ms.flatMap((m) => m.cables) });
+/** Gabinete 3: + → fusible → tira 1I; de ahí la rama del motor (interruptor y motor, a la izquierda) y, por un cable a 0D, la del LED (R y LED, a la derecha). */
+export const trasFusible = (u: string, s: string, m: string, r: string, l: string): Montaje3 => ({
+  piezas: [{ id: u, f: 0, c: 0, g: false }, { id: s, f: 1, c: 1, g: false }, { id: m, f: 2, c: 2, g: false }, { id: r, f: 0, c: 5, g: false }, { id: l, f: 1, c: 6, g: false }],
+  cables: [["+0", "0,4"], ["3,4", "-6"], ["1,3", "0,9"], ["2,9", "-5"]],
+});
 
 export interface Problema {
   plantilla: Plantilla; volts: number; opciones: string[];
@@ -220,7 +275,7 @@ const sirve = (m: Montaje3, v: number, obj: Objetivo) => MARGEN.every((f) => eva
 const nunca = (m: Montaje3, v: number, obj: Objetivo) => MARGEN.every((f) => evaluarMontaje(m, v * f, obj) !== "correcto");
 
 const R = (v: number, n = 1) => `R:${v}:${n}`;
-const L1 = "L:rojo:1", L2 = "L:rojo:2", LV = "L:verde:1", D = "D:1N4007:1", C = "C:100uF:1";
+const L1 = "L:rojo:1", L2 = "L:rojo:2", LV = "L:verde:1", D = "D:1N4007:1", C = "C:100uF:1", F1 = "F:foco:1", F2 = "F:foco:2", M = "M:motor:1", SI = "S:int:1";
 
 /** Valores de R que sirven (todos los márgenes) y que nunca sirven en el montaje `armar(r)`. */
 function partir(v: number, obj: Objetivo, armar: (r: number) => Montaje3) {
@@ -230,7 +285,7 @@ function partir(v: number, obj: Objetivo, armar: (r: number) => Montaje3) {
 
 /** Sortea un problema de la plantilla: batería, piezas (con sobrantes y trampas), solución de referencia y trampas. null = este sorteo no sirve (se repite). */
 function intentar(rnd: Rnd, p: Plantilla): Problema | null {
-  const V = pick(rnd, p === "dosR" || p === "serie2" ? [9, 12] : p === "protegido" ? [6, 9, 12] : [5, 9, 12]);
+  const V = GABINETES.includes(p as "luces") ? 9 : pick(rnd, p === "dosR" || p === "serie2" ? [9, 12] : p === "protegido" ? [6, 9, 12] : [5, 9, 12]); // gabinetes: focos y motor de 9 V
   const sobra = (xs: string[]) => shuffle(rnd, xs).slice(0, 1 + Math.floor(rnd() * xs.length)); // 1..n sobrantes
   let opciones: string[], ref: Montaje3, trampas: Montaje3[];
   const obj = (ops: string[]) => objetivoDe(p, ops);
@@ -304,6 +359,29 @@ function intentar(rnd: Rnd, p: Plantilla): Problema | null {
       trampas = [rama([R(mala), D, L1], 0), rama([R(r), L1], 0), rama([R(r), D, L1], 0, [D]), rama([R(r), C, L1], 0)];
       break;
     }
+    case "luces": { // los dos focos en paralelo; la R sobra (con ella un foco brilla poco)
+      const r = pick(rnd, [100, 220, 470]);
+      opciones = [F1, F2, R(r)];
+      ref = unir(rama([F1], 0), rama([F2], 1));
+      trampas = [rama([F1, F2], 0), unir(rama([R(r), F1], 0), rama([F2], 1)), rama([F1], 0)]; // en serie, uno con R, uno solo
+      break;
+    }
+    case "motor": case "proteccion": { // rama del motor con el interruptor y rama del LED (con su R) siempre encendida; en el 3, todo tras el fusible
+      const o = objetivoDe("motor", [L1, M]), { ok, no } = partir(V, o, (r) => unir(rama([SI, M], 0), rama([R(r), L1], 1)));
+      if (!ok.length || !no.length) return null;
+      const r = pick(rnd, ok), mala = pick(rnd, no);
+      const libre = (rr: number) => unir(rama([SI, M], 0), rama([R(rr), L1], 1));
+      if (p === "motor") {
+        opciones = [SI, M, L1, R(r), R(mala), F1];
+        ref = libre(r);
+        trampas = [libre(mala), unir(rama([M], 0), rama([R(r), L1], 1)), unir(rama([SI, R(r), L1], 0), rama([M], 1)), rama([SI, M, L1], 0)];
+      } else {
+        opciones = [SI, M, L1, R(r), R(mala), "U:0.5:1", "U:0.1:1", D];
+        ref = trasFusible("U:0.5:1", SI, M, R(r), L1);
+        trampas = [libre(r), trasFusible("U:0.1:1", SI, M, R(r), L1), trasFusible("U:0.5:1", SI, M, R(mala), L1), unir(rama([SI, M], 0), rama(["U:0.5:1", R(r), L1], 1))];
+      }
+      break;
+    }
     case "soloRojo": {
       const S = "S:int:1", o = obj([L1, LV]);
       const armar = (r: number) => unir(rama([S, R(r), L1], 0), rama([R(r, 2), LV], 1));
@@ -326,7 +404,7 @@ function intentar(rnd: Rnd, p: Plantilla): Problema | null {
   return { plantilla: p, volts: V, opciones, solucion: codificar(ref), trampas: trampas.map(codificar) };
 }
 
-export function sortearProblema(rnd: Rnd, p: Plantilla = pick(rnd, PLANTILLAS)): Problema {
+export function sortearProblema(rnd: Rnd, p: Plantilla = pick(rnd, PLANTILLAS_N3)): Problema {
   for (let i = 0; i < 200; i++) { const x = intentar(rnd, p); if (x) return x; }
   throw new Error(`sin problema válido para placa3/${p}`);
 }
@@ -358,9 +436,17 @@ export function evaluarPlaca3(z: { volts: number; plantilla?: string; opciones?:
  */
 export function candidatosPlaca3(p: Plantilla | undefined, opciones: readonly string[]): Montaje3[] {
   const de = (t: string) => opciones.filter((o) => tipoDe(o) === t), Rs = de("R"), Ls = de("L"), Ss = [...de("S"), ...de("C")], Ds = [...de("D"), ...de("C")];
-  const out: Montaje3[] = [], L = Ls[0];
+  const out: Montaje3[] = [], L = Ls[0], Fs = de("F"), Ms = de("M"), Us = de("U");
+  if (p === "luces" && Fs[1]) return [rama([Fs[0]!, Fs[1]], 0), ...Rs.map((r) => unir(rama([r, Fs[0]!], 0), rama([Fs[1]!], 1))), unir(rama([Fs[0]!], 0), rama([Fs[1]], 1))]; // sin LED
   if (!L) return out;
   const pares = Rs.flatMap((a, i) => Rs.slice(i + 1).map((b) => [a, b] as const));
+  if ((p === "motor" || p === "proteccion") && Ms[0] && L) {
+    for (const s of de("S")) for (const r of Rs) {
+      out.push(unir(rama([Ms[0]], 0), rama([r, L], 1)), unir(rama([s, Ms[0]], 0), rama([r, L], 1)));
+      for (const u of Us) out.push(trasFusible(u, s, Ms[0], r, L));
+    }
+    return out;
+  }
   switch (p) {
     case "led": for (const r of [...Rs, ...de("C")]) out.push(rama([r, L], 0), rama([r, L], 0, [L])); break;
     case "interruptor": for (const r of Rs) { out.push(rama([r, L], 0)); for (const s of Ss) out.push(rama([s, r, L], 0), { piezas: [...rama([r, L], 0).piezas, { id: s, f: 1, c: 2, g: false }], cables: rama([r, L], 0).cables }); } break;

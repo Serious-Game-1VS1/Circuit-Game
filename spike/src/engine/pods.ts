@@ -5,7 +5,9 @@
  */
 import { MOTOR_OHMS, R_INTERNA, classify, solve, type Label, type Part } from "./circuit.js";
 import type { Familia, Verdict } from "../protocol.js";
-import { CATALOGO, decodificar, evaluarPlaca3 } from "./placa3.js";
+import { candidatosPlaca3, CATALOGO, codificar, decodificar, evaluarPlaca3, plantillaDe, type Plantilla } from "./placa3.js";
+/** Plantilla de una zona de la placa: la del árbitro o, en la vista del cliente (no la lleva), la de su enunciado. */
+const plantillaZ = (z: { plantilla?: string; enunciado?: string }) => z.plantilla ?? plantillaDe(z.enunciado);
 import { marcar, partesDiag, type Averia } from "./diagnostico.js";
 
 // supuesto: calefactor del Reactor de 12,4 Ω (0,698 A a 9 V) que en falla baja a 3,1 Ω (2,50 A) y aguanta 1,5 A.
@@ -51,9 +53,10 @@ export const PIEZAS: Record<Familia, readonly string[]> = {
 /** Amperios nominales de un fusible: «0.5» (nivel 2) o «5x20T:2» (nivel 3). */
 export const amperios = (pieza: string): number => Number(pieza.split(":").pop());
 
-/** Todas las jugadas que se pueden probar en una zona: sus opciones o, en la cadena, «hueco:repuesto» de cada hueco con cada repuesto. */
-export const jugadas = (z: { circuito?: Familia; opciones: readonly string[]; cadena?: readonly string[] }): string[] =>
-  z.cadena && z.circuito !== "diagnostico" ? z.cadena.flatMap((_, k) => z.opciones.map((o) => `${k + 1}:${o}`)) : [...z.opciones];
+/** Todas las jugadas que se pueden probar en una zona: sus opciones o, en la cadena, «hueco:repuesto» de cada hueco con cada repuesto; en la placa, los montajes típicos (candidatosPlaca3). */
+export const jugadas = (z: { circuito?: Familia; opciones: readonly string[]; cadena?: readonly string[]; plantilla?: string; enunciado?: string }): string[] =>
+  z.circuito === "placa3" ? candidatosPlaca3(plantillaZ(z) as Plantilla, z.opciones).map(codificar)
+  : z.cadena && z.circuito !== "diagnostico" ? z.cadena.flatMap((_, k) => z.opciones.map((o) => `${k + 1}:${o}`)) : [...z.opciones];
 
 /** Zona tal como la ven montar/evaluar/medir; `r1` es la resistencia fija del divisor (Ω). */
 export interface ZonaCircuito { circuito: Familia; volts: number; r1?: number;
@@ -62,9 +65,9 @@ export interface ZonaCircuito { circuito: Familia; volts: number; r1?: number;
   /** Cadena: piezas en serie desde el + ("cable", "led" o "r220"…) y cuál (1..n) está muerta por dentro. */
   cadena?: readonly string[]; muerta?: number;
   /** Diagnóstico: avería de la pieza `muerta` y, si es «valor», los Ω reales. */
-  averia?: Averia; real?: number;
+  averia?: Averia; real?: number; /** Diagnóstico en dos ramas: primera pieza de la de abajo. */ rama?: number;
   /** placa3: plantilla del problema y piezas de la gaveta (de ellas sale el objetivo; ver placa3.ts). */
-  plantilla?: string; opciones?: readonly string[] }
+  plantilla?: string; enunciado?: string; opciones?: readonly string[] }
 
 /** Pieza que el jugador puede mandar: de la gaveta, o en la cadena «hueco:repuesto» («2:led») o «ninguna» (nada puesto, para medir). */
 export const piezaValida = (z: { circuito: Familia; opciones: readonly string[]; cadena?: readonly string[] }, p: string): boolean =>
@@ -155,7 +158,7 @@ export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number):
 /** Veredicto de una zona con la pieza `pieza` y la batería `volts`. Sin cifras. */
 export function evaluar(z: ZonaCircuito, pieza: string): Verdict {
   switch (z.circuito) {
-    case "placa3": return evaluarPlaca3(z, pieza);
+    case "placa3": return evaluarPlaca3({ ...z, plantilla: plantillaZ(z) }, pieza);
     case "diagnostico": return pieza === marcar(z.muerta ?? 0) ? "correcto" : "mal"; // marcar una sana: fallo normal (enfriamiento), nunca quema
     case "perilla": return evaluar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
     case "led":

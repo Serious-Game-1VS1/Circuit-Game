@@ -51,10 +51,10 @@ function construir(v: Var, r: () => number): Puerta {
     case "r-valor":
       return armar(r, "resistencia", "¿Qué valor tiene esta resistencia?", ohm(R), otras.map(ohm), `${bandasTxt(R)} es ${ohm(R)}.`, { bandas: CODIGOS[R]! });
     case "valor-r":
-      return armar(r, "resistencia", `¿Qué bandas tiene la de ${ohm(R)}?`, bandasTxt(R), otras.map(bandasTxt), `${ohm(R)} se lee ${bandasTxt(R)}.`);
+      return armar(r, "resistencia", `¿Qué bandas tiene la resistencia de ${ohm(R)}?`, bandasTxt(R), otras.map(bandasTxt), `${ohm(R)} se lee ${bandasTxt(R)}.`);
     case "bateria": // el LED se queda ~2 V; el resto cae en la resistencia (distractores: olvidar el LED, dar la del LED, sumar)
       return armar(r, "tension", `Batería de ${num(V)} V y LED. ¿Voltios en la resistencia?`, `${num(V - 2)} V`,
-        [`${num(V)} V`, "2 V", `${num(V + 2)} V`], `El LED se queda 2 V: ${num(V)} − 2 da ${num(V - 2)} V.`);
+        [`${num(V)} V`, "2 V", `${num(V + 2)} V`], `El LED usa 2 V: ${num(V)} − 2 da ${num(V - 2)} V.`);
     case "ohm": { // V = I·R con 10 o 20 mA (rango del LED); distractores: mA sin pasar a A (×10, ÷10)
       const I = r() < 0.5 ? 10 : 20, v = (R * I) / 1000;
       return armar(r, "tension", `Pasan ${I} mA por ${ohm(R)}. ¿Voltios en ella?`, `${num(v)} V`,
@@ -66,7 +66,7 @@ function construir(v: Var, r: () => number): Puerta {
       return armar(r, "resistencia", `Dos de ${ohm(R)} en paralelo. ¿Resistencia total?`, ohm(R / 2), [ohm(2 * R), ohm(R), ohm(R / 4)], `En paralelo, dos iguales dan la mitad: ${ohm(R / 2)}.`);
     case "mitad":
       // «igual a» y no «=»: la fuente pixel no tiene «=» y aPixel lo cambia por «:» («R1: R2» parecía una razón)
-      return armar(r, "tension", `Divisor con R1 igual a R2 y ${num(V)} V. ¿Cuánto marca al medio?`, `${num(V / 2)} V`,
+      return armar(r, "tension", `Divisor con R1 igual a R2 y ${num(V)} V. ¿Voltios en el medio?`, `${num(V / 2)} V`,
         [`${num(V)} V`, "0 V", `${num(V / 4)} V`], `Con R1 igual a R2 la salida es la mitad: ${num(V / 2)} V.`);
     case "dos-tercios": { // R1 = 2·R2: R2 se queda 1/3 (9 V -> 3 V; 6 V -> 2 V). Al revés que el pretest; distractores: invertir, «mitad», toda
       const B = r() < 0.5 ? 9 : 6, s = B / 3;
@@ -113,7 +113,8 @@ export function mostrarPuerta(s: Phaser.Scene, p: Puerta, onFin: (acierto: boole
     s.tweens.add({ targets: hojaI, x: 0, duration: 220 }); s.tweens.add({ targets: hojaD, x: W, duration: 220 });
   }
   const txt = (y: number, t: string, k: number, color = PALETA.marfil) => poner(letras(s, W / 2, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 40));
-  txt(36, "PASO 1", 2, PALETA.ambar);
+  txt(20, "PREGUNTA RÁPIDA", 2, PALETA.ambar);
+  txt(40, "No quita puntos. Puedes saltarla.", 1.5, PALETA.marfil);
   txt(64, p.pregunta, 2.5);
   if (p.imagen) { // resistencia: cuerpo beige, patas y 3 bandas
     const g = poner(s.add.graphics());

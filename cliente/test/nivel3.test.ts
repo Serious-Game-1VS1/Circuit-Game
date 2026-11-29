@@ -6,7 +6,8 @@ import { bandas, COLORES, CUCHILLAS, infoFusible, ohmiosDe, textoOhmios } from "
 import { aplicarPartida, cambiarNivel, cargarPerfil, completoNivel2, etiquetaNivel, guardarPerfil, nivelBotElegido, nivelElegido, perfilNuevo, textoNivel, type Resultado } from "../src/perfil";
 import { montajeOpcion, montajePieza } from "../src/sprites";
 import { textoSala } from "../src/net";
-import { esResistencia, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
+import { esResistencia, hayLupa, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
+import { bandasLupa } from "../src/lupa";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 
@@ -58,9 +59,18 @@ describe("fusibles por aspecto (nivel 3)", () => {
 });
 
 describe("presentación en la gaveta (ocultarValor)", () => {
-  it("solo se oculta en nivel 3 y solo en resistencias", () => {
-    for (const c of ["led", "cabina", "protegido", "divisor"] as Circuito[]) { expect(esResistencia(c)).toBe(true); expect(ocultaValor(3, c)).toBe(true); expect(ocultaValor(1, c)).toBe(false); expect(ocultaValor(2, c)).toBe(false); expect(ocultaValor(undefined, c)).toBe(false); }
-    for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) expect(ocultaValor(3, c)).toBe(false);
+  it("se oculta en todos los niveles y solo en resistencias; los tutoriales de nivel 1 y 2 sí muestran el valor", () => {
+    for (const c of ["led", "cabina", "protegido", "divisor"] as Circuito[]) {
+      expect(esResistencia(c)).toBe(true);
+      for (const n of [1, 2, 3, undefined]) expect(ocultaValor(n, c)).toBe(true);
+      expect(ocultaValor(1, c, true)).toBe(false); expect(ocultaValor(2, c, true)).toBe(false); expect(ocultaValor(3, c, true)).toBe(true);
+      expect(hayLupa(1, c)).toBe(c !== "divisor"); expect(hayLupa(2, c)).toBe(c !== "divisor"); expect(hayLupa(3, c)).toBe(c !== "divisor"); expect(hayLupa(1, c, true)).toBe(false);
+    }
+    for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) for (const n of [1, 3]) expect(ocultaValor(n, c)).toBe(false);
+  });
+  it("la lupa dice color, cifra, ceros y total", () => {
+    expect(bandasLupa(470).map((b) => b.nombre)).toEqual(["amarillo", "violeta", "marrón", "oro"]);
+    expect(JSON.stringify(bandasLupa(470))).not.toMatch(/470|×/); // solo colores: ni cifras ni valor
   });
   it("sin ocultar se ve el valor; ocultando no hay texto y el dibujo lleva las bandas correctas", () => {
     expect(textoRotulo("470", "led", false)).toBe("470 Ω");
@@ -72,7 +82,7 @@ describe("presentación en la gaveta (ocultarValor)", () => {
       expect(e.bandas).toEqual(bandas(Number(v)));
       expect(montajePieza("led", v, true)?.elementos[0]?.bandas).toEqual(bandas(Number(v)));
     }
-    expect(montajePieza("led", "470", false)).toBeNull(); // niveles 1 y 2 siguen con su sprite
+    expect(montajePieza("led", "470", false)).toBeNull(); // en los tutoriales de nivel 1 y 2 sigue su sprite
   });
 });
 

@@ -4,11 +4,12 @@
  * con un destello, la aguja se mueve y se retiran. Todo es función del tiempo transcurrido (sin tweens ni timers): si la medición se
  * cancela, basta con dejar de llamar a dibujarPuntas y limpiar el Graphics.
  */
+import { enProtoboard, FILA_CADENA, PB } from "./protoboard";
 import { PALETA, CSS } from "./paleta";
 import type * as Phaser from "phaser";
 import type { ModoMedir } from "../../spike/src/protocol";
 import { coord } from "./placa";
-import { huecosCadena } from "./sprites";
+import { huecosDe } from "./sprites";
 
 export interface Pt { x: number; y: number }
 /** Reparto del tiempo que fija el árbitro (Medida.medirMs): viaje de los cables, contacto + aguja, retirada. */
@@ -39,6 +40,8 @@ export interface CtxPuntas {
   modo: ModoMedir;
   /** Piezas de la cadena (circuito «cadena»). */
   cadenaN?: number;
+  /** Diagnóstico en dos ramas: primera pieza de la de abajo. */
+  rama?: number;
   /** Bornes del montaje de carga (protegido, divisor, combinar), relativos a MC; undefined si no hay montaje. */
   bornes?: [[number, number], [number, number]];
   /** Extremos de la carga puesta en la placa (ya en coordenadas del panel). */
@@ -58,15 +61,15 @@ export function puntosMedida(c: CtxPuntas): { rojo: Pt; negro: Pt } {
   if (c.placa) return { rojo: c.placa.a, negro: c.placa.b };
   const hueco = /^t(\d+)$/.exec(c.punto);
   if ((c.circuito === "cadena" || c.circuito === "diagnostico") && hueco && c.cadenaN) {
-    const h = huecosCadena(c.cadenaN)[Math.min(c.cadenaN, Math.max(1, Number(hueco[1]))) - 1]!;
-    return { rojo: { x: h.x - 24, y: 34 }, negro: { x: h.x + 24, y: 34 } };
+    const h = huecosDe({ cadena: Array<string>(c.cadenaN).fill(""), rama: c.rama })[Math.min(c.cadenaN, Math.max(1, Number(hueco[1]))) - 1]!;
+    return { rojo: { x: h.x - 24, y: h.fila }, negro: { x: h.x + 24, y: h.fila } }; // las patas, en los huecos
   }
   if (c.bornes) { // montaje a la derecha: el divisor mide el nodo medio contra el borne derecho (R2); el resto, de borne a borne
     const [bi, bd] = c.bornes;
     return c.circuito === "divisor" ? { rojo: { x: MC.x, y: MC.y }, negro: { x: MC.x + bd[0], y: MC.y + bd[1] } }
       : { rojo: { x: MC.x + bi[0], y: MC.y + bi[1] }, negro: { x: MC.x + bd[0], y: MC.y + bd[1] } };
   }
-  if (c.punto === "pieza") return { rojo: PIEZA.a, negro: PIEZA.b };
+  if (c.punto === "pieza") return enProtoboard(c.circuito) ? { rojo: { x: PB.izq, y: PB.y }, negro: { x: PB.der, y: PB.y } } : { rojo: PIEZA.a, negro: PIEZA.b };
   const y = c.cargas === 2 ? (c.punto === "carga2" ? 100 : 52) : 76, m = c.cargas === 2 ? 20 : 32;
   return { rojo: { x: 310, y: y - m }, negro: { x: 310, y: y + m } };
 }
@@ -119,16 +122,4 @@ export function dibujarPuntas(g: Dib, o: { transcurrido: number; medirMs: number
     }
   }
   return f;
-}
-
-/** Insignia del resultado junto al dial: círculo del color de la luz con ✓ / ! / ✗. */
-export function dibujarInsignia(g: Dib, x: number, y: number, luz: "verde" | "ambar" | "rojo" | "gris", color: number) {
-  g.fillStyle(color, 1).fillCircle(x, y, 9).lineStyle(2, PALETA.noche, 1);
-  const marca: Record<typeof luz, [number, number][]> = {
-    verde: [[-4, 0], [-1, 3], [4, -3]], rojo: [[-3, -3], [3, 3]], ambar: [[0, -4], [0, 1]], gris: [[0, 0], [0, 0]],
-  };
-  const m = marca[luz];
-  g.strokePoints(m.map(([dx, dy]) => ({ x: x + dx, y: y + dy })) as never);
-  if (luz === "rojo") g.lineBetween(x + 3, y - 3, x - 3, y + 3);
-  if (luz === "ambar") g.fillStyle(PALETA.noche, 1).fillCircle(x, y + 4, 1.3);
 }

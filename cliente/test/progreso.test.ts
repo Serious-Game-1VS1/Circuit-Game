@@ -49,7 +49,7 @@ describe("progreso del Taller", () => {
     expect(textoGlobo(p.zonas[1]!, p)).toBe("Enciende el LED sin quemarlo");
   });
   it("objetivo con las zonas que faltan", () => {
-    expect(textoObjetivo(pantalla(true, false, false))).toBe("Objetivo: repara LED B, LED C");
+    expect(textoObjetivo(pantalla(true, false, false))).toBe("Objetivo: repara 2 zonas");
     expect(textoObjetivo(pantalla(true, true))).toBe("Objetivo: despacha el pod");
   });
 });

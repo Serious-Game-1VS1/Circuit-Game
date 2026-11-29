@@ -30,16 +30,24 @@ describe("carrera final y podio", () => {
   });
 
   it("explica la decisión con los desempates del árbitro", () => {
-    expect(decision(END)).toBe("Ganó beto.\nbeto despachó sus 5 pods primero.");
+    expect(decision(END)).toBe("Ganó beto.\nbeto reparó sus 5 pods primero.");
     const tiempo = { ...END, reason: "tiempo" };
-    expect(decision(tiempo)).toMatch(/despachó más pods/);
+    expect(decision(tiempo)).toMatch(/reparó más pods/);
     expect(decision({ ...tiempo, score: { A: { alias: "ana", despachados: 2, quemadas: 1 }, B: { alias: "beto", despachados: 2, quemadas: 0 } } })).toMatch(/quemó menos/);
     expect(decision({ ...tiempo, winner: null })).toMatch(/^Empate/);
   });
 
+  it("con pods perdidos no dice «reparó 5 primero»: manda el desempate por pods reparados", () => {
+    // A cierra los 5 primero pero perdió 3 por tiempo; gana B, que reparó 4 y nunca llegó a 5
+    const e: End = { ...END, winner: "B", score: { A: { alias: "ana", despachados: 5, quemadas: 0 }, B: { alias: "beto", despachados: 4, quemadas: 0 } },
+      carrera: { A: { ...END.carrera!.A!, enojados: [1, 2, 3] }, B: END.carrera!.B! } };
+    expect(decision(e, "A")).toBe("Tu rival reparó más pods que tú.");
+    expect(decision(e, "B")).toBe("Reparaste más pods que tu rival.");
+  });
+
   it("con mi estación: un solo mensaje en segunda persona", () => {
-    expect(decision(END, "B")).toBe("Despachaste tus 5 pods primero.");
-    expect(decision(END, "A")).toBe("Tu rival despachó sus 5 pods primero.");
+    expect(decision(END, "B")).toBe("Reparaste tus 5 pods primero.");
+    expect(decision(END, "A")).toBe("Tu rival reparó sus 5 pods primero.");
     expect(decision(END, "A")).not.toMatch(/beto|Ganó/);
   });
 
@@ -50,7 +58,8 @@ describe("carrera final y podio", () => {
       ["2.º", "ana", "—", 1, true],
     ]);
     // Una sola frase: el circuito más fallado y sus pods en orden.
-    expect(p.repasar).toBe("El fusible debe aguantar un poco más que el consumo: repasa los pods 1 y 3");
+    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (pod 1 y 3)\n- Una resistencia mayor frena más la corriente");
+    expect(podio(END, "A", [{ circuito: "luces", pod: 4 }]).repasar).toContain("- En paralelo cada luz tiene su propio camino (pod 4, sin tiempo)");
     expect(p.podLento).toBe("Tu pod más lento fue el 2 (1:35).");
     expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
@@ -82,7 +91,7 @@ describe("carrera final y podio", () => {
 
   it("podio: sin pods despachados,«qué repasar» manda a practicar", () => {
     const sin = { ...END, carrera: undefined, score: { ...END.score, A: { ...END.score.A!, despachados: 0 } } };
-    expect(podio(sin, "A").repasar).toBe("No despachaste ningún pod. Practica en el modo Practicar.");
+    expect(podio(sin, "A").repasar).toBe("No despachaste ningún pod. Entra en APRENDER y practica.");
   });
 
   it("utilidades", () => {

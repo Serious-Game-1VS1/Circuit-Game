@@ -160,6 +160,9 @@ export const AVISO_ENOJADO = "Se acabó el tiempo: el pod se fue enojado";
 /** Fracción (0-1) que queda del tiempo del pod actual; 1 sin cuenta atrás. */
 export const podRestante = (p: Pantalla, ahora: number) => (p.podLimite ? Math.min(1, Math.max(0, (p.podHasta - ahora) / p.podLimite)) : 1);
 
+/** x del borde izquierdo de la nave en su carril (0 pods = salida; `total` pods = pegada a la meta). */
+export const xNave = (pods: number, total = 5) => Math.round(52 + (Math.min(Math.max(pods, 0), total) * 198) / (total || 5));
+
 /** "mm:ss" del tiempo restante. */
 export const reloj = (p: Pantalla, ahora: number) => {
   const s = Math.max(0, Math.ceil((p.terminaEn - ahora) / 1000));
@@ -204,7 +207,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
       const circuito = p.pod?.zonas.find((z) => z.zona === m.zona)?.circuito;
       // Escudo (práctica): el veredicto sigue siendo "se quema"/"corto", pero la pieza se salva (sin tarjeta, bloqueo ni quemada).
       const base = vistaDeVeredicto(m.veredicto, circuito);
-      const vista = m.escudo ? { ...base, quemado: false, cortocircuito: false, mensaje: "¡Escudo! Salvó tu pieza de quemarse. Prueba otra." } : base;
+      const vista = m.escudo ? { ...base, quemado: false, cortocircuito: false, mensaje: circuito === "placa3" ? "¡Escudo! Evitó la quemadura. Revisa la resistencia." : "¡Escudo! Salvó tu pieza de quemarse. Prueba otra." } : base;
       const listo = m.pod.zonas.every((z) => z.reparada), falta = faltan(m.pod);
       // Falla encadenada: la zona sigue dañada, así que la aguja vuelve a cero y el aviso lo dice.
       const otras = { ...p.vistas };
@@ -223,7 +226,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     // El contador sube solo aquí: cuando el árbitro confirma el despacho.
     case "despachado": return {
       ...p, despachados: m.despachados, pod: m.pod, despachando: false, vistas: {}, tarjeta: null, limpios: m.limpios ?? p.limpios, proxMedir: {},
-      podHasta: p.podLimite ? ahora + p.podLimite : 0, // cada pod nuevo arranca con la cuenta atrás completa
+      podLimite: m.podLimiteMs ?? p.podLimite, podHasta: (m.podLimiteMs ?? p.podLimite) ? ahora + (m.podLimiteMs ?? p.podLimite)! : 0, // cada pod nuevo arranca con su cuenta atrás completa (más larga si trae placas)
       aviso: m.enojado ? AVISO_ENOJADO : "¡Pod despachado!", ...(m.enojado && { enojados: p.enojados + 1 }), // el sabotaje enviado ya sale en su cartel: un solo texto
       ...(m.enviado && { enviado: { tipo: m.enviado, hasta: ahora + ENVIADO_MS, n: (p.enviado?.n ?? 0) + 1 }, eco: { n: (p.eco?.n ?? 0) + 1, tipo: "ataque" as const } }),
     };

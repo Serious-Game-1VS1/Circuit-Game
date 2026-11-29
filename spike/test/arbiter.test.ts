@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Arbiter, MATCH_LIMIT_MS, RECONNECT_MS } from "../src/arbiter/arbiter.js";
+import { Arbiter, MATCH_LIMIT_MS, PLACA_EXTRA, RECONNECT_MS } from "../src/arbiter/arbiter.js";
 import { encadena, generar, generarOleada } from "../src/engine/generador.js";
+import { ENUNCIADOS } from "../src/engine/placa3.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import { LIMPIOS_POR_PODER, PROTOCOL_VERSION, type PodView, type ServerMsg } from "../src/protocol.js";
 
@@ -481,7 +482,7 @@ describe("modo demo de cableado (Cabina y Turbina)", () => {
     expect(podOf("p2")).toEqual(podOf("p1"));
     for (let i = 0; i < 5; i++) {
       const pod = podOf("p1");
-      const ok = (z: { nombre: string; circuito: string }) => (z.nombre === "radar" && z.circuito === "led") || (z.nombre === "reactor" && z.circuito === "perilla") || (z.nombre === "cabina" && z.circuito === "luces") || (z.nombre === "turbina" && z.circuito === "interruptor");
+      const ok = (z: { nombre: string; circuito: string; enunciado?: string }) => (z.nombre === "radar" && z.circuito === "led") || (z.nombre === "reactor" && z.circuito === "perilla") || (z.nombre === "cabina" && z.enunciado === ENUNCIADOS.luces) || (z.nombre === "turbina" && z.enunciado === ENUNCIADOS.motor);
       expect(pod.zonas.every(ok)).toBe(true);
       if (i === 0) expect(pod.zonas[0]!.circuito).toBe("led");
       if (i === 2) expect(pod.zonas[0]!.circuito).toBe("perilla");
@@ -688,6 +689,20 @@ describe("pods distintos por jugador", () => {
 });
 
 describe("cuenta atrás por pod (T13)", () => {
+  it("Placa libre: cada zona de placa suma la mitad del límite, al empezar y al pasar a ese pod", () => {
+    const base = generar(SEMILLA, 2), k = base.findIndex((q) => q.zonas.some((z) => z.circuito === "placa3"));
+    const placas = base[k]!.zonas.filter((z) => z.circuito === "placa3").length, conPlaca = Math.round(10_000 * (1 + PLACA_EXTRA * placas));
+    const sinPlaca = base.find((q) => !q.zonas.some((z) => z.circuito === "placa3"))!;
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: [sinPlaca, base[k]!, sinPlaca, sinPlaca, sinPlaca], podLimitMs: 10_000 });
+    play();
+    expect((last("p1", "start") as { podLimiteMs?: number }).podLimiteMs).toBe(10_000);
+    t += 10_000; arb.tick(); // el pod sin placa se agota a los 10 s
+    expect((last("p1", "despachado") as { podLimiteMs?: number }).podLimiteMs).toBe(conPlaca);
+    t += conPlaca - 1; arb.tick();
+    expect((last("p1", "despachado") as { despachados: number }).despachados).toBe(1); // aún no se agotó el pod con placa
+    t += 1; arb.tick();
+    expect((last("p1", "despachado") as { despachados: number }).despachados).toBe(2);
+  });
   it("al agotarse el pod se va enojado: avanza sin repararse, no cuenta limpio y el árbitro lo cierra", () => {
     arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: generar(SEMILLA, 1), podLimitMs: 10_000 });
     play();
@@ -702,6 +717,20 @@ describe("cuenta atrás por pod (T13)", () => {
     solvePod("p2"); // el rival, que también agotó el pod 1, sigue con el 2 sin ventaja
     despachar("p1"); // sin reparar: se rechaza
     expect(last("p1", "reject")).toBeDefined();
+  });
+
+  it("un pod ya reparado cuando vence el tiempo cuenta como reparado, no como perdido (aunque «despachar» no haya llegado)", () => {
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: generar(SEMILLA, 1), podLimitMs: 10_000 });
+    play();
+    repairPod("p1"); // verde, pero el «despachar» del cliente se atrasa (equipo lento o último segundo)
+    t += 10_000; arb.tick();
+    const d = last("p1", "despachado") as { enojado?: boolean; despachados: number; limpios?: number; pod: PodView };
+    expect(d.enojado).toBeUndefined();
+    expect(d).toMatchObject({ despachados: 1, limpios: 1 });
+    expect(d.pod.numero).toBe(2);
+    expect((last("p2", "despachado") as { enojado?: boolean }).enojado).toBe(true); // el rival, sin reparar, sí lo pierde
+    despachar("p1"); // el que llega tarde no despacha el pod nuevo
+    expect(last("p1", "despachado")).toBe(d);
   });
 
   it("la práctica no tiene cuenta atrás", () => {
@@ -770,8 +799,7 @@ describe("ciclo de poderes en duelo (mejorasDuelo): cada LIMPIOS_POR_PODER pods 
     arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA, pods: arb.pods, mejorasDuelo: true, podLimitMs: 50_000 });
     play();
     limpio("p1");
-    repairPod("p1"); // reparado pero sin despachar: el tiempo se agota
-    t += 50_000; arb.tick();
+    t += 50_000; arb.tick(); // sin reparar: el tiempo se agota (reparado entero sí contaría, ver T13)
     expect(despachado("p1")).toMatchObject({ enojado: true, limpios: 1 });
     expect(all("p1", "mejora-oferta")).toHaveLength(0);
     expect(all("p2", "sabotaje")).toHaveLength(0);

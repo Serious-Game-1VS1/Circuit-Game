@@ -118,14 +118,14 @@ export function montajeOpcion(c: Circuito, pieza: string, n3 = false): Montaje {
  * Carga con más de una pieza, compacta y en fila (ancho ≤ 110): protegido = diodo + LED en serie (cátodo a la derecha);
  * divisor = R1 y R2 en serie con el nodo medio marcado («V»). `bornes` = extremos izquierdo y derecho (donde entra y sale la corriente).
  */
-export function montajeCarga(z: ZonaView, nivel: number, pieza: string | undefined): Montaje | null {
+export function montajeCarga(z: ZonaView, nivel: number, pieza: string | undefined, ocultar = false): Montaje | null {
   if (z.circuito === "protegido") return { elementos: [{ diodo: true, x: -30, y: 0, k: 3 }, { sprite: spriteCarga("protegido", nivel), x: 26, y: 0, k: 3 }], cables: [[-54, 0, -48, 0], [-12, 0, 5, 0], [47, 0, 53, 0]], rotulo: "", ancho: 106, alto: 21, bornes: [[-54, 0], [53, 0]] };
   if (z.circuito === "divisor") {
     const r2 = RESISTENCIA[pieza ?? ""], r1 = /(\d+) ?Ω/.exec(z.fija ?? "")?.[1];
     return {
       elementos: [R(-28, 0, 2, spriteCarga("divisor", nivel, z.fija)), ...(r2 ? [R(28, 0, 2, r2)] : [])],
       cables: [[-54, 0, -46, 0], [-10, 0, 10, 0], [r2 ? 46 : 10, 0, 54, 0]], rotulo: "", ancho: 108, alto: 50, bornes: [[-54, 0], [54, 0]], puntos: [[0, 0]],
-      textos: [{ t: "V", x: 0, y: -28 }, { t: "R1", x: -28, y: 18 }, { t: r1 ? `${r1} Ω` : "?", x: -28, y: 34 }, { t: "R2", x: 28, y: 18 }, { t: r2 ? `${pieza} Ω` : "?", x: 28, y: 34 }],
+      textos: [{ t: "V", x: 0, y: -28 }, { t: "R1", x: -28, y: 18 }, { t: ocultar ? "" : r1 ? `${r1} Ω` : "?", x: -28, y: 34 }, { t: "R2", x: 28, y: 18 }, { t: r2 ? (ocultar ? "" : `${pieza} Ω`) : "?", x: 28, y: 34 }],
     };
   }
   return null;
@@ -136,7 +136,15 @@ export const spriteCadena = (id: string, nivel: number): string | null =>
 /** Pieza de la cadena que el multímetro dio por muerta («No pasa»): se dibuja dañada en su sitio (pixeles.ts). */
 export const spriteCadenaDanada = (id: string) => id === "cable" ? "cable_roto" : id === "led" || id === "ledInv" ? "led_quemado" : "resistencia_quemada";
 /** Huecos (centro y tamaño, en coordenadas del panel) de las `n` piezas en serie de la cadena: ahí se mide al tocar y se suelta el repuesto. */
-export const huecosCadena = (n: number) => Array.from({ length: n }, (_, i) => ({ x: n < 4 ? 110 + i * 80 : 100 + i * 65, y: 40, w: 58, h: 76 }));
+export const huecosCadena = (n: number) => Array.from({ length: n }, (_, i) => ({ x: n < 4 ? 120 + i * 80 : 112 + i * 62, y: 92, w: 58, h: 76, fila: 76 }));
+/** Averías en dos ramas (etapa 2): filas de la protoboard de la rama de arriba y la de abajo. */
+export const FILAS_RAMAS = [52, 108] as const;
+/** Huecos de las piezas de una zona Diagnóstico o cadena: una fila o, con `rama`, arriba las piezas 1..rama-1 y abajo el resto. `fila`: y de las patas. */
+export const huecosDe = (z: { cadena?: readonly string[]; rama?: number }) => {
+  const n = z.cadena?.length ?? 0, r = z.rama;
+  if (!r) return huecosCadena(n);
+  return Array.from({ length: n }, (_, i) => { const abajo = i + 1 >= r, fila = FILAS_RAMAS[abajo ? 1 : 0]; return { x: 128 + (abajo ? i + 1 - r : i) * 80, y: fila + 12, w: 58, h: 52, fila }; });
+}; // piezas en la fila 76 de la protoboard; debajo su rótulo y su marca
 export const cargas = (c: Circuito) => (c === "cabina" || c === "luces" ? 2 : 1);
 
 const RESISTENCIA: Record<string, string> = { "100": "resistencia_100", "220": "resistencia_220", "470": "resistencia_470", "1000": "resistencia_1k" };

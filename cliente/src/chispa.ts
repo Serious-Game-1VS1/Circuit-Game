@@ -59,8 +59,8 @@ export function expresionGuia(texto: string, fin: boolean, e?: { quemado: boolea
  */
 export function reaccion(tipo: EcoTipo, racha: number, espera = 0): Mensaje {
   switch (tipo) {
-    case "acierto": return { texto: `¡Racha ${racha}/3 sin fallar!`, expr: "feliz" };
-    case "listo": return { texto: "¡Bono listo! Tu próximo fallo espera la mitad.", expr: "feliz" };
+    case "acierto": return { texto: `¡Aciertos seguidos: ${racha} de 3!`, expr: "feliz" };
+    case "listo": return { texto: "¡Bono listo! En tu próximo fallo esperarás la mitad.", expr: "feliz" };
     case "usado": return { texto: `¡Bono usado! Esperas solo ${espera} s.`, expr: "normal" };
     case "perdido": return { texto: "Se perdió el bono por la quemada. ¡Sigue!", expr: "preocupada" };
     case "sabotaje": return { texto: "¡Te sabotearon! Tranquilo, se pasa.", expr: "preocupada" };
@@ -149,7 +149,7 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
       const AV = 36, PAD = 8, tope = nota ? NOTIF_W - AV - PAD * 3 - 4 : ancho ?? op.ancho ?? 270;
       const t = letras(s, 0, 0, texto, 2, PALETA.marfil).setMaxWidth(tope);
       const w = nota ? NOTIF_W : Math.ceil(t.width) + AV + PAD * 3 + 4, h = Math.max(AV + PAD * 2, Math.ceil(t.height) + PAD * 2);
-      const izq = nota ? (360 - NOTIF_W) / 2 - cont.x : Math.max(4 - cont.x, -22), arr = (nota ? NOTIF_Y - cont.y : -9 * k) - (nota ? 0 : h);
+      const izq = nota ? (360 - NOTIF_W) / 2 - cont.x : Math.max(4 - cont.x, -22), arr = (nota ? NOTIF_Y - cont.y : (op.sinCuerpo ? -9 : -CELDAS) * k) - (nota ? 0 : h); // globo sobre la cabeza, sin taparla
       const caja = s.add.graphics();
       caja.fillStyle(PALETA.noche, 0.94).fillRoundedRect(izq, arr, w, h, 10).lineStyle(1, 0x4a4d68, 1).strokeRoundedRect(izq + 0.5, arr + 0.5, w - 1, h - 1, 10);
       const ay = arr + (h - AV) / 2, ax = izq + PAD;
@@ -167,7 +167,7 @@ export function crearChispa(s: Phaser.Scene, x: number, y: number, escala = 3, e
       const hit = s.add.zone(izq, arr, w, h).setOrigin(0).setInteractive(); // tocar la tarjeta la recoge antes
       hit.on("pointerdown", retraer); g.add(hit);
       if (!reducido) {
-        const fuera = -(NOTIF_Y + h + 4); // fuera del lienzo por arriba
+        const fuera = -14; // aparece en su sitio: bajando desde arriba cruzaba la barra y las pestañas
         g.setData("fuera", fuera).setY(fuera).setAlpha(0);
         s.tweens.add({ targets: g, y: 0, alpha: 1, duration: 280, ease: "Cubic.Out" });
       }

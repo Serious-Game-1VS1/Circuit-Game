@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encadena, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
+import { encadena, fam, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { Nivel } from "../src/protocol.js";
 
@@ -29,7 +29,7 @@ describe("generador de pods (RF-06)", () => {
     expect(pods.map((p) => p.numero)).toEqual([1, 2, 3, 4, 5]);
     expect(pods.slice(0, 3).every((p) => p.zonas.length === 1)).toBe(true);
     for (const z of pods.flatMap((p) => p.zonas)) {
-      if (z.circuito === "perilla") { expect(validarZona(z)).toBeNull(); continue; } // la perilla acepta cualquier paso del verde
+      if (z.circuito === "perilla" || z.circuito === "placa3") { expect(validarZona(z)).toBeNull(); continue; } // la perilla acepta cualquier paso del verde; la placa, cualquier montaje que cumpla
       expect(jugadas(z).filter((o) => evaluar(z, o) === "correcto")).toEqual([z.solucion]);
     }
   });
@@ -54,10 +54,8 @@ describe("generador de pods (RF-06)", () => {
 
   it("nivel 2 cubre focos en paralelo, interruptor y perilla (el fusible queda como variante fuera del sorteo)", () => {
     const zonas = Array.from({ length: 50 }, (_, s) => generar(s, 2)).flat().flatMap((p) => p.zonas);
-    const de = (c: string) => zonas.find((z) => z.circuito === c)!;
-    const v = (c: string) => Object.fromEntries(de(c).opciones.map((o) => [o, evaluar(de(c), o)]));
-    expect(v("luces")).toEqual({ paralelo: "correcto", serie: "poco", puente: "corto" });
-    expect(v("interruptor")).toEqual({ serie: "correcto", paralelo: "corto" });
+    const de = (c: string) => zonas.find((z) => fam(z) === c)!;
+    for (const c of ["luces", "interruptor"]) { expect(de(c).circuito).toBe("placa3"); expect(validarZona(de(c))).toBeNull(); } // Placa libre: gabinetes 1 y 2 (test/gabinetes.test.ts)
     expect(Object.fromEntries(["0.5", "1", "3"].map((o) => [o, evaluar({ circuito: "fusible", volts: 9 }, o)]))).toEqual({ "0.5": "poco", "1": "correcto", "3": "se quema" });
     // perilla: más resistencia = menos corriente; a 0 Ω se quema, hay zona verde y al tope de resistencia la luz es poca o justa
     const p = de("perilla"), e = (o: string) => evaluar(p, o);
@@ -169,9 +167,10 @@ describe("generador en modo demo de cableado (Radar, Cabina/Turbina y perilla)",
 describe("falla encadenada (solo Oleadas)", () => {
   const h = (x: string) => { let a = 5381; for (const c of x) a = (Math.imul(a, 33) ^ c.charCodeAt(0)) >>> 0; return a; };
   // Huellas (resistencias: 15 V y reparto de la correcta, ver VOLTS_SORTEO; nivel 1 recalculado al sortear 3 mecánicas distintas (led, cabina, cadena, fusible) en los pods 1-3 y luces/interruptor en los 4-5; nivel 2 actualizado al añadir LED invertido, circuito abierto, combinar, divisor y protegido y, en el bloque 5, al cambiar invertido/abierto por la cadena y, en la ronda del 30-oct, al fijar la gaveta de la cadena con todos los tipos); tomadas antes de añadir la encadenada: el duelo, la práctica normal y las zonas de Oleadas no deben cambiar.
+  // 26-nov: recalculadas al pasar luces e interruptor a la Placa libre (gabinetes de placa3).
   const HUELLAS: [Nivel, number, number, number][] = [
-    [1, 1, 2301626816, 4265954628], [1, 7, 1324051815, 3706015574], [1, 42, 2348713503, 324739423], [1, 20261019, 342208385, 690072285],
-    [2, 1, 1675844538, 2739739085], [2, 7, 1863579782, 1734285155], [2, 42, 849318329, 1793280822], [2, 20261019, 297877797, 4260796811],
+    [1,  1,  62205480,  1091483873], [1,  7,  1795840007,  2791647187], [1,  42,  2360268951,  4045585650], [1,  20261019,  2756220169,  3427845968],
+    [2,  1,  996253649,  3072681314], [2,  7,  4164373158,  542017761], [2,  42,  4133634129,  2808190302], [2,  20261019,  1420501925,  3566499638],
   ];
   it.each(HUELLAS)("nivel %i, semilla %i: mismos pods que antes (partida y zonas de las 18 primeras oleadas)", (nivel, s, partida, oleada) => {
     expect(h(JSON.stringify(generar(s, nivel)))).toBe(partida);

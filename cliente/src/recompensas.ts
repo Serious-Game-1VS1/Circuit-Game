@@ -53,12 +53,14 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   // Tarjetas: el revelado solo cambia el alpha, con setTimeout real.
   let vivo = true;
   const timers: number[] = [];
+  let y = 206;
   tarjetasRecompensa(ev).forEach((c, k) => {
-    const y = 206 + k * 68, h = 64;
     const caja = s.add.container(0, 0);
-    caja.add(c.destacada ? marco(s, W / 2, y + h / 2, "boton_primario", 328, h, 4) : marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2));
-    caja.add(letras(s, 36, y + 10, c.titulo, 2, c.destacada ? PALETA.noche : PALETA.marfil).setMaxWidth(288));
-    if (c.detalle) caja.add(letras(s, 36, y + 32, c.detalle, c.detalle.length > 60 ? 1.5 : 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288));
+    const titulo = letras(s, 36, y + 10, c.titulo, 2, c.destacada ? PALETA.noche : PALETA.marfil).setMaxWidth(288);
+    const detalle = c.detalle ? letras(s, 36, y + 32, c.detalle, c.detalle.length > 100 ? 1.25 : c.detalle.length > 60 ? 1.5 : 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288) : null;
+    const h = Math.max(64, detalle ? 32 + detalle.height + 10 : 0); // la tarjeta crece con su texto (la lista de habilidades se salía del marco)
+    caja.add([c.destacada ? marco(s, W / 2, y + h / 2, "boton_primario", 328, h, 4) : marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), titulo, ...(detalle ? [detalle] : [])]);
+    y += h + 4; // shortcut: con 5 tarjetas y una lista larga de habilidades podría rozar los botones (y 582); si pasa, paginar
     raiz.add(caja);
     const mostrar = () => { if (!vivo) return; caja.setAlpha(1); if (c.destacada) sonar("insignia"); };
     if (reducido) mostrar();

@@ -86,7 +86,7 @@ export const cambiarNivel = (_p: Perfil, sel: Nivel): Nivel => (sel < 3 ? sel + 
 export function bienvenida(p: Perfil): string {
   if (!p.partidas && !p.xp) return "Bienvenido al taller.";
   const r = progresoRango(p.xp);
-  return `Hola, ${p.alias}. Rango ${r.actual}. ${r.siguiente ? `Te faltan ${r.m - r.n} XP para ${r.siguiente}.` : "Eres de lo mejor del taller."}${p.nivelDesbloqueado === 3 ? " Normal completo." : p.nivelDesbloqueado === 2 ? " Fácil completo." : ""}`;
+  return `Hola, ${p.alias}. ${r.siguiente ? `Te faltan ${r.m - r.n} XP para ${r.siguiente}.` : "Eres de lo mejor del taller."}`; // 2 líneas: el rango ya está en la placa de abajo
 }
 
 /** PROVISIONAL: naves por número de pod (sprites del kit; se cambiarán por los propios). Rangos 1-4 abren las naves 1-4; la 5 pide todas las insignias. */

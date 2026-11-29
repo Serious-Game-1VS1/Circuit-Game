@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
-import { cambios, habilidad, registrar, type Dominio } from "../src/dominio";
+import { anotarTanteo, cambios, habilidad, registrar, type Dominio } from "../src/dominio";
 import { inicial } from "../src/pantalla";
 import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mejorNave, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
 
@@ -103,5 +103,11 @@ describe("falla encadenada", () => {
     d = registrar(d, fallo(0), pod); // fallo en la segunda
     d = registrar(d, despachado, { numero: 1, zonas: [pod.zonas[0]!] }); // la segunda, ya reparada
     expect(d).toEqual({ led: c(2, 1) });
+  });
+});
+
+describe("tanteo", () => {
+  it("cuenta como fallo del concepto y baja el porcentaje", () => {
+    expect(anotarTanteo({ led: { aciertos: 3, fallos: 0 } }, "cabina").led).toEqual({ aciertos: 3, fallos: 1 });
   });
 });

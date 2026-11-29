@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Arbiter, MEJORAS_DUELO, REVANCHA_PAUSA_MS, SABOTAJE_LIMPIOS_DUELO, type ArbiterOptions } from "../src/arbiter/arbiter.js";
 import { partidaDe } from "../src/docente/registro.js";
 import { generarOleada } from "../src/engine/generador.js";
-import { evaluar } from "../src/engine/pods.js";
+import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg } from "../src/protocol.js";
 import { eventoAceptable } from "../src/transport/photon.js";
 import { hostRoom } from "../src/transport/room.js";
@@ -26,7 +26,7 @@ function partida(opts: ArbiterOptions = {}, pods = 12) {
   const probar = (peer: string, mal: boolean) => {
     for (const z of pod(peer).zonas) {
       if (z.reparada) continue;
-      const op = z.opciones.find((p) => (mal ? ["poco", "demasiado"].includes(evaluar(z, p)) : evaluar(z, p) === "correcto"))!;
+      const op = jugadas(z).find((p) => (mal ? ["poco", "demasiado"].includes(evaluar(z, p)) : evaluar(z, p) === "correcto"))!;
       arb.handle(peer, { t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: op });
     }
   };

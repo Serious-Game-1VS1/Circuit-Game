@@ -79,10 +79,47 @@ export const quitarCable3 = (m: Montaje3, i: number): Montaje3 => ({ ...m, cable
 export const piezaEn3 = (m: Montaje3, x: number, y: number): Puesta | null =>
   m.piezas.find((p) => Math.abs(x - colX(p.c)) <= 14 && y >= filaY(p.f) + 6 && y <= filaY(p.f + 1) - 6) ?? null;
 
-/** Ruta del cable: en L (primero horizontal, luego vertical); si sale de un riel, primero en vertical por el borde. */
-export function ruta(a: Hoyo, b: Hoyo): P2[] {
-  const A = coordHoyo(a), B = coordHoyo(b);
-  return a[0] === "+" || a[0] === "-" ? [A, { x: A.x, y: B.y }, B] : [A, { x: B.x, y: A.y }, B];
+/** Pata de pieza en la tira de `h` (la más cercana a ese agujero): ahí se ve enganchado el cable (27-nov). null en rieles o tiras sin piezas. */
+export function pataEn(m: Montaje3, h: Hoyo): Hoyo | null {
+  if (h[0] === "+" || h[0] === "-") return null;
+  const x = coordHoyo(h).x;
+  return m.piezas.flatMap(patas).filter((q) => mismaTira(q, h)).sort((a, b) => Math.abs(coordHoyo(a).x - x) - Math.abs(coordHoyo(b).x - x))[0] ?? null;
+}
+/** Donde se DIBUJA la punta de un cable: en la pata de la pieza de su tira, si la hay (eléctricamente es el mismo punto). */
+export const puntaVista = (m: Montaje3, h: Hoyo): P2 => coordHoyo(pataEn(m, h) ?? h);
+/** Tiras unidas por cables: al + («mas»), al − («menos») u otras unidas entre sí («otra»). Así se ve qué está conectado con qué. */
+export function tirasUnidas(m: Montaje3): Map<string, "mas" | "menos" | "otra"> {
+  const padre = new Map<string, string>();
+  const raiz = (n: string): string => { const q = padre.get(n); return !q || q === n ? n : raiz(q); };
+  for (const [a, b] of m.cables) { const x = raiz(nodoDe(a)), y = raiz(nodoDe(b)); if (x !== y) padre.set(x, y); }
+  const mas = raiz("+"), menos = raiz("-"), out = new Map<string, "mas" | "menos" | "otra">();
+  for (const n of new Set(m.cables.flatMap(([a, b]) => [nodoDe(a), nodoDe(b)]))) out.set(n, raiz(n) === mas ? "mas" : raiz(n) === menos ? "menos" : "otra");
+  return out;
+}
+/** Pieza bajo (x, y) → agujero libre de la tira de su pata de ese lado (arriba o abajo): para tender un cable desde o hasta un componente. */
+export function hoyoDePieza(m: Montaje3, x: number, y: number): Hoyo | null {
+  const p = piezaEn3(m, x, y) ?? m.piezas.find((q) => Math.abs(x - colX(q.c)) <= 14 && y >= filaY(q.f) - 10 && y <= filaY(q.f + 1) + 10);
+  if (!p) return null;
+  const pata = `${y < (filaY(p.f) + filaY(p.f + 1)) / 2 ? p.f : p.f + 1},${p.c}`, c = coordHoyo(pata);
+  return hoyoLibre(m, c.x, c.y);
+}
+/**
+ * Ruta del cable `i`: sale de la pata (o del agujero) hacia el hueco entre filas, cruza por el canal central o entre dos columnas y entra al
+ * destino. Así no pasa por encima de agujeros ni piezas ajenas (parecían conectados). `i` separa unos px los cables que comparten tramo.
+ */
+export function ruta(a: Hoyo, b: Hoyo, m: Montaje3 = VACIO, i = 0): P2[] {
+  const sep = [0, 5, -5, 9, -9][i % 5]!;
+  const extremo = (h: Hoyo, otro: Hoyo) => {
+    const p = puntaVista(m, h);
+    if (h[0] === "+" || h[0] === "-") return { p, s: { x: p.x + (h[0] === "+" ? 12 : -12), y: p.y }, riel: true };
+    const pata = pataEn(m, h), pieza = pata ? m.piezas.find((q) => patas(q).includes(pata)) : undefined;
+    // con pieza: sale por el lado contrario a su cuerpo; sin pieza: hacia donde está el destino
+    const dir = pata && pieza ? (Number(pata.split(",")[0]) === pieza.f ? -1 : 1) : coordHoyo(otro).y >= p.y ? 1 : -1;
+    return { p, s: { x: p.x, y: Math.max(Y0 - 4, Math.min(Y0 + PASO * FILAS + 4, p.y + (dir * PASO) / 2 + sep * 0.8)) }, riel: false };
+  };
+  const A = extremo(a, b), B = extremo(b, a);
+  const x = A.riel ? A.s.x : B.riel ? B.s.x : (A.p.x < CANAL) !== (B.p.x < CANAL) ? CANAL + sep * 0.4 : A.s.x + (B.s.x >= A.s.x ? 13 : -13) + sep * 0.4;
+  return [A.p, A.s, { x, y: A.s.y }, { x, y: B.s.y }, B.s, B.p];
 }
 const distSeg = (o: P2, p: P2, q: P2) => {
   const l2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2, t = l2 ? Math.max(0, Math.min(1, ((o.x - p.x) * (q.x - p.x) + (o.y - p.y) * (q.y - p.y)) / l2)) : 0;
@@ -92,7 +129,7 @@ const distSeg = (o: P2, p: P2, q: P2) => {
 export function cableEn3(m: Montaje3, x: number, y: number): number {
   let mejor = -1, dMin = 14;
   m.cables.forEach(([a, b], i) => {
-    const r = ruta(a, b), A = r[0]!, B = r.at(-1)!;
+    const r = ruta(a, b, m, i), A = r[0]!, B = r.at(-1)!;
     if (Math.hypot(A.x - x, A.y - y) < 10 || Math.hypot(B.x - x, B.y - y) < 10) return;
     const d = Math.min(...r.slice(0, -1).map((p, k) => distSeg({ x, y }, p, r[k + 1]!)));
     if (d < dMin) { dMin = d; mejor = i; }
@@ -110,8 +147,8 @@ export const GAVETAS: { id: Gaveta; titulo: string }[] = [
 ];
 export const gavetaDe = (id: string): Gaveta => { const t = tipoDe(id); return t === "R" ? "R" : t === "L" || t === "D" ? "LD" : t === "S" ? "S" : "C"; };
 /** Piezas de una gaveta que siguen en ella (las puestas en la placa no). */
-export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => p.id === o));
-export const AYUDA_CABLES = "Arrastra de una tira a otra.";
+export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => p.id === o)).sort(); // siempre en el mismo orden (foco y motor cambiaban de sitio)
+export const AYUDA_CABLES = "Arrastra: une piezas o barras.";
 
 /** Nombre de la pieza (sin el valor de las resistencias: en nivel 3 se leen por sus bandas). */
 export function nombrePieza(id: string): string {
@@ -122,6 +159,9 @@ export function nombrePieza(id: string): string {
     case "D": return "Diodo";
     case "S": return v === "pul" ? "Pulsador" : "Interruptor";
     case "C": return "Capacitor";
+    case "F": return "Foco";
+    case "M": return "Motor";
+    case "U": return `Fusible ${v.replace(".", ",")} A`;
   }
 }
 export const COLOR_LED: Record<string, number> = { rojo: PALETA.coral, verde: 0x3cdc5a, amarillo: PALETA.ambar };

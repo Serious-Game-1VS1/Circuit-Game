@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generar } from "../../spike/src/engine/generador";
-import { actual, adelantar, avanzar, basicoVisto, esFin, esUltimo, iniciar, manoDe, marcarBasicoVisto, MECANICAS, mecanica, MIN_PASO_MS, ofrecerBasico, permite, saltar, siguiente, textoPaso, type EstadoTut } from "../src/tutorial";
+import { actual, adelantar, avanzar, basicoVisto, esFin, esUltimo, GRUPOS, iniciar, manoDe, marcarBasicoVisto, MECANICAS, mecanica, MIN_PASO_MS, ofrecerBasico, parteSiguiente, permite, pistaReto, revela, textoGuia, saltar, siguiente, textoPaso, type EstadoTut } from "../src/tutorial";
 
 const base: EstadoTut = { modo: null, medido: false, quemado: false, reparada: false, despachados: 0, pruebas: 0, medidas: 0 };
 const e = (x: Partial<EstadoTut>): EstadoTut => ({ ...base, ...x });
@@ -17,8 +17,11 @@ const SEMILLAS: Record<string, { circuito: string; volts?: number; r1?: number; 
   cadena: { circuito: "cadena", volts: 9, solucion: "3:r470", opciones: ["cable", "led", "ledInv", "r470"] },
   // Diagnóstico a 4,5 V: LED, 220 Ω y cable; la averiada es la resistencia (pieza 2, cortada).
   diagnostico: { circuito: "diagnostico", volts: 4.5, solucion: "marcar:2", opciones: ["marcar:1", "marcar:2", "marcar:3"] },
-  placa: { circuito: "luces", solucion: "paralelo", opciones: ["paralelo", "puente", "serie"] },
-  turbina: { circuito: "interruptor", solucion: "serie", opciones: ["paralelo", "serie"] },
+  // Placa libre (gabinetes 1 y 2): la solución es el montaje de referencia; vale cualquiera que cumpla.
+  // Dos ramas (Averías, etapa 2), nivel 3 a 9 V: arriba 470 Ω + LED; abajo 220 Ω, LED (abierto) y 220 Ω.
+  ramas: { circuito: "diagnostico", volts: 9, solucion: "marcar:4", opciones: ["marcar:1", "marcar:2", "marcar:3", "marcar:4", "marcar:5"] },
+  placa: { circuito: "placa3", volts: 9, solucion: "F:foco:1@0,0;F:foco:2@0,5|+0>0,4;1,4>-2;+1>0,9;1,9>-3", opciones: ["F:foco:2", "R:470:1", "F:foco:1"] },
+  turbina: { circuito: "placa3", volts: 9, solucion: "S:int:1@0,0;M:motor:1@1,1;R:560:1@0,5;L:rojo:1@1,6|+0>0,4;2,4>-4;+1>0,9;2,9>-5", opciones: ["M:motor:1", "L:rojo:1", "F:foco:1", "R:100:1", "S:int:1", "R:560:1"] },
   combinar: { circuito: "combinar", volts: 9, solucion: "serie", opciones: ["paralelo", "serie", "una"] },
   divisor: { circuito: "divisor", r1: 220, solucion: "220", opciones: ["1000", "220", "470"] },
   protegido: { circuito: "protegido", volts: 6, solucion: "220", opciones: ["100", "1000", "220"] },
@@ -36,20 +39,22 @@ const ESTADOS: Record<string, EstadoTut[]> = {
   fusible: [e({ elegida: "1" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "1", reparada: true }), e({ despachados: 1 })],
   cadena: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "3:r470" }), e({ elegida: "3:r470", reparada: true }), e({ despachados: 1 })],
   diagnostico: [base, e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "marcar:2" }), e({ elegida: "marcar:2", reparada: true })],
-  placa: [e({ falta: "cablear" }), e({ falta: null }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
-  turbina: [e({ falta: "cablear" }), e({ falta: "cablear", cables: 1 }), e({ falta: "cablear", cables: 2 }), e({ falta: null, cables: 3 }), e({ falta: null, vivo: true }), e({ falta: null, reparada: true }), e({ despachados: 1 })],
+  ramas: [base, e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 2, localizada: true }), e({ elegida: "marcar:4" }), e({ elegida: "marcar:4", reparada: true })],
+  placa: [e({ piezas: ["F:foco:1", "F:foco:2"] }), e({ piezas: ["F:foco:1", "F:foco:2"], cables: 4, completo: true }), e({ reparada: true }), e({ despachados: 1 })],
+  turbina: [e({ piezas: ["S:int:1", "M:motor:1"] }), e({ piezas: ["S:int:1", "M:motor:1", "R:560:1", "L:rojo:1"] }), e({ piezas: ["S:int:1", "M:motor:1", "R:560:1", "L:rojo:1"], cables: 4, completo: true }), e({ reparada: true }), e({ despachados: 1 })],
   combinar: [e({ modo: "continuidad" }), e({ modo: "continuidad", medidas: 1 }), e({ elegida: "serie" }), e({ elegida: "serie", reparada: true }), e({ despachados: 1 })],
   divisor: [e({ elegida: "220" }), e({ elegida: "220", modo: "tension" }), e({ elegida: "220", modo: "tension", medido: true }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
   protegido: [e({ elegida: "220" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "220", reparada: true }), e({ despachados: 1 })],
   colores: [e({ elegida: "470" }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ elegida: "470", reparada: true }), e({ despachados: 1 })],
-  placaExperta: [e({ piezas: ["S:int:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"], cables: 2 }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ reparada: true }), e({ despachados: 1 })],
+  placaExperta: [e({ piezas: ["S:int:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"] }), e({ piezas: ["S:int:1", "R:220:1", "L:rojo:1"], cables: 2, completo: true }), e({ modo: "tension" }), e({ modo: "tension", medido: true }), e({ reparada: true }), e({ despachados: 1 })],
   fusibles: [e({ elegida: "5x20T:2" }), e({ elegida: "5x20T:2", reparada: true }), e({ despachados: 1 })],
 };
 
 describe("mini-tutoriales por mecánica", () => {
-  it("son 14 (Primeros pasos + 10 + 3 de nivel 3), en orden, con ids únicos y datos válidos", () => {
-    expect(MECANICAS.map((m) => m.id)).toEqual(["basico", "resistencia", "multimetro", "fusible", "cadena", "diagnostico", "placa", "turbina", "combinar", "divisor", "protegido", "colores", "fusibles", "placaExperta"]);
-    expect(new Set(MECANICAS.map((m) => m.id)).size).toBe(14);
+  it("son 15 partes en 6 tutoriales (26-nov), en el orden de los grupos, con ids únicos y datos válidos", () => {
+    expect(GRUPOS.map((g) => g.nombre)).toEqual(["Primeros pasos", "Fusibles", "Averías", "Placa", "Combinar", "Colores"]);
+    expect(MECANICAS.map((m) => m.id)).toEqual(["basico", "resistencia", "multimetro", "fusible", "fusibles", "cadena", "diagnostico", "ramas", "placa", "turbina", "placaExperta", "combinar", "divisor", "protegido", "colores"]);
+    expect(new Set(MECANICAS.map((m) => m.id)).size).toBe(15);
     for (const m of MECANICAS) {
       expect(m.nombre.length, m.id).toBeLessThanOrEqual(m.id === "basico" ? 14 : 12); // «Primeros pasos» (decisión del usuario)
       expect(m.ensena, m.id).not.toBe("");
@@ -71,14 +76,17 @@ describe("mini-tutoriales por mecánica", () => {
     }
   });
 
-  it("siguiente() encadena los 13 y el último no tiene siguiente", () => {
+  it("siguiente() encadena las 15 partes y el último no tiene siguiente; parteSiguiente() no sale del grupo", () => {
     const orden: string[] = [];
     for (let id: string | null = MECANICAS[0]!.id; id; id = siguiente(id)) orden.push(id);
     expect(orden).toEqual(MECANICAS.map((m) => m.id));
     expect(siguiente("basico")).toBe("resistencia");
     expect(siguiente("protegido")).toBe("colores");
-    expect(siguiente("fusibles")).toBe("placaExperta");
-    expect(siguiente("placaExperta")).toBeNull();
+    expect(siguiente("fusibles")).toBe("cadena");
+    expect(siguiente("colores")).toBeNull();
+    expect(parteSiguiente("multimetro")).toBeNull();
+    expect(parteSiguiente("turbina")).toBe("placaExperta");
+    expect(parteSiguiente("nada")).toBeNull();
     expect(siguiente("nada")).toBeNull();
   });
 
@@ -158,17 +166,19 @@ describe("mecánica del tutorial", () => {
     expect(avanzar(t, e({ modo: "tension" }), 1400 + 1400).i).toBe(2);
   });
 
-  it("solo deja arrastrar la pieza del paso; CHECK solo en sus pasos", () => {
+  it("en un reto deja probar cualquier pieza, pero el paso solo se cumple con la buena; CHECK solo en sus pasos", () => {
     const t = iniciar("fusible");
     expect(permite(t, { arrastrar: "1" })).toBeNull();
-    expect(permite(t, { arrastrar: "3" })).toBe(t.pasos[0]!.texto); // el aviso repite la frase accionable del paso
+    expect(permite(t, { arrastrar: "3" })).toBeNull(); // colocar es gratis
+    expect(avanzar(t, e({ elegida: "3" }), 1400).i).toBe(0);
+    expect(avanzar(t, e({ elegida: "1" }), 1400).i).toBe(1);
     expect(permite(t, "check")).not.toBeNull();
   });
 
-  it("resistencia: arrastrar solo la pieza del paso; CHECK solo en su paso", () => {
+  it("resistencia: probar cualquier pieza en el reto; CHECK solo en su paso", () => {
     const t = iniciar("resistencia");
     expect(permite(t, { arrastrar: "470" })).toBeNull();
-    expect(permite(t, { arrastrar: "1000" })).toBe(t.pasos[0]!.texto);
+    expect(permite(t, { arrastrar: "1000" })).toBeNull();
     expect(permite(t, "check")).not.toBeNull();
     const ck = { ...t, i: t.pasos.findIndex((p) => p.pide === "check") };
     expect(permite(ck, "check")).toBeNull();
@@ -305,5 +315,32 @@ describe("Primeros pasos (basico)", () => {
     expect(permite(v, { arrastrar: "5x20F:2" })).not.toBeNull(); // antes de probar: solo CHECK
     expect(permite(v, { arrastrar: "5x20F:2" }, e({ pruebas: 1 }))).toBeNull(); // probó y quedó ámbar: corrige
     expect(permite(v, { arrastrar: "zzz" }, e({ pruebas: 1, reparada: true }))).not.toBeNull();
+  });
+});
+
+describe("retos: la respuesta no se dice de entrada", () => {
+  const pasos = MECANICAS.flatMap((m) => m.pasos.map((p) => ({ id: m.id, p }))).filter(({ p }) => typeof p.pide === "object");
+  it("todo paso que pide una pieza es un reto, con frases de 70 letras como máximo", () => {
+    expect(pasos.length).toBeGreaterThanOrEqual(10);
+    for (const { id, p } of pasos) { expect(p.ayuda, id).toBeTruthy(); expect(p.ayuda!.length, id).toBeLessThanOrEqual(70); }
+  });
+  it("ni el texto ni la ayuda nombran la pieza (tribunal: no regalar la respuesta)", () => {
+    for (const { id, p } of pasos) {
+      const pieza = (p.pide as { arrastrar: string }).arrastrar;
+      if (id === "colores") continue; // ahí el valor es el enunciado: se busca leyendo bandas
+      const nombres = pieza === "serie" ? [/en serie/i] : pieza === "1" ? [/\b1 A\b/] : pieza.startsWith("5x20") ? [/\bT2\b/] : [new RegExp(`\\b${pieza.replace(/^r/, "")} ?Ω`)];
+      for (const re of nombres) { expect(p.texto, id).not.toMatch(re); expect(p.ayuda!, id).not.toMatch(re); }
+    }
+  });
+  it("deja probar cualquier pieza, orienta al fallar y al segundo intento explica cómo hallarla", () => {
+    const t = iniciar("resistencia"), p = t.pasos[0]!;
+    expect(permite(t, { arrastrar: "1000" })).toBeNull();
+    expect(permite(t, "check")).not.toBeNull();
+    expect(pistaReto(p, "470", "led", 1)).toBeNull();
+    expect(pistaReto(p, "1000", "led", 1)).toBe("Frena de más: prueba menos Ω.");
+    expect(pistaReto(p, "220", "led", 1)).toBe("Frena poco: prueba más Ω.");
+    expect(pistaReto(p, "220", "led", 2)).toBe(p.ayuda);
+    expect([revela(p, 0), revela(p, 1), revela(p, 2)]).toEqual([false, false, false]);
+    expect([textoGuia(p, 1), textoGuia(p, 2)]).toEqual([p.texto, p.ayuda]);
   });
 });

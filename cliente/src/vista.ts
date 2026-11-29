@@ -14,9 +14,11 @@ export const esDiagnostico = (c: string | undefined) => c === "diagnostico";
 /** Diagnóstico: pieza (1..n) de «marcar:k»; 0 si no es una marca. */
 export const piezaMarcada = (pieza: string | undefined) => Number(/^marcar:(\d)$/.exec(pieza ?? "")?.[1] ?? 0);
 /** Diagnóstico, tras acertar: qué tenía la pieza marcada. */
-export const TEXTO_AVERIA: Record<"abierto" | "corto" | "valor", string> = { abierto: "Estaba cortada.", corto: "Estaba en corto.", valor: "Tenía otro valor." };
+export const TEXTO_AVERIA: Record<"abierto" | "corto" | "valor", string> = { abierto: "Estaba cortada.", corto: "En corto: no frenaba nada.", valor: "Tenía otro valor." };
 
 export interface Vista {
+  /** Veredicto «mal» (no cumple / mal conectado): la ayuda lo trata aparte de «poco». */
+  mal?: boolean;
   /** null = sin aguja (cortocircuito). */
   aguja: Aguja | null;
   quemado: boolean;
@@ -33,13 +35,13 @@ export const RETO: Record<Familia, string> = {
   luces: "Si una luz falla, la otra sigue",
   interruptor: "Haz girar el motor con el interruptor",
   fusible: "Elige el fusible que protege al calefactor",
-  perilla: "Gira hasta la zona verde",
+  perilla: "Gira a la izquierda, hasta el verde",
   invertido: "El LED no enciende: averigua por qué",
   abierto: "El LED no enciende: busca el corte",
   combinar: "Combina las dos: el LED pide 10 a 20 mA",
-  divisor: "Salida al Arduino: entre 4 y 5 V",
+  divisor: "Haz que salgan entre 4 y 5 V",
   protegido: "El diodo gasta 0,7 V: ajusta la resistencia",
-  cadena: "Mide cada pieza y cambia la muerta",
+  cadena: "Mide cada pieza y cambia la dañada",
   fusible3: "Aguanta lo normal y corta la falla",
   placa3: "Resuelve el problema en la placa", // el globo muestra el enunciado del pod
   diagnostico: "Mide y marca la pieza averiada", // el globo muestra el síntoma del pod
@@ -47,9 +49,9 @@ export const RETO: Record<Familia, string> = {
 
 /** Qué se arrastra desde la gaveta al hueco: pieza o montaje. */
 export const GAVETA: Record<Familia, string> = {
-  led: "Más Ω, más freno", cabina: "Más Ω, más freno", protegido: "Más Ω, más freno", luces: "Arma el montaje", interruptor: "Arma el montaje",
+  led: "Más Ω frena más", cabina: "Más Ω frena más", protegido: "Más Ω frena más", luces: "Arma el montaje", interruptor: "Arma el montaje",
   perilla: "Gira la perilla", fusible: "A = lo que aguanta", invertido: "Gira o deja el LED", abierto: "Empalma o deja el corte", combinar: "Una, en serie o en paralelo", divisor: "R2: la de abajo",
-  cadena: "Repuestos: arrastra uno a la pieza muerta",
+  cadena: "Repuestos: arrastra uno a la pieza dañada",
   fusible3: "Lee su tamaño, marca y color",
   placa3: "Usa solo lo que pide el problema",
   diagnostico: "Toca la pieza y pulsa MARCAR", // sin gaveta: se marca la pieza del circuito
@@ -60,9 +62,14 @@ export const GAVETA: Record<Familia, string> = {
  * la pieza se lee solo por sus bandas de color. Ver textoRotulo().
  */
 export const AJUSTES_GAVETA = { ocultarValor: false };
-/** Nivel 3: las resistencias se leen por sus bandas (el Taller activa `ocultarValor` solo ahí). El fusible de nivel 3 nunca lleva texto de amperios. */
+/**
+ * Las resistencias se leen por sus bandas en todos los niveles (niveles 1 y 2 con la lupa; nivel 3 sin ella). Los tutoriales de nivel 1 y 2
+ * sí muestran el valor: ahí se aprende a leerlo. El fusible de nivel 3 nunca lleva texto de amperios.
+ */
 export const esResistencia = (c: Familia) => c === "led" || c === "cabina" || c === "protegido" || c === "divisor";
-export const ocultaValor = (nivel: number | undefined, c: Circuito) => nivel === 3 && esResistencia(c);
+export const ocultaValor = (nivel: number | undefined, c: Circuito, tutorial = false) => esResistencia(c) && (!tutorial || nivel === 3);
+/** Lupa de la resistencia puesta: solo sus colores agrandados, en todos los niveles (el valor se lee con la tabla). */
+export const hayLupa = (nivel: number | undefined, c: Circuito, tutorial = false) => c !== "divisor" && ocultaValor(nivel, c, tutorial); // el divisor dibuja dos propias
 /** Rótulo bajo la pieza de la gaveta: su valor impreso, o nada si el nivel lo oculta (solo bandas). */
 export const textoRotulo = (pieza: string, circuito: Circuito, ocultar = AJUSTES_GAVETA.ocultarValor) => (ocultar ? "" : textoOpcion(pieza, circuito));
 
@@ -88,13 +95,13 @@ export const conHueco = (c: Circuito, elegida: string | undefined, reparada: boo
   !elegida && !reparada && c !== "luces" && c !== "interruptor" && c !== "cadena" && c !== "placa3" && c !== "perilla" && !esDiagnostico(c); // la placa experta tiene sus gavetas; la cadena marca su propio hueco rojo en la pieza que localizas
 
 /** Leyenda de los iconos de las pestañas de zona (rojo = alerta, verde = reparada, cian = la que ves). */
-export const LEYENDA_ZONAS = "Rojo: falla  Verde: lista  Cian: aquí";
+export const LEYENDA_ZONAS = "Rojo: falla. Verde: lista. Cian: tú.";
 
 /**
  * La fuente pixel no trae º, •, —, −, =, ÷, «», … ni ✔: se cambian por glifos que sí tiene.
  * «=» pasa a « es » (antes «:», que se leía como otra cosa). Si añades glifos a arte/ui/fuente_pixel.*, quita su línea de aquí.
  */
-export const aPixel = (t: string) => t.replace(/º/g, "").replace(/[•—−]/g, "-").replace(/ ?= ?/g, " es ").replace(/ ?÷ ?/g, "/").replace(/[«»]/g, '"').replace(/…/g, "...").replace(/ ?✔/g, "");
+export const aPixel = (t: string) => t.replace(/;/g, ",").replace(/º/g, "").replace(/[•—−]/g, "-").replace(/ ?= ?/g, " es ").replace(/ ?÷ ?/g, "/").replace(/[«»]/g, '"').replace(/…/g, "...").replace(/ ?✔/g, "");
 
 /** Tiempos (ms) de los carteles al despachar: el «¡REPARADO!» termina antes de que llegue el pod nuevo (sale en 450 ms, entra a los 250). */
 export const CARTEL = { reparadoMs: 350, averiaRetraso: 700, avisoDespachoMs: 450, puntosMs: 550 } as const;
@@ -129,31 +136,32 @@ export function rotuloConsumo(z: ZonaView): string {
 }
 
 const CARGA: Record<Familia, { poco: string; demasiado: string; quema: string }> = {
-  led: { poco: "Poca luz: resistencia grande, pasa poca corriente.", demasiado: "El LED sufre: resistencia pequeña, pasa mucha corriente.", quema: "¡El LED se quemó! Prueba una que frene más." },
+  led: { poco: "Brilla poco: prueba una con menos ohmios.", demasiado: "Brilla de más: prueba una con más ohmios.", quema: "¡Se quemó! Prueba una con más ohmios." },
   perilla: { poco: "Poca luz: hay demasiada resistencia. Gira al otro lado.", demasiado: "Demasiada corriente: sube la resistencia.", quema: "¡El LED se quemó! Faltó resistencia." },
-  cabina: { poco: "Poca luz: resistencia grande, pasa poca corriente.", demasiado: "Los LED sufren: resistencia pequeña, pasa mucha corriente.", quema: "¡Un LED se quemó! Prueba una que frene más." },
-  luces: { poco: "Las luces brillan débil: cambia la conexión.", demasiado: "Las luces sufren: revisa la conexión.", quema: "¡Una luz se quemó! Revisa la conexión." },
+  cabina: { poco: "Brillan poco: prueba una con menos ohmios.", demasiado: "Brillan de más: prueba una con más ohmios.", quema: "¡Se quemaron! Prueba una con más ohmios." },
+  luces: { poco: "Las luces brillan poco: cambia la conexión.", demasiado: "Las luces sufren: revisa la conexión.", quema: "¡Una luz se quemó! Revisa la conexión." },
   interruptor: { poco: "El motor no arranca: revisa los cables.", demasiado: "El motor sufre: revisa los cables.", quema: "¡El motor se quemó! Revisa los cables." },
   invertido: { poco: "El LED no enciende: prueba girarlo.", demasiado: "El LED sufre. Revisa su posición.", quema: "¡El LED se quemó! Revisa su posición." },
   abierto: { poco: "El LED no enciende: cierra el corte.", demasiado: "El LED sufre. Revisa el circuito.", quema: "¡El LED se quemó! Revisa el circuito." },
   combinar: { poco: "Poca luz: el total frena demasiado.", demasiado: "El LED sufre: el total frena poco.", quema: "¡El LED se quemó! Prueba un montaje que frene más." },
-  divisor: { poco: "Al Arduino le llega poca tensión. Prueba otra R2.", demasiado: "Al Arduino le llega mucha tensión. Prueba otra R2.", quema: "¡Se quemó el pin del Arduino! Prueba otra R2." },
-  protegido: { poco: "Poca luz: el diodo y la R se comen la tensión.", demasiado: "El LED sufre: llega demasiada corriente.", quema: "¡El LED se quemó! Prueba una que frene más." },
+  divisor: { poco: "Salen pocos voltios: prueba una R2 más grande.", demasiado: "Salen demasiados voltios: prueba una R2 más pequeña.", quema: "¡Se quemó la salida! Prueba una R2 más pequeña." },
+  protegido: { poco: "Brilla poco: prueba una con menos ohmios.", demasiado: "Brilla de más: prueba una con más ohmios.", quema: "¡Se quemó! Prueba una con más ohmios." },
   // Sin decir cuál pieza ni por qué.
   cadena: { poco: "El LED no enciende. Mide y revisa el repuesto.", demasiado: "El LED sufre. Revisa el repuesto.", quema: "¡El LED se quemó! Revisa el repuesto." },
-  fusible3: { poco: "Corta sin falla: es muy fino o muy rápido.", demasiado: "La carga sufre: prueba uno que corte antes.", quema: "El fusible no cortó y la carga se quemó." }, // nivel 3: la carga puede ser un motor
-  placa3: { poco: "Poca luz: mide y revisa las resistencias.", demasiado: "El LED sufre. Revisa las resistencias.", quema: "¡Un LED se quemó! Revisa el montaje." },
-  diagnostico: { poco: "Esa pieza está sana. Sigue midiendo.", demasiado: "Esa pieza está sana. Sigue midiendo.", quema: "Esa pieza está sana. Sigue midiendo." }, // marcar nunca quema
+  fusible3: { poco: "Se funde sin que haya falla: es muy pequeño o muy rápido.", demasiado: "La carga sufre: prueba uno que corte antes.", quema: "El fusible no cortó y la carga se quemó." }, // nivel 3: la carga puede ser un motor
+  placa3: { poco: "Todavía no cumple la meta. Mira la pista.", demasiado: "Llega demasiada energía. Mira la pista.", quema: "¡Se quemó! Cambia la resistencia o ponle una." },
+  diagnostico: { poco: "Esa pieza está sana. Prueba con otra.", demasiado: "Esa pieza está sana. Prueba con otra.", quema: "Esa pieza está sana. Prueba con otra." }, // marcar nunca quema
   fusible: { poco: "Corta sin falla: es demasiado fino.", demasiado: "El calefactor sufre: prueba uno que corte antes.", quema: "El fusible no cortó y el calefactor se quemó." },
 };
 
-/** Lo que se muestra a partir del veredicto que manda el árbitro (SCRUM-90): el cliente no decide. */
+/** Lo que se muestra a partir del veredicto que manda el árbitro (SCRUM-90): el cliente no decide. En la placa el detalle lo da la pista (pistaPlaca.ts). */
 export function vistaDeVeredicto(label: Verdict, circuito: Familia = "led"): Vista {
   if (label === "corto") return { aguja: null, quemado: false, cortocircuito: true, mensaje: "¡Cortocircuito! La corriente tiene un atajo sin carga. Revisa los cables." };
+  if (circuito === "placa3" && label === "mal") return { aguja: "poco", quemado: false, cortocircuito: false, mal: true, mensaje: "Todavía no cumple la meta. Mira la pista." };
   const t = CARGA[circuito];
   if (label === "se quema") return { aguja: "demasiado", quemado: true, cortocircuito: false, mensaje: t.quema };
   // placa3: no cumple el problema; no se dice qué conexión falla (luz ámbar, penaliza como «poco»)
-  if (label === "mal") return { aguja: "poco", quemado: false, cortocircuito: false, mensaje: esDiagnostico(circuito) ? t.poco : "Mal conectado: revisa los cables y las piezas." };
+  if (label === "mal") return { aguja: "poco", quemado: false, cortocircuito: false, mal: true, mensaje: esDiagnostico(circuito) ? t.poco : "Mal conectado: revisa los cables y las piezas." };
   return { aguja: label, quemado: false, cortocircuito: false, mensaje: label === "correcto" ? "¡Correcto!" : t[label] };
 }
 

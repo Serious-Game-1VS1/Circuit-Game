@@ -42,7 +42,7 @@ export class PerillaVista {
       this.base.lineStyle(i % 5 ? 2 : 3, PALETA.niebla, 1).lineBetween(K.x + Math.sin(t) * r1, K.y - Math.cos(t) * r1, K.x + Math.sin(t) * r2, K.y - Math.cos(t) * r2);
     }
     const rot = [letras(s, 40, 118, "POCA", 1.5, AMBAR), letras(s, 180, 84, "BIEN", 1.5, VERDE), letras(s, 320, 118, "MUCHA", 1.5, ROJO),
-      letras(s, 60, 340, "MENOS Ω", 1.5, PALETA.marfil), letras(s, 300, 340, "MÁS Ω", 1.5, PALETA.marfil)].map((t) => t.setOrigin(0.5));
+      letras(s, 60, 300, "MENOS Ω", 1.5, PALETA.marfil), letras(s, 300, 300, "MÁS Ω", 1.5, PALETA.marfil)].map((t) => t.setOrigin(0.5));
     const zona = s.add.zone(K.x, K.y, 2 * (K.r + 30), 2 * (K.r + 30)).setInteractive();
     zona.on("pointerdown", (p: Phaser.Input.Pointer) => { if (!this.bloqueada()) this.arrastre = this.angulo(p); });
     s.input.on("pointermove", this.mover, this);
@@ -53,6 +53,8 @@ export class PerillaVista {
   }
 
   mostrar(v: boolean) { this.visible = v; this.c.setVisible(v); }
+  /** Zona donde está la aguja ahora (para la pista). */
+  zona() { const e = this.ev.estado(); return e ? zonaDe(e.volts, pasoDe(this.ang)) : undefined; }
 
   private bloqueada() { const e = this.ev.estado(); return !e || e.reparada || e.espera || this.cerradoEn >= 0; }
   /** Ángulo del dedo respecto al centro de la perilla (grados, 0 = arriba, positivo = a la derecha). */

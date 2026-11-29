@@ -29,6 +29,9 @@ export function habilidad(c?: Conteo) {
 
 export const estrellasTxt = (n: number) => "★".repeat(n) + "☆".repeat(3 - n);
 
+/** Medir otra pieza que tampoco va, habiendo medido ya una mala en la zona: cuenta como fallo para las estrellas. */
+export const anotarTanteo = (d: Dominio, c: Circuito): Dominio => sumar(d, c, 0, 1);
+
 const sumar = (d: Dominio, c: Circuito, aciertos: number, fallos: number): Dominio => {
   const k = claveDe(c), o = d[k] ?? { aciertos: 0, fallos: 0 };
   return { ...d, [k]: { aciertos: o.aciertos + aciertos, fallos: o.fallos + fallos } };

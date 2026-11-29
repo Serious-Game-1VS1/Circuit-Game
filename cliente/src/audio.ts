@@ -215,11 +215,20 @@ export function reiniciar(): void {
   finales = []; recientes = []; ultimo = {};
 }
 
-/** Botón ♪/× de silencio (zona táctil 44×44). Importa Phaser solo como tipo. */
+/** Altavoz dibujado (la «×» roja de antes parecía «cerrar»). Tachado = sin sonido. */
+export function pintarAltavoz(g: import("phaser").GameObjects.Graphics, x: number, y: number, mudo = silenciado()) {
+  const c = mudo ? 0xe08a8a : 0xf1e8cf;
+  g.clear().fillStyle(c).fillRect(x - 9, y - 4, 5, 8).fillTriangle(x - 5, y, x + 2, y - 9, x + 2, y + 9).lineStyle(2, c);
+  if (mudo) return void g.lineBetween(x - 11, y + 10, x + 9, y - 10);
+  for (const r of [5, 9]) g.beginPath().arc(x + 3, y, r, -0.9, 0.9).strokePath();
+}
+
+/** Botón de silencio (zona táctil 44×44). Importa Phaser solo como tipo. */
 export function botonSilencio(s: import("phaser").Scene, x: number, y: number) {
   const t = s.add.text(x, y, "", { fontSize: "22px", color: CSS.marfil, backgroundColor: CSS.pizarra, fixedWidth: 44, fixedHeight: 44, align: "center", padding: { y: 8 } })
     .setOrigin(0.5).setDepth(1000).setInteractive({ useHandCursor: true });
-  const pintar = () => t.setText(silenciado() ? "×" : "♪");
+  const g = s.add.graphics().setDepth(1001);
+  const pintar = () => pintarAltavoz(g, x, y);
   t.on("pointerdown", () => { desbloquear(); alternarSilencio(); pintar(); });
   pintar();
   return t;

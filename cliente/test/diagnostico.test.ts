@@ -22,8 +22,8 @@ describe("Diagnóstico en el cliente", () => {
     expect(piezaMarcada("3:r470")).toBe(0);
     expect(textoOpcion("marcar:2", DIAG)).toBe("Pieza 2");
     expect(RETO.diagnostico).toBeTruthy();
-    expect(vistaDeVeredicto("mal", DIAG)).toMatchObject({ quemado: false, cortocircuito: false, mensaje: "Esa pieza está sana. Sigue midiendo." });
-    expect(TEXTO_AVERIA).toEqual({ abierto: "Estaba cortada.", corto: "Estaba en corto.", valor: "Tenía otro valor." });
+    expect(vistaDeVeredicto("mal", DIAG)).toMatchObject({ quemado: false, cortocircuito: false, mensaje: "Esa pieza está sana. Prueba con otra." });
+    expect(TEXTO_AVERIA).toEqual({ abierto: "Estaba cortada.", corto: "En corto: no frenaba nada.", valor: "Tenía otro valor." });
   });
 
   it("ayuda por niveles: pista general a 2 fallos y el multímetro a 4, sin decir la pieza", () => {
@@ -62,7 +62,7 @@ describe("Práctica sin fin y Jugar solo", () => {
 
   it("aviso del sabotaje contra el bot: qué pierde (≤ 8 palabras)", () => {
     for (const t of ["humo", "enfriamiento", "sin-pista"] as const) expect(avisoEnviado(t, "el BOT").split(" ").length).toBeLessThanOrEqual(8);
-    expect(avisoEnviado("sin-pista", "el BOT")).toBe("Sabotaje enviado: el BOT pierde la pista.");
+    expect(avisoEnviado("sin-pista", "el BOT")).toBe("Sabotaje enviado: el BOT se queda sin PISTA.");
     expect(avisoEnviado("humo")).toBe("¡Sabotaje enviado: humo!"); // sin quien, el texto de siempre
   });
 

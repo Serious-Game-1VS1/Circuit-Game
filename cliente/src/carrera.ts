@@ -130,7 +130,7 @@ export class Carrera extends Phaser.Scene {
     }
     texto(this, W / 2, 16, g ? TXT.fantasmaTitulo : TXT.carreraTitulo, 3);
     const motivo = texto2(this, W / 2, 56, sub, 48);
-    texto(this, W / 2, Math.max(100, motivo.y + motivo.height + 6), ayuda, 2, PALETA.marfil);
+    texto2(this, W / 2, Math.max(100, motivo.y + motivo.height + 6), ayuda, 40); // antes a escala 2: el semáforo le tapaba la última línea
 
     const Y = [400, 540]; // 140 px entre carriles: la etiqueta del segundo (126 px sobre su suelo) no pisa la nave del primero
     for (const y of Y.slice(0, lanes.length)) this.add.tileSprite(0, y - 12, 180, 24, "pista_recta").setOrigin(0).setScale(2);
@@ -144,7 +144,7 @@ export class Carrera extends Phaser.Scene {
       const llamas = Array.from({ length: l.llamas }, () =>
         this.add.sprite(0, 0, "llama_turbo_cian_0").setOrigin(1, 0.5).setScale(2).play("llama_turbo_cian"));
       const pod = this.add.sprite(0, 0, `${l.ch}_carrera_0`).setOrigin(0.5, 1).setScale(2).play(`${l.ch}_carrera`);
-      const etq = texto(this, 0, 0, l.etq, 2, l.color).setMaxWidth(190); // a dos líneas: centrada sobre la nave cerca de la meta, una línea se salía de la pantalla
+      const etq = texto(this, 0, 0, l.etq, 1.5, l.color).setMaxWidth(150); // a dos líneas: centrada sobre la nave cerca de la meta, una línea se salía de la pantalla
       const grupo = this.add.container(-110, y, [...llamas, pod, etq]).setDepth(CAPA.texto).setAlpha(l.alpha ?? 1);
       // Llamas detrás del pod, apiladas; la etiqueta encima.
       llamas.forEach((x, k) => x.setPosition(-92, -46 - (k - (llamas.length - 1) / 2) * 17)); // columna de llamas en la cola, sin solaparse (16 px de alto)
@@ -154,7 +154,7 @@ export class Carrera extends Phaser.Scene {
 
     // Semáforo 3-2-1-¡YA! (0,3 s cada luz) y luego la carrera. Todo va por tiempo real (Date.now en update), no por tweens ni timers
     // de Phaser: con el lienzo en segundo plano el reloj de Phaser se detiene y las naves nunca salían.
-    const sem = this.add.image(W / 2, 300, "semaforo_3").setOrigin(0.5, 1).setScale(3);
+    const sem = this.add.image(W / 2, 322, "semaforo_3").setOrigin(0.5, 1).setScale(3);
     sonar("tic3");
     this.pods = pods; this.sem = sem; this.gana = pods.find((p) => (g ? p.l.gana : p.l.id === e.winner))?.grupo; this.gane = gane;
     this.tick = 0; this.t0 = Date.now(); this.fin = false;
@@ -221,7 +221,7 @@ export class Podio extends Phaser.Scene {
     if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, PALETA.ambar).setOrigin(0.5).setDropShadow(2, 2, PALETA.noche, 1); // el PNG decía «PARTIDA ANULADA»
     else this.add.image(W / 2, 40, cartel).setScale(3);
     const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined), 48);
-    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.5, PALETA.marfil); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
+    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.25, PALETA.marfil); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
     if (e.winner === yo && yo) confeti(this);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
@@ -232,7 +232,7 @@ export class Podio extends Phaser.Scene {
     const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, quien === yo ? mia : 0);
     this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
 
-    const { filas, repasar } = podio(e, yo);
+    const { filas, repasar } = podio(e, yo, this.net.sinTiempo);
     let yTabla = 298; // una ficha por jugador: TÚ en cian y el rival en magenta
     for (const x of filas) {
       const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nPods limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
@@ -252,7 +252,7 @@ export class Podio extends Phaser.Scene {
       if (r && yo) return this.net.pedirRevancha(!r.aceptan.includes(yo));
       void this.net.salir();
     };
-    const botones: [string, string, number, () => void][] = [["boton_primario", "", W / 2 - 84, otra], ["boton_secundario", "MENU", W / 2 + 84, () => void this.net.salir()]];
+    const botones: [string, string, number, () => void][] = [["boton_primario", "", W / 2 - 84, otra], ["boton_secundario", "MENÚ", W / 2 + 84, () => void this.net.salir()]];
     const etiquetas = botones.map(([tex, t, x, fn]) => {
       marco(this, x, 604, tex, 160, 52);
       toque(this, x, 604, 160, 52, fn);

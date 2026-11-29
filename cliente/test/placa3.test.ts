@@ -56,10 +56,11 @@ describe("placa experta (cliente): protoboard y gavetas", () => {
   });
 
   it("cable tira→tira: un agujero libre bajo la ruta de otro cable sigue siendo agujero (y no «cable» a borrar)", () => {
-    let m = ponerCable3(VACIO, "2,1", "3,6")!; // ruta horizontal por la fila 2
-    const h = coordHoyo("2,4"); // libre, justo sobre esa ruta
-    expect(cableEn3(m, h.x, h.y)).toBe(0); // el cable está ahí...
-    expect(hoyoLibre(m, h.x, h.y)).toBe("2,4"); // ...pero el agujero es la prioridad (tablero3.bajar lo resuelve por distancia < 9)
+    let m = ponerCable3(VACIO, "2,1", "3,6")!;
+    const h = coordHoyo("2,4"); // libre: el cable ya no pasa por encima, va por el hueco entre filas
+    expect(cableEn3(m, h.x, h.y)).toBe(-1);
+    expect(cableEn3(m, h.x, h.y + PASO / 2)).toBe(0); // ahí sí está
+    expect(hoyoLibre(m, h.x, h.y)).toBe("2,4");
     m = ponerCable3(m, "2,4", "0,7")!;
     expect(m.cables).toHaveLength(2);
   });

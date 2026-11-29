@@ -21,6 +21,8 @@ export function bandas(ohms: number): string[] {
   const dec = Math.floor(Math.log10(ohms) + 1e-9), dos = Math.round(ohms / 10 ** (dec - 1)), mult = dec - 1;
   return [COLORES[Math.floor(dos / 10)]!.nombre, COLORES[dos % 10]!.nombre, COLORES[mult]!.nombre, ORO.nombre];
 }
+/** «rojo-rojo-marrón»: así se nombra una resistencia cuando su número no se muestra. */
+export const leerColores = (ohms: number) => bandas(ohms).slice(0, 3).join("-");
 /** Lectura inversa de 4 bandas (la usan los tutoriales y los tests): null si alguna banda no corresponde. */
 export function ohmiosDe(b: readonly string[]): number | null {
   const [a, c, m] = b.slice(0, 3).map((n) => COLORES.findIndex((x) => x.nombre === n));

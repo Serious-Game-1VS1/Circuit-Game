@@ -8,7 +8,7 @@
  */
 import { PLANTILLAS, sortearProblema, validarProblema } from "./placa3.js";
 import { encadena, esDiag, generar, generarOleada, mulberry32, podsRival, sortearDiagnostico, validarPartida, validarPodOleada, validarZona, type Demo, type Perfil } from "./generador.js";
-import { PRESUPUESTO_MEDIDAS, averiasPosibles, minMedidas, pruebasDiag, sintoma, type Prueba, type ZonaDiag } from "./diagnostico.js";
+import { PRESUPUESTO_MEDIDAS, averiasPosibles, minMedidas, pruebasDiag, ramasDe, sintoma, type Prueba, type ZonaDiag } from "./diagnostico.js";
 import { medir } from "./medir.js";
 
 const args = process.argv.slice(2);
@@ -96,22 +96,29 @@ if (!soloDemo) {
     const s = Math.floor(semillas() * 2 ** 32);
     let e: string | null = null;
     try {
-      const base = sortearDiagnostico(mulberry32(s), 1), z = i % 2 ? sortearDiagnostico(mulberry32(s ^ 1), 1, base) : base;
+      const base = sortearDiagnostico(mulberry32(s), 1, undefined, s % 2 === 0), z = i % 2 ? sortearDiagnostico(mulberry32(s ^ 1), 1, base) : base;
       const d = z as ZonaDiag & typeof z, n = d.cadena.length;
-      e = validarZona(z) ?? (JSON.stringify(sortearDiagnostico(mulberry32(s), 1)) !== JSON.stringify(base) ? "no determinista" : null);
+      e = validarZona(z) ?? (JSON.stringify(sortearDiagnostico(mulberry32(s), 1, undefined, s % 2 === 0)) !== JSON.stringify(base) ? "no determinista" : null);
       if (!e && z !== base && (n !== base.cadena!.length || d.averia !== base.averia)) e = "rival: otra cantidad de piezas u otra avería";
       // Ley de Ohm a mano: I = (V − 2 V del LED) / (ΣR + 0,5 Ω); abierto → I = 0 y toda la batería en la pieza cortada.
       const R = (j: number) => (j === d.muerta ? (d.averia === "corto" ? 0 : d.averia === "valor" ? d.real! : Infinity) : d.cadena[j - 1] === "cable" ? 0 : d.cadena[j - 1] === "led" ? -1 : Number(d.cadena[j - 1]!.slice(1)));
-      const abierto = d.averia === "abierto", sumR = d.cadena.reduce((a, _, j) => a + Math.max(0, R(j + 1)), 0);
-      const I = abierto ? 0 : (d.volts - 2) / (sumR + 0.5);
-      let suma = 0;
-      for (let j = 1; j <= n && !e; j++) {
-        const v = (medir(z, "ninguna", "tension", `t${j}`) as { voltios: number }).voltios;
-        const esperado = abierto ? (j === d.muerta ? d.volts : 0) : R(j) === -1 ? 2 : I * R(j);
-        suma += v;
-        if (Math.abs(v - esperado) > 0.02) e = `t${j}: lee ${v} V, la ley de Ohm da ${esperado.toFixed(2)} V`;
+      // Dos ramas (Averías, etapa 2): cada rama viva lleva I_b = (Vn − 2 V) / ΣR_b, con Vn = (V + g) / (1 + 0,5·g) y g = Σ 1/ΣR_b (la batería y sus 0,5 Ω las comparten).
+      const abierto = d.averia === "abierto", sumR = (ks: number[]) => ks.reduce((a, j) => a + Math.max(0, R(j)), 0), ramas = ramasDe(d);
+      const cortada = (ks: number[]) => abierto && ks.includes(d.muerta!), vivas = ramas.filter((ks) => !cortada(ks));
+      const g = vivas.reduce((a, ks) => a + 1 / sumR(ks), 0), Vn = ramas.length === 1 ? (abierto ? d.volts : d.volts - 0.5 * (d.volts - 2) / (sumR(ramas[0]!) + 0.5)) : (d.volts + g) / (1 + 0.5 * g);
+      const I = (ks: number[]) => (cortada(ks) ? 0 : ramas.length === 1 ? (d.volts - 2) / (sumR(ks) + 0.5) : (Vn - 2) / sumR(ks));
+      for (const ks of ramas) {
+        let suma = 0;
+        for (const j of ks) {
+          if (e) break;
+          const v = (medir(z, "ninguna", "tension", `t${j}`) as { voltios: number }).voltios;
+          const esperado = cortada(ks) ? (j === d.muerta ? d.volts : 0) : R(j) === -1 ? 2 : I(ks) * R(j);
+          suma += v;
+          if (Math.abs(v - esperado) > 0.02) e = `t${j}: lee ${v} V, la ley de Ohm da ${esperado.toFixed(2)} V`;
+        }
+        const total = cortada(ks) ? d.volts : Vn;
+        if (!e && Math.abs(suma - total) > 0.05) e = `las caídas suman ${suma.toFixed(2)} V y no ${total.toFixed(2)} V`;
       }
-      if (!e && Math.abs(suma - (d.volts - I * 0.5)) > 0.05) e = `las caídas suman ${suma.toFixed(2)} V y no ${(d.volts - I * 0.5).toFixed(2)} V`;
       // Distinguible: frente a todas las averías del catálogo con el mismo síntoma.
       const hs = averiasPosibles(d).filter((h) => sintoma(h) === sintoma(d));
       if (!e && !hs.some((h) => h.muerta === d.muerta && h.averia === d.averia && h.real === d.real)) e = "la avería real no está en el catálogo";

@@ -1,4 +1,5 @@
 import type { ClientMsg, MejoraActiva, MejoraDuelo, MejoraOferta, Nivel, RevanchaEstado, Result, ServerMsg, Snapshot, Station } from "../../spike/src/protocol";
+import type { Circuito } from "../../spike/src/protocol";
 import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
@@ -124,11 +125,13 @@ export class Net {
     this.enviar({ t: "hello", alias: alias.trim() });
   }
 
+  /** Zonas que quedaron sin reparar en pods perdidos por tiempo (para «Qué repasar»: el árbitro solo cuenta los fallos). */
+  public sinTiempo: { circuito: Circuito; pod: number }[] = [];
   /** Estado de partida del cliente a cero: partida nueva (práctica, bot, duelo o revancha). */
   private reiniciarPartida(): void {
     this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.limpiosAcum = 0; this.podMs = []; this.usadas = [];
     this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
-    this.dominio = {}; this.ofertaDuelo = null; this.revancha = null;
+    this.dominio = {}; this.sinTiempo = []; this.ofertaDuelo = null; this.revancha = null;
   }
 
   /** Revancha en línea: acepta (`si`) o se retira; el árbitro responde con «revancha-estado». */
@@ -312,6 +315,8 @@ export class Net {
     const estadoActual = this.estado ?? inicial();
     const tiempoActual = typeof this.getTime === "function" ? this.getTime() : Date.now();
     this.dominio = registrar(this.dominio, message as ServerMsg, estadoActual.pod);
+    const m = message as ServerMsg, pod = estadoActual.pod;
+    if (m.t === "despachado" && m.enojado && pod) this.sinTiempo.push(...pod.zonas.filter((z) => !z.reparada).map((z) => ({ circuito: z.circuito, pod: pod.numero })));
     const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual); // contra el bot, qué pierde lo dice el cartel del sabotaje
 
     this.poner(nuevoEstado);

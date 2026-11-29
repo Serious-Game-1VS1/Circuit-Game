@@ -52,7 +52,8 @@ describe("puntas del multímetro", () => {
 
   it("qué puntos se conectan: pieza, carga, cadena, montaje y placa; los mismos en tensión y continuidad", () => {
     for (const modo of ["tension", "continuidad"] as const) {
-      expect(puntosMedida({ circuito: "led", punto: "pieza", modo })).toEqual({ rojo: { x: 140, y: 34 }, negro: { x: 220, y: 34 } });
+      expect(puntosMedida({ circuito: "led", punto: "pieza", modo })).toEqual({ rojo: { x: 140, y: 84 }, negro: { x: 220, y: 84 } }); // en la protoboard, al centro
+      expect(puntosMedida({ circuito: "fusible", punto: "pieza", modo }).rojo).toEqual({ x: 140, y: 34 });
       expect(puntosMedida({ circuito: "led", punto: "carga1", modo })).toEqual({ rojo: { x: 310, y: 44 }, negro: { x: 310, y: 108 } });
       const cab = puntosMedida({ circuito: "cabina", punto: "carga2", modo, cargas: 2 });
       expect(cab.rojo.y).toBeGreaterThan(puntosMedida({ circuito: "cabina", punto: "carga1", modo, cargas: 2 }).negro.y);

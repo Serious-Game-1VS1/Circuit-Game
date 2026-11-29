@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoVivo, checkActivo, despachable, textoCheck, faltan, inicial, textoRechazo, pistaDemo, tarjetaVisible, reducir, reloj, textoFin, textoRival, textoTu, validarEntrada } from "../src/pantalla";
+import { avisoVivo, checkActivo, despachable, textoCheck, faltan, inicial, textoRechazo, pistaDemo, tarjetaVisible, reducir, reloj, textoFin, textoRival, textoTu, validarEntrada, xNave } from "../src/pantalla";
 import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../../spike/src/protocol";
 import { vistaDeVeredicto } from "../src/vista";
 import { eventosDe } from "../src/audio";
@@ -111,7 +111,7 @@ describe("lógica de pantalla", () => {
 
   it("pieza quemada: mensaje según el circuito y tarjeta de al menos 3 s solo en esa zona", () => {
     const p = reducir(taller, { t: "result", seq: 1, t0: 0, zona: 0, veredicto: "se quema", waitMs: 4000, despachados: 1, pod }, 0);
-    expect(p.vistas[0]).toMatchObject({ quemado: true, mensaje: "¡El LED se quemó! Prueba una que frene más." });
+    expect(p.vistas[0]).toMatchObject({ quemado: true, mensaje: "¡Se quemó! Prueba una con más ohmios." });
     expect(tarjetaVisible(p, 0, 3000)).toBe(true);
     expect(tarjetaVisible(p, 3, 1000)).toBe(false);
     expect(tarjetaVisible(p, 0, 4000)).toBe(false);
@@ -259,5 +259,12 @@ describe("rótulo de CHECK", () => {
     expect(checkActivo(false, true, 3000, 1000)).toBe(false); // enfriando
     expect(checkActivo(false, false, 0, 1000)).toBe(false); // sin pieza o ya validada
     expect(checkActivo(true, false, 3000, 1000)).toBe(true); // reparada: despachar
+  });
+});
+
+describe("carrera en la cabecera", () => {
+  it("la nave avanza de la salida a la meta sin salirse del carril", () => {
+    expect([xNave(0), xNave(1), xNave(5), xNave(9), xNave(-1)]).toEqual([52, 92, 250, 250, 52]);
+    expect(xNave(1, 1)).toBe(250);
   });
 });

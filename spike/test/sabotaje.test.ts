@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Arbiter, SABOTAJE_MS } from "../src/arbiter/arbiter.js";
 import { PenaltyTracker } from "../src/arbiter/penalties.js";
 import { generarOleada } from "../src/engine/generador.js";
-import { evaluar } from "../src/engine/pods.js";
+import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg, Sabotaje, TipoSabotaje } from "../src/protocol.js";
 
 /** El nivel 1 ya no es siempre LED: se busca (determinista) un pod de 1 zona de LED (con alguna opción que falle sin quemar) para que `probar` lo resuelva igual que antes. */
@@ -28,7 +28,7 @@ function partida(semilla: number, pods = 12) {
   const probar = (peer: string, mal: boolean) => {
     for (const z of pod(peer).zonas) {
       if (z.reparada) continue;
-      const op = z.opciones.find((p) => (evaluar(z, p) === "correcto") !== mal)!;
+      const op = jugadas(z).find((p) => (evaluar(z, p) === "correcto") !== mal)!;
       arb.handle(peer, { t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: op });
     }
   };
@@ -134,7 +134,7 @@ describe("sabotaje: concesión", () => {
     arb.handle("p1", { t: "hello", alias: "ana" });
     for (let i = 0; i < 3; i++) {
       const pod = out.flatMap((m) => (m.t === "start" || m.t === "despachado" ? [m.pod] : [])).at(-1)!;
-      for (const z of pod.zonas) arb.handle("p1", { t: "test", seq: 1, t0: 0, zone: z.zona, pieza: z.opciones.find((p) => evaluar(z, p) === "correcto")! });
+      for (const z of pod.zonas) arb.handle("p1", { t: "test", seq: 1, t0: 0, zone: z.zona, pieza: jugadas(z).find((p) => evaluar(z, p) === "correcto")! });
       arb.handle("p1", { t: "despachar", seq: 2, t0: 0 });
       t += 1000;
     }

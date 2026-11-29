@@ -9,11 +9,11 @@ import type { Eventos } from "./perfil";
 
 export const TXT = {
   decidido: "Ganó {alias}.",
-  regla: "Gana quien despacha 5 pods primero.\nSin tiempo: más pods; luego menos quemados", // 2 líneas de ≤ 42 letras a escala 2
+  regla: "Gana quien repare primero sus 5 pods.\nSi se pierden pods, gana quien repare más", // 2 líneas de ≤ 42 letras a escala 2
   decididoEmpate: "Empate: mismos pods y mismos quemados.",
   porQueAbandono: "{rival} abandonó la partida. ¡Ganas!",
-  porQue5: "{alias} despachó sus 5 pods primero.",
-  porQueMas: "{alias} despachó más pods cuando se acabó el tiempo.",
+  porQue5: "{alias} reparó sus 5 pods primero.",
+  porQueMas: "{alias} reparó más pods.",
   porQueQuemados: "Mismos pods, pero {alias} quemó menos piezas.",
   carreraTitulo: "Carrera final",
   carreraAyuda: "Así terminó la partida. Cada llama es un pod limpio (sin fallos). Los pods perdidos por tiempo no suman llama.",
@@ -23,11 +23,11 @@ export const TXT = {
   primero: "1.º", segundo: "2.º",
   repasar: "Qué repasar",
   repasarNada: "Nada: todo salió a la primera.",
-  repasarTiempo: "Se acabó el tiempo en {pods}: mide primero y no pruebes a ciegas.",
-  repasarCero: "No despachaste ningún pod. Practica en el modo Practicar.",
+  repasarTiempo: "Se acabó el tiempo en {pods}: si te atascas, pide PISTA.",
+  repasarCero: "No despachaste ningún pod. Entra en APRENDER y practica.",
   podLento: "Tu pod más lento fue el {n} ({t}).",
   fantasmaTitulo: "Contra tu récord",
-  fantasmaAyuda: "Tu tiempo corre contra tu mejor marca. La carrera solo celebra.",
+  fantasmaAyuda: "Tu tiempo corre contra tu mejor marca. La carrera es solo para celebrar.",
   fantasmaGana: "¡Superaste tu récord!",
   fantasmaPierde: "Tu récord sigue en pie. ¡Otra vez!",
   fantasmaPrimero: "Primer récord: ahora tienes una marca que batir.",
@@ -54,7 +54,7 @@ export const CONCEPTO: Record<Familia, string> = {
   abierto: "Un circuito abierto no deja pasar corriente",
   combinar: "La serie suma resistencias, el paralelo las reparte",
   divisor: "El divisor reparte la tensión entre dos resistencias",
-  protegido: "Cada componente en serie se come tensión",
+  protegido: "Cada componente en serie usa parte de la tensión",
   cadena: "Localizar la pieza abierta con continuidad",
   fusible3: "Elegir el fusible por tamaño y color",
   placa3: "Conectar en la protoboard solo lo que pide el problema",
@@ -96,8 +96,8 @@ const otra = (s: Station): Station => (s === "A" ? "B" : "A");
 
 /** Por qué gané o perdí, en segunda persona y sin repetir el cartel (`yo`: mi estación). */
 const TU = {
-  gano: { abandono: "{rival} abandonó la partida.", cinco: "Despachaste tus 5 pods primero.", quemados: "Mismos pods, pero quemaste menos piezas.", mas: "Despachaste más pods al acabarse el tiempo." },
-  pierdo: { abandono: "Abandonaste la partida.", cinco: "Tu rival despachó sus 5 pods primero.", quemados: "Mismos pods, pero tu rival quemó menos.", mas: "Tu rival despachó más pods a tiempo." },
+  gano: { abandono: "{rival} abandonó la partida.", cinco: "Reparaste tus 5 pods primero.", quemados: "Mismos pods, pero quemaste menos piezas.", mas: "Reparaste más pods que tu rival." },
+  pierdo: { abandono: "Abandonaste la partida.", cinco: "Tu rival reparó sus 5 pods primero.", quemados: "Mismos pods, pero tu rival quemó menos.", mas: "Tu rival reparó más pods que tú." },
 };
 
 /** Por qué ganó (o empate), con los mismos desempates del árbitro. Con `yo`, un solo mensaje en segunda persona. */
@@ -105,7 +105,10 @@ export function decision(e: End, yo?: Station): string {
   const g = e.winner && e.score[e.winner];
   if (!e.winner || !g) return TXT.decididoEmpate;
   const r = e.score[otra(e.winner)];
-  const caso = e.reason === "abandono" ? "abandono" : e.reason === "5 pods despachados" ? "cinco" : r && r.despachados === g.despachados ? "quemados" : "mas";
+  // «cinco» solo si el GANADOR cerró sus 5 sin perder ninguno; con pods perdidos el árbitro decide por pods reparados y quemadas (arbiter `finish`).
+  const perdidos = (s: Station) => e.carrera?.[s]?.enojados?.length ?? 0, buenos = (s: Station) => (e.score[s]?.despachados ?? 0) - perdidos(s);
+  const cinco = e.reason === "5 pods despachados" && g.despachados >= 5 && !perdidos(e.winner);
+  const caso = e.reason === "abandono" ? "abandono" : cinco ? "cinco" : r && buenos(otra(e.winner)) === buenos(e.winner) ? "quemados" : "mas";
   if (yo) return f(TU[e.winner === yo ? "gano" : "pierdo"][caso], { rival: r?.alias ?? "Tu rival" });
   const porQue = { abandono: TXT.porQueAbandono, cinco: TXT.porQue5, quemados: TXT.porQueQuemados, mas: TXT.porQueMas }[caso];
   return `${f(TXT.decidido, { alias: g.alias })}\n${f(porQue, { alias: g.alias, rival: r?.alias ?? "El rival" })}`;
@@ -117,7 +120,18 @@ export const recortar = (l: string[], max = 2) => (l.length > max ? [...l.slice(
 export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; /** Pods que se fueron enojados (tiempo agotado): avanzan el marcador pero no dan puntos ni llama. */ perdidos: number; quemados: number; yo: boolean }
 
 /** Filas del podio (ganador primero) y «qué repasar» del jugador `yo`. */
-export function podio(e: End, yo?: Station) {
+/** «Qué repasar»: un concepto por línea (fallados primero, luego los que se quedaron sin tiempo), con sus pods. */
+export function lineasRepaso(fallados: { circuito: Familia; pods?: number[] }[], sinTiempo: { circuito: Familia; pod: number }[], max = 3): string {
+  const m = new Map<string, { pods: Set<number>; tarde: boolean }>();
+  for (const x of fallados) { const c = m.get(FRASE[x.circuito]) ?? { pods: new Set<number>(), tarde: false }; x.pods?.forEach((p) => c.pods.add(p)); m.set(FRASE[x.circuito], c); }
+  for (const x of sinTiempo) { const c = m.get(FRASE[x.circuito]); if (c) c.pods.add(x.pod); else m.set(FRASE[x.circuito], { pods: new Set([x.pod]), tarde: true }); }
+  const l = [...m].map(([frase, c]) => ({ frase, pods: [...c.pods].sort((a, b) => a - b), tarde: c.tarde }));
+  if (l.length === 1 && !l[0]!.tarde) return l[0]!.pods.length ? `${l[0]!.frase}: repasa ${l[0]!.pods.length > 1 ? "los pods" : "el pod"} ${lista(l[0]!.pods)}` : l[0]!.frase;
+  const lineas = l.slice(0, max).map((c) => `- ${c.frase}${c.pods.length ? ` (pod ${lista(c.pods)}${c.tarde ? ", sin tiempo" : ""})` : ""}`);
+  return [...lineas, ...(l.length > max ? [`y ${l.length - max} más`] : [])].join("\n");
+}
+
+export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod: number }[] = []) {
   const est = (["A", "B"] as const).filter((s) => e.score[s]);
   est.sort((a, b) => Number(b === e.winner) - Number(a === e.winner));
   const filas: Fila[] = est.map((s, i) => {
@@ -132,10 +146,9 @@ export function podio(e: End, yo?: Station) {
   });
   const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
   // Un concepto por línea; zonas distintas con el mismo concepto se juntan.
-  // Una sola frase: el circuito con más fallos (el árbitro los manda ordenados) y los pods donde falló.
-  const top = mio?.repasar[0], enoj = mio?.enojados ?? [];
-  const repasar = top
-    ? `${FRASE[top.circuito]}${top.pods?.length ? `: repasa ${top.pods.length > 1 ? "los pods" : "el pod"} ${lista([...top.pods].sort((a, b) => a - b))}` : ""}`
+  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [];
+  const repasar = fallados.length || sinTiempo.length
+    ? lineasRepaso(fallados, sinTiempo)
     : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los pods" : "el pod"} ${lista(enoj)}` }) : yo && e.score[yo]?.despachados === 0 ? TXT.repasarCero : TXT.repasarNada;
   const lento = mio?.podMs.reduce((m, ms, i) => (ms > m.ms ? { n: i + 1, ms } : m), { n: 0, ms: -1 });
   return { filas, repasar, podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null };

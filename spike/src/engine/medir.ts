@@ -90,7 +90,7 @@ export function medir(z: ZonaCircuito, pieza: string, modo: ModoMedir, punto: st
   if (i === undefined) return null;
   const objetivo = m.parts[i]!;
   // Diagnóstico con una pieza cortada: sin corriente, toda la batería cae en el corte y 0 V en lo demás (convención del juego: el LED apagado no se come 2 V).
-  if (z.circuito === "diagnostico" && modo === "tension" && z.averia === "abierto") {
+  if (z.circuito === "diagnostico" && modo === "tension" && z.averia === "abierto" && (!z.rama || Number(punto.slice(1)) >= z.rama)) { // dos ramas: la de arriba se mide normal
     const v = punto === `t${z.muerta}` ? z.volts : 0;
     return { tension: v ? "toda" : "nada", fraccion: v ? 1 : 0, voltios: v, dial: "poco" };
   }
@@ -102,7 +102,8 @@ export function medir(z: ZonaCircuito, pieza: string, modo: ModoMedir, punto: st
     const base = solve(m.parts);
     const [alto, bajo] = base.short || base.nodes[objetivo.a]! >= base.nodes[objetivo.b]! ? [objetivo.a, objetivo.b] : [objetivo.b, objetivo.a];
     const partes: Part[] = [
-      ...m.parts.slice(1),
+      // Diagnóstico: la pieza sola (se mide aislada); con dos ramas, la otra rama daría un camino por fuera y todo «pasaría»
+      ...(z.circuito === "diagnostico" ? [objetivo] : m.parts.slice(1)),
       { kind: "battery", a: alto, b: n, volts: PROBADOR_V },
       { kind: "resistor", a: n, b: bajo, ohms: PROBADOR_OHMS },
     ];

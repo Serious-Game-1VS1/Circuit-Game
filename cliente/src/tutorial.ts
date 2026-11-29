@@ -33,6 +33,8 @@ export interface EstadoTut {
   /** Placa experta: ids de las piezas puestas en la placa y cuántos cables hay. */
   piezas?: string[];
   cables?: number;
+  /** Placa: lo armado ya está bien conectado (pistaPlaca): el paso de cables no avanza antes. */
+  completo?: boolean;
   /** Turbina: interruptor encendido con el serie cableado (el motor gira antes de CHECK). */
   vivo?: boolean;
 }
@@ -43,9 +45,24 @@ export type Accion = { arrastrar: string } | "check";
 /** `libre`: el paso deja tocar todo; `fin`: último paso con los botones de salida . */
 export interface Paso { titulo: string; texto: string; objetivo: Objetivo; pide?: Accion; libre?: boolean; /** Dibuja el esquema «paralelo» junto al texto. */ esquema?: boolean; fin?: boolean; hecho: (e: EstadoTut) => boolean;
   /** Tiempo mínimo visible (ms); sin él, MIN_PASO_MS. Los pasos de «mirar» (`hecho` siempre true) avanzan solo por tiempo. */ dura?: number;
-  /** Gesto de la mano; sin él se deduce (ver `manoDe`). */ mano?: Gesto }
+  /** Gesto de la mano; sin él se deduce (ver `manoDe`). */ mano?: Gesto;
+  /** Reto: `texto` no dice qué pieza va; deja probar cualquiera y esta frase (con la respuesta) sale tras FALLOS_RETO intentos errados. */ ayuda?: string }
 export type Gesto = "tocar" | "arrastrar";
 /** Gesto de la mano para el paso: el indicado; si no, arrastrar si pide arrastrar, tocar si el objetivo es un botón o la pieza; si no, ninguno. */
+export const FALLOS_RETO = 2;
+/** ¿Ya se puede decir y señalar la pieza? Siempre fuera de un reto; en un reto, tras FALLOS_RETO intentos errados. */
+export const revela = (p: Paso, _fallos: number) => !p.ayuda; // en un reto la mano nunca señala la pieza (tribunal, 26-nov)
+/** Frase del paso: el reto, o la ayuda con la respuesta cuando ya falló dos veces. */
+export const textoGuia = (p: Paso, fallos: number) => (p.ayuda && fallos >= FALLOS_RETO ? p.ayuda : p.texto);
+/** Qué decir tras poner una pieza errada en un reto (null: no es un reto o la pieza es la buena). En resistencias del LED se orienta con «más / menos». */
+export function pistaReto(p: Paso, puesta: string, circuito: Circuito, fallos: number): string | null {
+  if (!p.ayuda || typeof p.pide !== "object" || puesta === p.pide.arrastrar) return null;
+  if (fallos >= FALLOS_RETO) return p.ayuda;
+  if (circuito === "led" || circuito === "cabina" || circuito === "protegido")
+    return Number(puesta) > Number(p.pide.arrastrar) ? "Frena de más: prueba menos Ω." : "Frena poco: prueba más Ω.";
+  return "Esa no es. Piensa otra vez.";
+}
+
 export const manoDe = (p: Paso): Gesto | null =>
   p.mano ?? (typeof p.pide === "object" ? "arrastrar" : ["tension", "pieza", "check"].includes(p.objetivo) ? "tocar" : null);
 
@@ -59,8 +76,8 @@ const DESPACHADO = (e: EstadoTut) => e.despachados > 0;
 const MIDE_TENSION = (e: EstadoTut) => e.modo === "tension" && e.medido;
 const MIDE_CONT = (e: EstadoTut) => e.modo === "continuidad" && e.medidas > 0;
 /** Placa: piezas ya colocadas / cables completos. */
-const PIEZAS_PUESTAS = (e: EstadoTut) => e.falta === "cablear" || e.falta === null;
-const CABLEADA = (e: EstadoTut) => e.falta === null;
+/** Placa libre: piezas de un tipo («F:», «M:»…) ya puestas en la placa. */
+const cuantas = (e: EstadoTut, tipo: string) => e.piezas?.filter((p) => p.startsWith(tipo)).length ?? 0;
 
 /** Validar: CHECK manda la pieza o el montaje puesto al árbitro (único paso con luz, penalización y espera). Vale también si ya quedó verde. */
 const VALIDA = (texto: string, hecho: (e: EstadoTut) => boolean): Paso => ({ titulo: "Valida", objetivo: "check", pide: "check", hecho: (e) => hecho(e) || e.reparada, texto });
@@ -88,51 +105,51 @@ export interface Mecanica {
   pasos: Paso[];
 }
 
-export const MECANICAS: Mecanica[] = [
+const TODAS: Mecanica[] = [
   // Regla de todos los tutoriales (20-nov): NUNCA piden una pieza equivocada para luego corregirla; van directo a la correcta, explican por qué,
   // enseñan a medir con el multímetro para confirmarla y validan con CHECK. Las semillas fijas permiten la guía exacta (solo aquí, no en pods reales).
   // «Primeros pasos»: el mismo pod que «multimetro» (semilla 84: LED a 9 V, gaveta 220/470/1000). Frases de Chispa ≤ 8 palabras.
   { id: "basico", nombre: "Primeros pasos", ensena: "Mirar, arrastrar, medir y validar: lo básico.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
     { titulo: "Problema", objetivo: "circuito", dura: 4000, hecho: () => true, texto: "Mira: LED apagado y hueco rojo." },
-    { titulo: "Mover", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: frena justo." }, // la correcta de entrada (9 V − 2 V del LED = 7 V sobre 470 Ω ≈ 15 mA)
+    { titulo: "Mover", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra una: que brille sin quemarse.", ayuda: "A la R le quedan 7 V. Usa R = V ÷ I con 15 mA." }, // la correcta de entrada (9 V − 2 V del LED = 7 V sobre 470 Ω ≈ 15 mA)
     MODO_TENSION("Toca TENSIÓN: medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: aguja verde, valor bueno." },
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza y lee los voltios." },
     VALIDA("Pulsa CHECK.", SIN_FALLA),
     CHECK,
-    LISTO("¡Bien! Ya sabes jugar."),
+    LISTO("¡Bien! Terminaste esta parte."),
   ] },
   { id: "resistencia", nombre: "Resistencia", ensena: "La resistencia frena la corriente: ni mucha ni poca.", nivel: 1, semilla: 12, pod: 0, circuito: "led", pasos: [
-    { titulo: "Falta la resistencia", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: unos 15 mA, justo para el LED." },
+    { titulo: "Falta la resistencia", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "9 V y el LED usa 2 V. ¿Qué resistencia deja unos 15 mA de corriente?", ayuda: "Sobran 7 V. Divide entre 0,015 A para hallar R." },
     MODO_TENSION("Toca Tensión: medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: la aguja en verde confirma el valor." },
-    VALIDA("Pulsa CHECK. Verde = bien.", SIN_FALLA),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: lee cuántos voltios." },
+    VALIDA("Pulsa CHECK. Si sale verde, está bien.", SIN_FALLA),
     CHECK,
-    LISTO("Poca R quema el LED; mucha lo deja casi apagado."),
+    LISTO("Con poca resistencia el LED se quema; con mucha casi no alumbra."),
   ] },
   { id: "multimetro", nombre: "Multímetro", ensena: "Medir tensión y continuidad sin gastar intentos.", nivel: 1, semilla: 84, pod: 0, circuito: "led", pasos: [
     MODO_CONT("Toca CONTINUIDAD: sin corriente, medir es gratis."),
     { titulo: "Mide el hueco", objetivo: "pieza", hecho: MIDE_CONT, texto: "Toca el hueco: sin pieza no pasa." },
-    { titulo: "La pieza justa", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Arrastra 470 Ω: unos 15 mA, justo para el LED." },
+    { titulo: "La pieza justa", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Ahora pon la resistencia que deja unos 15 mA.", ayuda: "9 V menos 2 V del LED. Divide entre 0,015 A." },
     MODO_TENSION("Toca TENSIÓN: mide con la pieza puesta."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Punta roja en la pieza: aguja verde = valor justo." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Punta roja en la pieza: lee los voltios." },
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("Medir no gasta intentos."),
   ] },
   { id: "fusible", nombre: "Fusible", ensena: "El fusible justo aguanta lo normal y corta la falla.", nivel: 2, semilla: 2, pod: 1, circuito: "fusible", pasos: [
-    { titulo: "El justo", objetivo: "gaveta", pide: arrastra("1"), hecho: elige("1"), texto: "Arrastra 1 A: aguanta 0,7 A y corta 2,5 A." },
+    { titulo: "El justo", objetivo: "gaveta", pide: arrastra("1"), hecho: elige("1"), texto: "Debe aguantar 0,7 A y cortar 2,5 A. ¿Cuál?", ayuda: "Debe ser mayor que 0,7 A y menor que 2,5 A." },
     MODO_TENSION("Toca Tensión: medir es gratis."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca el fusible: casi no cae tensión." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("Uno más grande (3 A) no cortaría la falla."),
   ] },
   { id: "cadena", nombre: "Pieza muerta", ensena: "Con Continuidad se halla la pieza abierta de una cadena y se cambia por un repuesto.", nivel: 2, semilla: 1619, pod: 3, circuito: "cadena", pasos: [
-    MODO_CONT("Hay una pieza muerta. Toca Continuidad."),
-    { titulo: "Mide una", objetivo: "cadena", hecho: MIDE_CONT, texto: "Toca una pieza: «Pasa» = sana." },
-    { titulo: "Halla la muerta", objetivo: "cadena", hecho: (e) => !!e.localizada, texto: "Sigue midiendo hasta hallar «No pasa»." },
-    { titulo: "Cambia la pieza", objetivo: "cadena", pide: arrastra("r470"), hecho: (e) => !!e.elegida?.endsWith(":r470"), texto: "Arrastra el repuesto de 470 Ω al hueco." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    MODO_CONT("Hay una pieza dañada. Toca Continuidad."),
+    { titulo: "Mide una", objetivo: "cadena", hecho: MIDE_CONT, texto: "Toca una pieza: si dice «Pasa», está sana." },
+    { titulo: "Halla la dañada", objetivo: "cadena", hecho: (e) => !!e.localizada, texto: "Sigue midiendo hasta hallar «No pasa»." },
+    { titulo: "Cambia la pieza", objetivo: "cadena", pide: arrastra("r470"), hecho: (e) => !!e.elegida?.endsWith(":r470"), texto: "Pon un repuesto igual a la pieza muerta.", ayuda: "Mira el rótulo de la muerta y repón la misma." },
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("Cambia solo la pieza que no pasa."),
   ] },
@@ -145,61 +162,67 @@ export const MECANICAS: Mecanica[] = [
     VALIDA("Pulsa MARCAR. Fallar solo cuesta tiempo.", SIN_FALLA),
     LISTO("Mide primero, marca después."),
   ] },
-  { id: "placa", nombre: "Placa", ensena: "Luces en paralelo: si una falla, la otra sigue.", nivel: 2, semilla: 28, pod: 3, circuito: "luces", pasos: [
-    { titulo: "Piezas", objetivo: "gaveta", hecho: PIEZAS_PUESTAS, texto: "Arrastra cada pieza a la placa." },
-    { titulo: "Cables", objetivo: "pieza", esquema: true, hecho: CABLEADA, texto: "Une cada luz al carril + y al −." },
-    MODO_TENSION("Toca Tensión: medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca una luz: la aguja mide la tensión." },
-    { titulo: "Prueba", objetivo: "check", pide: "check", hecho: SIN_FALLA, texto: "Pulsa CHECK. Verde = bien." },
-    { ...CHECK, esquema: true, texto: "En paralelo, una falla no apaga la otra." },
-    LISTO("Cada luz tiene su propio camino."),
+  // Averías, etapa 2 (26-nov): dos ramas en paralelo a 9 V; arriba 470 Ω + LED (sana), abajo 220 Ω, LED (abierto, pieza 4) y 220 Ω.
+  { id: "ramas", nombre: "Dos ramas", ensena: "Si una rama brilla bien, la avería está en la otra.", nivel: 3, semilla: 12, pod: 4, circuito: "diagnostico", diagnostico: true, pasos: [
+    { titulo: "Síntoma", objetivo: "circuito", dura: 3500, hecho: () => true, texto: "Arriba brilla bien: la avería está abajo." },
+    MODO_CONT("Toca Continuidad: mide solo la rama de abajo."),
+    { titulo: "Mide", objetivo: "cadena", hecho: (e) => !!e.localizada, texto: "Toca piezas de abajo hasta hallar «No pasa»." },
+    { titulo: "Marca", objetivo: "cadena", hecho: (e) => e.elegida === "marcar:4", texto: "Toca la pieza que no pasa." },
+    VALIDA("Pulsa MARCAR. Fallar solo cuesta tiempo.", SIN_FALLA),
+    LISTO("Descarta lo que funciona y mide el resto."),
   ] },
-  { id: "turbina", nombre: "Interruptor", ensena: "El interruptor va en serie con el motor.", nivel: 2, semilla: 10, pod: 3, circuito: "interruptor", pasos: [
-    { titulo: "Piezas", objetivo: "gaveta", hecho: PIEZAS_PUESTAS, texto: "Arrastra el motor y el interruptor." },
-    { titulo: "Cable +", objetivo: "pieza", hecho: (e) => (e.cables ?? 0) >= 1, texto: "ARRASTRA un cable desde el riel + (rojo) hasta el motor." },
-    { titulo: "Cable medio", objetivo: "pieza", hecho: (e) => (e.cables ?? 0) >= 2, texto: "Arrastra otro: del motor al interruptor." },
-    { titulo: "Cable −", objetivo: "pieza", hecho: CABLEADA, texto: "Y uno del interruptor al riel − (azul)." },
-    { titulo: "Enciende", objetivo: "pieza", hecho: (e) => !!e.vivo, texto: "Toca el interruptor: el motor gira. Aún sin CHECK." },
-    { titulo: "Prueba", objetivo: "check", pide: "check", hecho: SIN_FALLA, texto: "Pulsa CHECK: el motor debe girar." },
-    { ...CHECK, texto: "En paralelo al motor haría corto." },
-    LISTO("El interruptor va en serie."),
+  // Placa libre (26-nov): gabinetes 1 y 2 en la protoboard real; vale cualquier montaje que cumpla el objetivo (placa3.ts).
+  { id: "placa", nombre: "Placa", ensena: "Focos en paralelo: si uno falla, el otro sigue.", nivel: 2, semilla: 28, pod: 3, circuito: "placa3", pasos: [
+    { titulo: "Focos", objetivo: "gaveta", hecho: (e) => cuantas(e, "F:") >= 2, texto: "En «Otros», arrastra los dos focos a la placa." },
+    { titulo: "Cables", objetivo: "pieza", esquema: true, hecho: (e) => !!e.completo, texto: "Cada foco con su cable al + y otro al −." },
+    VALIDA("Pulsa CHECK: los dos deben brillar.", SIN_FALLA),
+    { ...CHECK, esquema: true, texto: "Cada foco con su camino: si uno falla, el otro sigue." },
+    LISTO("Cada foco tiene su propio camino."),
   ] },
-  { id: "combinar", nombre: "Combinar", ensena: "Dos resistencias en serie suman; en paralelo se reparten.", nivel: 2, semilla: 136, pod: 3, circuito: "combinar", pasos: [
+  { id: "turbina", nombre: "Motor", ensena: "El interruptor mueve el motor y un LED con su R avisa la tensión.", nivel: 2, semilla: 10, pod: 3, circuito: "placa3", pasos: [
+    { titulo: "Motor", objetivo: "gaveta", hecho: (e) => cuantas(e, "S:") > 0 && cuantas(e, "M:") > 0, texto: "Pon el interruptor (Inter.) y el motor (Otros)." },
+    { titulo: "Aviso", objetivo: "gaveta", hecho: (e) => cuantas(e, "R:") > 0 && cuantas(e, "L:") > 0, texto: "Ahora una resistencia y el LED de aviso." },
+    { titulo: "Cables", objetivo: "pieza", hecho: (e) => !!e.completo, texto: "Dos caminos de roja a azul: interruptor-motor y resistencia-LED." },
+    VALIDA("Pulsa CHECK: el interruptor mueve el motor.", SIN_FALLA),
+    { ...CHECK, texto: "El LED sigue encendido aunque pares el motor." },
+    LISTO("El motor y el LED van cada uno por su camino."),
+  ] },
+  { id: "combinar", nombre: "Combinar", ensena: "Dos resistencias en serie suman, en paralelo se reparten.", nivel: 2, semilla: 136, pod: 3, circuito: "combinar", pasos: [
     MODO_CONT("Toca Continuidad: sin corriente, medir es gratis."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_CONT, texto: "Toca el hueco: lee 220 Ω." },
-    { titulo: "En serie", objetivo: "gaveta", pide: arrastra("serie"), hecho: elige("serie"), texto: "Arrastra «En serie»: 220 + 220 = 440 Ω, justo." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    { titulo: "En serie", objetivo: "gaveta", pide: arrastra("serie"), hecho: elige("serie"), texto: "Hacen falta 440 Ω y hay de 220. ¿Cómo unirlas?", ayuda: "Una sola da 220. ¿Qué unión suma los ohmios?" },
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
-    LISTO("Serie suma; paralelo baja a 110 Ω y quema."),
+    LISTO("En serie se suman. En paralelo bajan a 110 Ω y se quema."),
   ] },
   { id: "divisor", nombre: "Divisor", ensena: "Dos resistencias en fila se reparten la tensión.", nivel: 2, semilla: 487, pod: 3, circuito: "divisor", pasos: [
-    { titulo: "R2 igual a R1", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra R2 de 220 Ω: igual a R1, reparten igual." },
+    { titulo: "Elige R2", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Queremos la mitad de la tensión en R2. ¿Cuál?", ayuda: "Para partir en mitades, R2 debe ser igual a R1." },
     MODO_TENSION("Toca Tensión: mide entre R1 y R2."),
     { titulo: "Mide R2", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca R2: la aguja mide su mitad de la tensión." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("El divisor reparte la tensión según las dos resistencias."),
   ] },
   { id: "protegido", nombre: "Protegido", ensena: "Diodo, LED y resistencia en serie se reparten la batería.", nivel: 2, semilla: 151, pod: 3, circuito: "protegido", pasos: [
-    { titulo: "La que sobra", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "Arrastra 220 Ω: a R le quedan 3,3 V; diodo y LED, el resto." },
+    { titulo: "La que sobra", objetivo: "gaveta", pide: arrastra("220"), hecho: elige("220"), texto: "A R le quedan 3,3 V. ¿Cuál deja unos 15 mA?", ayuda: "R = V ÷ I: son 3,3 V entre 0,015 A." },
     MODO_TENSION("Toca Tensión: mide diodo, LED y R."),
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca una pieza: cada una toma su parte." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("Cada pieza en serie toma su parte."),
   ] },
   // Nivel 3 «Experto»: las piezas no llevan texto de valor; se reconocen por sus bandas y por su aspecto.
   { id: "colores", nombre: "Colores", ensena: "Leer las 4 bandas de una resistencia: cifra, cifra, ceros y tolerancia.", nivel: 3, semilla: 16, pod: 2, circuito: "led", pasos: [
-    { titulo: "Amarillo-violeta", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Amarillo-violeta-marrón: 4-7 y un cero = 470 Ω. Arrástrala." },
+    { titulo: "Lee las bandas", objetivo: "gaveta", pide: arrastra("470"), hecho: elige("470"), texto: "Busca 470 Ω leyendo las bandas de color.", ayuda: "Cada color es una cifra: abre la tabla de colores." },
     MODO_TENSION("Toca Tensión: medir es gratis."),
-    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza: aguja verde = valor justo." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca la pieza y lee los voltios." },
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
-    LISTO("Dorado = tolerancia de 5 %."),
+    LISTO("El dorado es tolerancia de 5 %."),
   ] },
   { id: "fusibles", nombre: "Fusibles", ensena: "Elegir el fusible por su tamaño, marca (F rápido, T lento) y color.", nivel: 3, semilla: 27, pod: 2, circuito: "fusible3", pasos: [
-    { titulo: "Vidrio lento", objetivo: "gaveta", pide: arrastra("5x20T:2"), hecho: elige("5x20T:2"), texto: "Vidrio T2: aguanta el arranque y corta 2,3 A. Arrástralo." },
-    VALIDA("Pulsa CHECK para validar: verde = bien.", SIN_FALLA),
+    { titulo: "El del motor", objetivo: "gaveta", pide: arrastra("5x20T:2"), hecho: elige("5x20T:2"), texto: "Debe aguantar el arranque y cortar 2,3 A. ¿Cuál?", ayuda: "T es lento. El menor que aguante el consumo." },
+    VALIDA("Pulsa CHECK para validar: si sale verde, está bien.", SIN_FALLA),
     CHECK,
     LISTO("F se funde al arrancar y la cuchilla de 7,5 A no corta."),
   ] },
@@ -207,15 +230,29 @@ export const MECANICAS: Mecanica[] = [
   { id: "placaExperta", nombre: "Placa exp.", ensena: "Resolver un problema en la protoboard usando solo las piezas necesarias.", nivel: 3, semilla: 32, pod: 4, circuito: "placa3", pasos: [
     { titulo: "Gavetas", objetivo: "gaveta", hecho: (e) => !!e.piezas?.some((p) => p.startsWith("S:")), texto: "Arrastra el interruptor a la placa." },
     { titulo: "Solo lo necesario", objetivo: "gaveta", hecho: (e) => !!e.piezas?.some((p) => p.startsWith("R:")) && !!e.piezas?.some((p) => p.startsWith("L:")), texto: "Pon una resistencia y el LED." },
-    { titulo: "Cables", objetivo: "pieza", hecho: (e) => (e.cables ?? 0) >= 2, texto: "Une los rieles + y − con cables." },
+    { titulo: "Cables", objetivo: "pieza", hecho: (e) => !!e.completo, texto: "Un cable del + a las piezas y otro de ellas al −." },
     { titulo: "Medir", objetivo: "gaveta", hecho: (e) => e.modo === "tension", texto: "Pestaña Medir, luego Tensión." },
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Toca dos agujeros: mide en el LED." },
-    VALIDA("Pulsa CHECK: verde = cumple el problema.", SIN_FALLA),
+    VALIDA("Pulsa CHECK. Si sale verde, cumpliste la meta.", SIN_FALLA),
     CHECK,
     LISTO("Usa solo lo que pide el problema."),
   ] },
 ];
 
+/** Los 6 tutoriales de Aprender (26-nov, de 14 a 6): cada uno encadena sus partes (los mini-tutoriales de antes); al acabar una, sigue sola la próxima. */
+export const GRUPOS: readonly { nombre: string; partes: readonly string[] }[] = [
+  { nombre: "Primeros pasos", partes: ["basico", "resistencia", "multimetro"] },
+  { nombre: "Fusibles", partes: ["fusible", "fusibles"] },
+  { nombre: "Averías", partes: ["cadena", "diagnostico", "ramas"] },
+  { nombre: "Placa", partes: ["placa", "turbina", "placaExperta"] },
+  { nombre: "Combinar", partes: ["combinar", "divisor", "protegido"] },
+  { nombre: "Colores", partes: ["colores"] },
+];
+/** Todas las partes en el orden de los grupos: `siguiente` recorre un grupo y salta al primero del próximo. */
+export const MECANICAS: Mecanica[] = GRUPOS.flatMap((g) => g.partes.map((id) => TODAS.find((m) => m.id === id)!));
+export const grupoDe = (id: string) => GRUPOS.find((g) => g.partes.includes(id));
+/** Parte que sigue a `id` dentro de su grupo (null si es la última). */
+export const parteSiguiente = (id: string): string | null => { const p = grupoDe(id)?.partes ?? []; return p[p.indexOf(id) + 1] ?? null; };
 export const mecanica = (id: string): Mecanica | undefined => MECANICAS.find((m) => m.id === id);
 /** Id del tutorial que sigue a `id` en MECANICAS; null si es el último (o no existe). */
 export const siguiente = (id: string): string | null => {
@@ -265,6 +302,8 @@ const coincide = (pide: Accion | undefined, a: Accion) => JSON.stringify(pide) =
  */
 export function permite(t: Tutorial | null, a: Accion, e?: EstadoTut): string | null {
   if (!t?.activo || actual(t).libre || coincide(actual(t).pide, a)) return null;
+  if (a === "check" && e?.completo) return null; // placa bien conectada: CHECK siempre vale (el globo decía «Pulsa CHECK» y no respondía)
+  if (actual(t).ayuda && typeof a === "object") return null; // reto: puede probar cualquier pieza (colocar es gratis)
   // En «Valida» se puede volver a poner la pieza del paso anterior (si se devolvió a la gaveta no quedaba forma de seguir).
   if (actual(t).pide === "check" && t.i > 0 && coincide(t.pasos[t.i - 1]!.pide, a)) return null;
   // Tras un CHECK sin verde se puede corregir: volver a colocar piezas (en cables y pestañas el velo ya deja actuar).
@@ -298,6 +337,8 @@ const claveMec = (c: Circuito, nivel?: number): ClaveMec => (nivel === 3 && esRe
 /** Tutorial de Aprender que enseña la misma mecánica (completarlo cuenta como visto). */
 const APRENDER: Partial<Record<ClaveMec, string>> = { led: "resistencia", fusible: "fusible", cadena: "cadena", diagnostico: "diagnostico", luces: "placa", interruptor: "turbina", combinar: "combinar", divisor: "divisor", protegido: "protegido", fusible3: "fusibles", placa3: "placaExperta", colores: "colores" };
 export type MedidaGuia = "tension" | "continuidad";
+/** Cómo se juega la mecánica de la zona (lo mismo que dice la guía de la primera vez; nunca la respuesta del pod). */
+export const comoSeHace = (c: Circuito, nivel?: number): string[] => GUIA_MEC[claveMec(c, nivel)].pasos;
 /** Medida que estrena cada familia. */
 export const MEDIDA_DE: Record<Circuito, MedidaGuia> = { led: "tension", cabina: "tension", protegido: "tension", divisor: "tension", combinar: "tension", luces: "tension", interruptor: "tension", placa3: "tension",
   fusible: "continuidad", perilla: "tension", fusible3: "continuidad", abierto: "continuidad", invertido: "continuidad", cadena: "continuidad", diagnostico: "continuidad" };
@@ -305,26 +346,26 @@ export const MEDIDA_DE: Record<Circuito, MedidaGuia> = { led: "tension", cabina:
 const APRENDER_MEDIDA: Record<MedidaGuia, string[]> = { tension: ["basico", "resistencia", "multimetro", "fusible", "placa", "divisor", "protegido", "colores", "placaExperta"], continuidad: ["multimetro", "cadena", "combinar", "diagnostico"] }; // «basico» y «resistencia» miden tensión
 /** Textos de la guía (2 pasos por mecánica): cómo funciona la mecánica, nunca la respuesta del pod. */
 const GUIA_MEC: Record<ClaveMec, { titulo: string; pasos: string[] }> = {
-  perilla: { titulo: "Perilla", pasos: ["Gira la perilla con el dedo.", "Más Ω, menos corriente. Aguja en verde."] },
-  led: { titulo: "Resistencia", pasos: ["Hueco rojo: arrastra una resistencia.", "Más Ω, más freno. Verde = bien."] },
-  cabina: { titulo: "Cabina", pasos: ["Una resistencia frena la corriente.", "Más Ω, más freno. Pulsa CHECK."] },
-  protegido: { titulo: "Protegido", pasos: ["Diodo, LED y R reparten la batería.", "Elige la R que deja al LED su parte."] },
+  perilla: { titulo: "Perilla", pasos: ["Gira la perilla: arrástrala en círculo.", "A la derecha: más Ω, menos corriente."] },
+  led: { titulo: "Resistencia", pasos: ["Pon una resistencia y pulsa CHECK.", "Más Ω frena más: el LED brilla menos."] },
+  cabina: { titulo: "Cabina", pasos: ["Pon una resistencia y pulsa CHECK.", "Más Ω frena más: los LED brillan menos."] },
+  protegido: { titulo: "Protegido", pasos: ["El diodo, el LED y la resistencia se reparten la batería.", "Elige la resistencia que deje al LED su parte."] },
   divisor: { titulo: "Divisor", pasos: ["Dos resistencias en fila se reparten la tensión.", "R1 viene puesta: arrastra R2."] },
-  combinar: { titulo: "Combinar", pasos: ["En serie suman; en paralelo bajan.", "Arrastra una forma de unirlas."] },
+  combinar: { titulo: "Combinar", pasos: ["En serie los ohmios se suman; en paralelo bajan.", "Arrastra una forma de unirlas."] },
   luces: { titulo: "Placa", pasos: ["Arrastra cada pieza a la placa.", "Une con cables al + y al −."] },
   interruptor: { titulo: "Interruptor", pasos: ["Arrastra el motor y el interruptor a la placa.", "El interruptor va en serie con el motor."] },
-  fusible: { titulo: "Fusible", pasos: ["Aguanta lo normal, corta la falla.", "A = lo que aguanta."] },
-  fusible3: { titulo: "Fusibles", pasos: ["Elige por tamaño, marca y color.", "Que aguante el consumo normal."] },
+  fusible: { titulo: "Fusible", pasos: ["Aguanta lo normal, corta la falla.", "A = amperios: lo que aguanta."] },
+  fusible3: { titulo: "Fusibles", pasos: ["F es rápido y T es lento. El número son amperios.", "Elige uno que aguante el consumo normal."] },
   abierto: { titulo: "Cable roto", pasos: ["Un cable cortado frena la corriente.", "Empalma el corte o déjalo."] },
   invertido: { titulo: "LED girado", pasos: ["El LED solo conduce en un sentido.", "Gíralo o déjalo como está."] },
-  cadena: { titulo: "Pieza muerta", pasos: ["Una pieza de la fila no deja pasar corriente.", "«No pasa» = muerta: repónla."] },
-  placa3: { titulo: "Placa experta", pasos: ["Lee el globo: usa solo lo necesario.", "Cada tira de 5 agujeros es un punto."] },
+  cadena: { titulo: "Pieza dañada", pasos: ["Una pieza de la fila no deja pasar corriente.", "«No pasa» quiere decir dañada: cámbiala."] },
+  placa3: { titulo: "Placa experta", pasos: ["Cada pieza ocupa dos filas: una pata en cada una.", "Cada tira de 5 agujeros está unida."] },
   diagnostico: { titulo: "Diagnóstico", pasos: ["Mide, toca la averiada y pulsa MARCAR.", "Tienes 3 medidas por zona."] },
-  colores: { titulo: "Colores", pasos: ["Las resistencias no traen su valor escrito.", "Bandas 1 y 2: cifras; la 3: ceros."] },
+  colores: { titulo: "Colores", pasos: ["Las resistencias no traen su valor escrito.", "Bandas 1 y 2: cifras. La 3: ceros."] },
 };
 const GUIA_MEDIDA = (m: MedidaGuia, c: Circuito) => m === "tension"
-  ? { titulo: "Medir tensión", pasos: ["Elige TENSIÓN (o CONTINUIDAD si no hay corriente).", "Punta roja en la pieza: tócala.", "Aguja verde: valor correcto. Ámbar: poco. Rojo: demasiado."], focos: ["tension", "pieza", "multimetro"] as Objetivo[] }
-  : { titulo: "Medir continuidad", pasos: [c === "cadena" || c === "diagnostico" ? "Toca CONTINUIDAD y mide cada pieza." : "Toca CONTINUIDAD, quita la pieza y mide."], focos: ["tension", "pieza"] as Objetivo[] };
+  ? { titulo: "Medir tensión", pasos: ["Primero pon una pieza en el hueco.", "Pulsa TENSIÓN y luego toca la pieza.", "Verde: está bien. Amarillo o rojo: cambia."], focos: ["gaveta", "tension", "multimetro"] as Objetivo[] }
+  : { titulo: "Medir continuidad", pasos: [c === "diagnostico" ? "Toca CONTINUIDAD y mide. Solo tienes 3 medidas." : c === "cadena" ? "Toca CONTINUIDAD y mide cada pieza." : "Toca CONTINUIDAD, quita la pieza y mide."], focos: ["tension", "pieza"] as Objetivo[] };
 
 /** `focos[i]`: qué ilumina el velo (y señala la flecha) en el paso i; `cont`: el botón de modo es Continuidad. */
 export interface AvisoGuia { id: string; titulo: string; pasos: string[]; focos: Objetivo[]; cont?: boolean }
@@ -338,8 +379,9 @@ export function guiaPartida(c: Circuito, nivel: number | undefined, vistos: read
   if (enLinea) return []; // en el duelo 1v1 el reloj no se pausa: no hay guía y NO se marca como vista (sale en Jugar solo / Aprender)
   const k = claveMec(c, nivel), a = APRENDER[k];
   if (vistos.includes(`mec-${k}`) || (a && vistos.includes(a)) || (k === "led" && vistos.includes("basico"))) return []; // «Primeros pasos» ya enseña el LED
-  const m = MEDIDA_DE[c], medida: AvisoGuia[] = vistos.includes(`med-${m}`) || APRENDER_MEDIDA[m].some((x) => vistos.includes(x)) ? [] : [{ id: `med-${m}`, ...GUIA_MEDIDA(m, c), cont: m === "continuidad" }];
+  const m = MEDIDA_DE[c], medida: AvisoGuia[] = c === "perilla" || vistos.includes(`med-${m}`) || APRENDER_MEDIDA[m].some((x) => vistos.includes(x)) ? [] : [{ id: `med-${m}`, ...GUIA_MEDIDA(m, c), cont: m === "continuidad" }];
   // Un solo globo para la mecánica (el primer paso de su texto); la medida que estrena sí lleva todos sus pasos (cómo medir y leer la aguja).
   const mec: AvisoGuia = { id: `mec-${k}`, ...GUIA_MEC[k], focos: ["circuito", "gaveta"] };
-  return [{ ...mec, pasos: mec.pasos.slice(0, 1), focos: mec.focos.slice(0, 1) }, ...medida.map((a): AvisoGuia => ({ ...a, focos: a.focos.slice(0, a.pasos.length) }))];
+  const n = c === "perilla" ? 2 : 1; // la perilla no tiene medida que enseñar: sus 2 pasos propios
+  return [{ ...mec, pasos: mec.pasos.slice(0, n), focos: mec.focos.slice(0, n) }, ...medida.map((a): AvisoGuia => ({ ...a, focos: a.focos.slice(0, a.pasos.length) }))];
 }

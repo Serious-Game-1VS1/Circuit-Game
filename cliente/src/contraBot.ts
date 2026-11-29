@@ -149,7 +149,8 @@ export class ContraBotTransport implements Transport {
     let jugadas = jugadasBot(z);
     if (z.circuito === "cadena" || esDiag(z)) { // diagnosticar antes de reparar (o marcar): mide cada pieza con continuidad (sin penalizar), como un jugador
       const n = z.cadena!.length, m = this.muertas.get(z.zona), hechos = this.medidos.get(z.zona) ?? 0;
-      if (m === undefined && hechos < n - 1) { this.medidos.set(z.zona, hechos + 1); return this.arbiter.handle("bot", { t: "medir", ...base, zone: z.zona, pieza: "ninguna", modo: "continuidad", punto: `t${hechos + 1}` }); }
+      const ini = z.rama ? z.rama - 1 : 0; // dos ramas: la de arriba está sana; solo se mide la de abajo (hay 3 medidas)
+      if (m === undefined && hechos < n - 1 - ini) { this.medidos.set(z.zona, hechos + 1); return this.arbiter.handle("bot", { t: "medir", ...base, zone: z.zona, pieza: "ninguna", modo: "continuidad", punto: `t${ini + hechos + 1}` }); }
       const k = m ?? n; // las n-1 primeras pasan: la muerta es la última
       this.muertas.set(z.zona, k);
       if (z.circuito === "cadena") jugadas = z.opciones.map((o) => `${k}:${o}`); // Diagnóstico: las jugadas son «marcar:1..n»

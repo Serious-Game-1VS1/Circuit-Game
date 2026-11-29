@@ -13,6 +13,8 @@ export const MATCH_LIMIT_MS = 12 * 60_000;
 /** Cuenta atrás por pod (T13): al agotarse el pod «se va enojado» (cuenta como perdido y pasa al siguiente). Demo de 5 min con 5 pods: menos. */
 export const POD_LIMIT_MS = 90_000;
 export const POD_LIMIT_DEMO_MS = 50_000;
+/** Placa libre (27-nov): cada zona de placa suma esta fracción del límite del pod (90 s → +45 s): se arma entera y en los duelos se perdía por tiempo. */
+export const PLACA_EXTRA = 0.5;
 export const RECONNECT_MS = 300_000; // 5 min para volver a una partida en marcha (mismo alias)
 /** Lo que cuesta medir con el multímetro: ~1 s en todos los modos (práctica, tutorial, oleadas, 1v1 y bot); el freno a medirlo todo es el CHECK fallido (2/4/8 s), no medir. */
 export const MEDIR_MS = 1000;
@@ -267,6 +269,12 @@ export class Arbiter {
     for (const s of this.seats) s.penalties.cooldownFactor = a.enfriamiento;
   }
 
+  /** Límite del pod actual del asiento (ms): el general más PLACA_EXTRA por cada zona de placa; 0 = sin cuenta atrás. */
+  private limitePod(s: Seat): number {
+    const pod = (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
+    const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3").length : 0;
+    return Math.round(this.podLimitMs * (1 + PLACA_EXTRA * placas));
+  }
   private podAt(s: Seat, i: number): Pod {
     const pods = s.station === "B" ? this.podsB : this.pods;
     return (pods[i] ??= generarOleada(this.semilla, nivelDePod(this.nivel, 0), i + 1, this.diagnostico));
@@ -358,7 +366,8 @@ export class Arbiter {
       this.outcome = { t: "end", phase: "anulada", winner: null, reason: `ambos sin conexión ${this.reconnectMs / 1000} s`, score: this.score() };
       return;
     }
-    if (this.podLimitMs) for (const s of this.seats) if (this.phase === "jugando" && t - s.podInicio >= this.podLimitMs) this.dispatch(s, 0, 0, true);
+    // Al vencer el tiempo del pod: si ya está reparado entero cuenta como despachado (el «despachar» del cliente puede llegar tarde); si no, se va enojado.
+    if (this.podLimitMs) for (const s of this.seats) if (this.phase === "jugando" && t - s.podInicio >= this.limitePod(s)) this.dispatch(s, 0, 0, s.repaired.size < this.podAt(s, s.despachados).zonas.length);
     for (const s of this.seats) this.syncRival(s);
   }
 
@@ -593,7 +602,7 @@ export class Arbiter {
     const cupo = limpio && s.limpios >= this.sabLimpios && (this.oleadas || s.despachados < this.pods.length);
     const enviado = cupo ? this.sabotear(s) : undefined;
     if (enviado || (cupo && this.mejorasDuelo)) s.limpios = 0;
-    if (s.peer) this.send(s.peer, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }), ...(enojado && { enojado }) });
+    if (s.peer) this.send(s.peer, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(this.podLimitMs && { podLimiteMs: this.limitePod(s) }), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }), ...(enojado && { enojado }) });
     if (this.mejorasDuelo) this.ofrecerMejora(s, cupo);
     this.syncRival(s, t0);
     // Despachos casi simultáneos: gana el primero que llega aquí (el árbitro procesa en orden de llegada).
@@ -690,10 +699,10 @@ export class Arbiter {
       numero: s.despachados + 1,
       nivel: nivelDePod(this.nivel, this.oleadas ? 0 : Math.min(s.despachados, this.pods.length - 1)),
       zonas: pod.zonas.map((z) => {
-        const { zona, nombre, circuito, volts, opciones, r1, cadena, consumo, arranque, plantilla, enunciado, averia } = this.zonaDe(s, pod, z.zona)!;
+        const { zona, nombre, circuito, volts, opciones, r1, cadena, consumo, arranque, plantilla, enunciado, averia, rama } = this.zonaDe(s, pod, z.zona)!;
         const reparada = s.repaired.has(zona);
         // Diagnóstico: síntoma, medidas que quedan y, solo ya reparada (la marcó bien), qué avería tenía; `muerta` y `real` nunca viajan.
-        const diag = esDiag({ circuito }) && { enunciado, medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)), ...(reparada && { averia }) };
+        const diag = esDiag({ circuito }) && { enunciado, ...(rama && { rama }), medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)), ...(reparada && { averia }) };
         return { zona, nombre, circuito: circuito as Circuito, volts, opciones: [...opciones], reparada, ...(plantilla && { enunciado: ENUNCIADOS[plantilla as Plantilla] }), ...(r1 && { fija: `R1 ${r1} Ω` }), ...(consumo && { fija: `${arranque ? "Motor" : "Consumo"} ${String(consumo).replace(".", ",")} A` }), ...(cadena && { cadena: [...cadena] }), ...diag };
       }),
     };
@@ -708,7 +717,7 @@ export class Arbiter {
   private snapshot(s: Seat): ServerMsg {
     const other = this.seats.find((x) => x !== s);
     return {
-      t: "start", ...(this.podLimitMs && { podLimiteMs: this.podLimitMs, podRestanteMs: Math.max(0, this.podLimitMs - (this.now() - s.podInicio)) }), restanteMs: this.practica ? 0 : this.limitMs - (this.now() - this.startAt), despachados: s.despachados,
+      t: "start", ...(this.podLimitMs && { podLimiteMs: this.limitePod(s), podRestanteMs: Math.max(0, this.limitePod(s) - (this.now() - s.podInicio)) }), restanteMs: this.practica ? 0 : this.limitMs - (this.now() - this.startAt), despachados: s.despachados,
       total: this.oleadas ? 0 : this.pods.length, nivel: nivelDePod(this.nivel, 0), demo: this.demo !== false, pod: this.podView(s), rival: other ? this.rivalView(other) : null,
       racha: s.penalties.racha,
       ...(this.escalaMedir && { medirBase: this.medirMs * this.medirFactor }), ...(this.escalaMedir && s.medidas.size > 0 && { proxMedir: Object.fromEntries([...s.medidas.keys()].map((z) => [z, this.proxMedir(s, z)])) }),

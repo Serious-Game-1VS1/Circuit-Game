@@ -34,7 +34,7 @@ describe("mejoras entre pods", () => {
 
   it("etiquetas del HUD de las activas", () => {
     expect(etiquetas(sinMejoras())).toBe("");
-    expect(etiquetas(elegir(elegir(sinMejoras(), "doble"), "escudo"))).toBe("ESC X2");
+    expect(etiquetas(elegir(elegir(sinMejoras(), "doble"), "escudo"))).toBe("ESCUDO X2");
   });
 });
 

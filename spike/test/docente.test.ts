@@ -7,7 +7,7 @@ import { borrarVivo, escribirJsonAtomico, guardarPartida, guardarSesiones, guard
 import { fallosPorZona } from "../src/docente/analitica.js";
 import { partidaDe, vivoDe } from "../src/docente/registro.js";
 import type { Partida } from "../src/docente/types.js";
-import { evaluar } from "../src/engine/pods.js";
+import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg } from "../src/protocol.js";
 
 let dir: string;
@@ -66,7 +66,7 @@ describe("árbitro -> Partida y vivo", () => {
   const pod = (peer: string) => out.filter((o) => o.to === peer).flatMap((o) => (o.m.t === "start" || o.m.t === "result" || o.m.t === "despachado" ? [o.m.pod] : [])).at(-1) as PodView;
   const test = (a: Arbiter, peer: string, zone: number, pieza: string) => a.handle(peer, { t: "test", seq: 1, t0: 0, zone, pieza });
   const solve = (a: Arbiter, peer: string) => {
-    for (const z of pod(peer).zonas) test(a, peer, z.zona, z.opciones.find((p) => evaluar(z, p) === "correcto")!);
+    for (const z of pod(peer).zonas) test(a, peer, z.zona, jugadas(z).find((p) => evaluar(z, p) === "correcto")!);
     a.handle(peer, { t: "despachar", seq: 1, t0: 0 });
   };
 
@@ -78,7 +78,7 @@ describe("árbitro -> Partida y vivo", () => {
     a.handle("p1", { t: "ready" }); a.handle("p2", { t: "ready" });
     t += 3000; a.tick();
     const z = pod("p1").zonas[0]!;
-    test(a, "p1", z.zona, z.opciones.find((p) => evaluar(z, p) !== "correcto")!);
+    test(a, "p1", z.zona, jugadas(z).find((p) => evaluar(z, p) !== "correcto")!);
     t += 10_000; a.tick();
     expect(vivoDe(a, "S", 0)).toMatchObject({ sala: "S", fase: "jugando", restanteMs: 12 * 60_000 - 10_000, jugadores: [{ alias: "ana", estado: "reparando" }, { alias: "beto", despachados: 0 }] });
     expect(JSON.stringify(vivoDe(a, "S", 0))).not.toMatch(/solucion|semilla|pieza/);

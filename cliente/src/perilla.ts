@@ -12,7 +12,7 @@ export const ANG_MIN = -135, ANG_MAX = 135;
 /** Fondo de escala del medidor (mA): ámbar < 10, verde 10-20, rojo > 20 (a partir de 30 el LED se quema). */
 export const MA_MAX = 40;
 export const SOSTENER_MS = 1000, QUEMA_MS = 400;
-export const TEXTO_PERILLA = "Gira hasta la zona verde";
+export const TEXTO_PERILLA = "Gira a la izquierda, hasta el verde"; // empieza en el tope de Ω: sin el sentido, el novato se atascaba
 
 export const pasoDe = (ang: number) => Math.round(((ang - ANG_MIN) / (ANG_MAX - ANG_MIN)) * PASOS_PERILLA);
 export const angDe = (paso: number) => ANG_MIN + (paso / PASOS_PERILLA) * (ANG_MAX - ANG_MIN);

@@ -36,7 +36,7 @@ export const textoPod = (numero: number, total: number) => (total ? `Pod ${Math.
 export const casillas = (n: number, total: number) => Array.from({ length: total }, (_, i) => i < n);
 
 /** Objetivo del pod actual con sus zonas pendientes (sin dar la solución). */
-export const textoObjetivo = (p: Pantalla, neutro = false) => (faltan(p.pod) ? (neutro ? "Objetivo: repara el pod" : `Objetivo: repara ${faltan(p.pod)}`) : "Objetivo: despacha el pod");
+export const textoObjetivo = (p: Pantalla, neutro = false) => (faltan(p.pod) ? (neutro ? "Objetivo: repara el pod" : (faltan(p.pod).includes(",") ? `Objetivo: repara ${faltan(p.pod).split(",").length} zonas` : `Objetivo: repara la zona «${faltan(p.pod)}»`)) : "Objetivo: despacha el pod");
 
 /** Globo del Taller: solo el reto de la zona abierta (una idea; el nombre está en la pestaña y las zonas reparadas en el HUD). */
 export const textoGlobo = (z: ZonaView, _pod?: PodView) => z.enunciado ?? RETO[z.circuito]; // placa3: el enunciado del problema
