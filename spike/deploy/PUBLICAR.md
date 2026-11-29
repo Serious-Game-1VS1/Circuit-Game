@@ -9,7 +9,7 @@ Marcadores: `<tu-app-id>`, `<IP_VM>`, `<TU_IP>`, `<TOKEN>`. Nunca escribas valor
 - [ ] `git status` sin cambios sin commitear en `cliente/` y `spike/`.
 - [ ] CI verde del commit exacto: `https://api.github.com/repos/<owner>/Circuit-Game/commits/<sha>/check-runs` (API pública; `gh` no está autenticado).
 - [ ] `npm run build` en `cliente/` con `VITE_TRANSPORT=photon`.
-- [ ] `dist/version.json` contiene el commit que se despliega.
+- [ ] `dist/version.json` contiene el commit que se despliega (lo genera el build; commitea antes de compilar: el juego usa ese dato para recargar las pestañas viejas).
 - [ ] Backup en la VM del `dist` y del `spike` actuales antes de instalar.
 
 ## 1. Preparación

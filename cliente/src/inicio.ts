@@ -4,6 +4,7 @@
  * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, textoNivel).
  */
 import { abrirTest } from "./testPantalla";
+import { VERSION, actualizarSiHayNueva } from "./version";
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import type { Nivel } from "../../spike/src/protocol";
@@ -131,6 +132,12 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
   let abierto: Phaser.GameObjects.Container | null = null;
+  // Versión a la vista y recarga sola si el sitio publicó otra (solo aquí, en el menú y sin paneles abiertos).
+  letras(s, 6, 6, `v ${VERSION}`, 1, PALETA.marfil).setAlpha(0.7);
+  const comprobar = () => { if (!document.hidden) void actualizarSiHayNueva(() => s.scene.isActive() && !abierto); };
+  comprobar();
+  document.addEventListener("visibilitychange", comprobar);
+  s.events.once("shutdown", () => document.removeEventListener("visibilitychange", comprobar));
   const abrir = (c: Phaser.GameObjects.Container | null) => {
     const antes = abierto;
     abierto?.setVisible(false);
