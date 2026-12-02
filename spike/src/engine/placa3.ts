@@ -16,7 +16,7 @@
  * capacitor = circuito abierto (CC estacionaria), LED dañado si soporta > 5 V en inversa; para eso, solo al probar la batería invertida,
  * cada LED fuga 1 MΩ y cada diodo 100 MΩ (el diodo en serie se queda casi toda la tensión inversa).
  */
-import { classify, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
+import { classify, ledLabel, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
 import type { Verdict } from "../protocol.js";
 
 export const FILAS = 4, COLUMNAS = 10, MITAD = 5, RIEL = 8;
@@ -112,6 +112,20 @@ export function corrientes3(m: Montaje3, volts: number): { corto: boolean; pieza
     return [p.id, p.g && !polar(p.id) ? -a : a]; // LED y diodo ya van de ánodo a cátodo según sus patas
   }));
   return { corto: false, piezas, cables: m.cables.map(() => r.parts[k++]!.amps) };
+}
+
+/** Daño EN VIVO (solo visual: el árbitro sigue juzgando el montaje entero): LED que se queman en cuanto el lazo se cierra con más corriente de la que
+ * aguanta (`ledLabel` = «se quema»). `ya` = LED ya quemados: abren el circuito. Se repite porque al caer un LED sus vecinos en paralelo reciben más.
+ * Devuelve los LED que se queman AHORA, con los amperios que los quemaron. Lazo abierto, LED al revés o corto (sin cifras) no queman nada. */
+export function dañoLive(m: Montaje3, volts: number, ya: ReadonlySet<string> = new Set()): { id: string; amps: number }[] {
+  const nuevos: { id: string; amps: number }[] = [], caidos = new Set(ya);
+  for (let vuelta = 0; vuelta < m.piezas.length; vuelta++) {
+    const flujo = corrientes3({ ...m, piezas: m.piezas.filter((p) => !caidos.has(p.id)) }, volts);
+    const queman = m.piezas.filter((p) => tipoDe(p.id) === "L" && !caidos.has(p.id) && ledLabel(Math.abs(flujo.piezas[p.id] ?? 0)) === "se quema");
+    if (!queman.length) break;
+    for (const p of queman) { caidos.add(p.id); nuevos.push({ id: p.id, amps: Math.abs(flujo.piezas[p.id]!) }); }
+  }
+  return nuevos;
 }
 
 /** Objetivo eléctrico de un problema (lo arma `objetivoDe`; no viaja: se deduce del enunciado y de la gaveta). */

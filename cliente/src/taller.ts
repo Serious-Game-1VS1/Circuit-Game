@@ -149,6 +149,9 @@ export class Taller extends Phaser.Scene {
   /** Placa experta (nivel 3): montaje por "pod-zona" (piezas y cables); empieza vacío. */
   private montajes = new Map<string, Montaje3>();
   private montajeZona() { return this.montajes.get(this.clave()) ?? VACIO; }
+  /** LED quemados en vivo en la placa de cada zona (solo visual; el árbitro decide el veredicto). */
+  private dañadas = new Map<string, Map<string, number>>();
+  private dañadasZona() { const k = this.clave(); if (!this.dañadas.has(k)) this.dañadas.set(k, new Map()); return this.dañadas.get(k)!; }
   /** Placa: qué está mal en lo que armó (pistaPlaca.ts); con dos fallos o más, además el camino de la corriente. */
   /** Tarjeta de pista: se queda hasta «Entendido» (antes el globo se iba solo y no daba tiempo de leer). */
   private pistaC?: { c: Phaser.GameObjects.Container; clave: string; viva: boolean; texto: string; /** Solución del pod perdido: se queda hasta «Entendido» aunque ya haya otro pod. */ fija?: boolean };
@@ -245,6 +248,7 @@ export class Taller extends Phaser.Scene {
   private pistaDePlaca(z: ZonaView, veces: number): string | null {
     const pl = z.circuito === "placa3" ? plantillaDe(z.enunciado) : undefined;
     if (!pl) return null;
+    if (this.dañadasZona().size) return "Ese LED se quemó: tócalo, pulsa Quitar y pon otro. Antes, la resistencia."; // los cables ya no dicen nada: la pieza murió
     const texto = pistaPlaca(this.montajeZona(), pl, veces, z.volts);
     // Quemado con los cables bien: la culpa es de la resistencia, no del LED (el novato cambiaba el LED)
     return this.vistasVivas(this.net.estado)[z.zona]?.quemado && bienConectado(texto) ? "¡Se quemó! Le llegó demasiada energía: quita la resistencia (no el LED) y pon otra." : texto;
@@ -745,6 +749,7 @@ export class Taller extends Phaser.Scene {
       medir: () => (this.modo ? (punto) => this.medir(punto) : null),
       bloqueado: () => !!this.zonaActual()?.reparada,
       humo: () => { if (!this.humoVisto) return Date.now() < this.humoRecien; this.tocarHumo(); return true; },
+      quemo: (texto) => { sonar("quemada"); if (!silenciado()) navigator.vibrate?.(60); this.avisoLocal = { texto, hasta: Date.now() + 7000 }; },
       gaveta: (g) => { sonar("clic"); if (g !== "medir") this.modo = null; this.limpiarMedida(); this.pintar(net.estado); },
     });
     const perilla = new PerillaVista(this, {
@@ -898,7 +903,7 @@ export class Taller extends Phaser.Scene {
     // Phaser reusa la escena: sin esto, la pieza del pod 1 del tutorial salía ya elegida en el pod 1 de la práctica.
     this.previas.clear(); this.modo = null; this.sel = null; this.limpiarMedida(); // la escena se reusa: el modo del multímetro de la partida anterior no pasa a la nueva
     this.retiradas.clear(); this.zona = 0; this.chispaHasta = 0; this.retoClave = ""; this.sacudida = undefined; // la escena se reusa: nada de la partida abandonada
-    this.elegidas.clear(); this.probadas.clear(); this.tramos.clear(); this.lecturasDiag.clear(); this.medidasDiag.clear(); this.restantesDiag.clear(); this.malas.clear(); this.tablaUsada = false; this.cables.clear(); this.puestas.clear(); this.montajes.clear();
+    this.elegidas.clear(); this.probadas.clear(); this.tramos.clear(); this.lecturasDiag.clear(); this.medidasDiag.clear(); this.restantesDiag.clear(); this.malas.clear(); this.tablaUsada = false; this.cables.clear(); this.puestas.clear(); this.montajes.clear(); this.dañadas.clear();
     this.guiaClave = ""; this.avisoClave = ""; this.aparecio = "";
     this.ecoVisto = net.estado.eco?.n ?? 0; this.fusibleVisto.clear(); this.fusibleAnim = undefined;
     this.humoToques = 0; this.humoLimpio = 0; this.humoVisto = 0; this.sinPistaVisto = false;
@@ -1180,7 +1185,7 @@ export class Taller extends Phaser.Scene {
     u.perilla.mostrar(pr && !fin);
     u.tablero3.mostrar(p3 && !fin);
     for (const o of this.sonido) o.setY(u.escena.y + (p3 ? 222 : 256)); // placa experta: sube, o tapaba la pestaña MEDIR
-    if (p3) u.tablero3.pintar(z.opciones, z.volts, this.montajeZona(), z.reparada ? "encendido" : v?.quemado ? "quemado" : "normal");
+    if (p3) u.tablero3.pintar(z.opciones, z.volts, this.montajeZona(), z.reparada ? "encendido" : v?.quemado ? "quemado" : "normal", this.dañadasZona());
     for (const o of [u.circuito, u.cables, ...u.carga]) o.setVisible(!placa && !p3 && !pr && (o !== u.carga[1] || n === 2) && !((mc || cad) && (o === u.cables || u.carga.includes(o as Phaser.GameObjects.Image))));
     u.placaFondo.setVisible(!placa && !p3 && !pr);
     const titulo = u.placaFondo.list[1] as Phaser.GameObjects.BitmapText;

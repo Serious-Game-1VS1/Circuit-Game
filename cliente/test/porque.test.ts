@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { porQue, solucion } from "../src/porque";
+import { porQue, porqueQuemado, solucion } from "../src/porque";
 import type { ZonaView } from "../../spike/src/protocol";
+import { dañoLive, decodificar } from "../../spike/src/engine/placa3";
 
 const zona = (circuito: ZonaView["circuito"], volts: number, opciones: string[], extra: Partial<ZonaView> = {}): ZonaView => ({ zona: 1, nombre: "radar", circuito, volts, opciones, reparada: false, ...extra });
 
@@ -18,5 +19,21 @@ describe("porqué al acertar y solución al perder", () => {
   });
   it("nunca usa «;», que la fuente del juego no tiene", () => {
     for (const c of ["luces", "interruptor", "invertido", "abierto", "perilla", "diagnostico", "placa3"] as const) expect(porQue(zona(c as ZonaView["circuito"], 9, []), undefined) + solucion(zona(c as ZonaView["circuito"], 9, []))).not.toContain(";");
+  });
+});
+
+describe("porqueQuemado: aviso del LED que se quema en la placa", () => {
+  it("dos líneas cortas con la corriente real y la Ley de Ohm", () => {
+    const t = porqueQuemado(9, 14, true).split("\n");
+    expect(t).toEqual(["¡Puff! Pasan 14 A y el LED aguanta 20 mA.", "I = (V − Vf) / R: sin R, nada limita la corriente."]);
+    expect(porqueQuemado(9, 0.07, false)).toBe("¡Puff! Pasan 70 mA y el LED aguanta 20 mA.\nI = (V − Vf) / R: con una R mayor, I baja.");
+  });
+});
+
+describe("el aviso lleva los mA que calcula el motor", () => {
+  it("LED con 100 Ω a 9 V: pasan ~70 mA", () => {
+    const m = decodificar("R:100:1@0,0;L:rojo:1@1,1|+0>0,4;2,4>-0", ["R:100:1", "L:rojo:1"])!, [q] = dañoLive(m, 9);
+    expect(q!.id).toBe("L:rojo:1");
+    expect(porqueQuemado(9, q!.amps, false)).toMatch(/Pasan 7\d mA/);
   });
 });

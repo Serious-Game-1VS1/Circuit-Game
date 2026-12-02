@@ -4,7 +4,7 @@ import { generar, mulberry32, validarZona, type Pod } from "../src/engine/genera
 import { evaluar, piezaValida } from "../src/engine/pods";
 import { medir } from "../src/engine/medir";
 import {
-  ENUNCIADOS, PLANTILLAS, candidatosPlaca3, codificar, decodificar, evaluarMontaje, medirPlaca3, objetivoDe, rama, sortearProblema, unir, validarProblema, type Montaje3,
+  ENUNCIADOS, PLANTILLAS, candidatosPlaca3, codificar, dañoLive, decodificar, evaluarMontaje, medirPlaca3, objetivoDe, rama, sortearProblema, unir, validarProblema, type Montaje3,
 } from "../src/engine/placa3";
 import type { ServerMsg } from "../src/protocol";
 
@@ -166,5 +166,47 @@ describe("placa3 en el árbitro", () => {
     const { arb, out } = nueva();
     arb.handle("p", { t: "test", seq: 1, t0: 0, zone: 1, pieza: prob.solucion });
     expect(out.at(-1)).toMatchObject({ t: "result", veredicto: "correcto" });
+  });
+});
+
+describe("placa3: daño en vivo (dañoLive)", () => {
+  const M = (piezas: string, cables: string) => decodificar(`${piezas}|${cables}`, [...ops, "S:int:2", "L:verde:1"])!;
+  const ids = (m: Montaje3, volts = 9, ya = new Set<string>()) => dañoLive(m, volts, ya).map((d) => d.id);
+
+  it("batería + LED sin resistencia: el LED se quema con la corriente que pasa", () => {
+    const m = M("L:rojo:1@0,0", "+0>0,4;1,4>-0");
+    const d = dañoLive(m, 9);
+    expect(d.map((x) => x.id)).toEqual(["L:rojo:1"]);
+    expect(d[0]!.amps).toBeGreaterThan(0.03);
+  });
+  it("con la resistencia en serie enciende y no se quema (9 V / 470 Ω ≈ 15 mA)", () => {
+    expect(ids(M("R:470:1@0,0;L:rojo:1@1,1", "+0>0,4;2,4>-0"))).toEqual([]);
+  });
+  it("resistencia chica (100 Ω a 9 V: 70 mA): también se quema", () => {
+    expect(ids(M("R:100:1@0,0;L:rojo:1@1,1", "+0>0,4;2,4>-0"))).toEqual(["L:rojo:1"]);
+  });
+  it("lazo abierto: no pasa nada hasta que el último cable lo cierra", () => {
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4"))).toEqual([]);
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4;1,4>-0"))).toEqual(["L:rojo:1"]);
+  });
+  it("el interruptor al final cierra el lazo: sin R quema, con R enciende", () => {
+    expect(ids(M("L:rojo:1@0,0;S:int:1@1,1", "+0>0,4"))).toEqual([]); // el interruptor no llega al −
+    expect(ids(M("L:rojo:1@0,0;S:int:1@1,1", "+0>0,4;2,4>-0"))).toEqual(["L:rojo:1"]);
+    expect(ids(M("R:470:1@0,0;L:rojo:1@1,1;S:int:1@2,2", "+0>0,4;3,4>-0"))).toEqual([]);
+  });
+  it("LED al revés no conduce: no se quema", () => {
+    expect(ids(M("L:rojo:1@0,0^", "+0>0,4;1,4>-0"))).toEqual([]);
+  });
+  it("un LED ya quemado abre el circuito y no se cuenta otra vez", () => {
+    const m = M("L:rojo:1@0,0", "+0>0,4;1,4>-0");
+    expect(ids(m, 9, new Set(["L:rojo:1"]))).toEqual([]);
+  });
+  it("reponer: el LED quemado se quita y otro con su resistencia enciende sin quemarse", () => {
+    const ya = new Set(["L:rojo:1"]);
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4;1,4>-0"), 9, ya)).toEqual([]); // sigue abierto mientras no lo quiten
+    expect(ids(M("R:470:1@0,0;L:rojo:2@1,1", "+0>0,4;2,4>-0"), 9, new Set())).toEqual([]); // el nuevo, con R
+  });
+  it("dos LED en paralelo sin R se queman los dos", () => {
+    expect(ids(M("L:rojo:1@0,0;L:verde:1@0,1", "+0>0,4;1,4>-0")).sort()).toEqual(["L:rojo:1", "L:verde:1"].sort());
   });
 });

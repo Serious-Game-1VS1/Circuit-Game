@@ -41,7 +41,7 @@ describe("ayuda por niveles", () => {
   it("la herramienta: continuidad en cadena/corte, tensión en LED, el rótulo en fusibles", () => {
     expect(pistaHerramienta("cadena")).toMatchObject({ obj: "tension", cont: true });
     expect(pistaHerramienta("led")).toMatchObject({ obj: "tension", cont: false });
-    expect(pistaHerramienta("fusible")).toMatchObject({ obj: "circuito", texto: "Compara el consumo con el fusible." });
+    expect(pistaHerramienta("fusible")).toMatchObject({ obj: "circuito", texto: "Siguiente paso: compara el consumo con el fusible." });
   });
   it("ningún texto regala la pieza ni el valor y la pista general cabe en 8 palabras", () => {
     const prohibido = /\d|Ω|serie|paralelo|puente|empalm|gir|dejar|una sola|frena (poco|algo|medio|mucho)|fino|grueso|lento|rápido/i;
@@ -111,7 +111,7 @@ describe("averías: no mandar a CHECK ni a MARCAR cuando no toca", () => {
   it("repuesto fallido pide otro; con una sana marcada, avisa antes de MARCAR", () => {
     expect(pasosAveria("cadena", { ...base, fallida: true })).toMatch(/no sirvió/);
     expect(pasosAveria("diagnostico", { ...base, marcada: "otra" })).toMatch(/^La pieza que tienes marcada midió bien/);
-    expect(pasosAveria("diagnostico", { ...base, marcada: "rara" })).toMatch(/Pulsa MARCAR/);
+    expect(pasosAveria("diagnostico", { ...base, marcada: "rara" })).toMatch(/Siguiente paso: pulsa MARCAR/);
     expect(pasosAveria("diagnostico", { ...base, marcada: "sinMedir" })).toMatch(/^La pieza que tienes marcada no la mediste/);
   });
 });

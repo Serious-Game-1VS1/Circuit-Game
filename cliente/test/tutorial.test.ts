@@ -344,3 +344,12 @@ describe("retos: la respuesta no se dice de entrada", () => {
     expect([textoGuia(p, 1), textoGuia(p, 2)]).toEqual([p.texto, p.ayuda]);
   });
 });
+
+describe("frases guía: primer paso «Empecemos…», los siguientes «Siguiente paso: …»", () => {
+  it("cada tutorial abre con «Empecemos» y no repite la fórmula del paso siguiente", () => {
+    for (const m of MECANICAS) {
+      expect(m.pasos[0]!.texto, m.id).toMatch(/^Empecemos/);
+      for (const p of m.pasos.slice(1)) expect(p.texto, m.id).not.toMatch(/^Empecemos|El siguiente paso es/);
+    }
+  });
+});

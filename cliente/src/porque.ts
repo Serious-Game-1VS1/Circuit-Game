@@ -78,3 +78,12 @@ export function solucion(z: ZonaView): string {
     default: return porQue(z, undefined);
   }
 }
+
+/** «15 mA» o, si pasa de 1 A, «14 A». */
+export const textoCorriente = (amps: number) => (amps >= 1 ? `${num(amps)} A` : `${Math.round(amps * 1000)} mA`);
+
+/** Aviso al quemarse un LED en la placa (2 líneas cortas): cuánta corriente pasó, cuánto aguanta y por qué (Ley de Ohm). `sinR`: ninguna resistencia lo protegía. */
+export function porqueQuemado(volts: number, amps: number, sinR: boolean): string {
+  const pasa = textoCorriente(amps);
+  return `¡Puff! Pasan ${pasa} y el LED aguanta 20 mA.\nI = (V − Vf) / R: ${sinR ? "sin R, nada limita la corriente." : "con una R mayor, I baja."}`;
+}
