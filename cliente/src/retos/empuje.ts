@@ -99,7 +99,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     }
     const r = s.roja ? NODO[s.roja] : undefined, n = s.negra ? NODO[s.negra] : undefined;
     const enFuente = s.modo === "V" && r === "P" && n === "N", enSerie = m.hilo === "JN" && !s.puente && m.i > 0;
-    if (paso < fin) {
+    if (paso < fin && tomado?.id !== "perilla") { // se juzga al soltar la perilla: pasar por el valor no cuenta
       if (ej.nivel === 0) {
         if (paso === 0 && enFuente) paso = 1;
         if (paso === 1 && enFuente && s.v === ej.v) paso = 2;

@@ -198,7 +198,7 @@ export class Taller extends Phaser.Scene {
       this.vista!.medida?.(p.medida.voltios ?? 0, p.medida.punto, p.medida.restantes ?? 0);
     }
     this.vaciar();
-    this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now());
+    if (this.$("hudCapa").hidden) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // PISTA, TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
       this.net.despachar();

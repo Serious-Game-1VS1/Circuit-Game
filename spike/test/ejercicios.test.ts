@@ -1,8 +1,9 @@
 /** Ejercicios de la partida: sorteo, juez, medidas de la linterna y que lo secreto no viaje. */
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../src/arbiter/arbiter";
-import { candidatos, evaluarEjercicio, medirLinterna, mA, visto, type Ejercicio } from "../src/engine/ejercicios";
-import { generarEjercicios, RUTA_EJERCICIOS } from "../src/engine/sorteoEjercicios";
+import { candidatos, evaluarEjercicio, medirLinterna, mA, visto, zonaLuz, type Ejercicio } from "../src/engine/ejercicios";
+import { mulberry32 } from "../src/engine/generador";
+import { generarEjercicios, RUTA_EJERCICIOS, sorteaEjercicio } from "../src/engine/sorteoEjercicios";
 import type { ServerMsg } from "../src/protocol";
 
 const NIVELES = [1, 2, 3, "mixto"] as const;
@@ -22,6 +23,17 @@ describe("sorteo", () => {
         expect(candidatos(visto(z.ej!)).some((j) => evaluarEjercicio(z.ej!, j) === "correcto"), `${nivel}/${s}/${z.circuito}`).toBe(true);
       }
       expect(generarEjercicios(s, nivel)).toEqual(pods);
+    }
+  });
+  it("pinta y aguanta: ninguna posición fija de las tres aprueba la ronda", () => {
+    for (const nivel of [0, 1, 2]) for (let s = 1; s <= 1000; s++) {
+      const e = sorteaEjercicio(mulberry32(s), "freno", nivel) as Extract<Ejercicio, { tipo: "freno" }>;
+      for (let m = 1; m < 8; m++) {
+        const zs = e.olas.map((v) => zonaLuz(mA(v, e.pedido.reduce((a, r, k) => a + ((m >> k) & 1 ? r : 0), 0))));
+        if (zs.includes("quema")) continue;
+        const pct = Math.round((100 * zs.filter((z) => z === "justa").length) / zs.length);
+        expect(evaluarEjercicio(e, `ok:${e.pedido.join()}:${pct}`), `${nivel}/${s}/${m}`).toBe("poco");
+      }
     }
   });
 });

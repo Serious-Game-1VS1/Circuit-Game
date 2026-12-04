@@ -32,6 +32,13 @@ const mezcla = <T>(rnd: Rnd, xs: readonly T[]) => {
 export const cabe = (pedido: readonly number[], v: number) =>
   [1, 2, 3, 4, 5, 6, 7].some((m) => zonaLuz(mA(v, pedido.reduce((s, r, k) => s + ((m >> k) & 1 ? r : 0), 0))) === "justa");
 
+/** ¿Dejando las tres en una posición, sin tocar nada, se aprueba? (una ola que quema dura más que el aguante de cliente/src/retos/freno.ts). */
+const aguantaQuieto = (pedido: readonly number[], olas: readonly number[]) =>
+  [1, 2, 3, 4, 5, 6, 7].some((m) => {
+    const zs = olas.map((v) => zonaLuz(mA(v, pedido.reduce((s, r, k) => s + ((m >> k) & 1 ? r : 0), 0))));
+    return !zs.includes("quema") && zs.filter((z) => z === "justa").length * 2 >= olas.length;
+  });
+
 function sorteaFreno(rnd: Rnd, nivel: number): Ejercicio {
   const { n, vs, dur, aviso } = FRENO[nivel]!;
   for (;;) {
@@ -39,7 +46,7 @@ function sorteaFreno(rnd: Rnd, nivel: number): Ejercicio {
     if (posibles.length < 3 || Math.max(...posibles) / Math.min(...posibles) < 2) continue;
     const olas = [Math.min(...posibles), Math.max(...posibles)];
     while (olas.length < n) olas.push(pick(rnd, posibles.filter((v) => v !== olas.at(-1))));
-    if (new Set(olas).size >= 3) return { tipo: "freno", nivel, pedido, olas, dur, aviso };
+    if (new Set(olas).size >= 3 && !aguantaQuieto(pedido, olas)) return { tipo: "freno", nivel, pedido, olas, dur, aviso };
   }
 }
 
