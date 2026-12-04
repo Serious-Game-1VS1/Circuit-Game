@@ -1,8 +1,9 @@
-import { diagnosticoPorDefecto, esDiag, generar, podsRival, generarOleada, mulberry32, nivelDePod, type Demo, type Perfil, type Pod, type ZonaPod } from "../engine/generador.js";
+import { diagnosticoPorDefecto, esDiag, generar, podsRival, generarOleada, sinCadena, mulberry32, nivelDePod, type Demo, type Perfil, type Pod, type ZonaPod } from "../engine/generador.js";
 import { PRESUPUESTO_MEDIDAS } from "../engine/diagnostico.js";
 import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
-import { ENUNCIADOS, type Plantilla } from "../engine/placa3.js";
+import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
+import { PINTABLE } from "../engine/pintada.js";
 import {
   LIMPIOS_POR_PODER, PROTOCOL_VERSION, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
 } from "../protocol.js";
@@ -91,8 +92,12 @@ export interface ArbiterOptions {
   medirMs?: number;
   /** Mecánica Diagnóstico en los sorteos (por defecto encendida salvo CIRCUITSYNC_SIN_DIAGNOSTICO=1); false = los pods de siempre. */
   diagnostico?: boolean;
+  /** true = los sorteos no traen la pieza muerta («cadena» pasa a LED, ver `sinCadena`). Los `pods` propios no se tocan. */
+  sinCadena?: boolean;
   /** Mejoras y sabotajes más frecuentes en el duelo (ver MEJORAS_DUELO); ignorado en práctica. Apagado por defecto. */
   mejorasDuelo?: boolean;
+  /** Ofrece en la gaveta de los problemas de la placa experta (nivel 3) una resistencia sin pintar (`PINTABLE`, ver pintada.ts). Apagado por defecto: no cambia los pods sorteados; hoy solo lo enciende la práctica del cliente. */
+  pintable?: boolean;
   /** >0: tras un fin (no por abandono) la sala acepta revancha esta ventana (ms); ambos aceptan = nueva partida en la misma sala. 0 = apagada (por defecto). */
   revanchaMs?: number;
 }
@@ -218,6 +223,8 @@ export class Arbiter {
   readonly demo: Demo;
   readonly practica: boolean;
   readonly oleadas: boolean;
+  private readonly pintable: boolean;
+  private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
   private escudo = false;
   /** Los 5 pods de la partida (los del asiento A), con su solución. En Oleadas se llena a demanda (`podAt`). */
@@ -240,6 +247,8 @@ export class Arbiter {
     this.practica = opts.practica ?? false;
     this.oleadas = this.practica && (opts.oleadas ?? false);
     this.diagnostico = opts.diagnostico ?? diagnosticoPorDefecto();
+    this.pintable = opts.pintable ?? false;
+    this.sinCadena = opts.sinCadena ?? false;
     this.mejorasDuelo = !this.practica && (opts.mejorasDuelo ?? false);
     this.revanchaMs = this.practica ? 0 : Math.max(0, opts.revanchaMs ?? 0);
     this.sabLimpios = this.mejorasDuelo ? SABOTAJE_LIMPIOS_DUELO : SABOTAJE_LIMPIOS;
@@ -253,6 +262,11 @@ export class Arbiter {
     this.mejAzar = mulberry32((semilla ^ 0x3e7a0a5d) >>> 0);
     this.pods = this.oleadas ? [] : this.podsFijos ?? generar(semilla, this.nivel, this.demo, this.diagnostico);
     this.podsB = this.oleadas || this.podsFijos || this.demo || this.practica ? this.pods : podsRival(this.pods, semilla, this.nivel);
+    if (this.sinCadena && !this.podsFijos) { // el rival se sortea antes: también puede traerla
+      const igual = this.podsB === this.pods;
+      this.pods = this.pods.map((p) => sinCadena(p, semilla));
+      this.podsB = igual ? this.pods : this.podsB.map((p) => sinCadena(p, semilla ^ 1));
+    }
   }
   readonly diagnostico: boolean;
 
@@ -277,12 +291,18 @@ export class Arbiter {
   }
   private podAt(s: Seat, i: number): Pod {
     const pods = s.station === "B" ? this.podsB : this.pods;
-    return (pods[i] ??= generarOleada(this.semilla, nivelDePod(this.nivel, 0), i + 1, this.diagnostico));
+    return (pods[i] ??= this.oleada(i + 1));
+  }
+  private oleada(numero: number): Pod {
+    const p = generarOleada(this.semilla, nivelDePod(this.nivel, 0), numero, this.diagnostico);
+    return this.sinCadena ? sinCadena(p, this.semilla) : p;
   }
 
   /** La zona tal como está ahora para `s`: su segunda falla si ya salió (encadenada), si no la primera. */
   private zonaDe(s: Seat, pod: Pod, zona: unknown): ZonaPod | undefined {
-    return pod.encadenada?.zona === zona && s.revelada ? pod.encadenada : pod.zonas.find((x) => x.zona === zona);
+    const z = pod.encadenada?.zona === zona && s.revelada ? pod.encadenada : pod.zonas.find((x) => x.zona === zona);
+    // la resistencia pintable se añade aquí (no en el sorteo): los pods generados y sus huellas no cambian
+    return this.pintable && z?.circuito === "placa3" && PLANTILLAS_N3.includes(z.plantilla as Plantilla) ? { ...z, opciones: [...z.opciones, PINTABLE] } : z;
   }
 
   /** Mensaje de un participante. Los datos de la red no son de confianza: se validan aquí. */

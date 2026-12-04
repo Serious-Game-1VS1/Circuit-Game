@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
 import { anotarTanteo, cambios, habilidad, registrar, type Dominio } from "../src/dominio";
 import { inicial } from "../src/pantalla";
-import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mejorNave, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
+import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, naveElegida, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const c = (aciertos: number, fallos: number) => ({ aciertos, fallos });
@@ -86,8 +86,15 @@ describe("naves", () => {
   it("la 5 con las 6 insignias; con 5 no", () => {
     const todas = INSIGNIAS.map((i) => i.id);
     expect(navesDesbloqueadas(con(0, todas))).toEqual([1, 5]);
-    expect(mejorNave(con(0, todas))).toBe(5);
+    expect(naveElegida(con(0, todas))).toBe(5);
     expect(navesDesbloqueadas(con(1500, todas.slice(1)))).toEqual([1, 2, 3, 4]);
+  });
+  it("usa la elegida si está abierta; una bloqueada no vale; sin elegir, la mejor", () => {
+    expect(naveElegida(con(800))).toBe(3);
+    expect(naveElegida({ ...con(800), nave: 1 })).toBe(1);
+    expect(naveElegida({ ...con(300), nave: 4 })).toBe(2);
+    guardarPerfil({ ...con(800), nave: 2 }, null);
+    expect(cargarPerfil("a", null).nave).toBe(2);
   });
   it("avisa de la nave nueva al subir de rango", () => {
     expect(aplicarPartida(perfilNuevo("a"), res({ puntos: 300 })).eventos.naves).toEqual(["Burbuja"]);

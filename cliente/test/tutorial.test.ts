@@ -51,8 +51,9 @@ const ESTADOS: Record<string, EstadoTut[]> = {
 };
 
 describe("mini-tutoriales por mecánica", () => {
-  it("son 15 partes en 6 tutoriales (26-nov), en el orden de los grupos, con ids únicos y datos válidos", () => {
-    expect(GRUPOS.map((g) => g.nombre)).toEqual(["Primeros pasos", "Fusibles", "Averías", "Placa", "Combinar", "Colores"]);
+  it("son 15 partes en 5 tutoriales ofrecidos («Averías» apagado), en el orden de los grupos, con ids únicos y datos válidos", () => {
+    expect(GRUPOS.map((g) => g.nombre)).toEqual(["Primeros pasos", "Fusibles", "Placa", "Combinar", "Colores"]);
+    expect(siguiente("fusibles")).toBe("placa"); // salta la pieza muerta
     expect(MECANICAS.map((m) => m.id)).toEqual(["basico", "resistencia", "multimetro", "fusible", "fusibles", "cadena", "diagnostico", "ramas", "placa", "turbina", "placaExperta", "combinar", "divisor", "protegido", "colores"]);
     expect(new Set(MECANICAS.map((m) => m.id)).size).toBe(15);
     for (const m of MECANICAS) {
@@ -76,13 +77,13 @@ describe("mini-tutoriales por mecánica", () => {
     }
   });
 
-  it("siguiente() encadena las 15 partes y el último no tiene siguiente; parteSiguiente() no sale del grupo", () => {
+  it("siguiente() encadena las 12 partes ofrecidas y el último no tiene siguiente; parteSiguiente() no sale del grupo", () => {
     const orden: string[] = [];
     for (let id: string | null = MECANICAS[0]!.id; id; id = siguiente(id)) orden.push(id);
-    expect(orden).toEqual(MECANICAS.map((m) => m.id));
+    expect(orden).toEqual(GRUPOS.flatMap((g) => g.partes));
     expect(siguiente("basico")).toBe("resistencia");
     expect(siguiente("protegido")).toBe("colores");
-    expect(siguiente("fusibles")).toBe("cadena");
+    expect(siguiente("ramas")).toBe("placa"); // «Averías» ya no se ofrece, pero desde una de sus partes se vuelve a lo ofrecido
     expect(siguiente("colores")).toBeNull();
     expect(parteSiguiente("multimetro")).toBeNull();
     expect(parteSiguiente("turbina")).toBe("placaExperta");

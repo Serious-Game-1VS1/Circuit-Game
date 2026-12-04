@@ -5,6 +5,7 @@
  * «Saltar» vuelve al menú; el último paso (`fin`, ya despachado el pod) ofrece el siguiente tutorial, la práctica y el menú.
  * Si cambia familias.json o el generador, las semillas se revisan con el test (tutorial.test.ts).
  */
+import { DIAGNOSTICO_CLIENTE } from "./config";
 import type { Familia as Circuito, ModoMedir } from "../../spike/src/protocol"; // Familia: incluye «diagnostico»
 import type { Falta } from "./pantalla";
 import { esResistencia, type Aguja } from "./vista";
@@ -218,7 +219,7 @@ const TODAS: Mecanica[] = [
     { titulo: "Mide", objetivo: "pieza", hecho: MIDE_TENSION, texto: "Siguiente paso: toca la pieza y lee V." },
     VALIDA("Siguiente paso: pulsa CHECK.", SIN_FALLA),
     CHECK,
-    LISTO("El dorado es tolerancia de 5 %."),
+    LISTO("La plata es tolerancia de 10 %."),
   ] },
   { id: "fusibles", nombre: "Fusibles", ensena: "Elegir el fusible por su tamaño, marca (F rápido, T lento) y color.", nivel: 3, semilla: 27, pod: 2, circuito: "fusible3", pasos: [
     { titulo: "El del motor", objetivo: "gaveta", pide: arrastra("5x20T:2"), hecho: elige("5x20T:2"), texto: "Empecemos con el motor: aguanta el arranque, corta 2,3 A.", ayuda: "T es lento. El menor que aguante el consumo." },
@@ -239,8 +240,8 @@ const TODAS: Mecanica[] = [
   ] },
 ];
 
-/** Los 6 tutoriales de Aprender (26-nov, de 14 a 6): cada uno encadena sus partes (los mini-tutoriales de antes); al acabar una, sigue sola la próxima. */
-export const GRUPOS: readonly { nombre: string; partes: readonly string[] }[] = [
+/** Los tutoriales de Aprender (26-nov): cada uno encadena sus partes (los mini-tutoriales de antes); al acabar una, sigue sola la próxima. */
+const TODOS_LOS_GRUPOS: readonly { nombre: string; partes: readonly string[] }[] = [
   { nombre: "Primeros pasos", partes: ["basico", "resistencia", "multimetro"] },
   { nombre: "Fusibles", partes: ["fusible", "fusibles"] },
   { nombre: "Averías", partes: ["cadena", "diagnostico", "ramas"] },
@@ -248,16 +249,18 @@ export const GRUPOS: readonly { nombre: string; partes: readonly string[] }[] = 
   { nombre: "Combinar", partes: ["combinar", "divisor", "protegido"] },
   { nombre: "Colores", partes: ["colores"] },
 ];
+/** Los que se ofrecen: sin «Averías» si el cliente no juega a averiguar la pieza dañada (sus partes siguen existiendo en MECANICAS). */
+export const GRUPOS = TODOS_LOS_GRUPOS.filter((g) => DIAGNOSTICO_CLIENTE || g.nombre !== "Averías");
 /** Todas las partes en el orden de los grupos: `siguiente` recorre un grupo y salta al primero del próximo. */
-export const MECANICAS: Mecanica[] = GRUPOS.flatMap((g) => g.partes.map((id) => TODAS.find((m) => m.id === id)!));
-export const grupoDe = (id: string) => GRUPOS.find((g) => g.partes.includes(id));
+export const MECANICAS: Mecanica[] = TODOS_LOS_GRUPOS.flatMap((g) => g.partes.map((id) => TODAS.find((m) => m.id === id)!));
+export const grupoDe = (id: string) => TODOS_LOS_GRUPOS.find((g) => g.partes.includes(id));
 /** Parte que sigue a `id` dentro de su grupo (null si es la última). */
 export const parteSiguiente = (id: string): string | null => { const p = grupoDe(id)?.partes ?? []; return p[p.indexOf(id) + 1] ?? null; };
 export const mecanica = (id: string): Mecanica | undefined => MECANICAS.find((m) => m.id === id);
-/** Id del tutorial que sigue a `id` en MECANICAS; null si es el último (o no existe). */
+/** Id del tutorial ofrecido que sigue a `id`; null si es el último (o no existe). */
 export const siguiente = (id: string): string | null => {
-  const k = MECANICAS.findIndex((m) => m.id === id);
-  return k < 0 ? null : MECANICAS[k + 1]?.id ?? null;
+  const k = MECANICAS.findIndex((m) => m.id === id), ofrecidas = GRUPOS.flatMap((g) => g.partes);
+  return k < 0 ? null : MECANICAS.slice(k + 1).find((m) => ofrecidas.includes(m.id))?.id ?? null;
 };
 
 /** Tiempo mínimo que se ve cada paso aunque su condición ya se cumpla (ms). */

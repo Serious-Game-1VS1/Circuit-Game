@@ -18,6 +18,7 @@
  */
 import { classify, ledLabel, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
 import type { Verdict } from "../protocol.js";
+import { esPintada, PINTABLE } from "./pintada.js";
 
 export const FILAS = 4, COLUMNAS = 10, MITAD = 5, RIEL = 8;
 export const LED_INVERSA_MAX = 5;
@@ -65,7 +66,9 @@ export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 |
   const ocupar = (h: Hoyo) => !usados.has(h) && !!usados.add(h);
   for (const t of partes[0] ? partes[0].split(";") : []) {
     const m = RE_PIEZA.exec(t);
-    if (!m || !opciones.includes(m[1]!) || piezas.some((p) => p.id === m[1])) return null;
+    // además de la gaveta, vale UNA resistencia pintada («R:470:9», ver pintada.ts) si la gaveta trae el comodín
+    const pintada = opciones.includes(PINTABLE) && esPintada(m?.[1] ?? "") && !piezas.some((p) => esPintada(p.id));
+    if (!m || !(opciones.includes(m[1]!) || pintada) || piezas.some((p) => p.id === m[1])) return null;
     const p = { id: m[1]!, f: Number(m[2]), c: Number(m[3]), g: m[4] === "^" };
     if (!patas(p).every(ocupar)) return null;
     piezas.push(p);
@@ -427,7 +430,7 @@ export function sortearProblema(rnd: Rnd, p: Plantilla = pick(rnd, PLANTILLAS_N3
 export function validarProblema(z: { volts: number; opciones: readonly string[]; solucion: string; trampas?: readonly string[]; plantilla?: string }): string | null {
   const p = z.plantilla as Plantilla | undefined;
   if (!p || !(p in ENUNCIADOS)) return "plantilla desconocida";
-  if (new Set(z.opciones).size !== z.opciones.length || !z.opciones.every((o) => CATALOGO.includes(o))) return "piezas repetidas o fuera de catálogo";
+  if (new Set(z.opciones).size !== z.opciones.length || !z.opciones.every((o) => CATALOGO.includes(o) || o === PINTABLE)) return "piezas repetidas o fuera de catálogo";
   const obj = objetivoDe(p, z.opciones), ref = decodificar(z.solucion, z.opciones);
   if (!ref || !sirve(ref, z.volts, obj)) return `placa3/${p} ${z.volts} V: la referencia no cumple`;
   for (const t of z.trampas ?? []) {
@@ -449,7 +452,7 @@ export function evaluarPlaca3(z: { volts: number; plantilla?: string; opciones?:
  * (pieza girada, interruptor en paralelo, sin diodo, una R común…). Son pocas decenas o cientos de combinaciones.
  */
 export function candidatosPlaca3(p: Plantilla | undefined, opciones: readonly string[]): Montaje3[] {
-  const de = (t: string) => opciones.filter((o) => tipoDe(o) === t), Rs = de("R"), Ls = de("L"), Ss = [...de("S"), ...de("C")], Ds = [...de("D"), ...de("C")];
+  const de = (t: string) => opciones.filter((o) => o !== PINTABLE && tipoDe(o) === t), Rs = de("R"), Ls = de("L"), Ss = [...de("S"), ...de("C")], Ds = [...de("D"), ...de("C")];
   const out: Montaje3[] = [], L = Ls[0], Fs = de("F"), Ms = de("M"), Us = de("U");
   if (p === "luces" && Fs[1]) return [rama([Fs[0]!, Fs[1]], 0), ...Rs.map((r) => unir(rama([r, Fs[0]!], 0), rama([Fs[1]!], 1))), unir(rama([Fs[0]!], 0), rama([Fs[1]], 1))]; // sin LED
   if (!L) return out;

@@ -44,6 +44,12 @@ describe("Diagnóstico en el cliente", () => {
     expect(t.arbiter.pods[0]!.zonas.map((z) => z.circuito as string)).toEqual(["diagnostico"]);
   });
 
+  it("apagada: Práctica y Jugar solo no sortean ni Diagnóstico ni pieza muerta", () => {
+    expect(DIAGNOSTICO_CLIENTE).toBe(false);
+    for (let s = 1; s <= 30; s++) for (const nivel of [1, 2] as const) for (const t of [new PracticaTransport(nivel, s), new ContraBotTransport(nivel, s)])
+      for (const pods of [t.arbiter.pods, t.arbiter.podsB]) expect(pods.flatMap((p) => p.zonas.map((z) => z.circuito as string)).filter((c) => c === "cadena" || c === "diagnostico")).toEqual([]);
+  });
+
   it("encendido en Práctica y Jugar solo con DIAGNOSTICO_CLIENTE; Jugar solo con mejoras del árbitro", () => {
     expect(new PracticaTransport(1, 5).arbiter.diagnostico).toBe(DIAGNOSTICO_CLIENTE);
     const bot = new ContraBotTransport(1, 5);

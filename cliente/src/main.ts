@@ -10,7 +10,7 @@ import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
 import { inicial } from "./pantalla";
-import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, mejorNave, registrarOleada, registrarTotal, resultadoDe } from "./perfil";
+import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, naveElegida, registrarOleada, registrarTotal, resultadoDe } from "./perfil";
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { MEJORAS } from "./mejoras";
 import { repasar } from "./dominio";
@@ -192,7 +192,7 @@ net.onCambio = (p) => {
       const total = anterior.practica && !anterior.oleadas && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(oleada?.perfil ?? aplicado.perfil, anterior.nivel, net.podMs.reduce((a, b) => a + b, 0)) : null;
       const perfil = total?.perfil ?? oleada?.perfil ?? aplicado.perfil;
       guardarPerfil(perfil);
-      const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: mejorNave(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: net.usadas.map((m) => MEJORAS[m].tag).join(" ") };
+      const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: naveElegida(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: net.usadas.map((m) => MEJORAS[m].tag).join(" ") };
       const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos, repasar: [...new Set([...repasar(net.dominio), ...net.sinTiempo.map((x) => CONCEPTO[x.circuito])])] } }) };
       guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel, oleadas: anterior.oleadas } : undefined, fantasma ?? undefined);
     }

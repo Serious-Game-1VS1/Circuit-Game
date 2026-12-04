@@ -38,7 +38,7 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
 /** El jugador no hace nada: ¿cuánto tarda el bot en despachar 5 pods (reloj virtual, sin límite de partida)? */
 async function soloBot(dif: DificultadBot, semilla: number, nivel: Perfil = 1) {
   let t = 1_000;
-  const tr = new ContraBotTransport(nivel, semilla, dif, { now: () => t, limitMs: 1e9 });
+  const tr = new ContraBotTransport(nivel, semilla, dif, { now: () => t, limitMs: 1e9, diagnostico: true, sinCadena: false }); // el bot debe seguir pudiendo con todas las familias
   let fin: End | undefined;
   tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
   await tr.join();
@@ -183,7 +183,7 @@ describe("ContraBotTransport", () => {
 
   it("cadena: el bot localiza la pieza muerta midiendo continuidad (sin penalizar) y solo entonces prueba repuestos en ese hueco", async () => {
     let t = 1_000;
-    const tr = new ContraBotTransport(2, 3, "dificil", { now: () => t, limitMs: 1e9 });
+    const tr = new ContraBotTransport(2, 3, "dificil", { now: () => t, limitMs: 1e9, sinCadena: false });
     const bot: Record<string, unknown>[] = [];
     const manejar = tr.arbiter.handle.bind(tr.arbiter);
     tr.arbiter.handle = (peer, m) => { if (peer === "bot") bot.push(m as Record<string, unknown>); return manejar(peer, m); };
@@ -220,7 +220,7 @@ describe("ContraBotTransport", () => {
     let revisadas = 0;
     for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
       let t = 1_000;
-      const tr = new ContraBotTransport(1, s, "dificil", { now: () => t, limitMs: 1e9 });
+      const tr = new ContraBotTransport(1, s, "dificil", { now: () => t, limitMs: 1e9, diagnostico: true });
       const bot: Record<string, unknown>[] = [], manejar = tr.arbiter.handle.bind(tr.arbiter);
       tr.arbiter.handle = (peer, m) => { if (peer === "bot") bot.push(m as Record<string, unknown>); return manejar(peer, m); };
       let fin: End | undefined;

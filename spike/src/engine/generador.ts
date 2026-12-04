@@ -308,6 +308,9 @@ export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diag
   throw new Error("sin partida con cobertura completa");
 }
 
+/** Sin «averigua la pieza dañada»: cada zona «cadena» pasa a LED (misma dificultad) DESPUÉS del sorteo y con su PRNG: el resto de la partida y sus huellas no cambian. */
+export const sinCadena = (pod: Pod, semilla: number): Pod => ({ ...pod, zonas: pod.zonas.map((z) => (z.circuito === "cadena" ? sortearZona(mulberry32((semilla ^ 0x5ca1ab1e) + pod.numero * 4 + z.zona), z.zona, "led") : z)) });
+
 const SAL_DIAGNOSTICO = 0xd1a6c0de;
 export const esDiag = (z: { circuito: string }) => z.circuito === "diagnostico";
 /**

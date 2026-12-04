@@ -12,12 +12,13 @@ import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, typ
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
-import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, INSIGNIAS, mejorNave, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, tutorialCompletado, ultimoAlias } from "./perfil";
+import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, tutorialCompletado, ultimoAlias } from "./perfil";
 import type { Pantalla } from "./pantalla";
 import { GRUPOS, mecanica, ofrecerBasico } from "./tutorial";
 import { lanzarIntro } from "./intro";
-import { COLORES, CUCHILLAS, ORO } from "./colores";
+import { COLORES, CUCHILLAS, PLATA } from "./colores";
 import { chasis } from "./podio";
+import { filasNaves } from "./logros";
 import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
 import { panelLogros } from "./recompensas";
 
@@ -317,7 +318,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
   // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
   const conTest = import.meta.env.DEV;
-  const aprender = panel(60, conTest ? 470 : 416, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
+  const aprender = panel(60, conTest ? 530 : 478, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
   aprender.add(boton(W / 2, 136, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
 
   // Tutoriales: 2 columnas x 3 filas (6 tutoriales, 26-nov; cada uno encadena sus partes) y debajo la tabla de colores.
@@ -347,8 +348,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   const MULT = ["x1", "x10", "x100", "x1k", "x10k", "x100k", "x1M", "x10M", "", ""];
   cab(0, 78, "COLOR", "CIFRA", "BANDA 3");
   COLORES.forEach((c, k) => fila2(0, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), String(k), MULT[k]));
-  fila2(0, 100 + 26 * 10, ORO.hex, "ORO", "", "+/-5 %");
-  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (oro +/-5 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
+  fila2(0, 100 + 26 * 10, PLATA.hex, "PLATA", "", "+/-10 %");
+  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (plata +/-10 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
   cab(1, 78, "CUCHILLA", "AMPERIOS");
   Object.entries(CUCHILLAS).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([a, c], k) => fila2(1, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), `${a.replace(".", ",")} A`));
   paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
@@ -370,9 +371,24 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
-  aprender.add(boton(W / 2, 358, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
-  if (conTest) aprender.add(boton(W / 2, 424, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
-  aprender.add(boton(W / 2, conTest ? 484 : 434, 296, 48, "VOLVER", false, () => abrir(null)));
+  // Tu nave: solo se eligen las desbloqueadas; las otras llevan candado y al tocarlas dicen cómo conseguirlas.
+  const infoNave = letras(s, W / 2, 368, "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const hangar = NAVES.map((_, k) => {
+    const x = W / 2 + (k - 2) * 59, y = 340;
+    const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
+    const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
+    const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
+    const z = s.add.zone(x, y, 56, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
+      if (!navesDesbloqueadas(pf).includes(k + 1)) return void infoNave.setText(filasNaves(pf)[k]!.replace("🔒 ", "")); // «Yunque: Llega a Maestro», el mismo texto corto de Logros
+      guardarPerfil({ ...pf, nave: k + 1 }); refrescar();
+    }));
+    aprender.add([m, dibujo, candado, z]);
+    return { m, dibujo, candado };
+  });
+  aprender.add(infoNave);
+  aprender.add(boton(W / 2, 420, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
+  if (conTest) aprender.add(boton(W / 2, 486, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
+  aprender.add(boton(W / 2, conTest ? 544 : 496, 296, 48, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
   function refrescar() {
@@ -389,7 +405,13 @@ export function menu(s: Phaser.Scene, net: Net) {
     insignias.setText(`INSIGNIAS ${pf.insignias.length}/${INSIGNIAS.length}`);
     iconoN2.setTexture("icono_pasa");
     nivel2.setText("TODOS LOS NIVELES ABIERTOS").setTint(VERDE);
-    nave.play(`${chasis(mejorNave(pf))}_reparado`);
+    const mia = naveElegida(pf), abiertas = navesDesbloqueadas(pf);
+    nave.play(`${chasis(mia)}_reparado`);
+    hangar.forEach((h, k) => {
+      const abierta = abiertas.includes(k + 1);
+      h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
+    });
+    infoNave.setText(`Tu nave: ${NAVES[mia - 1]!.nombre}`);
     pintarBot();
     for (const f of fichas) {
       f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");

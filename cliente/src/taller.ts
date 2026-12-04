@@ -23,11 +23,13 @@ import { AYUDA, avisoEnviado, avisoSabotajeVencido, avisoRecibido, HUMO_BAHIA, H
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
 import { arrastrable, dentro, generosa, type Toque } from "./arrastre";
 import { casillas, DIAGNOSTICO, MAX_LLAMAS, puntosPod, rachaLlamas, textoGlobo, textoObjetivo, textoPod, tiempoPod } from "./progreso";
-import { cargarPerfil, guardarPerfil, marcarTutorial, registrarTiempo, tutorialCompletado, ultimoAlias } from "./perfil";
+import { cargarPerfil, guardarPerfil, marcarTutorial, naveElegida, registrarTiempo, tutorialCompletado, ultimoAlias } from "./perfil";
 import { velo, type Rect } from "./velo";
 import { crearMano, type Mano } from "./mano";
 import { cableDelCorto, cargasPuestas, conPlaca, faltaColocar, faltaCablear, montaje, textoCorto, todasPuestas, type Cable, type Puestas } from "./placa";
 import { ayudaCables, Tablero } from "./tablero";
+import { PUNTOS_PREDICCION, textoPrediccion } from "./prediccion";
+import { puntoRuta, RUTA, textoFalla, xNaveRuta, xPunto } from "./ruta";
 import { Tablero3 } from "./tablero3";
 import { TEXTO_PERILLA, esPerilla } from "./perilla";
 import { PerillaVista } from "./perillaVista";
@@ -283,6 +285,11 @@ export class Taller extends Phaser.Scene {
   private fx!: { nave: Phaser.GameObjects.Graphics; util: Phaser.GameObjects.Graphics; rival: Phaser.GameObjects.Graphics; x2: Letras; trozos: Phaser.GameObjects.Rectangle[]; clave: string; t: number; escudo: boolean; desp: number };
   private avisoLocal?: { texto: string; hasta: number };
   private podC?: Bloque;
+  /** Práctica: la nave ya se encogió a su punto de la ruta (sin humo: solo el triángulo de la zona averiada). */
+  private podCompacto = false;
+  private rutaG?: Phaser.GameObjects.Graphics;
+  private miNave = 1;
+  private tarjetaFalla?: Phaser.GameObjects.Container;
   private podNum = 0;
   private carteles: { c: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite; hasta: number }[] = [];
   private despachoHasta = 0;
@@ -751,6 +758,8 @@ export class Taller extends Phaser.Scene {
       humo: () => { if (!this.humoVisto) return Date.now() < this.humoRecien; this.tocarHumo(); return true; },
       quemo: (texto) => { sonar("quemada"); if (!silenciado()) navigator.vibrate?.(60); this.avisoLocal = { texto, hasta: Date.now() + 7000 }; },
       gaveta: (g) => { sonar("clic"); if (g !== "medir") this.modo = null; this.limpiarMedida(); this.pintar(net.estado); },
+      predice: () => net.estado.practica && !net.tutorial && !this.tut?.activo,
+      predijo: (acerto, vale, amps) => { sonar("clic"); if (acerto && vale) this.net.extra += PUNTOS_PREDICCION; this.flotar(textoPrediccion(acerto, vale, amps)); this.pintar(net.estado); },
     });
     const perilla = new PerillaVista(this, {
       estado: () => { const z = this.zonaActual(); return z && esPerilla(z.circuito) ? { clave: this.clave(), volts: z.volts, reparada: z.reparada, quemado: !!this.vistasVivas(this.net.estado)[z.zona]?.quemado, espera: this.net.estado.esperaHasta > ahoraJuego() } : null; },
@@ -1495,7 +1504,7 @@ export class Taller extends Phaser.Scene {
     if (f.escudo && !a.escudo && p.despachados === f.desp && viva) this.romperEscudo(); // se gastó sin despachar: absorbió una quemada
     f.escudo = a.escudo; f.desp = p.despachados;
     const multi = this.ui.fila.visible && this.ui.panel.visible ? { x: this.ui.panel.x + 180, y: this.ui.panel.y + this.ui.fila.y + 164, w: 212, h: 84 } : null;
-    const dx = viva ? Math.round(this.podC!.x - POD_X) : 0, clave = JSON.stringify([viva, a, sab, rSab, rMej, dx, multi?.y]);
+    const dx = viva && !this.enRuta(p) ? Math.round(this.podC!.x - POD_X) : 0, clave = JSON.stringify([viva, a, sab, rSab, rMej, dx, multi?.y]);
     const algo = Object.values(a).some(Boolean) || !!sab || !!rSab || !!rMej;
     if (clave === f.clave && (REDUCIDO || !algo || ahora - f.t < 90)) return; // nada nuevo que pintar (o aún no toca el siguiente cuadro)
     f.clave = clave; f.t = ahora;
@@ -1616,6 +1625,7 @@ export class Taller extends Phaser.Scene {
   private pulsarCheck() {
     const z = this.zonaActual();
     if (!z) return;
+    if (z.circuito === "placa3" && this.ui.tablero3.prediciendo) return this.avisar("Primero cierra la hoja y predice."); // si no, CHECK lo contaba sin predecir
     const no = permite(this.tut, "check", this.estTut());
     if (no && this.piezaEquivocada()) return this.avisar("Con esa pieza no: cámbiala por otra y pulsa CHECK.");
     if (no) { const pista = this.montajeZona().piezas.length ? this.pistaDePlaca(z, 1) : null; return pista ? this.mostrarPista([pista], 0, true) : this.avisar(no); } // placa a medias: dice qué falta (antes no pasaba nada)
@@ -1890,6 +1900,7 @@ export class Taller extends Phaser.Scene {
     pausarJuego(true); // el reloj (y el del bot) se detiene mientras la guía está abierta
     this.chispa.poner("senalando"); this.chispaHasta = Infinity; // pintarChispa no le cambia la cara mientras la guía está abierta
     this.pintarGuiaPartida();
+    if (this.tarjetaFalla?.active) { this.tarjetaFalla.destroy(); this.llegada(p, 300); } // la guía puede abrirse tarde (tras el «¿por qué?»): el aviso se repite al cerrarla
   }
   /** Chispa habla desde abajo (sobre la bahía/barra inferior) mientras guía; en reposo vuelve a su sitio. `CHISPA_BAJA` px más abajo; 0 = como antes. */
   private chispaAbajo(baja: boolean) { this.chispa.cont.y = CHISPA_Y + (baja ? CHISPA_BAJA : 0); }
@@ -2008,7 +2019,7 @@ export class Taller extends Phaser.Scene {
     c.add([this.add.rectangle(cam.width / 2 - c.x, cam.height / 2 - c.y, cam.width, cam.height, OSCURO, 0.01).setInteractive().on("pointerdown", cerrar), // un toque en cualquier sitio la cierra
       this.add.rectangle(0, 30, 332, 292, OSCURO, 0.97).setStrokeStyle(2, PISTA),
       letras(this, 0, 66, "CÓMO LEERLA", 1.5, PISTA).setOrigin(0.5),
-      letras(this, 0, 77, "Dorada a la derecha. De izquierda\na derecha: cifra, cifra, ceros.\nEj.: naranja-blanco-marrón es\n3, 9 y un cero: 390 Ω", 1, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(316),
+      letras(this, 0, 77, "Plateada a la derecha. De izquierda\na derecha: cifra, cifra, ceros.\nEj.: naranja-blanco-marrón es\n3, 9 y un cero: 390 Ω", 1, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(316),
       letras(this, 0, -104, "CÓDIGO DE COLORES", 2, PISTA).setOrigin(0.5),
       letras(this, 0, -90, "Bandas 1-2: cifra · 3: ×100 es 00", 1, GRIS).setOrigin(0.5)]);
     COLORES.forEach((col, i) => {
@@ -2420,6 +2431,7 @@ export class Taller extends Phaser.Scene {
     if (!ok || this.puertaViva || (p.nivel !== 1 && p.nivel !== 2)) return;
     const h = mostrarPuerta(this, generarPuerta(this.puertaSemilla, p.nivel, this.puertasVistas++), (a) => {
       this.puertaViva = null;
+      if (this.enRuta(this.net.estado) && this.podC?.active) this.llegada(this.net.estado, 300); // también al saltarla o si se agota (a === null)
       if (a === null) return;
       this.puertaRacha = a ? this.puertaRacha + 1 : 0;
       if (a) this.flotar(`+10 · racha ${this.puertaRacha}`);
@@ -2427,15 +2439,57 @@ export class Taller extends Phaser.Scene {
     this.puertaViva = h;
   }
 
-  /** Pod en la bahía armado por zonas; al cambiar de pod el anterior sale a la derecha y el nuevo entra. */
+  private enRuta(p: Pantalla) { return p.practica && !this.net.tutorial; }
+  /** Los 5 puntos de la ruta sobre la nave: reparadas en verde, la actual en ámbar. */
+  private pintarRuta(num: number) {
+    if (!this.rutaG?.active) { this.rutaG = this.add.graphics(); this.ui.escena.add(this.rutaG); }
+    const g = this.rutaG.clear();
+    if (!num) return;
+    const y = RUTA.lineaY, k = puntoRuta(num);
+    g.fillStyle(PALETA.noche, 0.9).fillRoundedRect(xPunto(0) - 14, y - 11, xPunto(RUTA.puntos - 1) - xPunto(0) + 28, 22, 8).fillStyle(PALETA.niebla).fillRect(xPunto(0), y - 1, xPunto(RUTA.puntos - 1) - xPunto(0), 2);
+    for (let i = 0; i < RUTA.puntos; i++) g.fillStyle(i < k ? PALETA.salvia : i === k ? PALETA.ambar : PALETA.pizarra).fillRect(xPunto(i) - 6, y - 6, 12, 12).lineStyle(2, i > k ? PALETA.niebla : PALETA.marfil).strokeRect(xPunto(i) - 6, y - 6, 12, 12);
+  }
+  /** Llegada a una falla: aviso corto de cuál es y en qué zonas (no tapa el panel ni hay que cerrarlo) y, después, la nave se encoge. */
+  private llegada(p: Pantalla, retraso: number) {
+    const num = this.podNum, nave = this.podC!;
+    this.time.delayedCall(retraso, () => {
+      if (!nave.active || nave !== this.podC) return;
+      if (this.guiaP) return this.llegada(p, 300); // la guía de Chispa taparía el aviso: sale al cerrarla
+      if (!REDUCIDO) this.time.delayedCall(2000, () => this.compactar(nave, num));
+      const [a, b] = textoFalla(num, p.oleadas ? 0 : p.total, p.pod!.zonas.map((z) => z.nombre));
+      const t = letras(this, 180, 190, a, 2.5, PALETA.ambar).setOrigin(0.5), t2 = letras(this, 180, 210, b, 1.5, PALETA.marfil).setOrigin(0.5);
+      const c = this.add.container(0, 0, [this.add.rectangle(180, 200, Math.min(352, Math.max(t.width, t2.width) + 24), 46, PALETA.noche, 0.96).setStrokeStyle(2, PALETA.ambar), t, t2]).setDepth(952).setAlpha(0);
+      this.ui.escena.add(this.tarjetaFalla = c);
+      this.tweens.add({ targets: c, alpha: 1, duration: 150, hold: 1900, yoyo: true, onComplete: () => c.destroy() });
+      this.time.delayedCall(2600, () => c.active && c.destroy()); // con «reducir movimiento» o la pestaña oculta, igual se va
+    });
+  }
+  /** Tras mostrar la falla, la nave se encoge a su punto de la ruta y deja de distraer. */
+  private compactar(nave: Bloque, num: number) {
+    if (!nave.active || nave !== this.podC) return;
+    this.tweens.killTweensOf(nave);
+    const fin = { x: xNaveRuta(num), y: RUTA.y, scale: RUTA.escala };
+    if (REDUCIDO) nave.setPosition(fin.x, fin.y).setScale(fin.scale); else this.tweens.add({ targets: nave, ...fin, duration: 450, ease: "Cubic.InOut" });
+    this.podCompacto = true;
+    this.pintar(this.net.estado);
+  }
+
+  /** Pod en la bahía armado por zonas; al cambiar de pod el anterior sale a la derecha y el nuevo entra. En práctica es la misma nave que avanza por la ruta. */
   private pintarPod(p: Pantalla) {
     const pod = p.pod!, num = p.oleadas || pod.numero <= p.total ? pod.numero : 0;
     if (num !== this.podNum) {
-      const viejo = this.podC, enoj = p.enojados > this.enojadosAnim;
-      if (viejo) this.tweens.add({ targets: viejo, x: 420, alpha: 0, duration: 450, delay: enoj ? 1100 : 0, ease: "Cubic.In", onComplete: () => viejo.destroy() }); // el enojado se queda un momento con su cara
-      this.podC = num ? this.add.container(REDUCIDO ? POD_X : -400, POD_Y) : undefined;
+      const viejo = this.podC, enoj = p.enojados > this.enojadosAnim, ruta = this.enRuta(p);
+      const avanza = ruta && !!viejo?.active && !enoj && !!num && !REDUCIDO ? { x: viejo.x, y: viejo.y, s: viejo.scale } : null;
+      if (avanza) viejo!.destroy();
+      else if (viejo) this.tweens.add({ targets: viejo, x: 420, alpha: 0, duration: 450, delay: enoj ? 1100 : 0, ease: "Cubic.In", onComplete: () => viejo.destroy() }); // el enojado se queda un momento con su cara
+      this.podC = !num ? undefined : avanza ? this.add.container(avanza.x, avanza.y).setScale(avanza.s) : this.add.container(REDUCIDO ? POD_X : -400, POD_Y);
       const nuevo = this.podC;
-      if (nuevo && !REDUCIDO) {
+      this.podCompacto = false;
+      if (ruta) this.miNave = naveElegida(cargarPerfil(this.aliasPerfil()));
+      if (nuevo && avanza) { // viaja pequeña al punto siguiente y se acerca a mostrar la falla
+        this.ui.escena.add(nuevo);
+        this.tweens.chain({ targets: nuevo, tweens: [{ x: xNaveRuta(num), y: RUTA.y, scale: RUTA.escala, duration: 500, delay: 250, ease: "Cubic.InOut" }, { x: POD_X, y: POD_Y, scale: 1, duration: 400, ease: "Cubic.Out", onStart: () => sonar("clic") }] });
+      } else if (nuevo && !REDUCIDO) {
         this.ui.escena.add(nuevo);
         const retraso = viejo ? (enoj ? 1350 : 250) : 0;
         // Llega desde fuera de pantalla con un leve rebote (~1 s, ease-out).
@@ -2445,16 +2499,20 @@ export class Taller extends Phaser.Scene {
       this.ui.bahia.play(num ? "bahia_ocupada" : "bahia");
       if (enoj) { this.enojadosAnim = p.enojados; if (viejo) this.enojar(viejo, this.podNum); }
       if (viejo && !enoj && !REDUCIDO) this.chispa.animar(); // el «¡REPARADO!» ya salió al cerrar la última zona (reparado)
-      if (num) this.cartel(anim(this, 180, 210 - SUBE_POD, "cartel_averia"), viejo ? CARTEL.averiaRetraso : 0, 1500);
+      if (num && ruta && REDUCIDO) { this.podCompacto = true; nuevo!.setPosition(xNaveRuta(num), RUTA.y).setScale(RUTA.escala); }
+      if (num && !ruta) this.cartel(anim(this, 180, 210 - SUBE_POD, "cartel_averia"), viejo ? CARTEL.averiaRetraso : 0, 1500);
       this.podNum = num;
       this.podDesde = ahoraJuego();
       this.limpiarMedida();
       // El «¡Pod despachado!» ya cumplió: al entrar el pod nuevo vuelve el objetivo.
       if (viejo) this.despachoHasta = Date.now() + CARTEL.avisoDespachoMs;
       if (viejo && num) this.abrirPuerta(p); else if (!num) this.puertaViva?.cerrar();
+      if (num && ruta && !this.puertaViva) this.llegada(p, avanza ? 1150 : viejo ? CARTEL.averiaRetraso : 700); // con pregunta rápida, al cerrarla
     }
+    this.ui.cola.setVisible(!this.enRuta(p)); // en práctica es una sola nave: no hay fila de espera
+    if (this.enRuta(p)) this.pintarRuta(num); else this.rutaG?.active && this.rutaG.clear();
     if (!this.podC) return;
-    const m = podDe(pod.numero);
+    const m = podDe(this.enRuta(p) ? this.miNave : pod.numero); // en práctica, siempre tu nave
     this.podC.removeAll(true);
    
     for (const zona of m.orden) {
@@ -2463,7 +2521,7 @@ export class Taller extends Phaser.Scene {
       this.podC.add(img(this, o.x * K, o.y * K, s.nombre).setOrigin(0));
       if (estado === "averiado" || estado === "quemado") {
         const h = (s.puntos?.humo as { x: number; y: number } | undefined) ?? { x: s.ancho / 2, y: 0 };
-        this.podC.add(anim(this, (o.x + h.x) * K, (o.y + h.y) * K, estado === "quemado" ? "humo_negro" : "humo"));
+        if (!this.podCompacto) this.podC.add(anim(this, (o.x + h.x) * K, (o.y + h.y) * K, estado === "quemado" ? "humo_negro" : "humo"));
         this.podC.add(trianguloAlerta(this, (o.x + s.ancho / 2) * K, (o.y + h.y) * K + 4, 11));
       }
     }

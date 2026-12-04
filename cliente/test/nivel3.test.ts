@@ -12,14 +12,14 @@ import { bandasLupa } from "../src/lupa";
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 
 describe("código de colores (nivel 3)", () => {
-  it("bandas de los valores del juego y de la serie E12 (cifra, cifra, ceros, oro)", () => {
-    expect(bandas(100)).toEqual(["marrón", "negro", "marrón", "oro"]);
-    expect(bandas(220)).toEqual(["rojo", "rojo", "marrón", "oro"]);
-    expect(bandas(470)).toEqual(["amarillo", "violeta", "marrón", "oro"]);
-    expect(bandas(1000)).toEqual(["marrón", "negro", "rojo", "oro"]);
-    expect(bandas(2200)).toEqual(["rojo", "rojo", "rojo", "oro"]);
-    expect(bandas(330)).toEqual(["naranja", "naranja", "marrón", "oro"]);
-    expect(bandas(10000)).toEqual(["marrón", "negro", "naranja", "oro"]);
+  it("bandas de los valores del juego y de la serie E12 (cifra, cifra, ceros, plata)", () => {
+    expect(bandas(100)).toEqual(["marrón", "negro", "marrón", "plata"]);
+    expect(bandas(220)).toEqual(["rojo", "rojo", "marrón", "plata"]);
+    expect(bandas(470)).toEqual(["amarillo", "violeta", "marrón", "plata"]);
+    expect(bandas(1000)).toEqual(["marrón", "negro", "rojo", "plata"]);
+    expect(bandas(2200)).toEqual(["rojo", "rojo", "rojo", "plata"]);
+    expect(bandas(330)).toEqual(["naranja", "naranja", "marrón", "plata"]);
+    expect(bandas(10000)).toEqual(["marrón", "negro", "naranja", "plata"]);
   });
   it("lectura inversa: ohmiosDe(bandas(x)) == x para toda la serie E12", () => {
     const E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82];
@@ -69,7 +69,7 @@ describe("presentación en la gaveta (ocultarValor)", () => {
     for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) for (const n of [1, 3]) expect(ocultaValor(n, c)).toBe(false);
   });
   it("la lupa dice color, cifra, ceros y total", () => {
-    expect(bandasLupa(470).map((b) => b.nombre)).toEqual(["amarillo", "violeta", "marrón", "oro"]);
+    expect(bandasLupa(470).map((b) => b.nombre)).toEqual(["amarillo", "violeta", "marrón", "plata"]);
     expect(JSON.stringify(bandasLupa(470))).not.toMatch(/470|×/); // solo colores: ni cifras ni valor
   });
   it("sin ocultar se ve el valor; ocultando no hay texto y el dibujo lleva las bandas correctas", () => {

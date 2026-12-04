@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encadena, fam, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
+import { encadena, fam, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, sinCadena, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { Nivel } from "../src/protocol.js";
 
@@ -247,5 +247,22 @@ describe("pods del segundo jugador (podsRival)", () => {
       a.forEach((p, i) => p.zonas.forEach((z, k) => { if (z.circuito !== "led" && z.circuito !== "cabina") return; total++; if (b[i]!.zonas[k]!.solucion === z.solucion && b[i]!.zonas[k]!.volts === z.volts) iguales++; }));
     }
     expect(iguales / total).toBeLessThan(0.15);
+  });
+});
+
+describe("sin «averigua la pieza dañada»", () => {
+  it("cambia solo las zonas cadena por LED válidas y deja el resto igual", () => {
+    let cambiadas = 0;
+    for (let semilla = 1; semilla <= 40; semilla++) for (const nivel of [1, 2] as const) for (const pod of generar(semilla, nivel)) {
+      const sin = sinCadena(pod, semilla);
+      expect(sin.zonas.some((z) => z.circuito === "cadena")).toBe(false);
+      pod.zonas.forEach((z, k) => {
+        if (z.circuito !== "cadena") return expect(sin.zonas[k]).toBe(z);
+        cambiadas++;
+        expect([sin.zonas[k]!.circuito, sin.zonas[k]!.zona]).toEqual(["led", z.zona]);
+        expect(validarZona(sin.zonas[k]!)).toBeNull();
+      });
+    }
+    expect(cambiadas).toBeGreaterThan(0);
   });
 });

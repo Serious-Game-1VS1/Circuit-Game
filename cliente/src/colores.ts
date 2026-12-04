@@ -3,6 +3,7 @@
  * La tabla de colores se enseña en el tutorial y en Aprender > Tabla de colores; durante la partida no se muestra ningún valor.
  */
 import { CSS, PALETA } from "./paleta";
+import { coloresPintados, esPintada, ohmiosDePintada } from "../../spike/src/engine/pintada";
 export interface Color { nombre: string; hex: number; /** Cifra (0-9) cuando es banda de cifra; undefined en oro/plata. */ cifra?: number }
 
 /** Orden = cifra: negro 0 … blanco 9; oro (×0,1, ±5 %) y plata (×0,01, ±10 %) solo como multiplicador o tolerancia. */
@@ -13,14 +14,21 @@ export const COLORES: readonly Color[] = [
   { nombre: "blanco", hex: 0xf4f4f4, cifra: 9 },
 ];
 export const ORO: Color = { nombre: "oro", hex: 0xd9a21b };
-const porNombre = new Map([...COLORES, ORO].map((c) => [c.nombre, c]));
+/** Plata (±10 %): la 4.ª banda de las resistencias que se pintan (serie E12, ver spike/src/engine/pintada.ts). */
+export const PLATA: Color = { nombre: "plata", hex: 0xc4cad6 };
+const porNombre = new Map([...COLORES, ORO, PLATA].map((c) => [c.nombre, c]));
 export const colorDe = (nombre: string): Color => porNombre.get(nombre)!;
 
-/** Las 4 bandas (nombres) de una resistencia de `ohms` Ω (E12, 10 Ω a 99 MΩ): cifra, cifra, multiplicador y tolerancia oro (±5 %). */
+/** Las 4 bandas (nombres) de una resistencia de `ohms` Ω (E12, 10 Ω a 99 MΩ): cifra, cifra, multiplicador y tolerancia plata (±10 %, serie E12). */
 export function bandas(ohms: number): string[] {
   const dec = Math.floor(Math.log10(ohms) + 1e-9), dos = Math.round(ohms / 10 ** (dec - 1)), mult = dec - 1;
-  return [COLORES[Math.floor(dos / 10)]!.nombre, COLORES[dos % 10]!.nombre, COLORES[mult]!.nombre, ORO.nombre];
+  return [COLORES[Math.floor(dos / 10)]!.nombre, COLORES[dos % 10]!.nombre, COLORES[mult]!.nombre, PLATA.nombre];
 }
+/** Las 4 bandas de una pieza del montaje, también de las pintadas («R:470:9»). */
+export const bandasDe = (id: string): string[] => {
+  const p = esPintada(id) ? coloresPintados(ohmiosDePintada(id)) : null;
+  return p ? [...p, PLATA.nombre] : bandas(Number(id.split(":")[1]));
+};
 /** «rojo-rojo-marrón»: así se nombra una resistencia cuando su número no se muestra. */
 export const leerColores = (ohms: number) => bandas(ohms).slice(0, 3).join("-");
 /** Lectura inversa de 4 bandas (la usan los tutoriales y los tests): null si alguna banda no corresponde. */

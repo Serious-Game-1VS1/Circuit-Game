@@ -6,6 +6,8 @@
  * Coordenadas locales del tablero (346 × 248, ocupa casi todo el ancho del panel de 360): tiras de 128 × 58 px, agujeros cada 26 px.
  */
 import { PALETA, CSS } from "./paleta";
+import { ledLabel } from "../../spike/src/engine/circuit";
+import { esPintada, PINTABLE } from "../../spike/src/engine/pintada";
 import { COLUMNAS, FILAS, MITAD, RIEL, esHoyo, nodoDe, patas, polar, tipoDe, valorDe, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
 
 export { codificar } from "../../spike/src/engine/placa3";
@@ -66,6 +68,8 @@ export const poner3 = (m: Montaje3, id: string, r: { f: number; c: number }): Mo
   const g = m.piezas.find((p) => p.id === id)?.g ?? false;
   return { ...m, piezas: [...m.piezas.filter((p) => p.id !== id), { id, ...r, g }] };
 };
+/** Cambia el id de una pieza puesta sin moverla (la resistencia pintada cambia de valor al repintarla). */
+export const renombrar3 = (m: Montaje3, id: string, nuevo: string): Montaje3 => ({ ...m, piezas: m.piezas.map((p) => (p.id === id ? { ...p, id: nuevo } : p)) });
 export const quitar3 = (m: Montaje3, id: string): Montaje3 => ({ ...m, piezas: m.piezas.filter((p) => p.id !== id) });
 export const girar3 = (m: Montaje3, id: string): Montaje3 => ({ ...m, piezas: m.piezas.map((p) => (p.id === id ? { ...p, g: !p.g } : p)) });
 /** Cable nuevo; null si une un agujero consigo mismo o alguno está ocupado. */
@@ -139,6 +143,16 @@ export function cableEn3(m: Montaje3, x: number, y: number): number {
 /** Color del cable: rojo si toca el +, azul si toca el −, verde entre tiras. */
 export const colorCable3 = ([a, b]: [Hoyo, Hoyo]) => (a[0] === "+" || b[0] === "+" ? PALETA.coral : a[0] === "-" || b[0] === "-" ? PALETA.azul : 0x4cc764);
 
+/** Colores de zona del LED (< 10, 10-20, 20-30 y > 30 mA): los comparten la barra de corriente y los puntos. */
+export const COLOR_ZONA = [0x9aa3a8, 0x4cc764, PALETA.ambar, PALETA.coral] as const;
+/** Puntos de corriente: `paso` = px que avanzan cada 60 ms, más cuantos más mA (tope 6: con 8 de los 16 px entre puntos ya no se ve el sentido).
+ * El color de zona solo va en la rama de un LED (misma corriente que él); en el resto, cian neutro: un motor a 200 mA no es peligro. */
+export function puntoCorriente(amps: number, leds: readonly number[]): { paso: number; color: number } {
+  const i = Math.abs(amps), zona = ["poco", "correcto", "demasiado", "se quema"].indexOf(ledLabel(i));
+  const enLed = leds.some((l) => Math.abs(Math.abs(l) - i) <= 0.01 * i);
+  return { paso: Math.min(6, Math.max(0.6, (i * 1000) / 6)), color: enLed ? COLOR_ZONA[zona]! : PALETA.cian };
+}
+
 /** Gavetas (pestañas): cada pieza va a la de su tipo; «Medir» muestra el multímetro. */
 export type Gaveta = "R" | "LD" | "S" | "C" | "cable" | "medir";
 export const GAVETAS: { id: Gaveta; titulo: string }[] = [
@@ -147,7 +161,7 @@ export const GAVETAS: { id: Gaveta; titulo: string }[] = [
 ];
 export const gavetaDe = (id: string): Gaveta => { const t = tipoDe(id); return t === "R" ? "R" : t === "L" || t === "D" ? "LD" : t === "S" ? "S" : "C"; };
 /** Piezas de una gaveta que siguen en ella (las puestas en la placa no). */
-export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => p.id === o)).sort(); // siempre en el mismo orden (foco y motor cambiaban de sitio)
+export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => (o === PINTABLE ? esPintada(p.id) : p.id === o))).sort(); // la sin pintar sale de la gaveta cuando ya hay una pintada en la placa // siempre en el mismo orden (foco y motor cambiaban de sitio)
 export const AYUDA_CABLES = "Arrastra: une piezas o barras.";
 
 /** Nombre de la pieza (sin el valor de las resistencias: en nivel 3 se leen por sus bandas). */

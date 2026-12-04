@@ -78,7 +78,7 @@ const lista = (n: number[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} y $
 export const CHASIS = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "pod5_raya"] as const;
 export const chasis = (pod: number) => CHASIS[(Math.max(1, pod) - 1) % CHASIS.length]!;
 
-/** Chasis de mi carril: mi mejor nave desbloqueada (`mia`, 1-5) o, sin ella, el pod que corre. */
+/** Chasis de mi carril: mi nave elegida (`mia`, 1-5) o, sin ella, el pod que corre. */
 export const chasisCarril = (pod: number, mia?: number) => chasis(mia || pod);
 
 /** Práctica terminada: tu tiempo total contra tu mejor marca de ese nivel (`previo`). Igualarla cuenta como ganar. */

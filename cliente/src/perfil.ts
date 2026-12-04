@@ -35,6 +35,8 @@ export interface Perfil { alias: string; xp: number; partidas: number; ganadas: 
   totales: Record<string, number>;
   /** Firma del último fin de duelo aplicado: si el árbitro reenvía el mismo End tras recargar, no se suma dos veces. */
   ultimoEnd?: string;
+  /** Nave (1-5) elegida en APRENDER; solo vale si está desbloqueada (ver naveElegida). */
+  nave?: number;
   /** Id opaco del alumno (lista del docente) si entró con `?alumno=`; opcional: los perfiles viejos no lo traen. */
   alumnoId?: string }
 
@@ -103,7 +105,8 @@ export const navesDesbloqueadas = (p: Perfil): number[] => {
   const n = RANGOS.indexOf(rangoDe(p.xp)) + 1;
   return [...Array.from({ length: n }, (_, i) => i + 1), ...(INSIGNIAS.every((i) => p.insignias.includes(i.id)) ? [5] : [])];
 };
-export const mejorNave = (p: Perfil) => Math.max(...navesDesbloqueadas(p));
+/** La nave que usa el alumno: la que eligió si la tiene abierta; si no, la mejor desbloqueada. */
+export const naveElegida = (p: Perfil) => { const a = navesDesbloqueadas(p); return p.nave && a.includes(p.nave) ? p.nave : Math.max(...a); };
 
 /** Resumen de Oleadas (lo añade main.ts): pods despachados, mejor racha de llamas, récord y diagnósticos premiados (falla encadenada). */
 export interface ResumenOleada { pods: number; racha: number; record: number; nuevo: boolean; diag?: number; /** Conceptos con fallos, de más a menos («Qué repasar»). */ repasar?: string[] }
@@ -206,6 +209,7 @@ export function cargarPerfil(alias: string, almacen: Almacen | null = disco()): 
       oleadas: Object.fromEntries(Object.entries(o.oleadas && typeof o.oleadas === "object" ? o.oleadas : {}).filter(([, v]) => num(v) > 0) as [string, number][]),
       totales: Object.fromEntries(Object.entries(o.totales && typeof o.totales === "object" ? o.totales : {}).filter(([, v]) => num(v) > 0) as [string, number][]),
       ultimoEnd: typeof o.ultimoEnd === "string" ? o.ultimoEnd : undefined,
+      nave: num(o.nave) || undefined,
       alumnoId: typeof o.alumnoId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(o.alumnoId) ? o.alumnoId : undefined,
     };
   } catch { return perfilNuevo(alias.trim()); }

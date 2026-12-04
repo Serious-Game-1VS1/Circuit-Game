@@ -81,7 +81,7 @@ export class ContraBotTransport implements Transport {
   private fin = false;
 
   constructor(nivel: Perfil = 1, semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
-    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; diagnostico?: boolean } = {}) {
+    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; diagnostico?: boolean; sinCadena?: boolean } = {}) {
     this.now = opts.now ?? Date.now;
     this.autoListo = opts.autoListo ?? true;
     this.dificultad = dificultad;
@@ -90,7 +90,7 @@ export class ContraBotTransport implements Transport {
     this.arbiter = new Arbiter(
       (peer, msg) => (peer === "bot" ? this.delBot(msg) : queueMicrotask(() => this.onMessage(msg, "arbitro"))),
       // mejorasDuelo: mejoras entre pods y sabotajes al 2.º pod limpio, también contra el bot (el árbitro aplica topes e inmunidad).
-      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, diagnostico: opts.diagnostico ?? DIAGNOSTICO_CLIENTE, mejorasDuelo: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
+      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, diagnostico: opts.diagnostico ?? DIAGNOSTICO_CLIENTE, sinCadena: opts.sinCadena ?? !DIAGNOSTICO_CLIENTE, mejorasDuelo: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
     );
   }
 
