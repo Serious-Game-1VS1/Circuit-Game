@@ -162,9 +162,10 @@ export class Ruta extends Phaser.Scene {
         verPlano(false);
         if (dañadas.size) { sonar("rechazo"); return hablar("Hay un LED quemado: quítalo y pon uno nuevo.", MAL); }
         const v = evaluarPlaca3(l, codificar(m));
-        sonar(v === "correcto" ? "correcto" : "rechazo");
-        hablar(textoVeredicto(l, m, v), v === "correcto" ? BIEN : MAL);
-        hecho({ t: "comprobar", m: vivos(m), veredicto: v }, true);
+        const h: Hecho = { t: "comprobar", m: vivos(m), veredicto: v }, falta = v === "correcto" && avanzar(l, hechas, h).size === hechas.size;
+        sonar(v !== "correcto" || falta ? "rechazo" : "correcto");
+        hablar(textoVeredicto(l, m, v, falta), v !== "correcto" ? MAL : falta ? AVISO : BIEN);
+        hecho(h, true);
       }, true),
     ];
 

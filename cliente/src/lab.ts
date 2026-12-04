@@ -212,10 +212,10 @@ export const leccion = (id: string) => LECCIONES.find((l) => l.id === id);
 
 /** Primera tarea sin cumplir (tareas.length: lección terminada). */
 export const actual = (l: Leccion, hechas: ReadonlySet<number>) => { const i = l.tareas.findIndex((_, k) => !hechas.has(k)); return i < 0 ? l.tareas.length : i; };
-/** Tareas cumplidas tras un hecho. COMPROBAR solo cuenta para las de comprobar; las demás se cumplen en cualquier orden. */
+/** Tareas cumplidas tras un hecho. Las de comprobar solo cuentan en su turno; las demás se cumplen en cualquier orden. */
 export function avanzar(l: Leccion, hechas: ReadonlySet<number>, h: Hecho): Set<number> {
   const n = new Set(hechas);
-  l.tareas.forEach((t, k) => { if (!n.has(k) && t.listo(h, l)) n.add(k); });
+  l.tareas.forEach((t, k) => { if (!n.has(k) && (!t.comprobar || k === actual(l, n)) && t.listo(h, l)) n.add(k); });
   return n;
 }
 
@@ -230,9 +230,9 @@ export function pista(l: Leccion, hechas: ReadonlySet<number>, m: Montaje3, vece
 }
 
 /** Lo que se dice al pulsar COMPROBAR, con las cifras reales del circuito. */
-export function textoVeredicto(l: Leccion, m: Montaje3, v: Verdict): string {
+export function textoVeredicto(l: Leccion, m: Montaje3, v: Verdict, falta = false): string {
   const leds = m.piezas.filter((p) => tipoDe(p.id) === "L").map((p) => `${(Math.round(miliamperios(l, m, p.id) * 10) / 10).toString().replace(".", ",")} mA`).join(" y ");
-  if (v === "correcto") return `¡Correcto! LED con ${leds}.`;
+  if (v === "correcto") return falta ? "El circuito funciona, pero falta el paso de arriba." : `¡Correcto! LED con ${leds}.`;
   if (v === "corto") return "Corto: hay un camino de + a - sin nada que frene.";
   if (v === "se quema") return "Se quema: le llega demasiada corriente.";
   if (v === "demasiado") return `Demasiada corriente (${leds}). Sube la resistencia.`;

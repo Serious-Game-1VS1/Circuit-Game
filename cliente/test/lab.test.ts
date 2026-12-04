@@ -109,6 +109,12 @@ describe("Ruta Protoboard", () => {
     expect(jugar(l, [comprobar(l, m), medida(l, m, "tension", "1,1~2,1")]).size).toBe(2);
   });
 
+  it("COMPROBAR antes de su paso no cumple nada ni felicita", () => {
+    for (const id of ["pila", "corriente"]) { const l = leccion(id)!; expect(jugar(l, [comprobar(l, l.inicial)]).size, id).toBe(0); }
+    const l = leccion("pila")!;
+    expect(textoVeredicto(l, l.inicial, "correcto", true)).toBe("El circuito funciona, pero falta el paso de arriba.");
+  });
+
   it("pistas y veredictos hablan del montaje y sin palabras de otro botón", () => {
     for (const l of LECCIONES) for (const veces of [1, 2]) expect(pista(l, new Set(), l.inicial, veces)).not.toMatch(/CHECK/);
     const l = leccion("resistencia")!;
