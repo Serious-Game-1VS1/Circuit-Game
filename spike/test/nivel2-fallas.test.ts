@@ -44,14 +44,16 @@ describe("LED invertido y circuito abierto (siguen en el motor; desde el bloque 
   });
 });
 
-describe("perfil mixto (duelo por defecto): rampa LED, LED, Cabina (nivel 1) y dos pods de nivel 2", () => {
-  it("pods 1-3 de nivel 1 (zonas de LED, LED, Cabina); pods 4-5 con al menos 3 familias de nivel 2 distintas", () => {
+describe("perfil mixto (duelo por defecto): 3 mecánicas distintas en los pods 1-3 (nivel 1) y dos pods de nivel 2", () => {
+  it("pods 1-3 de nivel 1 (3 mecánicas distintas entre led, cabina, cadena y fusible); pods 4-5 con al menos 3 familias de nivel 2 distintas", () => {
     const vistas = new Set<string>();
     for (let s = 0; s < 500; s++) {
       const pods = generar(s, "mixto");
       expect(validarPartida(pods, "mixto")).toBeNull();
       expect(generar(s, "mixto")).toEqual(pods); // determinista: ambos jugadores reciben los mismos
-      expect(pods.slice(0, 3).map((p) => p.zonas.map((z) => z.zona === 1 ? "cabina" : z.circuito))).toEqual([["led"], ["led"], ["cabina"]]);
+      const m1 = pods.slice(0, 3).map((p) => p.zonas.map((z) => z.circuito));
+      expect(m1.every((c) => c.length === 1 && ["led", "cabina", "cadena", "fusible"].includes(c[0]!))).toBe(true);
+      expect(new Set(m1.flat()).size).toBe(3);
       pods.slice(0, 3).forEach((p) => p.zonas.forEach((z) => expect(familias(z.zona, 1, false)).toContain(z.circuito)));
       pods.slice(3).forEach((p) => p.zonas.forEach((z) => expect(familias(z.zona, 2, true)).toContain(z.circuito)));
       const n2 = new Set(pods.slice(3).flatMap((p) => p.zonas.map((z) => z.circuito)).filter((c) => ["luces", "interruptor", "fusible", "cadena", "combinar", "divisor", "protegido"].includes(c)));
@@ -108,8 +110,6 @@ describe("nivel 2 de punta a punta en el árbitro: Probar y Despachar de cada fa
       const ultimo = (k: string) => out.filter((m) => m.t === k).at(-1) as Extract<ServerMsg, { t: "result" }> & { reason: string };
       let seq = 0;
       const probar = (zona: number, pieza: string) => { arb.handle("p1", { t: "test", seq: ++seq, t0: 0, zone: zona, pieza }); return ultimo("result"); };
-      // El divisor necesita su R1 fija, que el cliente ve en `fija` ("R1 470 Ω").
-      const conR1 = <T extends { fija?: string }>(z: T) => ({ ...z, r1: z.fija ? Number(/(\d+) Ω/.exec(z.fija)![1]) : undefined });
       // La cadena no se resuelve con lo visible (hay que medir): se repara con la zona del árbitro (test/cadena.test.ts prueba el camino del jugador).
       const reparar = () => { for (const z of pod().zonas) if (!z.reparada) { const zs = arb.pods[pod().numero - 1]!.zonas.find((x) => x.zona === z.zona)!; probar(z.zona, jugadas(zs).find((p) => evaluar(zs, p) === "correcto")!); } arb.handle("p1", { t: "despachar", seq: ++seq, t0: 0 }); };
       // Avanza con juego perfecto hasta el pod que trae la falla.

@@ -7,11 +7,12 @@ import * as Phaser from "phaser";
 import type { Nivel } from "../../spike/src/protocol";
 import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
 import type { DificultadBot } from "./contraBot";
-import { anim, FUENTE_TITULO, letras, marco } from "./arte";
+import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar } from "./audio";
 import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, INSIGNIAS, mejorNave, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, tutorialCompletado, tutorialesHechos, ultimoAlias } from "./perfil";
 import type { Pantalla } from "./pantalla";
-import { MECANICAS } from "./tutorial";
+import { MECANICAS, ofrecerBasico } from "./tutorial";
+import { lanzarIntro } from "./intro";
 import { COLORES, CUCHILLAS, ORO } from "./colores";
 import { chasis } from "./podio";
 import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
@@ -23,10 +24,10 @@ const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Couri
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
 export const TEXTO_PRIVACIDAD = [
-  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nDatos que se tratan: tu alias (apodo de hasta 12 caracteres), tu ID de alumno si lo escribes (opcional) y los resultados de tus partidas (código de sala, fecha, pods despachados, errores).\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias.",
+  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nDatos que se tratan: tu alias (apodo de hasta 12 caracteres) y los resultados de tus partidas (código de sala, fecha, pods despachados, errores).\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias.",
   "2/4 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.). No usamos tus datos para publicidad ni los vendemos.",
   "3/4 CONSERVACIÓN\n\nTu progreso, insignias y volumen se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados guardados por el servidor se conservan como máximo 12 meses; se eliminan automáticamente al vencer ese plazo y antes si lo pides por correo.",
-  "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias y, si lo usaste, tu ID de alumno.",
+  "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias.",
 ];
 
 export function menu(s: Phaser.Scene, net: Net) {
@@ -38,10 +39,6 @@ export function menu(s: Phaser.Scene, net: Net) {
   const lejana = s.add.tileSprite(0, 0, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4);
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
-  // --- Cabecera ---
-  const foco = anim(s, 20, 28, "foco_parpadeo", 2);
-  if (reducido) foco.stop();
-  letras(s, 40, 20, "TALLER LISTO", 2, GRIS);
   // Silencio: sobre los paneles (D+300), dentro del borde del panel (no sobre su esquina); 32x32 visibles, zona táctil 44x44.
   const SX = W - 50, SY = 46;
   const cajaSil = s.add.rectangle(SX, SY, 32, 32, 0x3a4466).setStrokeStyle(2, CIAN).setDepth(D + 300);
@@ -98,6 +95,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
   letras(s, W - 20, 626, "PRIVACIDAD", 1.5, GRIS).setOrigin(1, 0);
   s.add.zone(W - 56, 634, 90, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
+  // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
+  letras(s, W - 20, 606, "INTRO", 1.5, GRIS).setOrigin(1, 0);
+  s.add.zone(W - 42, 614, 54, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
 
   // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el primer pod, el consejo del día y la felicitación ---
@@ -112,7 +112,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     const c = s.add.container(0, 0).setDepth(D).setVisible(false);
     c.add(s.add.rectangle(W / 2, 320, W, 640, 0x0b0e16, 0.88).setInteractive()); // tapa y bloquea lo de abajo
     c.add(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2));
-    c.add(letras(s, W / 2, y + 16, t, 3, AMBAR, FUENTE_TITULO).setOrigin(0.5, 0));
+    c.add(letras(s, W / 2, y + 16, t, 3, AMBAR).setOrigin(0.5, 0));
     return c;
   };
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
@@ -148,7 +148,7 @@ export function menu(s: Phaser.Scene, net: Net) {
 
   // JUGAR: alias + elegir modo (solitario / multijugador). Cada modo es su panel; el alias es el mismo campo en los tres.
   const modos = panel(16, 360, "JUGAR");
-  const solo = panel(16, 400, "SOLITARIO");
+  const solo = panel(16, 480, "SOLITARIO");
   const multi = panel(16, 480, "MULTIJUGADOR");
   for (const p of [modos, solo, multi]) etiqueta(p, 34, 60, "ALIAS");
   etiqueta(multi, 34, 128, "CÓDIGO DE SALA (6)");
@@ -165,7 +165,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   // Filtro de nivel de la lista de salas y de «Partida rápida»: null = todos. Arranca en el nivel de «Jugar solo» (por defecto nivel 1 en un perfil nuevo).
   let filtro: SalaInfo["nivel"] | null = "mixto";
   const FILTROS: (SalaInfo["nivel"] | null)[] = [null, 1, 2, "mixto", 3];
-  const nomNivel = (n: SalaInfo["nivel"]) => (n === 3 ? "EXPERTO" : n === "mixto" ? "MIXTO" : `NIVEL ${n}`);
+  const nomNivel = (n: SalaInfo["nivel"]) => (n === "mixto" ? "PROGRESIVO" : etiquetaNivel(n));
   const textoFiltro = () => `SALAS: ${filtro === null ? `TODOS (rap: ${nomNivel(nivelRapida(null, nivBot))})` : nomNivel(filtro)}`;
   const rapida = async () => {
     if (ocupado) return;
@@ -230,33 +230,46 @@ export function menu(s: Phaser.Scene, net: Net) {
   pintarSalas();
 
   // Jugar solo: mismo juego que el duelo (mismos pods y fallas) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
-  const DIFS: [DificultadBot, string][] = [["facil", "FÁCIL"], ["normal", "NORMAL"], ["dificil", "DIFÍCIL"]];
-  const NIVS: [NivelBot, string][] = [["1", "NIVEL 1"], ["2", "NIVEL 2"], ["mixto", "MIXTO"], ["3", "EXPERTO"]];
+  const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
+  const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
+  // Una línea por opción (verdad según generador.ts y PERFILES_BOT): mixto = pods 1-3 de nivel 1 y 4-5 de nivel 2.
+  const DESC_NIV: Record<NivelBot, string> = { "1": "Pods sencillos, pocas piezas", "2": "Más piezas y fallas", mixto: "Empieza fácil y sube de dificultad", "3": "Colores, fusibles y placa de pruebas" };
+  const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival se equivoca más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
   let { dif, nivBot } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y nivel 1
   filtro = nivBot === "3" ? 3 : nivBot === "mixto" ? "mixto" : (Number(nivBot) as 1 | 2); pintarSalas();
   solo.add(letras(s, W / 2, 150, "Duelo contra un bot", 2, CIAN).setOrigin(0.5, 0));
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
-    const n = opciones.length, paso = n > 3 ? 80 : 100, ancho = n > 3 ? 76 : 92, x = W / 2 + (k - (n - 1) / 2) * paso;
-    const m = marco(s, x, y, "boton_secundario", ancho, 36, 4);
-    const l = letras(s, x, y, nombre, 1.5, 0x140f1f).setOrigin(0.5);
-    const z = s.add.zone(x, y, ancho, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegir(v)));
+    const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
+    const m = marco(s, x, yk, "boton_secundario", ancho, 36, 4);
+    const l = letras(s, x, yk, nombre, 2, 0x140f1f).setOrigin(0.5);
+    const z = s.add.zone(x, yk, ancho, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegir(v)));
     solo.add([m, l, z]);
     return { m, v };
   });
-  const cNiv = fila(190, NIVS, (v) => {
+  solo.add(letras(s, W / 2, 184, "NIVEL", 2, 0xdde8f2).setOrigin(0.5));
+  const cNiv = fila(210, NIVS, (v) => {
     aviso.setText(""); nivBot = v; pintarSalas(); try { localStorage.setItem("circuitsync.nivelbot", v); } catch { /* sin disco */ } pintarBot();
   });
-  const cDif = fila(236, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
+  solo.add(letras(s, W / 2, 312, "RIVAL", 2, 0xdde8f2).setOrigin(0.5));
+  const cDif = fila(338, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
+  const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
+  const dDif = letras(s, W / 2, 364, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
+    dNiv.setText(DESC_NIV[nivBot]); dDif.setText(DESC_DIF[dif]);
     const nb = String(nivelBotElegido(pf, nivBot));
     for (const c of cNiv) c.m.setTexture(c.v === nb ? "boton_primario" : "boton_secundario");
     for (const c of cDif) c.m.setTexture(c.v === dif ? "boton_primario" : "boton_secundario");
   };
-  solo.add(letras(s, W / 2, 266, "Mismos pods y fallas que el duelo", 1.5, GRIS).setOrigin(0.5, 0));
-  solo.add(boton(W / 2, 312, 296, 44, "JUGAR SOLO", true, () => { if (alias()) recordarAlias(alias()); void net.jugarSolo(alias() || ultimoAlias(), nivelBotElegido(pf, nivBot), dif); }, 2.5));
-  solo.add(boton(W / 2, 360, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  solo.add([dNiv, dDif]);
+  solo.add(boton(W / 2, 412, 296, 44, "JUGAR SOLO", true, () => {
+    if (alias()) recordarAlias(alias());
+    const quien = alias() || ultimoAlias() || "Aprendiz";
+    if (ofrecerBasico(quien, almacen)) return void net.practicar(quien, 1, true, false, "basico"); // la primera vez por alias: «Primeros pasos» (se puede saltar)
+    void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
+  }, 2.5));
+  solo.add(boton(W / 2, 462, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;
@@ -272,7 +285,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const aprender = panel(60, 450, "APRENDER");
   aprender.add(boton(W / 2, 190, 296, 56, "MECÁNICAS", false, () => abrir(mecs)));
 
-  // Mecánicas: 2 columnas x 7 filas (12 tutoriales + la tabla de colores), 50 px de paso.
+  // Mecánicas: 2 columnas x 7 filas (13 tutoriales, «Primeros pasos» primero, + la tabla de colores), 50 px de paso.
   const mecs = panel(40, 480, "MECÁNICAS");
   const tarjetas = MECANICAS.map((m, k) => {
     const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + 50 * Math.floor(k / 2);
@@ -344,7 +357,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     for (const f of fichas) {
       f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");
     }
-    textoSel.setText(textoNivel(pf, sel));
+    textoSel.setText(`${textoNivel(pf, sel)}
+${DESC_NIV[String(sel) as NivelBot]}`);
     const sug = MECANICAS.find((m) => !tutorialCompletado(pf, m.id));
     for (const t of tarjetas) {
       t.marca.setVisible(tutorialCompletado(pf, t.m.id));

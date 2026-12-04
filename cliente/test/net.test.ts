@@ -100,10 +100,10 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.aviso).toBe(`${vistaDeVeredicto("poco", z.circuito).mensaje} · espera 2 s`);
     expect(beto.estado.rival).toMatchObject({ alias: "ana", estado: "penalizado" });
     ana.probar(z.zona, z.solucion);
-    expect(ana.estado.aviso).toBe("Espera 2 s y vuelve a probar");
+    expect(ana.estado.aviso).toBe("Enfriamiento tras un fallo: espera 2 s para volver a probar esta zona.");
     t += 2000;
     ana.probar(z.zona, mala);
-    expect(ana.estado.aviso).toBe("No cambiaste nada. Cambia una pieza o un cable y prueba.");
+    expect(ana.estado.aviso).toBe("No cambiaste nada desde la última prueba: cambia la pieza antes de volver a probar.");
     ana.probar(z.zona, z.solucion);
     // El pod reparado espera "Despachar": todavía no cuenta ni para mí ni para el rival.
     expect(ana.estado).toMatchObject({ despachados: 0, aviso: "¡Pod reparado! Pulsa Despachar" });
@@ -328,6 +328,13 @@ describe("cliente conectado al árbitro", () => {
     expect((solo as unknown as { transport: unknown }).transport).not.toBe(practica);
   });
 
+  it("salir() vuelve al estado inicial aunque transport.close() lance", async () => {
+    const n = new Net(new Mem("p9"), () => t);
+    (n as unknown as { transport: Transport }).transport = { close: async () => { throw new Error("ya cerrado"); } } as unknown as Transport;
+    await expect(n.salir()).resolves.toBeUndefined();
+    expect(n.estado.fase).toBe("entrar");
+  });
+
   it("jugar solo: duelo contra el bot (rival, start, 5 pods, no es práctica)", async () => {
     vi.useFakeTimers();
     try {
@@ -369,7 +376,7 @@ describe("cliente conectado al árbitro", () => {
     const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, nivel: 1 as const, jugadores, max: 2 as const, estado });
     const r = salasAbiertas([s("ZZZ222", 0, "esperando"), s("AAA111", 2, "llena"), s("BBB333", 1, "esperando"), s("CCC444", 1, "jugando"), s("AAA999", 0, "esperando")]);
     expect(r.map((x) => x.codigo)).toEqual(["BBB333", "AAA999", "ZZZ222"]);
-    expect(textoSala(r[0]!)).toBe("BBB333  NIVEL 1  1/2");
+    expect(textoSala(r[0]!)).toBe("BBB333  FÁCIL  1/2");
   });
 
   it("partida rápida: la más llena, empate por código, null si no hay a qué entrar", () => {

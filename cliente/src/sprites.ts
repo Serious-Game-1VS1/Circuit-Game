@@ -104,7 +104,7 @@ export function montajeOpcion(c: Circuito, pieza: string, n3 = false): Montaje {
       : { elementos: [{ fusible: pieza, x: 0, y: -7, k: 3 }], cables: [], rotulo: "", ancho: f.grande ? 84 : 54, alto: 22, textos: [{ t: f.marca, x: 0, y: 6, k: 2 }] };
   }
   if (n3 && (c === "led" || c === "cabina" || c === "protegido" || c === "divisor") && RESISTENCIA[pieza]) return uno({ bandas: bandas(Number(pieza)), x: 0, y: 0, k: 3 });
-  if (c === "fusible") return FUSIBLE[pieza] ? uno({ sprite: FUSIBLE[pieza], x: 0, y: 0, k: 3 }) : hueco;
+  if (c === "fusible") return FUSIBLE[pieza] ? uno({ sprite: FUSIBLE[pieza], x: 0, y: 0, k: kFusible(pieza) }) : hueco;
   if (c === "invertido") return { elementos: [{ diodo: true, giro: pieza === "inversa", x: 0, y: 0, k: 3 }], cables: [], rotulo: "", ancho: 36, alto: 17 };
   if (c === "abierto") return { elementos: [], cables: pieza === "empalmar" ? [[-30, 0, 30, 0]] : [[-30, 0, -10, 0], [10, 0, 30, 0], [-10, -7, -10, 7], [10, -7, 10, 7]], puntos: [[-30, 0], [30, 0]], rotulo: "", ancho: 60, alto: 7 };
   if (c === "combinar") {
@@ -136,10 +136,19 @@ export const spriteCadena = (id: string, nivel: number): string | null =>
   id === "cable" ? null : id === "led" || id === "ledInv" ? spriteCarga("cadena", nivel) : RESISTENCIA[id.slice(1)] ?? null;
 /** Huecos (centro y tamaño, en coordenadas del panel) de las `n` piezas en serie de la cadena: ahí se mide al tocar y se suelta el repuesto. */
 export const huecosCadena = (n: number) => Array.from({ length: n }, (_, i) => ({ x: n < 4 ? 110 + i * 80 : 100 + i * 65, y: 40, w: 58, h: 76 }));
+/** Trazos [x1, y1, x2, y2] del borde punteado de un rectángulo centrado (Graphics de Phaser no tiene trazo punteado): marca «esto se arrastra». */
+export function punteado(x: number, y: number, w: number, h: number, trazo = 6, hueco = 4): [number, number, number, number][] {
+  const l = x - w / 2, t = y - h / 2, s: [number, number, number, number][] = [];
+  for (let d = 0; d < w; d += trazo + hueco) { const e = Math.min(d + trazo, w); s.push([l + d, t, l + e, t], [l + d, t + h, l + e, t + h]); }
+  for (let d = 0; d < h; d += trazo + hueco) { const e = Math.min(d + trazo, h); s.push([l, t + d, l, t + e], [l + w, t + d, l + w, t + e]); }
+  return s;
+}
 export const cargas = (c: Circuito) => (c === "cabina" || c === "luces" ? 2 : 1);
 
 const RESISTENCIA: Record<string, string> = { "100": "resistencia_100", "220": "resistencia_220", "470": "resistencia_470", "1000": "resistencia_1k" };
 const FUSIBLE: Record<string, string> = { "0.5": "fusible_fino", "1": "fusible_medio", "3": "fusible_grueso" };
+/** Escala del fusible de nivel 2 según sus amperios: 0,5 A pequeño, 3 A grande (gaveta; en el circuito, +1). */
+export const kFusible = (pieza: string) => ({ "0.5": 2, "1": 3, "3": 4 } as Record<string, number>)[pieza] ?? 3;
 /** Sprite de la pieza elegida; null = solo texto (montajes de luces o nada elegido). */
 export function spritePieza(c: Circuito, pieza: string | undefined): string | null {
   if (!pieza) return null;
