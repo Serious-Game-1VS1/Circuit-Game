@@ -12,7 +12,6 @@ import { arrastrable, type Toque } from "./arrastre";
 import { bandasDe, textoOhmios } from "./colores";
 import { ohmiosDePintura, PINTURA_INICIAL, pintarBanda, pinturaDe, textoPintada, type Pintura } from "./pintada";
 import { Pintor } from "./pintor";
-import { OPCIONES, opcionDe, porPredecir, PUNTOS_PREDICCION, type Prediccion } from "./prediccion";
 import { esPintada, idPintada, ohmiosDePintada, PINTABLE } from "../../spike/src/engine/pintada";
 import {
   ALTO3, ANCHO3, AYUDA_CABLES, CANAL, COLOR_LED, COLOR_ZONA, GAVETAS, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
@@ -41,28 +40,28 @@ export interface Eventos3 {
   humo?: () => boolean;
   /** Un LED se quemó en vivo (lazo cerrado con sobrecorriente): texto del porqué, de 2 líneas. */
   quemo?: (texto: string) => void;
-  /** ¿Se pide predecir antes de ver un circuito nuevo? (práctica, sin tutorial). */
-  predice?: () => boolean;
-  /** El alumno respondió: el Taller puntúa, avisa y repinta (ahí se ve el resultado). `vale` = primera predicción del problema. */
-  predijo?: (acerto: boolean, vale: boolean, amps: number) => void;
 }
 
 /** Dibujo vertical de una pieza: patas en (0, −PASO/2) y (0, +PASO/2); ánodo arriba salvo girada. */
-export function dibujoPieza(s: Phaser.Scene, id: string, girada = false, estado: Estado3 = "normal", pint: Pintura = PINTURA_INICIAL): Phaser.GameObjects.Container {
+export function dibujoPieza(s: Phaser.Scene, id: string, girada = false, estado: Estado3 = "normal", pint: Pintura = PINTURA_INICIAL, abierto = false): Phaser.GameObjects.Container {
   const c = s.add.container(0, 0), g = s.add.graphics(), t = tipoDe(id), v = valorDe(id), h = PASO / 2;
   g.lineStyle(3, 0xb8c0d0).lineBetween(0, -h, 0, h);
   c.add(g);
   if (t === "R") c.add(resistenciaBandas(s, 0, 0, 2, id === PINTABLE ? [...pint, "plata"] : bandasDe(id)).setAngle(90)); // la sin pintar muestra lo que lleva pintado
   else if (t === "D") c.add(diodo(s, 0, 0, 2, girada).setAngle(90));
   else if (t === "L") {
-    const color = COLOR_LED[v] ?? PALETA.coral, y = girada ? 5 : -5, d = s.add.graphics();
-    if (estado === "encendido") d.fillStyle(color, 0.35).fillCircle(0, y, 19);
-    d.fillStyle(estado === "quemado" ? 0x3a3438 : color, estado === "normal" ? 0.45 : 1).fillCircle(0, y, 10).fillRect(-10, y, 20, girada ? -8 : 8)
-      .fillStyle(PALETA.marfil, estado === "quemado" ? 0.1 : 0.55).fillRect(-5, y - 6, 3, 5)
-      .fillStyle(0xd8dee9).fillRect(-12, girada ? y - 9 : y + 7, 24, 3); // aro de la base
-    c.add([d, letras(s, 13, girada ? h - 14 : -h + 2, "+", 1.5, PALETA.ambarClaro)]); // + = pata larga (ánodo)
+    // Visto desde arriba, como el real: aro con el lado PLANO en el cátodo y la pata del ánodo doblada (así se dibuja la larga).
+    const color = COLOR_LED[v] ?? PALETA.coral, a = girada ? 1 : -1, d = s.add.graphics(), cuerpo = estado === "quemado" ? 0x3a3438 : color;
+    const disco = (r: number, plano: number, tinte: number, alfa = 1) => { const eje = (-a * Math.PI) / 2, t = Math.acos(plano / r); d.fillStyle(tinte, alfa).beginPath().arc(0, 0, r, eje + t, eje - t + Math.PI * 2).closePath().fillPath(); };
+    g.clear().lineStyle(3, 0xb8c0d0).lineBetween(0, 0, 0, -a * h).strokePoints([[0, 0], [0, 13], [7, 17], [7, 21], [0, 25], [0, h]].map(([x, y]) => new Phaser.Math.Vector2(x, y! * a)));
+    if (estado === "encendido") d.fillStyle(color, 0.35).fillCircle(0, 0, 20);
+    disco(14, 9, OSCURO); disco(13, 8, cuerpo); disco(9, 6.5, estado === "normal" ? OSCURO : PALETA.marfil, estado === "quemado" ? 0.15 : 0.3);
+    d.fillStyle(PALETA.marfil, estado === "quemado" ? 0.1 : 0.7).fillRect(-6, -5, 3, 5);
+    const px = 18, py = a * (h - 9); // + = pata larga (ánodo); dibujado: en la fuente pixel quedaba como un punto
+    d.fillStyle(OSCURO).fillRect(px - 7, py - 3, 14, 6).fillRect(px - 3, py - 7, 6, 14).fillStyle(PALETA.coral).fillRect(px - 5, py - 1, 10, 2).fillRect(px - 1, py - 5, 2, 10);
+    c.add(d);
   } else if (t === "S") {
-    if (v === "int") c.add(img(s, 0, 0, INTERRUPTOR.cerrado, 2).setOrigin(0.5).setAngle(90));
+    if (v === "int") c.add(img(s, 0, 0, abierto ? INTERRUPTOR.abierto : INTERRUPTOR.cerrado, 2).setOrigin(0.5).setAngle(90));
     else c.add(s.add.graphics().fillStyle(PALETA.noche).fillRect(-10, -10, 20, 20).fillStyle(PALETA.coral).fillCircle(0, 0, 6).lineStyle(2, 0xd8dee9).strokeRect(-10, -10, 20, 20));
   } else if (t === "F") c.add(img(s, 0, 0, estado === "encendido" ? "foco_encendido" : "foco_apagado", 2).setOrigin(0.5));
   else if (t === "M") c.add(img(s, 0, 0, estado === "encendido" ? "motor_encendido" : "motor_apagado", 2).setOrigin(0.5));
@@ -71,6 +70,16 @@ export function dibujoPieza(s: Phaser.Scene, id: string, girada = false, estado:
   return c;
 }
 
+/** Al tocar una pieza puesta: qué es y cómo se reconoce (sin decir su valor: leer las bandas es parte del reto). */
+const DATO: Record<string, string> = {
+  L: "LED: pata doblada es la larga (+); lado plano, la −.",
+  D: "Diodo: deja pasar en un solo sentido. Girar lo voltea.",
+  R: "Resistencia: frena la corriente. No tiene polaridad.",
+  F: "Foco: da luz. No tiene polaridad.",
+  M: "Motor: convierte la corriente en giro.",
+  U: "Fusible: se corta si pasa demasiada corriente.",
+  S: "Interruptor: abre o cierra el camino.",
+};
 const NOMBRE_CORTO: Record<string, string> = { L: "LED", D: "Diodo", S: "Interr.", F: "Foco", M: "Motor", U: "Fusible", C: "Capac." };
 
 export class Tablero3 {
@@ -83,6 +92,8 @@ export class Tablero3 {
   private dañadas = new Map<string, number>();
   private readonly efectos: Phaser.GameObjects.Container;
   gavetaActual: Gaveta = "R";
+  /** Interruptores abiertos (solo la Ruta los abre; en las partidas el juez prueba las dos posiciones). */
+  abierto = false;
   /** Pieza de la gaveta tocada (sin arrastrar), esperando un toque en la placa. */
   private elegida: string | null = null;
   /** Pieza puesta seleccionada (menú Girar / Quitar). */
@@ -117,10 +128,6 @@ export class Tablero3 {
   private pint: Pintura = PINTURA_INICIAL;
   private ver = false;
   private readonly pintor: Pintor;
-  /** Circuito nuevo sin predecir: la placa se ve sin energía hasta que se responde. `vistos` = lo ya probado, por zona (cada zona trae su mapa de quemados). */
-  private pendiente: Prediccion | null = null;
-  private readonly vistos = new WeakMap<Map<string, number>, Set<string>>();
-  private readonly hoja: { c: Phaser.GameObjects.Container; titulo: Phaser.GameObjects.BitmapText; sub: Phaser.GameObjects.BitmapText; zonas: Phaser.GameObjects.Zone[] };
 
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos3) {
     this.c = s.add.container(x, y);
@@ -134,7 +141,6 @@ export class Tablero3 {
     this.piezasC = s.add.container(0, 0);
     this.efectos = s.add.container(0, 0);
     this.pintor = new Pintor(s, { pintar: (pos, color) => this.pintaBanda(pos, color), ver: () => { this.ver = true; this.repintar(); }, cerrar: () => { this.pintor.cerrar(); this.repintar(); } });
-    this.hoja = this.crearHoja();
     this.voltsT = letras(s, RIEL_MAS - 9, 0, "", 1.5, OSCURO);
     this.zona = s.add.zone(-10, Y0 - 8, ANCHO3 + 20, PASO * 4 + 16).setOrigin(0).setInteractive({ useHandCursor: true });
     this.zona.on("pointerdown", (p: Phaser.Input.Pointer) => this.bajar(p));
@@ -170,45 +176,6 @@ export class Tablero3 {
       ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu]);
   }
 
-  /** «¿Qué hará el LED?»: se abre sobre la nave (la placa sigue a la vista para hacer la cuenta) y bloquea todo lo demás hasta responder. */
-  private crearHoja() {
-    const s = this.s, { width: w, height: h } = s.scale;
-    const c = s.add.container(0, 0).setDepth(975).setVisible(false);
-    const fondo = marco(s, 0, 80, "panel_fondo", 340, 160);
-    const titulo = letras(s, 0, 22, "", 2, PALETA.marfil).setOrigin(0.5).setFontSize(14), sub = letras(s, 0, 46, "", 2, PALETA.ambarClaro).setOrigin(0.5).setFontSize(11);
-    const bloqueo = s.add.zone(0, 0, w * 2, h * 2).setInteractive();
-    const botones = OPCIONES.map(([nombre, rango], i) => {
-      const x = (i - 1) * 108, zona = s.add.zone(x, 106, 104, 72).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.responder(i));
-      return { zona, ver: [marco(s, x, 106, "boton_primario", 104, 68), letras(s, x, 96, nombre, 1.5, OSCURO).setOrigin(0.5), letras(s, x, 118, rango, 1, OSCURO).setOrigin(0.5).setFontSize(9)] };
-    });
-    c.add([bloqueo, fondo, titulo, sub, ...botones.flatMap((b) => [...b.ver, b.zona])]);
-    const zonas = [bloqueo, ...botones.map((b) => b.zona)];
-    for (const z of zonas) z.input!.enabled = false;
-    return { c, titulo, sub, zonas };
-  }
-  /** ¿Falta predecir? (el Taller no deja pulsar CHECK mientras tanto). */
-  get prediciendo() { return !!this.pendiente; }
-  private actualizarHoja() {
-    const p = this.pendiente, abrir = !!p && this.c.visible && !this.pintor.abierto, h = this.hoja;
-    if (abrir) {
-      const o = this.c.getWorldTransformMatrix();
-      h.c.setPosition(o.tx + ANCHO3 / 2, o.ty + GAV3.tabY - GAV3.tabH / 2 - 164);
-      h.titulo.setText(`¿Qué hará el LED ${valorDe(p.id)}?`);
-      h.sub.setText(this.vistos.get(this.dañadas)?.size ? `Pila de ${textoVolts(this.volts)}. Predice y mira.` : `Pila de ${textoVolts(this.volts)}. Si aciertas: +${PUNTOS_PREDICCION} puntos.`);
-    }
-    h.c.setVisible(abrir);
-    for (const z of h.zonas) z.input!.enabled = abrir;
-  }
-  private responder(i: number) {
-    const p = this.pendiente, vistos = this.vistos.get(this.dañadas);
-    if (!p || !vistos) return;
-    const vale = !vistos.size; // solo puntúa la primera: probar valores no suma
-    for (const k of p.claves) vistos.add(`${this.opciones.join()}|${k}`);
-    this.pendiente = null;
-    this.actualizarHoja();
-    this.ev.predijo?.(i === opcionDe(p.amps), vale, p.amps);
-  }
-
   /** Protoboard: cuerpo crema, rieles rojo (+) y azul (−), canal central y tiras de 5 agujeros unidas por su pletina. */
   private dibujarPlaca() {
     const g = this.fondo, CREMA = 0xf1e8cf, HOYO = 0x5a5444;
@@ -236,7 +203,8 @@ export class Tablero3 {
 
   private elegirGaveta(g: Gaveta) {
     if (!this.c.visible) return;
-    this.gavetaActual = g; this.elegida = null; this.sel = null; this.punta = null;
+    this.gavetaActual = g; this.elegida = null; this.sel = null;
+    this.limpiarPuntas();
     this.ev.gaveta(g);
     this.repintar();
   }
@@ -245,16 +213,13 @@ export class Tablero3 {
   pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, dañadas: Map<string, number> = this.dañadas) {
     this.dañadas = dañadas;
     for (const id of [...dañadas.keys()]) if (!m.piezas.some((p) => p.id === id)) dañadas.delete(id); // quitada: la gaveta devuelve una nueva
-    const vistos = this.vistos.get(dañadas) ?? new Set<string>(), clave = `${opciones.join()}|`;
-    this.vistos.set(dañadas, vistos);
-    this.pendiente = estado === "normal" && this.ev.predice?.() && !this.ev.bloqueado()
-      ? porPredecir(m, volts, new Set(dañadas.keys()), new Set([...vistos].filter((k) => k.startsWith(clave)).map((k) => k.slice(clave.length)))) : null;
-    const nuevos = estado === "encendido" || this.pendiente ? [] : dañoLive(m, volts, new Set(dañadas.keys()));
+    const nuevos = estado === "encendido" ? [] : dañoLive(m, volts, new Set(dañadas.keys()));
     const sinR = nuevos.length > 0 && !m.piezas.some((p) => tipoDe(p.id) === "R" && Math.abs(corrientes3({ ...m, piezas: m.piezas.filter((q) => !dañadas.has(q.id)) }, volts).piezas[p.id] ?? 0) > 1e-3);
     for (const { id, amps } of nuevos) dañadas.set(id, amps);
     if (m !== this.m) { this.origen = null; this.punta = null; this.medida = null; this.selCable = null; if (this.sel && !m.piezas.some((p) => p.id === this.sel)) this.sel = null; }
     if (opciones.join() !== this.opciones.join()) { this.elegida = null; this.sel = null; this.punta = null; this.medida = null; this.gavetaActual = "R"; this.pint = PINTURA_INICIAL; this.ver = false; this.pintor.cerrar(); }
     this.opciones = opciones; this.volts = volts; this.m = m; this.estado = estado;
+    if (estado === "encendido") { this.sel = null; this.selCable = null; } // placa resuelta: sin menú de pieza
     const pintada = m.piezas.find((p) => esPintada(p.id));
     if (pintada) this.pint = pinturaDe(ohmiosDePintada(pintada.id));
     if (!opciones.includes(PINTABLE)) this.pintor.cerrar();
@@ -299,7 +264,7 @@ export class Tablero3 {
     const s = this.s, m = this.m;
     this.voltsT.setText(textoVolts(this.volts));
     this.piezasC.removeAll(true);
-    const flujo = corrientes3(this.dañadas.size ? { ...m, piezas: m.piezas.filter((q) => !this.dañadas.has(q.id)) } : m, this.volts), quemado = this.estado === "quemado", mudo = quemado || !!this.pendiente, pasa = (id: string) => !mudo && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado o sin predecir: sin energía, sin «ON»
+    const flujo = corrientes3({ ...m, piezas: m.piezas.filter((q) => !this.dañadas.has(q.id) && !(this.abierto && tipoDe(q.id) === "S")) }, this.volts), quemado = this.estado === "quemado", pasa = (id: string) => !quemado && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado: sin energía, sin «ON»
     // Tiras unidas: rojo = al +, azul = al −, verde = unidas entre sí (así se ve la conexión aunque no haya energía todavía)
     const u = this.unidasG.clear();
     for (const [nodo, a] of tirasUnidas(m)) {
@@ -313,7 +278,7 @@ export class Tablero3 {
     for (const p of m.piezas) {
       const i = flujo.piezas[p.id] ?? 0, vivo = pasa(p.id), x = colX(p.c), arriba = { x, y: filaY(p.f) }, abajo = { x, y: filaY(p.f + 1) };
       const rota = this.dañadas.has(p.id), estado: Estado3 = rota ? "quemado" : this.estado !== "normal" ? this.estado : vivo ? "encendido" : "normal"; // con energía, la carga se enciende ya
-      const d = dibujoPieza(s, p.id, p.g, "LFM".includes(tipoDe(p.id)) ? estado : "normal").setPosition(x, (filaY(p.f) + filaY(p.f + 1)) / 2);
+      const d = dibujoPieza(s, p.id, p.g, "LFM".includes(tipoDe(p.id)) ? estado : "normal", PINTURA_INICIAL, this.abierto).setPosition(x, (filaY(p.f) + filaY(p.f + 1)) / 2);
       if (vivo) this.flujos.push({ r: i > 0 !== p.g ? [arriba, abajo] : [abajo, arriba], amps: i });
       if (p.id === this.sel) this.piezasC.add(s.add.rectangle(d.x, d.y, 30, PASO + 6).setStrokeStyle(2, CIAN));
       this.piezasC.add(d);
@@ -333,7 +298,7 @@ export class Tablero3 {
       this.cablesG.lineStyle(7, OSCURO).strokePoints(r).lineStyle(4, this.estado === "encendido" ? PALETA.ambarClaro : colorCable3(k)).strokePoints(r)
         .fillStyle(OSCURO).fillCircle(A.x, A.y, 7).fillCircle(B.x, B.y, 7).fillStyle(colorCable3(k)).fillCircle(A.x, A.y, 5).fillCircle(B.x, B.y, 5).fillStyle(PALETA.marfil).fillCircle(A.x, A.y, 2).fillCircle(B.x, B.y, 2); // soldadura: se ve enganchado
       const amps = flujo.cables[i] ?? 0;
-      if (!mudo && Math.abs(amps) > 1e-3) this.flujos.push({ r: amps > 0 ? r : [...r].reverse(), amps });
+      if (!quemado && Math.abs(amps) > 1e-3) this.flujos.push({ r: amps > 0 ? r : [...r].reverse(), amps });
     }
     this.pintarEnergia();
     // Gaveta: pestaña activa y sus piezas (las ya puestas no salen).
@@ -362,7 +327,6 @@ export class Tablero3 {
       Math.min(ALTO3 - 60, Math.max(60, (filaY(p.f) + filaY(p.f + 1)) / 2)));
     this.marcar(null);
     this.actualizarPintor();
-    this.actualizarHoja();
   }
 
   /** Abre la hoja de pintura sobre la nave, con su borde de abajo justo encima de las pestañas. */
@@ -371,12 +335,10 @@ export class Tablero3 {
     const o = this.c.getWorldTransformMatrix();
     this.pintor.abrir(o.tx + ANCHO3 / 2, o.ty + GAV3.tabY - GAV3.tabH / 2 - 4);
     this.actualizarPintor();
-    this.actualizarHoja();
   }
   private actualizarPintor() {
     if (!this.pintor.abierto) return;
-    // sin predecir, la hoja de pintura no dice los mA
-    const t = this.pendiente ? { visible: this.ver, l1: "Pinta con la tabla de colores.", l2: "Toca X para probar el circuito." } : textoPintada(this.volts, this.m, this.pint, this.ver);
+    const t = textoPintada(this.volts, this.m, this.pint, this.ver);
     this.pintor.actualizar({ pint: this.pint, visible: t.visible, valor: textoOhmios(ohmiosDePintura(this.pint)), l1: t.l1, l2: t.l2, editable: !this.ev.bloqueado() });
   }
   /** Pinta una banda: si la resistencia ya está en la placa cambia su valor al instante (el lazo se recalcula en vivo); repintar vuelve a ocultar el valor y repone el LED quemado. */
@@ -413,7 +375,7 @@ export class Tablero3 {
   mostrar(ver: boolean) {
     this.c.setVisible(ver);
     this.zona.input!.enabled = ver;
-    if (!ver) { this.pintor.cerrar(); this.actualizarHoja(); this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of this.menuB) b.zona.input!.enabled = false; }
+    if (!ver) { this.pintor.cerrar(); this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of this.menuB) b.zona.input!.enabled = false; }
   }
 
   private accionMenu(a: "girar" | "quitar") {
@@ -477,7 +439,7 @@ export class Tablero3 {
       return this.repintar();
     }
     if (d.pieza) {
-      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel && esPintada(this.sel)) this.abrirPintor(); if (this.sel) this.ev.aviso(polar(d.pieza) ? `Girar voltea la pieza: el ${tipoDe(d.pieza) === "D" ? "diodo" : "LED"} solo funciona en un sentido.` : "Quitar la devuelve a la gaveta."); return this.repintar(); }
+      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel && esPintada(this.sel)) this.abrirPintor(); if (this.sel) this.ev.aviso(DATO[tipoDe(d.pieza)] ?? "Quitar la devuelve a la gaveta."); return this.repintar(); }
       const r = ranuraPieza(this.m, d.pieza, x, y);
       if (r) return this.ev.cambio(poner3(this.m, d.pieza, r));
       if (!tiraEn(x, y)) return this.ev.cambio(quitar3(this.m, d.pieza)); // soltada fuera de la placa: vuelve a la gaveta
@@ -505,6 +467,8 @@ export class Tablero3 {
   /** Resaltes: ranura de la pieza que se arrastra, origen del cable y su vista previa, tiras destino y la punta roja del multímetro. */
   private marcar(ranura: { f: number; c: number } | null, desde: Hoyo | null = this.origen, sobre: Hoyo | null = null, dedo?: P2) {
     const g = this.marcas.clear();
+    // Al arrastrar, las dos filas de 5 donde caerán las patas se encienden enteras: se ve qué queda unido.
+    if (ranura) for (const f of [ranura.f, ranura.f + 1]) { const c0 = ranura.c < 5 ? 0 : 5; g.fillStyle(PALETA.ambar, 0.35).fillRoundedRect(colX(c0) - 12, filaY(f) - 15, colX(c0 + 4) - colX(c0) + 24, 30, 6); }
     if (ranura) for (const f of [ranura.f, ranura.f + 1]) g.lineStyle(4, CIAN).strokeCircle(colX(ranura.c), filaY(f), 12).fillStyle(CIAN, 0.45).fillCircle(colX(ranura.c), filaY(f), 12);
     if (ranura) g.fillStyle(CIAN, 0.35).fillRect(colX(ranura.c) - 14, filaY(ranura.f), 28, PASO).lineStyle(2, CIAN).strokeRect(colX(ranura.c) - 14, filaY(ranura.f), 28, PASO);
     if (this.elegida || ranura || dedo) { // agujeros libres donde puede caer la pieza (o la punta del cable): anillo verde bien visible

@@ -5,7 +5,8 @@
  * (lo usa `npm run validar:sorteos`, 10 000 sorteos por nivel).
  */
 import type { Circuito, Familia, Nivel, ZonaNombre } from "../protocol.js";
-import { PIEZAS, amperios, evaluar, jugadas } from "./pods.js";
+import { PASOS_PERILLA, PIEZAS, amperios, evaluar, jugadas, type ZonaCircuito } from "./pods.js";
+import type { ColorLed } from "./circuit.js";
 import { sortearProblema, validarProblema } from "./placa3.js";
 import { AVERIAS, R_DIAGNOSTICO, enunciadoDiag, marcar, validarDiagnostico, type Averia } from "./diagnostico.js";
 
@@ -32,15 +33,25 @@ export interface ZonaPod { zona: number; nombre: ZonaNombre; /** Puede ser "diag
   cadena?: string[]; muerta?: number;
   /** fusible3: consumo normal (A) impreso en el pod y si la carga es un motor (arranque). */
   consumo?: number; arranque?: boolean;
+  /** Perilla de voltaje: color del LED (viaja); ver `conFuente`. */ led?: ColorLed;
   /** placa3: plantilla del problema (su enunciado sí viaja) y montajes trampa que nunca deben validar (no viajan). `solucion` = montaje de referencia. */
   plantilla?: string; trampas?: string[];
+  /** placa3 «reparar» y «voltaje» (proto.ts): montaje con el que llega la zona. */
+  inicial?: string;
+  /** placa3 «voltaje»: la pila se puede cambiar (PILAS) y la jugada la incluye. */
+  ajustable?: boolean;
+  /** placa3 «esquema»: plano que hay que armar (viaja: es el enunciado). */
+  esquema?: string;
   /** Diagnóstico: `cadena` = rótulos (viajan), `muerta` = pieza averiada, `averia` y `real` (Ω, solo «valor») NO viajan; `enunciado` = síntoma del LED (viaja). */
   averia?: Averia; real?: number; enunciado?: string;
   /** Diagnóstico en dos ramas (Averías, etapa 2): primera pieza de la rama de abajo. Viaja (es cómo está armado). */
-  rama?: number }
+  rama?: number;
+  /** Ejercicio de la partida (ejercicios.ts), con su solución: al cliente solo viaja `visto(ej)`. */
+  ej?: Ejercicio }
 /** `encadenada` (solo Oleadas): segunda falla escondida en una de las zonas; sale al reparar la primera. */
 export interface Pod { numero: number; zonas: ZonaPod[]; encadenada?: ZonaPod }
 
+import type { Ejercicio } from "./ejercicios.js";
 import FAMILIAS from "./familias.json";
 
 /**
@@ -177,14 +188,31 @@ function sortearZona(rnd: Rnd, zona: number, circuito: Circuito, demo = false, e
 /** Perilla: batería de 6, 9 o 12 V (la zona verde cae en otro sitio del giro). */
 const VOLTS_PERILLA = [6, 9, 12] as const;
 /** Pasos de la perilla que dan «correcto» con la batería ±5 % (la zona verde que sirve siempre). */
-const verdesPerilla = (volts: number) => PIEZAS.perilla.filter((p) => MARGEN.every((f) => evaluar({ circuito: "perilla", volts: volts * f }, p) === "correcto"));
+const verdesPerilla = (z: Pick<ZonaCircuito, "volts" | "led">) => PIEZAS.perilla.filter((p) => MARGEN.every((f) => evaluar({ circuito: "perilla", volts: z.volts * f, led: z.led }, p) === "correcto"));
 /** Mecánica 3: el jugador gira la perilla (potenciómetro en serie con un LED) hasta la zona verde. `solucion` = el paso central de esa zona (solo la usa el bot; vale cualquiera del verde). */
 function sortearPerilla(rnd: Rnd, zona: number): ZonaPod {
-  const volts = pick(rnd, VOLTS_PERILLA), verdes = verdesPerilla(volts);
+  const volts = pick(rnd, VOLTS_PERILLA), verdes = verdesPerilla({ volts });
   const cand: ZonaPod = { zona, nombre: ZONAS[zona]!, circuito: "perilla", volts, opciones: [...PIEZAS.perilla], solucion: verdes[Math.floor(verdes.length / 2)]! };
   const e = validarZona(cand);
   if (e) throw new Error(e);
   return cand;
+}
+
+/** Fuente de la perilla de voltaje: de 0 a 8 V (pasos de 0,4 V; con eso rojo, verde y azul tienen siempre 2 pasos verdes con ±5 %). */
+export const VOLTS_FUENTE = 8;
+// rojo y azul seguidos: el rival recibe el siguiente color de la lista
+const COLORES_FUENTE: readonly ColorLed[] = ["rojo", "azul", "verde"]; // shortcut: sin amarillo (solo 1 paso verde con ±5 %); entra si la perilla gana resolución
+const SAL_FUENTE = 0x00f0e17e;
+/**
+ * La mitad de los pods con perilla la cambian por la de VOLTAJE (fuente de 0 a 8 V y un LED de color). Se pone DESPUÉS del sorteo, con su PRNG por (semilla, pod):
+ * lo demás y sus huellas no cambian. El rival tiene la misma variante en el mismo pod, con otro color.
+ */
+export function conFuente(pod: Pod, semilla: number, rival = false): Pod {
+  const rnd = mulberry32(((semilla ^ SAL_FUENTE) + pod.numero) >>> 0);
+  if (rnd() < 0.5) return pod;
+  const led = COLORES_FUENTE[(Math.floor(rnd() * COLORES_FUENTE.length) + Number(rival)) % COLORES_FUENTE.length]!;
+  const verdes = verdesPerilla({ volts: VOLTS_FUENTE, led }), solucion = verdes[Math.floor(verdes.length / 2)]!;
+  return { ...pod, zonas: pod.zonas.map((z) => (z.circuito === "perilla" ? { ...z, volts: VOLTS_FUENTE, led, solucion } : z)) };
 }
 
 /**
@@ -276,7 +304,7 @@ function sortearRamas(rnd: Rnd, zona: number, averia: Averia, igual?: ZonaPod): 
 }
 
 /** Los 5 pods de una partida. Pods 1 a 3: una zona sin cables; pods 4 y 5: de 1 a 4 zonas. Ver `Demo` para los modos demo y `diagnosticoPorDefecto`. */
-export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto(), fusible = fusiblePorDefecto()): Pod[] {
+export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diagnostico = diagnosticoPorDefecto(), fusible = fusiblePorDefecto(), fuente = false): Pod[] {
   const rnd = mulberry32(semilla);
   if (demo === "radar") return Array.from({ length: PODS_POR_PARTIDA }, (_, p) => ({ numero: p + 1, zonas: [sortearZona(rnd, 0, "led", true)] }));
   if (demo === "cableado") {
@@ -303,7 +331,8 @@ export function generar(semilla: number, nivel: Perfil, demo: Demo = false, diag
       numero: p + 1,
       zonas: zs.map((z, k) => sortearZona(rnd, z, circuitos[p]![k]!)),
     }));
-    return diagnostico ? ponerDiagnostico(pods, semilla, nivel) : pods;
+    const listos = diagnostico ? ponerDiagnostico(pods, semilla, nivel) : pods;
+    return fuente ? listos.map((p) => conFuente(p, semilla)) : listos;
   }
   throw new Error("sin partida con cobertura completa");
 }
@@ -387,7 +416,12 @@ function otrasZonas(base: Pod[], rnd: Rnd, perfil: Perfil, distinto: boolean): P
  *  3. si eso no sale (nivel 1), las mismas zonas con otra familia de la misma dificultad, y siempre otros valores y otra solución cuando la familia puede variarla.
  * Determinista por (semilla, perfil).
  */
-export function podsRival(base: Pod[], semilla: number, perfil: Perfil): Pod[] {
+export function podsRival(base: Pod[], semilla: number, perfil: Perfil, fuente = false): Pod[] {
+  const pods = rivalDe(base, semilla, perfil);
+  return fuente ? pods.map((p) => conFuente(p, semilla, true)) : pods;
+}
+
+function rivalDe(base: Pod[], semilla: number, perfil: Perfil): Pod[] {
   // Con Diagnóstico: el rival se sortea sobre los pods de siempre (base sin Diagnóstico, misma semilla) y luego recibe su zona Diagnóstico «gemela».
   const p = base.findIndex((q) => q.zonas.some(esDiag));
   if (p >= 0) return ponerDiagnostico(rivalSinDiagnostico(generar(semilla, perfil, false, false), semilla, perfil), semilla, perfil, { pod: p, zona: base[p]!.zonas.find(esDiag)! });
@@ -416,7 +450,7 @@ function rivalSinDiagnostico(base: Pod[], semilla: number, perfil: Perfil): Pod[
  * Pod `numero` (desde 1) del modo Oleadas, determinista por (semilla, nivel, numero): cada 3 pods sube un escalón
  * (1 zona, 2, 3 y tope de 4). Cada zona se valida igual que en `generar`; no hay cobertura ni presupuesto de partida.
  */
-export function generarOleada(semilla: number, nivel: Nivel, numero: number, diagnostico = diagnosticoPorDefecto()): Pod {
+export function generarOleada(semilla: number, nivel: Nivel, numero: number, diagnostico = diagnosticoPorDefecto(), fuente = false): Pod {
   const rnd = mulberry32(semilla + Math.imul(numero, 0x9e3779b1));
   const zonas = shuffle(rnd, [0, 1, 2, 3]).slice(0, Math.min(4, 1 + Math.floor((numero - 1) / 3))).sort((a, b) => a - b);
   const pod: Pod = { numero, zonas: zonas.map((z) => sortearZona(rnd, z, familiaDe(rnd, z, nivel, numero > 3))) };
@@ -431,7 +465,7 @@ export function generarOleada(semilla: number, nivel: Nivel, numero: number, dia
       pod.encadenada = sortearZona(rnd, b.zona, b.circuito, false, b.solucion);
     }
   }
-  return pod;
+  return fuente ? conFuente(pod, semilla) : pod;
 }
 
 /**
@@ -469,8 +503,8 @@ export function validarZona(z: ZonaPod): string | null {
   if (z.circuito === "placa3") return validarProblema(z); // vale cualquier montaje que cumpla el objetivo: la referencia cumple y las trampas no
   if (esDiag(z)) return z.cadena ? validarDiagnostico({ ...z, cadena: z.cadena }) : "diagnóstico: sin cadena"; // una sola jugada correcta: marcar la `muerta`
   if (z.circuito === "perilla") { // vale cualquier paso de la zona verde; con la perilla al tope de corriente (paso 0) se quema y al otro extremo la luz es poca
-    const verdes = verdesPerilla(z.volts);
-    return z.opciones.length === PIEZAS.perilla.length && verdes.length >= 2 && verdes.includes(z.solucion) && MARGEN.every((f) => evaluar({ ...z, volts: z.volts * f }, "0") === "se quema")
+    const verdes = verdesPerilla(z), tope = z.led ? String(PASOS_PERILLA) : "0"; // el extremo que quema: voltaje al máximo o resistencia a cero
+    return z.opciones.length === PIEZAS.perilla.length && verdes.length >= 2 && verdes.includes(z.solucion) && MARGEN.every((f) => evaluar({ ...z, volts: z.volts * f }, tope) === "se quema")
       ? null : `perilla ${z.volts} V: zona verde [${verdes}]`;
   }
   if (z.opciones.length < 2 || new Set(z.opciones).size !== z.opciones.length) return "opciones repetidas o insuficientes";
@@ -551,7 +585,7 @@ export function validarFamilias(d: typeof FAMILIAS): void {
         if (!Array.isArray(fs) || fs.length === 0) bad(`zonas.${nivel}.${col}[${z}] vacía`);
         for (const c of fs) {
           if (!(c in PIEZAS)) bad(`familia desconocida "${c}" en zonas.${nivel}.${col}[${z}]`);
-          if (typeof d.dificultad?.[c as Circuito] !== "number") bad(`falta dificultad de "${c}"`);
+          if (typeof (d.dificultad as Partial<Record<Circuito, number>> | undefined)?.[c as Circuito] !== "number") bad(`falta dificultad de "${c}"`);
           try { for (let s = 0; s < 5; s++) sortearZona(mulberry32(s), z, c as Circuito); } catch { bad(`el motor no reproduce la falla "${c}" (zona ${z})`); }
           usadas.add(c);
         }

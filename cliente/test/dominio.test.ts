@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
-import { anotarTanteo, cambios, habilidad, registrar, type Dominio } from "../src/dominio";
+import { anotarPista, anotarTanteo, cambios, habilidad, registrar, resumen, unir, type Dominio } from "../src/dominio";
 import { inicial } from "../src/pantalla";
 import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, naveElegida, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
 
@@ -12,6 +12,29 @@ const pod: PodView = { numero: 1, zonas: [
 const start = (despachados = 0) => ({ t: "start", despachados } as unknown as ServerMsg);
 const fallo = (zona: number) => ({ t: "result", zona, veredicto: "poco" } as unknown as ServerMsg);
 const despachado = { t: "despachado" } as unknown as ServerMsg;
+
+describe("evidencia por concepto", () => {
+  it("registrar un fallo no borra las pistas, y unir las suma", () => {
+    let d = anotarPista({}, "led");
+    d = registrar(d, fallo(0), pod);
+    expect(d.led).toEqual({ aciertos: 0, fallos: 1, pistas: 1 });
+    expect(unir(d, d).led).toEqual({ aciertos: 0, fallos: 2, pistas: 2 });
+    expect(cambios({ led: c(3, 0) }, { led: { ...c(3, 0), pistas: 1 } })).toEqual([]);
+  });
+  it("resumen: repasar primero; con pista o fallo es casi; pod sin tiempo se repasa; sin intentos no es fila", () => {
+    const d: Dominio = { led: c(0, 0), luces: c(2, 0), interruptor: { ...c(1, 0), pistas: 1 }, divisor: c(1, 2) };
+    const r = resumen(d, ["abierto"]);
+    expect(r.filas.map((f) => f.estado)).toEqual(["repasar", "repasar", "casi", "logrado"]);
+    expect(r.filas[0]!.detalle).toBe("1 reparada, 2 fallos");
+    expect(r.filas[1]!.detalle).toBe("0 reparadas, 0 fallos, sin tiempo");
+    expect(r.filas[2]!.detalle).toBe("1 reparada, 0 fallos, 1 pista");
+  });
+  it("el perfil guarda las pistas e ignora los datos viejos de predicción", () => {
+    const disco = new Map<string, string>(), alm = { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => void disco.set(k, v) };
+    guardarPerfil({ ...perfilNuevo("evi"), dominio: { led: { ...c(1, 0), pred: 1, pistas: 2 } as never } }, alm);
+    expect(cargarPerfil("evi", alm).dominio.led).toEqual({ aciertos: 1, fallos: 0, pistas: 2 });
+  });
+});
 
 describe("habilidad", () => {
   it("mínimo 3 intentos para puntuar", () => {

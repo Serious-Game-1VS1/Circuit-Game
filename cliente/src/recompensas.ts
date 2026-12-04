@@ -9,14 +9,15 @@ import { img, letras, marco } from "./arte";
 import type { Nivel } from "../../spike/src/protocol";
 import { filasHabilidades, filasInsignias, filasNaves, resumenLogros } from "./logros";
 import { progresoRango, type Eventos, type Perfil } from "./perfil";
+import type { Resumen } from "./dominio";
 import { tarjetasRecompensa, type Fantasma } from "./podio";
 
-const W = 360, H = 640, PROFUNDIDAD = 2000;
+const W = 360, H = 640, PROFUNDIDAD = 2200; // sobre el aviso del menú (2100), que tapaba los botones
 
 /** Lo que dejó la última partida, hasta que una escena de fin lo muestre (una sola vez). */
-let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; nivel: Nivel; oleadas?: boolean }; fantasma?: Fantasma } | null = null;
+let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; nivel: Nivel }; fantasma?: Fantasma } | null = null;
 /** `otra` solo en práctica: alias y nivel para arrancar otra práctica sin pasar por Entrar (en duelo hace falta sala). `fantasma`: la carrera contra tu récord que va antes de Recompensas. */
-export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; nivel: Nivel; oleadas?: boolean }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
+export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; nivel: Nivel }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
 export const tomarPendiente = () => { const p = pendiente; pendiente = null; return p; };
 export const hayFantasma = () => !!pendiente?.fantasma;
 /** La carrera se lleva el fantasma; los eventos siguen pendientes para Recompensas. */
@@ -29,7 +30,8 @@ const AMBAR = PALETA.ambar, VERDE = PALETA.salvia, GRIS = PALETA.niebla;
  * que aparece cada ~300 ms (todas a la vez con prefers-reduced-motion) y la insignia nueva destacada en ámbar.
  * Los temporizadores son reales (setTimeout), no del reloj de Phaser, y nunca esconden una tarjeta: solo la desplazan.
  */
-export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, otra?: () => void) {
+export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, otra?: () => void): void {
+  if (ev.resumen) return panelResumen(s, ev.resumen, () => panelRecompensas(s, { ...ev, resumen: undefined }, perfil, otra));
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
   if (s.textures.exists("capa_cielo_movil")) raiz.add(s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4));
@@ -82,6 +84,37 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
     boton(W / 2 + 84, 160, "MENÚ", false, cerrarTodo);
   } else boton(W / 2, 328, "CONTINUAR", true, cerrarTodo);
   s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); if (dom) dom.style.display = antes; }); // idem: restaura los campos HTML
+}
+
+const ESTADO = { repasar: ["REPASAR", PALETA.coral], casi: ["CASI", PALETA.ambar], logrado: ["LOGRADO", PALETA.salvia] } as const;
+const FILAS_RESUMEN = 6;
+
+/** Cierre de la práctica: cómo quedó cada concepto (primero lo que hay que repasar). */
+function panelResumen(s: Phaser.Scene, r: Resumen, seguir: () => void) {
+  const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
+  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, PALETA.noche).setInteractive()); // tapa y bloquea lo de abajo
+  const txt = (x: number, y: number, t: string, px: number, color: number = PALETA.marfil, ancho = W - 32) => {
+    const l = letras(s, x, y, t, 2, color).setFontSize(px).setMaxWidth(ancho); raiz.add(l); return l;
+  };
+  txt(W / 2, 16, "LO QUE PRACTICASTE", 20, AMBAR).setOrigin(0.5, 0);
+  let y = 52;
+  for (const f of r.filas.slice(0, FILAS_RESUMEN)) {
+    const [rotulo, color] = ESTADO[f.estado];
+    const marca = txt(28, y + 8, rotulo, 12, color), nombre = txt(28, y + 24, f.nombre, 12, PALETA.marfil, 304);
+    const detalle = txt(28, y + 28 + nombre.height, f.detalle, 12, GRIS, 304);
+    const h = 36 + nombre.height + detalle.height;
+    raiz.addAt(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), raiz.getIndex(marca));
+    y += h + 4;
+  }
+  const sobran = r.filas.length - FILAS_RESUMEN;
+  if (sobran > 0) txt(W / 2, y, `y ${sobran} conceptos más`, 12, GRIS).setOrigin(0.5, 0);
+  if (!r.filas.length) txt(W / 2, 80, "Esta vez no probaste ningún circuito.", 16).setOrigin(0.5, 0).setCenterAlign();
+  const dom = s.game.domContainer, antes = dom?.style.display ?? "";
+  if (dom) dom.style.display = "none";
+  const restaurar = () => { if (dom) dom.style.display = antes; };
+  s.events.once("shutdown", restaurar);
+  raiz.add([marco(s, W / 2, 606, "boton_primario", 328, 48), letras(s, W / 2, 606, "CONTINUAR", 2.5, PALETA.noche).setOrigin(0.5),
+    s.add.zone(W / 2, 606, 328, 48).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); s.events.off("shutdown", restaurar); restaurar(); raiz.destroy(); seguir(); })]);
 }
 
 /**

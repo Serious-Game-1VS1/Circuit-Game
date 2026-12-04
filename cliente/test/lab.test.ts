@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { codificar, dañoLive, decodificar, medirPlaca3, rama, unir, validarProblema, type Montaje3 } from "../../spike/src/engine/placa3";
+import { actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, leccion, LECCIONES, miliamperios, pista, textoInforme, textoVeredicto, totales, type Hecho, type Informe, type Leccion } from "../src/lab";
+
+const ROJO = "L:rojo:1", ROJO2 = "L:rojo:2", VERDE = "L:verde:1", D = "D:1N4007:1", SW = "S:int:1", R = (v: number, n = 1) => `R:${v}:${n}`;
+const REF: Record<string, Montaje3> = {
+  protoboard: rama([R(470), ROJO], 0), polaridad: rama([R(470), ROJO], 0), resistencia: rama(["R:470:9", ROJO], 0), voltaje: rama([R(470), ROJO], 0),
+  corriente: rama([R(470), ROJO], 0), ohmios: rama([R(470), ROJO], 0),
+  pila: { ...rama([R(680), ROJO], 0), v: 12 },
+  falla: rama([R(470), ROJO], 0), interruptor: rama([SW, R(470), ROJO], 0), serie: rama([R(330), ROJO, ROJO2], 0),
+  paralelo: unir(rama([R(470), ROJO], 0), rama([R(470, 2), VERDE], 1)), plano: unir(rama([SW, R(470), ROJO], 0), rama([R(470, 2), VERDE], 1)), reto: rama([R(470), D, ROJO], 0),
+};
+const medida = (l: Leccion, m: Montaje3, modo: "tension" | "continuidad" | "corriente" | "ohmios", punto: string): Hecho => ({ t: "medida", m, modo, punto, lectura: medirPlaca3(l, codificar(m), modo, punto)! });
+const comprobar = (l: Leccion, m: Montaje3): Hecho => ({ t: "comprobar", m, veredicto: cumple(l, m) ? "correcto" : "mal" });
+const sin = (m: Montaje3, id: string): Montaje3 => ({ ...m, piezas: m.piezas.filter((p) => p.id !== id) });
+/** Recorre los hechos en orden y devuelve cuántas tareas quedan cumplidas. */
+const jugar = (l: Leccion, hechos: Hecho[]) => hechos.reduce((s, h) => avanzar(l, s, h), new Set<number>());
+
+describe("Ruta Protoboard", () => {
+  it("cada lección tiene una solución real con sus piezas y su montaje inicial aún no la cumple (salvo la de medir)", () => {
+    expect(LECCIONES.map((l) => l.id)).toEqual(Object.keys(REF));
+    for (const l of LECCIONES) {
+      expect(validarProblema({ ...l, solucion: codificar(REF[l.id]!) }), l.id).toBeNull();
+      expect(decodificar(codificar(l.inicial), l.opciones), l.id).not.toBeNull();
+      expect(cumple(l, l.inicial), l.id).toBe(["voltaje", "corriente", "pila"].includes(l.id)); // aquí se parte de un circuito que funciona
+    }
+  });
+
+  it("protoboard: la fila une, el canal separa y el circuito se comprueba", () => {
+    const l = leccion("protoboard")!, v = l.inicial, ok = REF.protoboard!;
+    expect(jugar(l, [medida(l, v, "continuidad", "0,0~1,0")]).size).toBe(0);
+    expect([...jugar(l, [medida(l, v, "continuidad", "0,0~0,3"), medida(l, v, "continuidad", "0,2~0,7"), comprobar(l, ok)])]).toEqual([0, 1, 2]);
+  });
+
+  it("polaridad: al revés el LED se queda con los 9 V; girado enciende", () => {
+    const l = leccion("polaridad")!, m = l.inicial;
+    expect(miliamperios(l, m, ROJO)).toBeLessThan(0.1);
+    expect(jugar(l, [medida(l, m, "tension", "1,1~2,1"), comprobar(l, REF.polaridad!)]).size).toBe(2);
+  });
+
+  it("pila: a 4,5 V alumbra poco, a 12 V va forzado y hay que cambiar la resistencia", () => {
+    const l = leccion("pila")!, con = (v: number, r = 470) => ({ ...rama([R(r), ROJO], 0), v });
+    expect(miliamperios(l, con(4.5), ROJO)).toBeLessThan(10);
+    expect(miliamperios(l, con(12), ROJO)).toBeGreaterThan(20);
+    expect(cumple(l, con(12))).toBe(false);
+    expect(jugar(l, [{ t: "montaje", antes: l.inicial, m: con(4.5) }, medida(l, con(12), "tension", "0,0~1,0"), comprobar(l, con(9))]).size).toBe(2);
+    expect(jugar(l, [{ t: "montaje", antes: l.inicial, m: con(4.5) }, medida(l, con(12), "tension", "0,0~1,0"), comprobar(l, con(12, 680))]).size).toBe(3);
+  });
+
+  it("resistencia: pintada de 100 quema de verdad, de 2200 alumbra poco y de 470 cumple", () => {
+    const l = leccion("resistencia")!, con = (r: number) => rama([`R:${r}:9`, ROJO], 0);
+    expect(dañoLive(con(100), 9).map((x) => x.id)).toEqual([ROJO]);
+    expect(miliamperios(l, con(2200), ROJO)).toBeCloseTo(3.2, 0);
+    expect(miliamperios(l, con(470), ROJO)).toBeCloseTo(14.9, 0);
+    expect(jugar(l, [{ t: "quemado" }, { t: "montaje", antes: l.inicial, m: con(2200) }, comprobar(l, con(470))]).size).toBe(3);
+  });
+
+  it("voltaje: 7 V en la R, 2 V en el LED y 9 V en la pila; medir otra cosa no cuenta", () => {
+    const l = leccion("voltaje")!, m = l.inicial;
+    expect(jugar(l, [medida(l, m, "tension", "+3~0,0")]).size).toBe(0);
+    expect(jugar(l, [medida(l, m, "tension", "0,0~1,0"), medida(l, m, "tension", "1,1~2,1"), medida(l, m, "tension", "+3~-3")]).size).toBe(3);
+  });
+
+  it("corriente: en paralelo avisa; abriendo el camino se leen los mA", () => {
+    const l = leccion("corriente")!, m = l.inicial, abierto: Montaje3 = { ...m, cables: m.cables.slice(1) };
+    expect(jugar(l, [medida(l, m, "corriente", "+3~-3")]).size).toBe(0);
+    expect([...jugar(l, [medida(l, m, "corriente", "0,0~1,0"), { t: "montaje", antes: m, m: abierto }, medida(l, abierto, "corriente", "+0~0,4"), comprobar(l, m)])]).toEqual([0, 1, 2, 3]);
+  });
+
+  it("ohmios: solo apagado; 470, la suma en serie y OL en el LED", () => {
+    const l = leccion("ohmios")!, m = l.inicial, apagado: Montaje3 = { ...m, cables: m.cables.slice(1) };
+    expect(jugar(l, [medida(l, m, "ohmios", "0,0~1,0")]).size).toBe(0);
+    expect(jugar(l, [{ t: "montaje", antes: m, m: apagado }, medida(l, apagado, "ohmios", "0,0~1,0"), medida(l, apagado, "ohmios", "0,0~2,1"), medida(l, apagado, "ohmios", "2,2~3,2")]).size).toBe(4);
+  });
+
+  it("falla: la continuidad delata el corte y arreglarlo cumple", () => {
+    const l = leccion("falla")!;
+    expect(jugar(l, [medida(l, l.inicial, "continuidad", "0,0~1,0")]).size).toBe(0);
+    expect(jugar(l, [medida(l, l.inicial, "continuidad", "2,3~-6"), comprobar(l, REF.falla!)]).size).toBe(2);
+  });
+
+  it("interruptor: abierto, la tensión de la pila queda entre sus patas", () => {
+    const l = leccion("interruptor")!, m = REF.interruptor!, abierto = sin(m, SW);
+    const v: Hecho = { ...(medida(l, abierto, "tension", "0,0~1,0") as Extract<Hecho, { t: "medida" }>), m };
+    expect(jugar(l, [comprobar(l, m), { t: "interruptor", m, abierto: true }, v]).size).toBe(3);
+  });
+
+  it("serie y paralelo: quitar un LED apaga o no al otro", () => {
+    const s = leccion("serie")!, p = leccion("paralelo")!, sm = sin(REF.serie!, ROJO2), pm = sin(REF.paralelo!, VERDE);
+    expect(miliamperios(s, sm, ROJO)).toBeLessThan(0.1);
+    expect(miliamperios(p, pm, ROJO)).toBeGreaterThan(10);
+    expect(jugar(s, [comprobar(s, REF.serie!), { t: "montaje", antes: REF.serie!, m: sm }]).size).toBe(2);
+    expect(jugar(p, [comprobar(p, REF.paralelo!), { t: "montaje", antes: REF.paralelo!, m: pm }]).size).toBe(2);
+  });
+
+  it("plano: solo vale el dibujado, el veredicto dice qué difiere y abrir el interruptor apaga solo el rojo", () => {
+    const l = leccion("plano")!, m = REF.plano!, sinSw = unir(rama([R(470), ROJO], 0), rama([R(470, 2), VERDE], 1));
+    expect(cumple(l, sinSw)).toBe(false);
+    expect(textoVeredicto(l, sinSw, "mal")).toMatch(/Falta en la placa: interruptor/);
+    expect(pista(l, new Set(), sinSw, 2)).toMatch(/Falta en la placa: interruptor/);
+    expect(miliamperios(l, sin(m, SW), ROJO)).toBeLessThan(0.1);
+    expect(miliamperios(l, sin(m, SW), VERDE)).toBeGreaterThan(10);
+    expect(jugar(l, [comprobar(l, m), { t: "interruptor", m, abierto: true }]).size).toBe(2);
+  });
+
+  it("reto: el diodo cae unos 0,7 V; sin diodo no cumple", () => {
+    const l = leccion("reto")!, m = REF.reto!;
+    expect(cumple(l, rama([R(470), ROJO], 0))).toBe(false);
+    expect(jugar(l, [comprobar(l, m), medida(l, m, "tension", "1,1~2,1")]).size).toBe(2);
+  });
+
+  it("pistas y veredictos hablan del montaje y sin palabras de otro botón", () => {
+    for (const l of LECCIONES) for (const veces of [1, 2]) expect(pista(l, new Set(), l.inicial, veces)).not.toMatch(/CHECK/);
+    const l = leccion("resistencia")!;
+    expect(textoVeredicto(l, rama(["R:2200:9", ROJO], 0), "poco")).toMatch(/3,2 mA/);
+    expect(actual(l, new Set([0, 2]))).toBe(1);
+  });
+
+  it("evidencia: se guarda por alias y repetir una lección terminada no la cambia", () => {
+    const m = new Map<string, string>(), d = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    let inf: Informe = anotar({}, "serie", (r) => { r.medidas = 2; r.hecha = true; r.quemados = 1; });
+    inf = anotar(inf, "serie", (r) => { r.quemados = 9; });
+    guardarInforme("Ana", inf, d);
+    expect(cargarInforme(" ana ", d)).toEqual(inf);
+    expect(totales(inf)).toMatchObject({ hechas: 1, medidas: 2, quemados: 1 });
+    expect(textoInforme("Ana", inf)).toContain("En serie | 0 | 2 | 1 | 0");
+  });
+});

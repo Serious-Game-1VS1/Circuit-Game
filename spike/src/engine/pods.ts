@@ -3,12 +3,13 @@
  * Cada familia de falla (`Familia`) arma su circuito con la pieza elegida y lo resuelve con el motor.
  * Cifras del anteproyecto (Figura 8 y Anexo 5); el voltaje lo elige el generador (generador.ts).
  */
-import { MOTOR_OHMS, R_INTERNA, classify, solve, type Label, type Part } from "./circuit.js";
+import { MOTOR_OHMS, R_INTERNA, classify, solve, type ColorLed, type Label, type Part } from "./circuit.js";
 import type { Familia, Verdict } from "../protocol.js";
 import { candidatosPlaca3, CATALOGO, codificar, decodificar, evaluarPlaca3, plantillaDe, type Plantilla } from "./placa3.js";
 /** Plantilla de una zona de la placa: la del árbitro o, en la vista del cliente (no la lleva), la de su enunciado. */
 const plantillaZ = (z: { plantilla?: string; enunciado?: string }) => z.plantilla ?? plantillaDe(z.enunciado);
 import { marcar, partesDiag, type Averia } from "./diagnostico.js";
+import { candidatos, evaluarEjercicio, visto, type Ejercicio } from "./ejercicios.js";
 
 // supuesto: calefactor del Reactor de 12,4 Ω (0,698 A a 9 V) que en falla baja a 3,1 Ω (2,50 A) y aguanta 1,5 A.
 export const HEATER_OHMS = { normal: 12.4, falla: 3.1 } as const;
@@ -18,6 +19,9 @@ export const HEATER_MAX_A = 1.5;
 export const PASOS_PERILLA = 20;
 export const OHMS_PASO = 50;
 export const ohmsPerilla = (paso: string | number): number => Math.max(1, Number(paso) * OHMS_PASO); // 1 Ω mínimo: el motor no admite un cable ideal en un resistor
+/** Perilla de VOLTAJE (zona «perilla» con `led`): resistencia fija y la perilla sube la fuente de 0 a `volts`. Con 100 Ω ningún voltaje sirve a la vez para el rojo y el azul. */
+export const FUENTE_OHMS = 100;
+export const voltsFuente = (max: number, paso: string | number): number => (max * Number(paso)) / PASOS_PERILLA;
 
 /** Qué piezas puede ofrecer la gaveta de cada familia (id de pieza = lo que manda el cliente). */
 export const PIEZAS: Record<Familia, readonly string[]> = {
@@ -49,17 +53,21 @@ export const PIEZAS: Record<Familia, readonly string[]> = {
   perilla: Array.from({ length: PASOS_PERILLA + 1 }, (_, k) => String(k)),
   // Diagnóstico: la jugada es marcar la pieza averiada (1..n) del circuito ya armado; ver diagnostico.ts
   diagnostico: [1, 2, 3, 4].map(marcar),
+  // ejercicios de la partida: la jugada es un texto, no una pieza de gaveta (ejercicios.ts)
+  empuje: [], freno: [], reparar: [], linterna: [], armar: [],
 };
 /** Amperios nominales de un fusible: «0.5» (nivel 2) o «5x20T:2» (nivel 3). */
 export const amperios = (pieza: string): number => Number(pieza.split(":").pop());
 
 /** Todas las jugadas que se pueden probar en una zona: sus opciones o, en la cadena, «hueco:repuesto» de cada hueco con cada repuesto; en la placa, los montajes típicos (candidatosPlaca3). */
-export const jugadas = (z: { circuito?: Familia; opciones: readonly string[]; cadena?: readonly string[]; plantilla?: string; enunciado?: string }): string[] =>
-  z.circuito === "placa3" ? candidatosPlaca3(plantillaZ(z) as Plantilla, z.opciones).map(codificar)
+export const jugadas = (z: { circuito?: Familia; opciones: readonly string[]; cadena?: readonly string[]; plantilla?: string; enunciado?: string; ajustable?: boolean; inicial?: string; ej?: Ejercicio }): string[] => // el plano filtra al evaluar
+  z.ej ? candidatos(visto(z.ej))
+  : z.circuito === "placa3" ? candidatosPlaca3(plantillaZ(z) as Plantilla, z.opciones, z.ajustable ? z.inicial : undefined).map(codificar)
   : z.cadena && z.circuito !== "diagnostico" ? z.cadena.flatMap((_, k) => z.opciones.map((o) => `${k + 1}:${o}`)) : [...z.opciones];
 
 /** Zona tal como la ven montar/evaluar/medir; `r1` es la resistencia fija del divisor (Ω). */
-export interface ZonaCircuito { circuito: Familia; volts: number; r1?: number;
+export interface ZonaCircuito { circuito: Familia; volts: number; r1?: number; /** placa3 con fuente ajustable. */ ajustable?: boolean; /** placa3 con plano. */ esquema?: string;
+  /** Perilla de voltaje: color del LED. Sin él, la perilla es la de resistencia. */ led?: ColorLed;
   /** fusible3: corriente normal del circuito (A) y si la carga es un motor (arranque: solo aguanta un fusible lento «T»). */
   consumo?: number; arranque?: boolean;
   /** Cadena: piezas en serie desde el + ("cable", "led" o "r220"…) y cuál (1..n) está muerta por dentro. */
@@ -67,11 +75,13 @@ export interface ZonaCircuito { circuito: Familia; volts: number; r1?: number;
   /** Diagnóstico: avería de la pieza `muerta` y, si es «valor», los Ω reales. */
   averia?: Averia; real?: number; /** Diagnóstico en dos ramas: primera pieza de la de abajo. */ rama?: number;
   /** placa3: plantilla del problema y piezas de la gaveta (de ellas sale el objetivo; ver placa3.ts). */
-  plantilla?: string; enunciado?: string; opciones?: readonly string[] }
+  plantilla?: string; enunciado?: string; opciones?: readonly string[];
+  /** Ejercicio de la partida: manda sobre todo lo demás (ver ejercicios.ts). */ ej?: Ejercicio }
 
 /** Pieza que el jugador puede mandar: de la gaveta, o en la cadena «hueco:repuesto» («2:led») o «ninguna» (nada puesto, para medir). */
-export const piezaValida = (z: { circuito: Familia; opciones: readonly string[]; cadena?: readonly string[] }, p: string): boolean =>
-  z.circuito === "placa3" ? decodificar(p, z.opciones) !== null
+export const piezaValida = (z: { circuito: Familia; opciones: readonly string[]; cadena?: readonly string[]; ej?: Ejercicio }, p: string): boolean =>
+  z.ej ? evaluarEjercicio(z.ej, p) !== null
+  : z.circuito === "placa3" ? decodificar(p, z.opciones) !== null
   : z.circuito !== "cadena" ? z.opciones.includes(p)
     : p === "ninguna" || (/^[1-9]:/.test(p) && Number(p[0]) <= (z.cadena?.length ?? 0) && z.opciones.includes(p.slice(2)));
 /** Divisor del Reactor: la tensión del nodo medio entra a un pin de Arduino (máx. 5 V). */
@@ -94,8 +104,9 @@ export interface Montaje { parts: Part[]; puntos: Record<string, number> }
 export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number): Montaje {
   const bat: Part = { kind: "battery", a: 1, b: 0, volts: z.volts };
   switch (z.circuito) {
-    case "perilla": // potenciómetro → LED: mismo circuito que el Radar con R = paso × 50 Ω
-      return montar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
+    case "perilla": // potenciómetro → LED: mismo circuito que el Radar con R = paso × 50 Ω; con `led`, fuente variable → 100 Ω → LED de ese color
+      if (!z.led) return montar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
+      return { parts: [{ kind: "battery", a: 1, b: 0, volts: voltsFuente(z.volts, pieza) }, { kind: "resistor", a: 1, b: 2, ohms: FUENTE_OHMS }, { kind: "led", a: 2, b: 0, color: z.led }], puntos: { pieza: 1, carga1: 2 } };
     case "led":
     case "cabina": {
       // Radar (y luz testigo): R → LED. Cabina de nivel 1: R → dos LED en paralelo.
@@ -142,6 +153,7 @@ export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number):
         ? { parts: [bat, { kind: "wire", a: 1, b: 2 }, { kind: "motor", a: 2, b: 0 }], puntos: { carga1: 2, carga2: 1 } }
         : { parts: [bat, { kind: "motor", a: 1, b: 0 }, { kind: "wire", a: 1, b: 0 }], puntos: { carga1: 1, carga2: 2 } };
     case "placa3": throw new Error("placa3 se arma con placa3.ts");
+    case "empuje": case "freno": case "reparar": case "linterna": case "armar": throw new Error("los ejercicios se juzgan con ejercicios.ts");
     case "diagnostico": // circuito fijo con su avería; `pieza` no cambia nada (no se pone ninguna). puntos t1..tn = cada pieza.
       return { parts: partesDiag({ ...z, cadena: z.cadena! }), puntos: Object.fromEntries(z.cadena!.map((_, i) => [`t${i + 1}`, i + 1])) };
     case "fusible":
@@ -157,10 +169,16 @@ export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number):
 
 /** Veredicto de una zona con la pieza `pieza` y la batería `volts`. Sin cifras. */
 export function evaluar(z: ZonaCircuito, pieza: string): Verdict {
+  if (z.ej) return evaluarEjercicio(z.ej, pieza) ?? "mal";
   switch (z.circuito) {
+    case "empuje": case "freno": case "reparar": case "linterna": case "armar": return "mal"; // sin ejercicio no hay nada que juzgar
     case "placa3": return evaluarPlaca3({ ...z, plantilla: plantillaZ(z) }, pieza);
     case "diagnostico": return pieza === marcar(z.muerta ?? 0) ? "correcto" : "mal"; // marcar una sana: fallo normal (enfriamiento), nunca quema
-    case "perilla": return evaluar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
+    case "perilla": {
+      if (!z.led) return evaluar({ ...z, circuito: "led" }, String(ohmsPerilla(pieza)));
+      const r = solve(montar(z, pieza).parts);
+      return r.short ? "corto" : r.parts.at(-1)!.label!;
+    }
     case "led":
     case "cabina": {
       const r = solve(montar(z, pieza).parts);

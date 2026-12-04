@@ -48,7 +48,7 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
     .lineStyle(2, PALETA.marfil, 1).beginPath().arc(180, y + 124, 14, Math.PI * 1.15, Math.PI * 1.85).strokePath().lineStyle(2, PALETA.coral, 1).lineBetween(180, y + 124, 188, y + 111)
     .fillStyle(PALETA.coral, 1).fillCircle(165, y + 130, 3).fillStyle(PALETA.noche, 1).fillCircle(195, y + 130, 3).lineStyle(2, PALETA.marfil, 1).strokeCircle(195, y + 130, 3)
     .fillStyle(PALETA.ambar, 1).fillTriangle(180, y + 142, 172, y + 154, 188, y + 154);
-  const uso = aviso ? s.add.text(180, y + 160, "Mide con el multímetro y luego pulsa CHECK.", { fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
+  const uso = aviso ? s.add.text(180, y + 160, "Mide con el multímetro y luego pulsa COMPROBAR.", { fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   const rota = consejo && window.setInterval(() => consejo.setText(CONSEJOS[++n % CONSEJOS.length]!), 3000);
   s.load.on("progress", progreso);
   if (rota) s.events.once("shutdown", () => clearInterval(rota)); // escena parada en pleno preload: "complete" no llega
@@ -189,7 +189,7 @@ export function resistenciaBandas(s: Phaser.Scene, x: number, y: number, k: numb
   const g = s.add.graphics(), px = (c: number, f: number, w: number, h: number, color: number) => g.fillStyle(color).fillRect(x + (c - 9) * k, y + (f - 4) * k, w * k, h * k);
   px(0, 3, 18, 2, 0x8a94a6); // patillas
   px(2, 0, 14, 8, 0xd8b890); px(1, 1, 1, 6, 0xd8b890); px(16, 1, 1, 6, 0xd8b890); // cuerpo con extremos redondeados
-  nombres.forEach((n, i) => px([3, 6, 9, 13][i]!, 0, 2, 8, colorDe(n).hex));
+  nombres.forEach((n, i) => px((nombres.length === 5 ? [2, 5, 8, 11, 14] : [3, 6, 9, 13])[i]!, 0, 2, 8, colorDe(n).hex));
   return g;
 }
 

@@ -6,9 +6,8 @@
  */
 import type { End, Nivel } from "../../spike/src/protocol";
 import { terminada, type Pantalla } from "./pantalla";
-import { cambios, habilidad, unir, type Cambio, type Conteo, type Dominio } from "./dominio";
+import { CAMPOS, cambios, habilidad, unir, type Cambio, type Conteo, type Dominio, type Resumen } from "./dominio";
 import { puntosDe } from "./progreso";
-import { idGuiaValido } from "./tutorial";
 
 /** PROVISIONAL: rangos por XP acumulada. Único sitio donde se cambian. */
 export const RANGOS = [
@@ -58,7 +57,7 @@ export const INSIGNIAS: readonly Insignia[] = [
   { id: "nivel-2", nombre: "Fácil completo", descripcion: "Termina el nivel Fácil", cumple: (p) => p.nivelDesbloqueado >= 2 },
 ];
 
-/** Criterio de desbloqueo (SCRUM-166): una partida de nivel 1, práctica o duelo, que despacha todos sus pods (sin Oleadas, donde total es Infinity). */
+/** Criterio de desbloqueo (SCRUM-166): una partida de nivel 1, práctica o duelo, que despacha todos sus pods. */
 export const completoNivel1 = (r: Resultado) => r.nivel === 1 && r.pods >= r.total;
 
 /** Criterio del nivel 3 «Experto»: completar una partida de nivel 2 (con el nivel 2 ya abierto), con las mismas reglas que el nivel 1. */
@@ -108,9 +107,7 @@ export const navesDesbloqueadas = (p: Perfil): number[] => {
 /** La nave que usa el alumno: la que eligió si la tiene abierta; si no, la mejor desbloqueada. */
 export const naveElegida = (p: Perfil) => { const a = navesDesbloqueadas(p); return p.nave && a.includes(p.nave) ? p.nave : Math.max(...a); };
 
-/** Resumen de Oleadas (lo añade main.ts): pods despachados, mejor racha de llamas, récord y diagnósticos premiados (falla encadenada). */
-export interface ResumenOleada { pods: number; racha: number; record: number; nuevo: boolean; diag?: number; /** Conceptos con fallos, de más a menos («Qué repasar»). */ repasar?: string[] }
-export interface Eventos { oleada?: ResumenOleada; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; nivel2?: boolean; nivel3?: boolean }
+export interface Eventos { /** Solo práctica: lo aprendido por concepto, antes de las recompensas. */ resumen?: Resumen; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; nivel2?: boolean; nivel3?: boolean }
 
 export const perfilNuevo = (alias: string): Perfil => ({ alias, xp: 0, partidas: 0, ganadas: 0, pods: 0, limpios: 0, nivelDesbloqueado: 1, insignias: [], tutoriales: [], dominio: {}, records: {}, oleadas: {}, totales: {} });
 
@@ -124,26 +121,11 @@ export function registrarTiempo(perfil: Perfil, nivel: Nivel, pod: number, ms: n
   return { perfil: mejor === undefined || ms < mejor ? { ...perfil, records: { ...perfil.records, [k]: ms } } : perfil, medalla: medallaDe(ms, mejor) };
 }
 
-/** Récord de Oleadas por nivel: guarda los pods de esta partida si superan la marca y dice si es récord. */
-export function registrarOleada(perfil: Perfil, nivel: Nivel, pods: number) {
-  const k = String(nivel), previo = perfil.oleadas[k] ?? 0, nuevo = pods > previo;
-  return { perfil: nuevo ? { ...perfil, oleadas: { ...perfil.oleadas, [k]: pods } } : perfil, record: Math.max(pods, previo), nuevo };
-}
-
 /** Mejor tiempo total por nivel: guarda `ms` si es la primera marca o la mejora; `previo` es la marca anterior (undefined = primera). */
 export function registrarTotal(perfil: Perfil, nivel: Nivel, ms: number) {
   const k = String(nivel), previo = perfil.totales[k];
   return { perfil: previo === undefined || ms < previo ? { ...perfil, totales: { ...perfil.totales, [k]: ms } } : perfil, previo };
 }
-
-/** Marca un mini-tutorial como completado: sin duplicar, y un id vacío no cuenta. No guarda: quien llama usa guardarPerfil. */
-export function marcarTutorial(p: Perfil, id: string): Perfil {
-  if (typeof id !== "string" || !id.trim() || !idGuiaValido(id) || p.tutoriales.includes(id)) return p;
-  return { ...p, tutoriales: [...p.tutoriales, id] };
-}
-/** Tutoriales de menú hechos: `Perfil.tutoriales` también guarda ids de la guía en partida (`mec-*`, `med-*`), que no cuentan. */
-export const tutorialesHechos = (p: Perfil): string[] => p.tutoriales.filter((id) => !id.startsWith("mec-") && !id.startsWith("med-"));
-export const tutorialCompletado = (p: Perfil, id: string): boolean => p.tutoriales.includes(id);
 
 export const rangoDe =(xp: number) => RANGOS.reduce((r, x) => (xp >= x.xp ? x : r), RANGOS[0]);
 
@@ -182,7 +164,7 @@ export function resultadoDe(prev: Pantalla, next: Pantalla): Resultado | null {
   if (!s) return null;
   const c = e.carrera?.[est];
   // gano: la práctica termina con winner "A" del árbitro y no es victoria; ganar porque el rival abandona (+0 XP) tampoco da «Ganador»
-  return { puntos: puntosDe(s, c), pods: s.despachados - (c?.enojados?.length ?? 0), total: prev.oleadas ? Infinity : prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel };
+  return { puntos: puntosDe(s, c), pods: s.despachados - (c?.enojados?.length ?? 0), total: prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel };
 }
 
 // --- Almacenamiento: localStorage dentro de try/catch; si falla, solo memoria de la página ---
@@ -193,7 +175,7 @@ const clave = (alias: string) => `circuitsync.perfil.${alias.trim().toLowerCase(
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
 const limpiarDominio = (d: unknown): Dominio =>
-  Object.fromEntries(Object.entries(d && typeof d === "object" ? d : {}).map(([k, v]) => [k, { aciertos: num((v as Conteo)?.aciertos), fallos: num((v as Conteo)?.fallos) }]));
+  Object.fromEntries(Object.entries(d && typeof d === "object" ? d : {}).map(([k, v]) => [k, Object.fromEntries(CAMPOS.flatMap((c, i) => { const n = num((v as Conteo)?.[c]); return i < 2 || n ? [[c, n]] : []; })) as unknown as Conteo]));
 
 export function cargarPerfil(alias: string, almacen: Almacen | null = disco()): Perfil {
   let raw: string | null | undefined = memoria.get(clave(alias)); // lo último guardado en esta página gana si el disco falló (cuota)
@@ -203,7 +185,7 @@ export function cargarPerfil(alias: string, almacen: Almacen | null = disco()): 
     return {
       alias: alias.trim(), xp: num(o.xp), partidas: num(o.partidas), ganadas: num(o.ganadas), pods: num(o.pods), limpios: num(o.limpios),
       nivelDesbloqueado: o.nivelDesbloqueado === 3 ? 3 : o.nivelDesbloqueado === 2 ? 2 : 1, insignias: Array.isArray(o.insignias) ? o.insignias.filter((x) => typeof x === "string") : [],
-      tutoriales: Array.isArray(o.tutoriales) ? Array.from(new Set(o.tutoriales.filter((x): x is string => typeof x === "string" && x.trim() !== "" && idGuiaValido(x)))) : [],
+      tutoriales: Array.isArray(o.tutoriales) ? Array.from(new Set(o.tutoriales.filter((x): x is string => typeof x === "string" && x.trim() !== ""))) : [],
       dominio: limpiarDominio(o.dominio),
       records: Object.fromEntries(Object.entries(o.records && typeof o.records === "object" ? o.records : {}).filter(([, v]) => num(v) > 0) as [string, number][]),
       oleadas: Object.fromEntries(Object.entries(o.oleadas && typeof o.oleadas === "object" ? o.oleadas : {}).filter(([, v]) => num(v) > 0) as [string, number][]),

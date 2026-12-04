@@ -4,7 +4,7 @@
  * Textos copiados de diseno-taller/prototipo-v3/textos.js (fin, podio, conceptos).
  */
 import type { Carril, End, Familia, Station } from "../../spike/src/protocol";
-import { DIAGNOSTICO, puntosDe } from "./progreso";
+import { puntosDe } from "./progreso";
 import type { Eventos } from "./perfil";
 
 export const TXT = {
@@ -38,9 +38,10 @@ export const TXT = {
 
 /** Nombres cortos de las habilidades (caben enteros en Logros y en la tarjeta de Recompensas). */
 export const HABILIDAD: Record<string, string> = {
-  led: "Frenar corriente LED", luces: "Luces en paralelo", interruptor: "Interruptor en serie", fusible: "Elegir el fusible", perilla: "Resistencia variable",
+  led: "Frenar corriente LED", luces: "Luces en paralelo", interruptor: "Interruptor en serie", fusible: "Elegir el fusible", perilla: "Ajustar la perilla",
   invertido: "Polaridad del LED", abierto: "Circuito abierto", combinar: "Serie y paralelo", divisor: "Divisor de tensión",
   protegido: "Caída de tensión", cadena: "Continuidad abierta", fusible3: "Fusible por tamaño", placa3: "Conectar protoboard", diagnostico: "Hallar la avería",
+  empuje: "Voltaje y multímetro", freno: "Resistencias en serie", reparar: "Reparar la luz", linterna: "Buscar fallas", armar: "Armar en protoboard",
 };
 
 // supuesto: concepto (C1..C12 de textos.js) por circuito, según el mapa zona → concepto del handoff.
@@ -49,7 +50,7 @@ export const CONCEPTO: Record<Familia, string> = {
   cabina: "Frenar la corriente del LED",
   luces: "Luces en paralelo (un camino cada una)",
   interruptor: "El interruptor va en el camino de lo que controla",
-  fusible: "Elegir el fusible", perilla: "Resistencia variable: más Ω, menos corriente",
+  fusible: "Elegir el fusible", perilla: "Ajustar Ω o voltios hasta 10-20 mA",
   invertido: "El LED conduce en un solo sentido (polaridad)",
   abierto: "Un circuito abierto no deja pasar corriente",
   combinar: "La serie suma resistencias, el paralelo las reparte",
@@ -59,18 +60,26 @@ export const CONCEPTO: Record<Familia, string> = {
   fusible3: "Elegir el fusible por tamaño y color",
   placa3: "Conectar en la protoboard solo lo que pide el problema",
   diagnostico: "Medir cada pieza para hallar la averiada",
+  empuje: "Ajustar el voltaje y comprobarlo con el multímetro",
+  freno: "Leer los colores y sumar resistencias en serie",
+  reparar: "La resistencia protege y el interruptor controla",
+  linterna: "Medir voltajes para hallar la pieza dañada",
+  armar: "Armar en la protoboard un camino completo de + a −",
 };
 
 /** «Qué repasar» en una frase conceptual por circuito (la del circuito más fallado). */
 export const FRASE: Record<Familia, string> = {
   led: "Una resistencia mayor frena más la corriente", cabina: "Una resistencia mayor frena más la corriente",
   luces: "En paralelo cada luz tiene su propio camino", interruptor: "El interruptor va en el camino de lo que controla",
-  perilla: "Más resistencia deja pasar menos corriente",
+  perilla: "Más Ω frena la corriente y más voltios la empujan",
   fusible: "El fusible debe aguantar un poco más que el consumo", invertido: "El LED solo conduce en un sentido: cuida la polaridad",
   abierto: "Un circuito abierto no deja pasar corriente", combinar: "La serie suma resistencias y el paralelo las reparte",
   divisor: "El divisor reparte la tensión entre dos resistencias", protegido: "Cada componente en serie se come parte de la tensión",
   cadena: "Mide continuidad para hallar la pieza abierta", fusible3: "Elige el fusible por tamaño y color",
   placa3: "En la protoboard conecta solo lo que pide el problema", diagnostico: "Mide cada pieza antes de marcar la averiada",
+  empuje: "Más voltaje empuja más corriente: compruébalo con el multímetro", freno: "En serie las resistencias se suman: lee sus colores",
+  reparar: "La luz necesita una resistencia que frene la corriente", linterna: "Donde aparece todo el voltaje, ahí está cortado el camino",
+  armar: "La corriente necesita un camino completo de + a −",
 };
 const lista = (n: number[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n.at(-1)}` : String(n[0]));
 
@@ -122,12 +131,13 @@ export interface Fila { puntos: number; puesto: string; alias: string; gana: boo
 /** Filas del podio (ganador primero) y «qué repasar» del jugador `yo`. */
 /** «Qué repasar»: un concepto por línea (fallados primero, luego los que se quedaron sin tiempo), con sus pods. */
 export function lineasRepaso(fallados: { circuito: Familia; pods?: number[] }[], sinTiempo: { circuito: Familia; pod: number }[], max = 3): string {
-  const m = new Map<string, { pods: Set<number>; tarde: boolean }>();
-  for (const x of fallados) { const c = m.get(FRASE[x.circuito]) ?? { pods: new Set<number>(), tarde: false }; x.pods?.forEach((p) => c.pods.add(p)); m.set(FRASE[x.circuito], c); }
-  for (const x of sinTiempo) { const c = m.get(FRASE[x.circuito]); if (c) c.pods.add(x.pod); else m.set(FRASE[x.circuito], { pods: new Set([x.pod]), tarde: true }); }
+  const m = new Map<string, { pods: Set<number>; tarde?: Familia }>();
+  for (const x of fallados) { const c = m.get(FRASE[x.circuito]) ?? { pods: new Set<number>() }; x.pods?.forEach((p) => c.pods.add(p)); m.set(FRASE[x.circuito], c); }
+  for (const x of sinTiempo) { const c = m.get(FRASE[x.circuito]); if (c) c.pods.add(x.pod); else m.set(FRASE[x.circuito], { pods: new Set([x.pod]), tarde: x.circuito }); }
   const l = [...m].map(([frase, c]) => ({ frase, pods: [...c.pods].sort((a, b) => a - b), tarde: c.tarde }));
   if (l.length === 1 && !l[0]!.tarde) return l[0]!.pods.length ? `${l[0]!.frase}: repasa ${l[0]!.pods.length > 1 ? "los pods" : "el pod"} ${lista(l[0]!.pods)}` : l[0]!.frase;
-  const lineas = l.slice(0, max).map((c) => `- ${c.frase}${c.pods.length ? ` (pod ${lista(c.pods)}${c.tarde ? ", sin tiempo" : ""})` : ""}`);
+  // Quedarse sin tiempo no es haber fallado el concepto: se dice qué practicar, sin atribuirle un error.
+  const lineas = l.slice(0, max).map((c) => (c.tarde ? `Sin tiempo (pod ${lista(c.pods)}): practica ${HABILIDAD[c.tarde]}` : `${c.frase}${c.pods.length ? ` (pod ${lista(c.pods)})` : ""}`)).map((t) => (l.length > 1 ? `- ${t}` : t));
   return [...lineas, ...(l.length > max ? [`y ${l.length - max} más`] : [])].join("\n");
 }
 
@@ -161,9 +171,6 @@ const corto = (t: string, n = 72) => (t.length > n ? `${t.slice(0, n - 3)}...` :
 /** Lista de recompensas de la partida en tarjetas (la pantalla las revela de a una). Máximo `max`; las insignias van al final y mandan. */
 export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   const t: Tarjeta[] = [];
-  if (ev.oleada) t.push({ titulo: `Pods reparados: ${ev.oleada.pods}`, detalle: `Mejor racha: ${ev.oleada.racha} sin fallar - ${ev.oleada.nuevo ? "¡nuevo récord!" : `tu récord: ${ev.oleada.record}`}` });
-  if (ev.oleada?.repasar) t.push({ titulo: TXT.repasar, detalle: corto(ev.oleada.repasar.length ? recortar(ev.oleada.repasar).join(", ") : TXT.repasarNada) });
-  if (ev.oleada?.diag) t.push({ titulo: `Diagnósticos: ${ev.oleada.diag}`, detalle: `+${ev.oleada.diag * DIAGNOSTICO} XP` });
   if (ev.naves.length) t.push({ titulo: "Nave nueva", detalle: corto(ev.naves.join(", ")) });
   if (ev.nivel2) t.push({ titulo: "¡Fácil completo!", detalle: "Prueba el nivel Normal en Practicar" });
   if (ev.nivel3) t.push({ titulo: "¡Normal completo!", detalle: "Prueba el nivel Experto en Practicar (colores y fusibles)" });

@@ -7,7 +7,6 @@ import { aplicarPartida, cambiarNivel, cargarPerfil, completoNivel2, etiquetaNiv
 import { montajeOpcion, montajePieza } from "../src/sprites";
 import { textoSala } from "../src/net";
 import { esResistencia, hayLupa, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
-import { bandasLupa } from "../src/lupa";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 
@@ -67,10 +66,6 @@ describe("presentación en la gaveta (ocultarValor)", () => {
       expect(hayLupa(1, c)).toBe(c !== "divisor"); expect(hayLupa(2, c)).toBe(c !== "divisor"); expect(hayLupa(3, c)).toBe(c !== "divisor"); expect(hayLupa(1, c, true)).toBe(false);
     }
     for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) for (const n of [1, 3]) expect(ocultaValor(n, c)).toBe(false);
-  });
-  it("la lupa dice color, cifra, ceros y total", () => {
-    expect(bandasLupa(470).map((b) => b.nombre)).toEqual(["amarillo", "violeta", "marrón", "plata"]);
-    expect(JSON.stringify(bandasLupa(470))).not.toMatch(/470|×/); // solo colores: ni cifras ni valor
   });
   it("sin ocultar se ve el valor; ocultando no hay texto y el dibujo lleva las bandas correctas", () => {
     expect(textoRotulo("470", "led", false)).toBe("470 Ω");

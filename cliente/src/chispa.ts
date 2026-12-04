@@ -2,12 +2,11 @@
  * Chispa: mecánico-robot espacial, mascota y guía del juego. Pixel art generado por código (Graphics, cuadrícula de
  * 16x16 celdas de `k` px), 4 expresiones. Parpadeo, flotación y salto van con temporizadores de tiempo real (setInterval):
  * el reloj de Phaser se congela con la pestaña oculta. Con prefers-reduced-motion queda quieta.
- * La lógica pura (pixeles, expresionGuia, mensajesMenu) no toca el motor y está probada en test/chispa.test.ts.
+ * La lógica pura (pixeles, mensajesMenu) no toca el motor y está probada en test/chispa.test.ts.
  */
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { CONSEJOS } from "./vista";
-import type { EcoTipo } from "./pantalla";
 import { letras, marco } from "./arte";
 
 export type Expresion = "normal" | "feliz" | "preocupada" | "senalando";
@@ -45,30 +44,6 @@ export function pixeles(e: Expresion, parpadeo = false): Rect[] {
   return r;
 }
 
-/** Expresión de la guía del tutorial: final y reparado = feliz; algo quemado = preocupada; «Toca/Pulsa/Arrastra…» = señalando. */
-export function expresionGuia(texto: string, fin: boolean, e?: { quemado: boolean; reparada: boolean }): Expresion {
-  if (fin) return "feliz";
-  if (e?.quemado) return "preocupada";
-  if (e?.reparada) return "feliz";
-  return /^(Toca|Pulsa|Arrastra|Elige|Une)\b/.test(texto) ? "senalando" : "normal";
-}
-
-/**
- * Lo que Chispa dice en partida (bot, 1v1, Oleadas): solo reacciona a lo que decidió el árbitro; nunca da pistas del contenido del pod.
- * `espera` = segundos de enfriamiento del fallo.
- */
-export function reaccion(tipo: EcoTipo, racha: number, espera = 0): Mensaje {
-  switch (tipo) {
-    case "acierto": return { texto: `¡Aciertos seguidos: ${racha} de 3!`, expr: "feliz" };
-    case "listo": return { texto: "¡Bono listo! En tu próximo fallo esperarás la mitad.", expr: "feliz" };
-    case "usado": return { texto: `¡Bono usado! Esperas solo ${espera} s.`, expr: "normal" };
-    case "perdido": return { texto: "Se perdió el bono por la quemada. ¡Sigue!", expr: "preocupada" };
-    case "sabotaje": return { texto: "¡Te sabotearon! Tranquilo, se pasa.", expr: "preocupada" };
-    case "ataque": return { texto: "¡Sabotaje enviado! Buen ritmo.", expr: "feliz" };
-    case "fallo": return { texto: espera ? `¡Ánimo! Enfriando ${espera} s.` : "¡Ánimo, tú puedes!", expr: "preocupada" };
-  }
-}
-
 export interface Mensaje { texto: string; expr: Expresion }
 /** Mensajes que rota Chispa en el menú: el consejo del día y, si hay tutoriales hechos, felicitación (el saludo al novato lo da `bienvenida`, no se repite). */
 export function mensajesMenu(p: { xp: number; partidas: number; tutoriales: string[] }, total: number, dia: number): Mensaje[] {
@@ -76,8 +51,8 @@ export function mensajesMenu(p: { xp: number; partidas: number; tutoriales: stri
   const hechos = p.tutoriales.length;
   const lista: Mensaje[] = [];
   lista.push(consejo);
-  if (hechos >= total) lista.push({ texto: "¡Completaste todos los tutoriales! Eres mecánico de primera.", expr: "feliz" });
-  else if (hechos > 0) lista.push({ texto: `¡Bien! Ya llevas ${hechos} de ${total} tutoriales.`, expr: "feliz" });
+  if (hechos >= total) lista.push({ texto: "¡Completaste la Ruta Protoboard! Ya puedes armarlo de verdad.", expr: "feliz" });
+  else if (hechos > 0) lista.push({ texto: `¡Bien! Ya llevas ${hechos} de ${total} lecciones.`, expr: "feliz" });
   return lista;
 }
 

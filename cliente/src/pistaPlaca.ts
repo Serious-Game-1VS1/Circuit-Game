@@ -47,7 +47,7 @@ function atajo(g: Grafo, mas: string, menos: string): boolean {
 }
 type Grafo = { raiz: (n: string) => string; piezas: { p: Puesta; a: string; b: string }[] };
 /** Une las tiras que juntan los cables. Cada pieza queda como un tramo entre los dos grupos de sus patas. */
-function grafo(m: Montaje3): Grafo {
+export function grafo(m: Montaje3): Grafo {
   const padre = new Map<string, string>();
   const raiz = (n: string): string => { const q = padre.get(n); if (!q || q === n) return n; const r = raiz(q); padre.set(n, r); return r; };
   for (const [x, y] of m.cables) { const a = raiz(nodoDe(x)), b = raiz(nodoDe(y)); if (a !== b) padre.set(a, b); }

@@ -3,8 +3,11 @@ import { PRESUPUESTO_MEDIDAS } from "../engine/diagnostico.js";
 import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
+import { generarProto } from "../engine/proto.js";
+import { medirLinterna, visto } from "../engine/ejercicios.js";
+import { generarEjercicios } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
-import {
+import { type ModoMedir,
   LIMPIOS_POR_PODER, PROTOCOL_VERSION, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
 } from "../protocol.js";
 import { BURN_BLOCK_MS, csvField, PenaltyTracker, QUEMADAS_OLEADAS } from "./penalties.js";
@@ -100,6 +103,12 @@ export interface ArbiterOptions {
   pintable?: boolean;
   /** >0: tras un fin (no por abandono) la sala acepta revancha esta ventana (ms); ambos aceptan = nueva partida en la misma sala. 0 = apagada (por defecto). */
   revanchaMs?: number;
+  /** La mitad de las zonas «perilla» sorteadas pasan a la perilla de voltaje (`conFuente`). Apagado por defecto; los `pods` propios no se tocan. */
+  fuente?: boolean;
+  /** Solo protoboard (proto.ts): los 5 pods son montajes reales, sin poderes ni sabotajes. Los `pods` propios no se tocan. */
+  proto?: boolean;
+  /** La partida del juego (sorteoEjercicios.ts): fuente, resistencias, reparar y armar; sin poderes ni sabotajes. */
+  ejercicios?: boolean;
 }
 
 interface Seat {
@@ -166,11 +175,14 @@ function detalleCanTest(reason: "sin-cambios" | "enfriamiento" | "quemada", wait
   return "No cambiaste nada desde la última prueba: cambia la pieza antes de volver a probar.";
 }
 
+const modoValido = (z: ZonaPod, modo: unknown): modo is ModoMedir =>
+  modo === "continuidad" || modo === "tension" || (z.circuito === "placa3" && (modo === "corriente" || modo === "ohmios"));
+
 /** Causa concreta de «medida no válida»; se llama solo cuando la validación de `measure` ya falló. */
 function detalleMedidaInvalida(z: ZonaPod | undefined, pieza: unknown, modo: unknown, punto: unknown): string {
   if (!z) return "Esa zona no existe en este pod.";
   if (typeof pieza !== "string") return "Falta indicar la pieza.";
-  if (modo !== "continuidad" && modo !== "tension") return "El modo debe ser continuidad o tensión.";
+  if (!modoValido(z, modo)) return "El modo debe ser continuidad o tensión.";
   if (typeof punto !== "string") return "Falta indicar el punto de medida.";
   if (pieza === "ninguna") {
     if (modo !== "continuidad") return "«ninguna» solo vale al medir continuidad; para medir tensión pon una pieza.";
@@ -224,6 +236,9 @@ export class Arbiter {
   readonly practica: boolean;
   readonly oleadas: boolean;
   private readonly pintable: boolean;
+  private readonly fuente: boolean;
+  private readonly proto: boolean;
+  private readonly ejercicios: boolean;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
   private escudo = false;
@@ -248,8 +263,11 @@ export class Arbiter {
     this.oleadas = this.practica && (opts.oleadas ?? false);
     this.diagnostico = opts.diagnostico ?? diagnosticoPorDefecto();
     this.pintable = opts.pintable ?? false;
+    this.fuente = opts.fuente ?? false;
+    this.proto = opts.proto ?? false;
+    this.ejercicios = opts.ejercicios ?? false;
     this.sinCadena = opts.sinCadena ?? false;
-    this.mejorasDuelo = !this.practica && (opts.mejorasDuelo ?? false);
+    this.mejorasDuelo = !this.practica && !this.proto && !this.ejercicios && (opts.mejorasDuelo ?? false);
     this.revanchaMs = this.practica ? 0 : Math.max(0, opts.revanchaMs ?? 0);
     this.sabLimpios = this.mejorasDuelo ? SABOTAJE_LIMPIOS_DUELO : SABOTAJE_LIMPIOS;
     this.sortear(this.semillaFija ?? Math.floor(Math.random() * 2 ** 32));
@@ -260,8 +278,18 @@ export class Arbiter {
     this.semilla = semilla;
     this.sabAzar = mulberry32((semilla ^ 0x5ab07a6e) >>> 0);
     this.mejAzar = mulberry32((semilla ^ 0x3e7a0a5d) >>> 0);
-    this.pods = this.oleadas ? [] : this.podsFijos ?? generar(semilla, this.nivel, this.demo, this.diagnostico);
-    this.podsB = this.oleadas || this.podsFijos || this.demo || this.practica ? this.pods : podsRival(this.pods, semilla, this.nivel);
+    if (this.ejercicios && !this.podsFijos && !this.oleadas) {
+      this.pods = generarEjercicios(semilla, this.nivel);
+      this.podsB = this.practica ? this.pods : generarEjercicios(semilla, this.nivel, true);
+      return;
+    }
+    if (this.proto && !this.podsFijos && !this.oleadas) {
+      this.pods = generarProto(semilla, this.nivel);
+      this.podsB = this.practica ? this.pods : generarProto(semilla, this.nivel, true);
+      return;
+    }
+    this.pods = this.oleadas ? [] : this.podsFijos ?? generar(semilla, this.nivel, this.demo, this.diagnostico, undefined, this.fuente);
+    this.podsB = this.oleadas || this.podsFijos || this.demo || this.practica ? this.pods : podsRival(this.pods, semilla, this.nivel, this.fuente);
     if (this.sinCadena && !this.podsFijos) { // el rival se sortea antes: también puede traerla
       const igual = this.podsB === this.pods;
       this.pods = this.pods.map((p) => sinCadena(p, semilla));
@@ -286,7 +314,7 @@ export class Arbiter {
   /** Límite del pod actual del asiento (ms): el general más PLACA_EXTRA por cada zona de placa; 0 = sin cuenta atrás. */
   private limitePod(s: Seat): number {
     const pod = (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
-    const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3").length : 0;
+    const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3" || z.ej).length : 0;
     return Math.round(this.podLimitMs * (1 + PLACA_EXTRA * placas));
   }
   private podAt(s: Seat, i: number): Pod {
@@ -294,7 +322,7 @@ export class Arbiter {
     return (pods[i] ??= this.oleada(i + 1));
   }
   private oleada(numero: number): Pod {
-    const p = generarOleada(this.semilla, nivelDePod(this.nivel, 0), numero, this.diagnostico);
+    const p = generarOleada(this.semilla, nivelDePod(this.nivel, 0), numero, this.diagnostico, this.fuente);
     return this.sinCadena ? sinCadena(p, this.semilla) : p;
   }
 
@@ -302,7 +330,7 @@ export class Arbiter {
   private zonaDe(s: Seat, pod: Pod, zona: unknown): ZonaPod | undefined {
     const z = pod.encadenada?.zona === zona && s.revelada ? pod.encadenada : pod.zonas.find((x) => x.zona === zona);
     // la resistencia pintable se añade aquí (no en el sorteo): los pods generados y sus huellas no cambian
-    return this.pintable && z?.circuito === "placa3" && PLANTILLAS_N3.includes(z.plantilla as Plantilla) ? { ...z, opciones: [...z.opciones, PINTABLE] } : z;
+    return this.pintable && z?.circuito === "placa3" && !z.ajustable && !z.opciones.includes(PINTABLE) && PLANTILLAS_N3.includes(z.plantilla as Plantilla) ? { ...z, opciones: [...z.opciones, PINTABLE] } : z;
   }
 
   /** Mensaje de un participante. Los datos de la red no son de confianza: se validan aquí. */
@@ -558,6 +586,8 @@ export class Arbiter {
     } else {
       waitMs = s.penalties.registerFailure(z.zona, pieces);
     }
+    // Linterna: tras un cambio errado queda al menos una medida.
+    if (v !== "correcto" && z.ej?.tipo === "linterna") s.medidas.set(z.zona, Math.min(s.medidas.get(z.zona) ?? 0, PRESUPUESTO_MEDIDAS - 1));
     s.intentoPod.push(s.despachados + 1);
     s.intentoZona.push(z);
     if (v !== "correcto") { s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0; } // ciclo de poderes: este pod no contará, pero no borra los limpios acumulados
@@ -577,10 +607,11 @@ export class Arbiter {
     if (this.phase !== "jugando") return reject("la partida no está en juego", DETALLE_FUERA_DE_JUEGO);
     const z = this.zonaDe(s, this.podAt(s, s.despachados), m.zone);
     const { pieza, modo, punto } = m;
+    if (z?.ej) return this.medirEjercicio(s, z, modo, punto, seq, t0, reject);
     // «ninguna» (hueco vacío) vale al medir continuidad en cualquier familia con gaveta; luces, interruptor y placa3 miden con su montaje puesto.
     // Diagnóstico: no hay pieza que poner; se mide el circuito tal cual con «ninguna», en los dos modos.
     const vacia = pieza === "ninguna" && z !== undefined && (esDiag(z) || (modo === "continuidad" && !SIN_HUECO.includes(z.circuito)));
-    if (!z || typeof pieza !== "string" || !(vacia || piezaValida(z, pieza)) || (modo !== "continuidad" && modo !== "tension") || typeof punto !== "string") {
+    if (!z || typeof pieza !== "string" || !(vacia || piezaValida(z, pieza)) || !modoValido(z, modo) || typeof punto !== "string") {
       return reject("medida no válida", detalleMedidaInvalida(z, pieza, modo, punto));
     }
     // Con la pieza puesta la continuidad no da lectura: rechazo sin coste, sin contar para la escala y sin información (solo depende de lo que mandó el cliente).
@@ -596,6 +627,19 @@ export class Arbiter {
     s.medirLibre = ahora + medirMs;
     s.medidas.set(z.zona, n + 1);
     this.send(s.peer!, { t: "medida", seq, t0, zona: z.zona, modo, punto, medirMs, ...(this.escalaMedir && { proxMs: this.proxMedir(s, z.zona) }), ...(diag && { restantes: PRESUPUESTO_MEDIDAS - n - 1 }), ...lectura });
+  }
+
+  /** Multímetro de los ejercicios: solo la linterna guarda un secreto que medir; el resto se calcula en el cliente. */
+  private medirEjercicio(s: Seat, z: ZonaPod, modo: unknown, punto: unknown, seq: number, t0: number, reject: (reason: string, detalle: string) => void): void {
+    const voltios = z.ej?.tipo === "linterna" && modo === "tension" && typeof punto === "string" ? medirLinterna(z.ej, punto) : null;
+    if (voltios === null) return reject("medida no válida", "Ese punto de medida no existe en esta zona.");
+    const n = s.medidas.get(z.zona) ?? 0;
+    if (n >= PRESUPUESTO_MEDIDAS) return reject("sin medidas", "Ya no quedan medidas: decide qué pieza cambiar.");
+    const ahora = this.now(), medirMs = this.baseMedir(s);
+    if (ahora < s.medirLibre - MEDIR_TOLERANCIA_MS) return reject("el multímetro sigue midiendo", `El multímetro sigue midiendo: espera ${Math.max(1, Math.ceil((s.medirLibre - ahora) / 1000))} s.`);
+    s.medirLibre = ahora + medirMs;
+    s.medidas.set(z.zona, n + 1);
+    this.send(s.peer!, { t: "medida", seq, t0, zona: z.zona, modo: "tension", punto: punto as string, medirMs, voltios, restantes: PRESUPUESTO_MEDIDAS - n - 1 });
   }
 
   /** "Despachar": el pod cuenta solo si todas sus zonas están reparadas (RF-03). */
@@ -620,7 +664,7 @@ export class Arbiter {
     if (limpio) s.limpios = Math.min(this.sabLimpios, s.limpios + 1);
     // Ciclo de poderes (mejorasDuelo): al completar el cupo de limpios hay premio (poder + desventaja al rival) y el contador vuelve a 0, haya o no desventaja.
     const cupo = limpio && s.limpios >= this.sabLimpios && (this.oleadas || s.despachados < this.pods.length);
-    const enviado = cupo ? this.sabotear(s) : undefined;
+    const enviado = cupo && !this.proto && !this.ejercicios ? this.sabotear(s) : undefined;
     if (enviado || (cupo && this.mejorasDuelo)) s.limpios = 0;
     if (s.peer) this.send(s.peer, { t: "despachado", seq, t0, despachados: s.despachados, pod: this.podView(s), ...(this.podLimitMs && { podLimiteMs: this.limitePod(s) }), ...(!this.practica && { limpios: s.limpios }), ...(enviado && { enviado }), ...(enojado && { enojado }) });
     if (this.mejorasDuelo) this.ofrecerMejora(s, cupo);
@@ -719,11 +763,12 @@ export class Arbiter {
       numero: s.despachados + 1,
       nivel: nivelDePod(this.nivel, this.oleadas ? 0 : Math.min(s.despachados, this.pods.length - 1)),
       zonas: pod.zonas.map((z) => {
-        const { zona, nombre, circuito, volts, opciones, r1, cadena, consumo, arranque, plantilla, enunciado, averia, rama } = this.zonaDe(s, pod, z.zona)!;
+        const { zona, nombre, circuito, volts, opciones, r1, cadena, consumo, arranque, plantilla, enunciado, averia, rama, led, inicial, ajustable, esquema, ej } = this.zonaDe(s, pod, z.zona)!;
         const reparada = s.repaired.has(zona);
         // Diagnóstico: síntoma, medidas que quedan y, solo ya reparada (la marcó bien), qué avería tenía; `muerta` y `real` nunca viajan.
         const diag = esDiag({ circuito }) && { enunciado, ...(rama && { rama }), medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)), ...(reparada && { averia }) };
-        return { zona, nombre, circuito: circuito as Circuito, volts, opciones: [...opciones], reparada, ...(plantilla && { enunciado: ENUNCIADOS[plantilla as Plantilla] }), ...(r1 && { fija: `R1 ${r1} Ω` }), ...(consumo && { fija: `${arranque ? "Motor" : "Consumo"} ${String(consumo).replace(".", ",")} A` }), ...(cadena && { cadena: [...cadena] }), ...diag };
+        const ejercicio = ej && { reto: visto(ej), ...(ej.tipo === "linterna" && { medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)) }) };
+        return { zona, nombre, circuito: circuito as Circuito, volts, opciones: [...opciones], reparada, ...ejercicio, ...(led && { led }), ...(inicial && { inicial }), ...(ajustable && { ajustable }), ...(esquema && { esquema }), ...(plantilla && { enunciado: ENUNCIADOS[plantilla as Plantilla] }), ...(r1 && { fija: `R1 ${r1} Ω` }), ...(consumo && { fija: `${arranque ? "Motor" : "Consumo"} ${String(consumo).replace(".", ",")} A` }), ...(cadena && { cadena: [...cadena] }), ...diag };
       }),
     };
   }

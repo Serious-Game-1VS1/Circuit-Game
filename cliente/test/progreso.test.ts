@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Carril } from "../../spike/src/protocol";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { casillas, MAX_LLAMAS, PUNTOS, puntosDe, puntosPod, rachaLlamas, textoGlobo, textoObjetivo, textoPod, tiempoPod } from "../src/progreso";
+import { casillas, MAX_LLAMAS, PUNTOS, puntosDe, puntosPod, rachaLlamas, textoPod, tiempoPod } from "../src/progreso";
 import { podio } from "../src/podio";
 
 const carril = (llamas: number): Carril => ({ pod: 1, llamas, podMs: [], repasar: [] });
@@ -43,14 +43,6 @@ describe("progreso del Taller", () => {
   it("casillas n/5", () => {
     expect(casillas(2, 5)).toEqual([true, true, false, false, false]);
     expect(casillas(0, 5).some(Boolean)).toBe(false);
-  });
-  it("el globo muestra solo el reto, sin rótulo de zona ni contador", () => {
-    const p = pod(true, false, false);
-    expect(textoGlobo(p.zonas[1]!, p)).toBe("Enciende el LED sin quemarlo");
-  });
-  it("objetivo con las zonas que faltan", () => {
-    expect(textoObjetivo(pantalla(true, false, false))).toBe("Objetivo: repara 2 zonas");
-    expect(textoObjetivo(pantalla(true, true))).toBe("Objetivo: despacha el pod");
   });
 });
 

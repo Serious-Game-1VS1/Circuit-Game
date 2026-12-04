@@ -7,7 +7,8 @@
 import type { Circuito, PodView, ServerMsg } from "../../spike/src/protocol";
 import { CONCEPTO } from "./podio";
 
-export interface Conteo { aciertos: number; fallos: number }
+export interface Conteo { aciertos: number; fallos: number; /** Pistas pedidas. */ pistas?: number }
+export const CAMPOS = ["aciertos", "fallos", "pistas"] as const;
 /** Por clave de concepto (el primer circuito que lo usa: led y cabina comparten concepto). */
 export type Dominio = Record<string, Conteo>;
 
@@ -32,14 +33,18 @@ export const estrellasTxt = (n: number) => "★".repeat(n) + "☆".repeat(3 - n)
 /** Medir otra pieza que tampoco va, habiendo medido ya una mala en la zona: cuenta como fallo para las estrellas. */
 export const anotarTanteo = (d: Dominio, c: Circuito): Dominio => sumar(d, c, 0, 1);
 
-const sumar = (d: Dominio, c: Circuito, aciertos: number, fallos: number): Dominio => {
-  const k = claveDe(c), o = d[k] ?? { aciertos: 0, fallos: 0 };
-  return { ...d, [k]: { aciertos: o.aciertos + aciertos, fallos: o.fallos + fallos } };
+const mas = (a: Conteo | undefined, b: Partial<Conteo>): Conteo => {
+  const r: Conteo = { aciertos: 0, fallos: 0, ...a };
+  for (const k of CAMPOS) if (b[k]) r[k] = (r[k] ?? 0) + b[k]!;
+  return r;
 };
+const anotar = (d: Dominio, c: Circuito, b: Partial<Conteo>): Dominio => { const k = claveDe(c); return { ...d, [k]: mas(d[k], b) }; };
+const sumar = (d: Dominio, c: Circuito, aciertos: number, fallos: number): Dominio => anotar(d, c, { aciertos, fallos });
+export const anotarPista = (d: Dominio, c: Circuito): Dominio => anotar(d, c, { pistas: 1 });
 
 /** Suma dos tablas (lo contado en la partida al perfil). */
 export const unir = (a: Dominio, b: Dominio): Dominio =>
-  Object.keys(b).reduce((r, k) => ({ ...r, [k]: { aciertos: (r[k]?.aciertos ?? 0) + b[k]!.aciertos, fallos: (r[k]?.fallos ?? 0) + b[k]!.fallos } }), a);
+  Object.keys(b).reduce<Dominio>((r, k) => ({ ...r, [k]: mas(r[k], b[k]!) }), a);
 
 /** Cuenta de la partida en curso: `pod` es el que el jugador tenía en pantalla antes de este mensaje. Un «start» de partida nueva reinicia. */
 export function registrar(d: Dominio, m: ServerMsg, pod?: PodView): Dominio {
@@ -64,7 +69,30 @@ export interface Cambio { clave: string; nombre: string; estrellas: number; ante
 
 /** Conceptos con intentos nuevos y ya puntuados, con sus estrellas de antes y de ahora. */
 export const cambios = (antes: Dominio, despues: Dominio): Cambio[] =>
-  Object.keys(despues).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(despues[k]) && habilidad(despues[k]).puntuada)
+  Object.keys(despues).filter((k) => (antes[k]?.aciertos !== despues[k]!.aciertos || antes[k]?.fallos !== despues[k]!.fallos) && habilidad(despues[k]).puntuada) // las pistas no mueven estrellas
     .map((k) => ({ clave: k, nombre: nombreDe(k), estrellas: habilidad(despues[k]).estrellas, antes: habilidad(antes[k]).estrellas }));
 
 export const flecha = (c: Cambio) => (c.estrellas > c.antes ? " ↑" : c.estrellas < c.antes ? " ↓" : "");
+
+export type Estado = "repasar" | "casi" | "logrado";
+export interface FilaResumen { nombre: string; estado: Estado; detalle: string }
+export interface Resumen { filas: FilaResumen[] }
+
+const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const ORDEN: Estado[] = ["repasar", "casi", "logrado"];
+
+/**
+ * Lo que dejó una práctica, por concepto y sin mirar el tiempo que tardó. Logrado: reparado sin fallos ni pistas. Repasar: nunca reparado,
+ * más fallos que aciertos o un pod perdido por tiempo (`sinTiempo`). Lo demás, casi. PROVISIONAL: umbrales a calibrar con el docente.
+ */
+export function resumen(d: Dominio, sinTiempo: Circuito[] = []): Resumen {
+  const tarde = new Set(sinTiempo.map(claveDe));
+  const filas = [...new Set([...Object.keys(d), ...tarde])].flatMap((k): FilaResumen[] => {
+    const { aciertos: a = 0, fallos: f = 0, pistas: p = 0 } = d[k] ?? {};
+    if (!a && !f && !p && !tarde.has(k)) return [];
+    const estado: Estado = !a || f > a || tarde.has(k) ? "repasar" : f || p ? "casi" : "logrado";
+    const detalle = [cuenta(a, "reparada", "reparadas"), cuenta(f, "fallo", "fallos"), ...(p ? [cuenta(p, "pista", "pistas")] : []), ...(tarde.has(k) ? ["sin tiempo"] : [])].join(", ");
+    return [{ nombre: nombreDe(k), estado, detalle }];
+  }).sort((x, y) => ORDEN.indexOf(x.estado) - ORDEN.indexOf(y.estado));
+  return { filas };
+}

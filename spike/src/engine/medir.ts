@@ -4,15 +4,16 @@
  * veredicto, la corriente ni cuál opción es la correcta. Medir no es «Probar»: no penaliza.
  */
 import { MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
-import { DIVISOR_V, calefactor, montar, type Montaje, type ZonaCircuito } from "./pods.js";
+import { DIVISOR_V, PASOS_PERILLA, calefactor, montar, type Montaje, type ZonaCircuito } from "./pods.js";
 import type { Dial, ModoMedir, Tramo } from "../protocol.js";
-import { medirPlaca3 } from "./placa3.js";
+import { medirPlaca3, type LecturaPlaca } from "./placa3.js";
 
 /**
  * `voltios`/`ohmios` son aditivos: lo que mostraría el aparato (V entre los bornes, Ω de una resistencia); nunca el veredicto.
  * `dial` = zona del dial (poco / correcto / demasiado) de la pieza puesta en el circuito; solo en tensión, y ausente si la lectura no la distingue.
  */
-export type Lectura = { pasa: boolean; ohmios?: number; dial?: Dial } | { tension: Tramo; fraccion: number; voltios: number; dial?: Dial };
+export type Lectura = { pasa: boolean; ohmios?: number; dial?: Dial } | { tension: Tramo; fraccion: number; voltios: number; dial?: Dial }
+  | Extract<LecturaPlaca, { amperios: number } | { ohmios: number | null } | { aviso: string }>;
 
 /**
  * ÚNICA regla del color del multímetro (verde = correcto, ámbar = poco, rojo = demasiado), solo en TENSIÓN (la continuidad se mide con la pieza fuera y no la lleva) y en cualquier
@@ -60,6 +61,7 @@ function sinPieza(z: ZonaCircuito): Montaje {
     case "invertido": return montar(z, "inversa");
     case "abierto": return montar(z, "dejar");
     case "combinar": return abre(montar(z, "una"));
+    case "perilla": return z.led ? abre(montar(z, String(PASOS_PERILLA))) : montar(z, "1000000000");
     case "fusible":
     case "fusible3": return abre(montar(z, "0", calefactor(z).normal));
     default: return montar(z, "1000000000"); // led, cabina, protegido, divisor: resistencia abierta (1e9 Ω)
@@ -82,6 +84,7 @@ function piezaSuelta(z: ZonaCircuito, pieza: string): Lectura | undefined {
  */
 export function medir(z: ZonaCircuito, pieza: string, modo: ModoMedir, punto: string): Lectura | null {
   if (z.circuito === "placa3") return medirPlaca3(z, pieza, modo, punto); // entre dos agujeros de la placa
+  if (modo !== "continuidad" && modo !== "tension") return null; // corriente y ohmios: solo en la protoboard
   const cadena = z.circuito === "cadena" || z.circuito === "diagnostico", hueco = modo === "continuidad" && !SIN_HUECO.includes(z.circuito) && !cadena;
   if (hueco && punto === "pieza" && pieza !== "ninguna") { const l = piezaSuelta(z, pieza); if (l) return l; }
   // supuesto: el Reactor se mide con el calefactor en consumo normal: el fusible de 0,5 A ya cortó (lee «toda») y el de 1 A o 3 A no, así que se distinguen.

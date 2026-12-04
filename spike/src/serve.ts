@@ -4,7 +4,7 @@ import { borrarVivo } from "./docente/almacen.js";
 import { iniciarEnvio } from "./docente/enviar.js";
 import { iniciarRetencion } from "./docente/retencion.js";
 import { docente, vigilar } from "./vigilar.js";
-import type { Demo, Perfil } from "./engine/generador.js";
+import type { Perfil } from "./engine/generador.js";
 import { hostRoom, createRoom, pausaReapertura } from "./transport/room.js";
 import { LocalTransport, startLocalRelay } from "./transport/local.js";
 import { PhotonTransport } from "./transport/photon.js";
@@ -18,11 +18,9 @@ import type { Transport } from "./transport/transport.js";
  *
  * En Photon mantiene una sala libre POR NIVEL (1, 2, mixto y 3; MAX_SALAS las limita en total, la del nivel por defecto se abre primero).
  * Opciones (también por variable de entorno): --nivel 1|2|3|mixto (NIVEL, por defecto mixto; en el relé local es el nivel de la sala y en Photon
- * solo el nivel que se abre primero, pues se ofrecen todos los niveles. mixto: pods 1-3 de nivel 1 (LED, LED, Cabina) y
- * pods 4-5 de nivel 2 con cables, interruptor, fusible, LED invertido o circuito abierto, para la demo de 5 min) y --semilla N (SEMILLA,
+ * solo el nivel que se abre primero, pues se ofrecen todos los niveles. Los 5 pods son ejercicios, ver engine/sorteoEjercicios.ts)
+ * y --semilla N (SEMILLA,
  * entero 0..2^32-1, por defecto aleatoria). Ej.: npm run serve -- --nivel 2 --semilla 42.
- * --demo (o DEMO=1): modo demo de cableado (Cabina y Turbina: arrastrar piezas a la placa y unirlas con cables).
- * --demo radar (o DEMO=radar): el demo anterior (5 pods solo con Radar: LED + resistencia).
  * --limite-min N (o LIMITE_MIN=N): duración de la partida en minutos, de 1 a 30 (por defecto 12, el reglamento). Solo para
  * demos: `npm run serve:demo5` la deja en 5. No cambia nada más (reloj del cliente y desempate siguen al árbitro).
  * Para el panel docente (spike/DOCENTE-CONTRATO.md) también escribe, en DOCENTE_DATA, el JSON de cada partida y el
@@ -45,13 +43,9 @@ const limiteTxt = opcion("--limite-min", "LIMITE_MIN");
 const limiteMin = limiteTxt === undefined ? undefined : Number(limiteTxt);
 if (limiteMin !== undefined && !(/^\d+$/.test(limiteTxt!) && limiteMin >= 1 && limiteMin <= 30)) throw new Error(`--limite-min debe ser un número de 1 a 30 (llegó "${limiteTxt}")`);
 const limitMs = limiteMin === undefined ? undefined : limiteMin * 60_000;
-// --demo (o DEMO=1) = demo de cableado; --demo radar (o DEMO=radar) = el demo anterior, solo Radar.
-const demoTxt = process.argv.includes("--demo") ? (opcion("--demo", "DEMO") === "radar" ? "radar" : "1") : process.env.DEMO;
-const demo: Demo = demoTxt === "radar" ? "radar" : demoTxt === "1" ? "cableado" : false;
 // Cada sala Photon usa 3 CCU (árbitro + 2 jugadores); el plan gratuito admite 20 CCU.
 const MAX_SALAS = Number(process.env.MAX_SALAS) || 6;
-// Poderes en duelo (ciclo de LIMPIOS_POR_PODER pods limpios): ENCENDIDOS por defecto; CIRCUITSYNC_MEJORAS_DUELO=0 los apaga. La revancha sigue apagada por defecto.
-const mejorasDuelo = process.env.CIRCUITSYNC_MEJORAS_DUELO !== "0";
+// La revancha sigue apagada por defecto.
 const revanchaTxt = process.env.CIRCUITSYNC_REVANCHA_S?.trim();
 const revanchaS = revanchaTxt ? Number(revanchaTxt) : 0;
 if (revanchaTxt && !(/^\d+$/.test(revanchaTxt) && (revanchaS === 0 || (revanchaS >= 10 && revanchaS <= 300)))) throw new Error(`CIRCUITSYNC_REVANCHA_S debe ser 0 o de 10 a 300 segundos (llegó "${revanchaTxt}")`);
@@ -77,14 +71,14 @@ async function abrir(t: Transport, alTerminar: () => void, codigo?: string, alCa
     throw e;
   }
   let parar = () => {};
-  const room = hostRoom(t, { nivel: nivelSala, semilla, demo, limitMs, medirMs: MEDIR_COMPETITIVO_MS, mejorasDuelo, revanchaMs }, () => {
+  const room = hostRoom(t, { nivel: nivelSala, semilla, limitMs, medirMs: MEDIR_COMPETITIVO_MS, revanchaMs, ejercicios: true }, () => {
     parar();
     console.error(`[${code}] se perdió la conexión del árbitro: sala cerrada`);
     docente("borrar el vivo", () => borrarVivo(code));
     alCaer?.();
   });
   parar = vigilar(code, room.arbiter, () => { room.stop(); void t.close().then(alTerminar); });
-  console.log(`[${code}] nivel: ${room.arbiter.nivel}${demo === "radar" ? " · MODO DEMO (solo Radar)" : demo ? " · MODO DEMO (cableado: Cabina y Turbina)" : ""}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`}${mejorasDuelo ? " · mejoras en duelo" : ""}${revanchaMs ? ` · revancha ${revanchaS} s` : ""}`);
+  console.log(`[${code}] nivel: ${room.arbiter.nivel}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`} · protoboard${revanchaMs ? ` · revancha ${revanchaS} s` : ""}`);
   return { code, arbiter: room.arbiter };
 }
 

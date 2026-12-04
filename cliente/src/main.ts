@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Ruta } from "./labEscena";
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { crearTransporte, Net, textoCompartir, type Config } from "./net";
@@ -10,11 +11,9 @@ import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
 import { inicial } from "./pantalla";
-import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, naveElegida, registrarOleada, registrarTotal, resultadoDe } from "./perfil";
+import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, naveElegida, registrarTotal, resultadoDe } from "./perfil";
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
-import { MEJORAS } from "./mejoras";
-import { repasar } from "./dominio";
-import { CONCEPTO } from "./podio";
+import { resumen } from "./dominio";
 import { menu } from "./inicio";
 import { Intro } from "./intro";
 import { MAX_LLAMAS } from "./progreso";
@@ -50,6 +49,7 @@ abstract class Base extends Phaser.Scene {
   abstract pintar(p: Pantalla): void;
 }
 
+let rutaAbierta = false;
 class Entrar extends Base {
   private ui?: ReturnType<typeof menu>;
   constructor() { super("Entrar"); }
@@ -57,8 +57,10 @@ class Entrar extends Base {
   create() {
     this.ui = menu(this, net);
     this.pintar(net.estado);
+    const ruta = DEPURAR && new URLSearchParams(location.search).get("ruta");
+    if (ruta && !rutaAbierta) { rutaAbierta = true; return void this.scene.start("Ruta", { vista: "practica", i: Number(ruta) - 1 }); } // atajo de desarrollo
     const g = tomarPendiente(); // práctica recién terminada
-    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel, false, g.otra!.oleadas))); } // «OTRA VEZ»: misma práctica y nivel, semilla nueva
+    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel))); } // «OTRA VEZ»: misma práctica y nivel, semilla nueva
   }
   pintar(p: Pantalla) { this.ui?.pintar(p); }
 }
@@ -105,11 +107,11 @@ class Sala extends Base {
     this.fondoListo = marco(this, W / 2, 520, "boton_primario", W - 32, 52);
     this.listo = boton(this, W / 2, 520, "Listo", W - 32, "rgba(0,0,0,0)", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive(); this.pintarListo(false); });
     this.pintarListo(true);
-    letras(this, W / 2, 436, "Repara sin fallar: ganas un poder\ny tu rival recibe una traba.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign();
+    letras(this, W / 2, 436, "Los dos reciben los mismos retos\ncon valores distintos. Gana quien termine.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign();
     this.version = this.add.text(W / 2, 550, "", { fontFamily: FUENTE_UI, fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
     marco(this, W / 2, 594, "boton_secundario", W - 32, 52);
     boton(this, W / 2, 594, "Salir", W - 32, "rgba(0,0,0,0)", () => void net.salir());
-    // Precarga el arte del Taller (~244 PNG): «Listo» espera a que termine, así la cuenta 3-2-1 (y el reloj) no
+    // Precarga el arte del Taller: «Listo» espera a que termine, así la cuenta 3-2-1 (y el reloj) no
     // arranca con este equipo aún cargando ni deja la pantalla en negro tras la cuenta.
     cargarArte(this, 470);
     this.load.once("complete", () => this.pintar(net.estado));
@@ -172,7 +174,7 @@ const game = new Phaser.Game({
   parent: document.body,
   dom: { createContainer: true },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
-  scene: [Intro, Entrar, Sala, Cuenta, new Taller(net), new Carrera(net), new Podio(net), Fin],
+  scene: [Intro, Entrar, Sala, Cuenta, new Taller(net), new Carrera(net), new Podio(net), Fin, Ruta],
 });
 if (DEPURAR) Object.assign(window, { game }); // solo en desarrollo: capturas e inspección
 
@@ -181,20 +183,19 @@ ponerMusica(anterior); // arranca sola cuando el audio se desbloquea con el prim
 net.onCambio = (p) => {
   for (const e of eventosDe(anterior, p)) sonar(e);
   ponerMusica(p);
-  const r = net.tutorial ? null : resultadoDe(anterior, p); // el tutorial no da XP
+  const r = resultadoDe(anterior, p);
   if (r) {
     const previo = cargarPerfil((p.alias ?? anterior.alias ?? "").trim() || "Aprendiz");
     const firma = anterior.practica ? undefined : firmaEnd(p.end!, net.codigo);
     if (!firma || previo.ultimoEnd !== firma) { // el árbitro reenvía el End al reentrar con el mismo código y alias
-      const aplicado = aplicarPartida(previo, { ...r, puntos: r.puntos + net.extra, dominio: net.dominio }, firma);
-      const oleada = anterior.oleadas ? registrarOleada(aplicado.perfil, anterior.nivel, r.pods) : null;
-      // Práctica normal de 5 pods: tu tiempo total corre contra tu mejor marca antes de Recompensas.
-      const total = anterior.practica && !anterior.oleadas && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(oleada?.perfil ?? aplicado.perfil, anterior.nivel, net.podMs.reduce((a, b) => a + b, 0)) : null;
-      const perfil = total?.perfil ?? oleada?.perfil ?? aplicado.perfil;
+      const aplicado = aplicarPartida(previo, { ...r, dominio: net.dominio }, firma);
+      // Práctica de 5 pods: tu tiempo total corre contra tu mejor marca antes de Recompensas.
+      const total = anterior.practica && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(aplicado.perfil, anterior.nivel, net.podMs.reduce((a, b) => a + b, 0)) : null;
+      const perfil = total?.perfil ?? aplicado.perfil;
       guardarPerfil(perfil);
-      const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: naveElegida(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: net.usadas.map((m) => MEJORAS[m].tag).join(" ") };
-      const eventos = { ...aplicado.eventos, ...(oleada && { oleada: { pods: r.pods, racha: net.mejorRacha, record: oleada.record, nuevo: oleada.nuevo, diag: net.diagnosticos, repasar: [...new Set([...repasar(net.dominio), ...net.sinTiempo.map((x) => CONCEPTO[x.circuito])])] } }) };
-      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel, oleadas: anterior.oleadas } : undefined, fantasma ?? undefined);
+      const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: naveElegida(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: "" };
+      const eventos = { ...aplicado.eventos, ...(anterior.practica && { resumen: resumen(net.dominio, net.sinTiempo.map((x) => x.circuito)) }) };
+      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel } : undefined, fantasma ?? undefined);
     }
   }
   anterior = p;

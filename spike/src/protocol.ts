@@ -39,6 +39,9 @@
  *  LED) y `medidasRestantes` (3 por zona y pod). MedirMsg: pieza "ninguna", modo tensión o continuidad, punto "t1".."tn"; la Medida suma `restantes`; sin medidas,
  *  Reject "sin medidas". TestMsg.pieza = "marcar:k": «correcto» repara la zona (y ZonaView suma `averia`); una sana da «mal» con el enfriamiento normal (nunca quema).
  *
+ * Ejercicios (protocolo 3; engine/ejercicios.ts): familias "empuje", "freno", "reparar", "linterna" y "armar". ZonaView suma `reto`; TestMsg.pieza es la jugada
+ *  en texto. Solo la linterna se mide en el árbitro: MedirMsg pieza "ninguna", modo tensión, punto «a~b» (0..4); 3 medidas, y un cambio errado deja al menos una.
+ *
  * Despacho explícito (anteproyecto, RF-03). NO compatible con el cliente anterior:
  *  - Reparar la última zona ya no despacha: el Result trae el pod con todas sus zonas `reparada` y
  *    `despachados` sin cambiar. El jugador manda Dispatch ("despachar") y solo entonces cuenta el pod.
@@ -70,11 +73,12 @@
  *    `restanteMs` va en 0). Al despachar los 5 pods llega un End sin `carrera`. El cliente vuelve a la entrada.
  */
 import type { Label } from "./engine/circuit.js";
+import type { EjercicioVisto, FamiliaEjercicio } from "./engine/ejercicios.js";
 
 export type Station = "A" | "B";
 export type Phase = "esperando" | "listo" | "cuenta" | "jugando" | "fin" | "anulada";
 export type RivalStatus = "reparando" | "penalizado" | "sin-conexion";
-export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3" | "perilla";
+export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3" | "perilla" | FamiliaEjercicio;
 /** `Circuito` + "diagnostico" (aditivo; aparte para que los `Record<Circuito, …>` del cliente compilen hasta que tenga la pantalla Diagnóstico). */
 export type Familia = Circuito | "diagnostico";
 export type ZonaNombre = "radar" | "cabina" | "turbina" | "reactor";
@@ -89,7 +93,8 @@ export interface Hello { t: "hello"; alias: string }
 export interface Ready { t: "ready" }
 export interface TestMsg { t: "test"; seq: number; t0: number; zone: number; ohms?: number; pieza?: string }
 export interface Dispatch { t: "despachar"; seq: number; t0: number }
-export type ModoMedir = "continuidad" | "tension";
+/** "corriente" y "ohmios" (aditivos) solo valen en placa3. */
+export type ModoMedir = "continuidad" | "tension" | "corriente" | "ohmios";
 /** `fuera` (aditivo, continuidad): la pieza del hueco está quitada del circuito; `pieza` es la quitada o «ninguna». Sin él, el árbitro rechaza «Quita la pieza para medir continuidad» (salvo luces, interruptor, placa3 y los huecos de cadena sin repuesto). */
 export interface MedirMsg { t: "medir"; seq: number; t0: number; zone: number; pieza: string; modo: ModoMedir; punto: string; fuera?: boolean }
 /** Aditivo (sin subir PROTOCOL_VERSION): el jugador abandona la partida en curso. Un árbitro anterior lo ignora. */
@@ -107,12 +112,22 @@ export type ClientMsg = Hello | Ready | TestMsg | Dispatch | MedirMsg | Abandona
 
 /** Lo que el jugador ve de una zona dañada: nunca cuál de las opciones es la correcta. */
 export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "diagnostico" (ver `Familia`): un cliente sin esa pantalla debe tratarla como desconocida. */ circuito: Circuito; volts: number; opciones: string[]; reparada: boolean;
+  /** Ejercicio de la partida, sin lo secreto (engine/ejercicios.ts). */
+  reto?: EjercicioVisto;
+  /** placa3: la pila se puede cambiar; `volts` es la que trae puesta. */
+  ajustable?: boolean;
+  /** placa3: plano que hay que armar (ver `ramasDe`). */
+  esquema?: string;
+  /** Perilla de voltaje: color del LED; con él la perilla sube la fuente de 0 a `volts`. */
+  led?: "rojo" | "amarillo" | "verde" | "azul" | "blanco";
   /** Dato fijo del circuito que se imprime en la placa, p. ej. «R1 470 Ω» (divisor). Nunca revela la solución. */
   fija?: string;
   /** Cadena (nivel 2): las piezas en serie desde el + ("cable", "led", "r220"…), todas con su valor impreso; cuál está muerta por dentro no viaja. */
   cadena?: string[];
   /** placa3 (nivel 3): el problema que hay que resolver en la placa. Diagnóstico: el síntoma visible del LED («El LED no enciende.»…). */
   enunciado?: string;
+  /** placa3 «reparar»: montaje averiado con el que llega la placa (codificado, ver engine/placa3.ts). */
+  inicial?: string;
   /** Diagnóstico: medidas del multímetro que quedan en esta zona (de 3; se repone al despachar el pod). */
   medidasRestantes?: number;
   /** Diagnóstico en dos ramas (Averías, etapa 2): primera pieza (1..n) de la rama de abajo; las anteriores van en la de arriba. */
@@ -130,7 +145,7 @@ export interface RivalView { alias: string; despachados: number; estado: RivalSt
  */
 export const LIMPIOS_POR_PODER = 2;
 /** Versión del protocolo: súbela al cambiar mensajes de forma incompatible. Un árbitro anterior a la v2 no la envía. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export interface Welcome { t: "welcome"; station: Station; alias: string; version?: number }
 export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
@@ -152,7 +167,7 @@ export interface Reject { t: "reject"; seq: number; t0: number; reason: string; 
 export type Tramo = "nada" | "parte" | "toda";
 /** Zona del dial del multímetro: lo que hace la pieza puesta (poco = ámbar, correcto = verde, demasiado = rojo). */
 export type Dial = "poco" | "correcto" | "demasiado";
-export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; ohmios?: number; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial; /** Diagnóstico: medidas que quedan en la zona tras esta. */ restantes?: number }
+export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; /** null = «OL» (modo ohmios). */ ohmios?: number | null; amperios?: number; /** Aparato mal puesto: no hay cifra, solo qué hacer. */ aviso?: string; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial; /** Diagnóstico: medidas que quedan en la zona tras esta. */ restantes?: number }
 export interface Rival extends RivalView { t: "rival"; t0?: number }
 export interface Score { alias: string; despachados: number; quemadas: number }
 /** Zona/circuito con fallos del jugador, para «Qué repasar» del podio. */

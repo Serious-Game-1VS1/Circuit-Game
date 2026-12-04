@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CircuitSync Luz de arranque</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Prototipo desechable: historia y 4 mecánicas (fuente y multímetro, pintar resistencias y aguantar, reparar, armar). Una columna de teléfono; un solo tema: el del juego. */
+:root{--noche:#14182b;--panel:#222a47;--claro:#f2ecdd;--gris:#a6aec9;--aviso:#ffcf5c;--bien:#6fd39a;--mal:#ff7a66;
+--titulo:"Pixelify Sans",ui-monospace,monospace;--texto:"Atkinson Hyperlegible",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--noche);color:var(--claro);font:16px/1.35 var(--texto)}
+main{max-width:420px;margin:0 auto;padding:10px 16px 12px;min-height:100%;display:flex;flex-direction:column}
+section{display:flex;flex-direction:column;gap:9px;flex:1}
+[hidden]{display:none!important}
+h1,h2{font-family:var(--titulo);text-wrap:balance;letter-spacing:.02em}
+h1{font-size:28px;color:var(--aviso)}h2{font-size:22px;color:var(--aviso)}
+h2 b{display:inline-block;width:26px;border-radius:7px;background:var(--aviso);color:var(--noche);font:700 17px/26px var(--texto);text-align:center;vertical-align:2px;margin-right:4px}
+.caja{background:var(--panel);border-radius:10px;padding:10px 12px}
+#meta1,#meta2{min-height:calc(2.7em + 20px)}#dice3,#dice4{min-height:calc(2.7em + 16px)}
+.meta{border-left:4px solid var(--aviso)}
+svg.escena{width:100%;display:block;border-radius:10px;background:#0e1120;touch-action:none;user-select:none;-webkit-user-select:none}
+svg text{font-family:var(--texto);font-weight:700}
+svg [tabindex]{cursor:pointer;outline:none}svg [tabindex]:focus-visible{stroke:var(--aviso);stroke-width:3}
+.hueco{animation:marcha 1s linear infinite}@keyframes marcha{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){.hueco{animation:none}}
+.zonas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-family:var(--titulo)}
+.zonas span{text-align:center;padding:6px 2px;border-radius:6px;background:var(--panel);color:var(--gris)}
+.zonas span.on{color:var(--noche)}.zonas span.on[data-z=poca]{background:var(--gris)}.zonas span.on[data-z=justa]{background:var(--bien)}.zonas span.on[data-z=mucha]{background:var(--mal)}
+progress{width:100%;height:12px;accent-color:var(--bien)}
+p[role=status]{min-height:2.7em;color:var(--gris)}
+p[role=status].falta{background:var(--aviso);color:var(--noche);font-weight:700;border-radius:10px;padding:8px 12px}
+.nv{float:right;font:700 13px/26px var(--texto);color:var(--gris);letter-spacing:0}
+.bandeja{height:86px;display:flex;gap:6px;padding:6px 6px 8px;background:#0e1120;border:2px solid #5a4428;border-bottom:0;border-radius:10px 10px 0 0;overflow:hidden}
+.bandeja p{align-self:center;margin:auto;text-align:center;color:var(--gris);font-size:14px}
+.bandeja button{flex:1;min-width:0;margin:0;min-height:0;background:linear-gradient(#2d3659,#1d2440);color:var(--claro);font:700 12px/1.15 var(--texto);padding:2px;border:2px solid #4a5580;touch-action:none;cursor:grab;animation:sube .22s ease-out}
+.bandeja button small{display:block;color:var(--gris);font-weight:400;font-size:11px}
+.bandeja button.sel{border-color:var(--aviso);background:#3a4470}
+.bandeja svg{display:block;width:100%;height:34px;pointer-events:none}
+.frentes{display:flex;gap:4px;padding:5px;background:#5a4428;border-radius:0 0 10px 10px}
+.frentes button{flex:1;margin:0;min-height:44px;padding:3px 1px;background:linear-gradient(#c79e68,#91704a);color:#1d1408;font:700 12px var(--texto);border:1px solid #3d2c15;border-radius:6px;touch-action:none}
+.frentes button::before{content:"";display:block;width:34px;height:5px;margin:0 auto 4px;border-radius:3px;background:#f1ead8}
+.frentes button[aria-expanded=true]{background:linear-gradient(#f0d09c,#c79e68);transform:translateY(-3px)}
+@keyframes sube{from{transform:translateY(44px);opacity:0}}
+#colorea{animation:entra .25s ease-out}@keyframes entra{from{transform:translateX(45%);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bandeja button,#colorea{animation:none}}
+#placa,#proto{max-height:calc(100vh - 306px);max-height:calc(100dvh - 306px)}
+.gaveta.frio{opacity:.35;pointer-events:none}
+#gav1 .bandeja small{display:none}#gav1 .bandeja{height:62px}#gav1 .bandeja svg{height:20px}#gav1 .frentes button{min-height:40px}
+#plano{width:100%;max-height:74px;display:block;border-radius:10px;background:#f3efe2}
+main{overflow-x:clip}
+#empuje.fusible #banco{max-height:calc(100vh - 388px);max-height:calc(100dvh - 388px);min-height:190px}
+#lint{max-height:calc(100vh - 416px);max-height:calc(100dvh - 416px);min-height:170px}
+#armar.plano #proto{max-height:calc(100vh - 424px);max-height:calc(100dvh - 424px);min-height:165px}
+.fantasma{position:fixed;z-index:9;width:90px;pointer-events:none;transform:translate(-50%,-80%);opacity:.9}
+button{font:700 18px var(--titulo);min-height:50px;border:0;border-radius:10px;background:var(--bien);color:var(--noche);cursor:pointer;margin-top:auto}
+button:disabled{background:var(--panel);color:var(--gris);cursor:default}
+button:focus-visible{outline:3px solid var(--aviso);outline-offset:2px}
+dl{display:grid;grid-template-columns:1fr auto;gap:1px 12px;font-variant-numeric:tabular-nums}dd{font-weight:700;text-align:right}
+.pedido{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pedido button{margin:0;min-height:44px;padding:3px;background:var(--panel);color:var(--claro);font:700 14px var(--texto);border:2px solid transparent}
+.pedido button.sel{border-color:var(--aviso);background:#3a4470}
+.pedido svg{display:block;width:64px;height:15px;margin:1px auto 0}
+.tabla{display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(5,34px);gap:4px}
+/* teléfonos bajos: la escena y la tabla encogen para que el botón siga a la vista */
+#banco{max-height:calc(100vh - 244px);max-height:calc(100dvh - 244px)}
+#tubo{max-height:calc(100vh - 332px);max-height:calc(100dvh - 332px)}.botones{display:flex;gap:8px;margin-top:auto}.botones button{flex:1}
+@media (max-height:600px){.tabla{grid-template-rows:repeat(5,29px)}}
+.tabla button{min-height:0;min-width:0;overflow:hidden;margin:0;display:flex;align-items:center;gap:6px;padding:0 7px;border-radius:8px;background:var(--panel);color:var(--claro);font:700 13px var(--texto)}
+.tabla i{flex:none;width:18px;height:18px;border-radius:5px;border:1px solid #fff6}
+.tabla span{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}.tabla em{font-style:normal;font-weight:400;font-size:12px;display:inline-block;min-width:50px;text-align:right;opacity:.45}
+.tabla.mult b{opacity:.45;font-weight:400}.tabla.mult em{opacity:1;font-weight:700}
+@media (max-width:359px){.tabla button{font-size:12px;gap:4px;padding:0 4px}.tabla i{width:13px;height:13px}.tabla em{font-size:11px;min-width:40px}}
+/* teléfonos muy bajos: el gavetero se aprieta */
+@media (max-height:600px){section{gap:5px}.bandeja,#gav1 .bandeja{height:62px}#gav1 .bandeja{height:50px}.bandeja svg{height:22px}.bandeja small{display:none}.frentes button,#gav1 .frentes button{min-height:38px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="hoyos" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="3" y="3" width="4" height="4" rx="1" fill="#8f8260"/><rect x="3" y="7" width="4" height="1" fill="#fff8e2"/></pattern>
+  <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eeebe2"/><stop offset="1" stop-color="#b6b2a4"/></linearGradient>
+  <linearGradient id="verde" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2c8a3a"/><stop offset=".4" stop-color="#63d470"/><stop offset="1" stop-color="#22702f"/></linearGradient>
+  <linearGradient id="barro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ddb2"/><stop offset="1" stop-color="#b08a58"/></linearGradient>
+  <radialGradient id="domo" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffc4bb"/><stop offset=".5" stop-color="#ff4a3d"/><stop offset="1" stop-color="#b4170f"/></radialGradient>
+</defs></svg>
+<main>
+<section id="inicio">
+  <h1>Misión 1: Luz de arranque</h1>
+  <p class="caja">Robot: «Sin esa luz el motor no arranca. Con poca energía no se ve. Con demasiada, se quema.»</p>
+  <svg class="escena" id="portada" viewBox="0 0 328 236" aria-label="Placa con una pila, un hueco y una luz apagada"></svg>
+  <button data-ir="empuje">Investigar</button>
+</section>
+
+<section id="empuje" hidden>
+  <h2><b>1</b> El empuje<span class="nv" id="nv1"></span></h2>
+  <p class="caja meta" id="meta1"></p>
+  <svg class="escena" id="banco" viewBox="0 0 328 368" aria-label="Fuente con perilla, multímetro y circuito con una luz"></svg>
+  <p role="status" id="dice1"></p>
+  <div class="gaveta" id="gav1" hidden></div>
+  <button id="repone" hidden></button>
+  <button id="sigue" disabled>Siguiente</button>
+</section>
+
+<section id="pintar" hidden>
+  <h2><b>2</b> Prepara<span class="nv" id="nv2"></span></h2>
+  <p class="caja meta">Pinta las tres resistencias del pedido: toca una franja y un color. Sabrás si quedaron bien cuando las uses.</p>
+  <div class="pedido" id="pedido" aria-label="Resistencias del pedido"></div>
+  <svg class="escena" id="resis" viewBox="0 0 328 106" aria-label="Resistencia para pintar"></svg>
+  <div class="tabla" id="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>
+  <button id="listas" data-ir="atasco" disabled>¡A aguantar!</button>
+</section>
+
+<section id="atasco" hidden>
+  <h2><b>2</b> Aguanta<span class="nv" id="nv2b"></span></h2>
+  <p class="caja meta" id="meta2"></p>
+  <svg class="escena" id="tubo" viewBox="0 0 328 244" aria-label="Tubo de cargas con tus tres resistencias, y una luz"></svg>
+  <div class="zonas" id="zonas"><span data-z="poca">Poca</span><span data-z="justa">Justa</span><span data-z="mucha">Demasiada</span></div>
+  <progress id="aguanta" max="28" value="0" aria-label="Avance de la ronda"></progress>
+  <p role="status" id="dice2"></p>
+  <div class="botones"><button id="juega">¡Empezar!</button><button id="fin" hidden>Siguiente</button></div>
+</section>
+
+<section id="reparar" hidden>
+  <h2><b>3</b> Reparar la luz<span class="nv" id="nv3"></span></h2>
+  <svg class="escena" id="placa" viewBox="0 0 328 236" aria-label="Placa con pila, ranura vacía y luz"></svg>
+  <p role="status" id="dice3"></p>
+  <div class="gaveta" id="gav3"></div>
+  <button id="cambia" hidden>Cambiar la luz quemada</button>
+  <button id="termina" disabled>Siguiente</button>
+</section>
+
+<section id="colorea" hidden>
+  <h2><b>3</b> Píntala<span class="nv" id="nv3b"></span></h2>
+  <p class="caja meta" id="pide3"></p>
+  <svg class="escena" id="resis3" viewBox="0 0 328 106" aria-label="Resistencia sin color para pintar"></svg>
+  <div class="tabla" id="tabla3" aria-label="Tabla de colores: cifra y multiplicador"></div>
+  <button id="ponerla" disabled>Ponerla en la placa</button>
+</section>
+
+<section id="linterna" hidden>
+  <h2><b>3</b> La linterna<span class="nv">Nivel 3/3</span></h2>
+  <p class="caja meta" id="meta5"></p>
+  <svg class="escena" id="lint" viewBox="0 0 328 232" aria-label="Linterna abierta: pila, fusible, resistencia, luz y cable, con cinco puntos para medir"></svg>
+  <p role="status" id="dice5"></p>
+  <div class="gaveta" id="gav5"></div>
+  <button id="sigue5" data-ir="armar" disabled>Siguiente</button>
+</section>
+
+<section id="armar" hidden>
+  <h2><b>4</b> Arma tu luz<span class="nv" id="nv4"></span></h2>
+  <svg id="plano" viewBox="0 0 328 92" role="img" hidden></svg>
+  <svg class="escena" id="proto" viewBox="0 0 328 252" aria-label="Protoboard con pila de 9 voltios"></svg>
+  <p role="status" id="dice4"></p>
+  <div class="gaveta" id="gav4"></div>
+  <button id="cambia4" hidden>Quitar la luz quemada</button>
+  <button id="listo" disabled>Terminar</button>
+</section>
+
+<section id="final" hidden>
+  <h2>Descubriste</h2>
+  <p class="caja">La perilla cambia el voltaje; el multímetro lo mide. Más voltaje pide más resistencia, las resistencias en serie se suman y sus colores dicen cuántos ohmios tiene cada una. En la protoboard, cada columna de 5 huecos está unida y la corriente necesita un camino de + a −.</p>
+  <h2>Para quien observa</h2>
+  <dl class="caja"><dt>Tiempo en 1 · empuje</dt><dd id="r1"></dd><dt>Tiempo en 2 · freno</dt><dd id="r2"></dd><dt>Luz en verde en 2</dt><dd id="r4"></dd><dt>Veces que volvió a pintar en 2</dt><dd id="r9"></dd><dt>Tiempo en 3 · reparar</dt><dd id="r5"></dd><dt>Tiempo en 4 · armar</dt><dd id="r8"></dd><dt>Luces quemadas</dt><dd id="r3"></dd><dt>Cortos y fusibles</dt><dd id="r7"></dd><dt>Piezas que no servían</dt><dd id="r6"></dd></dl>
+  <p class="caja meta">Pregunta sin ayudar: «¿Qué hacía la perilla? ¿Y tus resistencias?» «¿Por qué tu luz de la protoboard sí enciende?»</p>
+  <button id="reinicia">Empezar con otra persona</button>
+</section>
+</main>
+<script>
+"use strict";
+const mA = (v, r) => Math.max(0, v - 2) / r * 1000;               // LED rojo: unos 2 V
+const zona = i => i < 10 ? "poca" : i <= 20 ? "justa" : i <= 30 ? "mucha" : "quema";
+const coma = (n, d) => n.toFixed(d).replace(".", ",");
+const R_FIJA = 470;
+
+// Multímetro sobre el circuito de la fuente. Puntos con el mismo nodo están unidos: P (+), B (entre luz y resistencia), J (antes del puente), N (−).
+const NODO = { mas: "P", A: "P", B: "B", J1: "J", J2: "N", menos: "N" };
+function medir(s) {
+  const r = NODO[s.roja], n = NODO[s.negra], puestas = !!(r && n), R = s.r || R_FIJA;
+  const hilo = puestas && s.modo === "mA" && !s.fusible ? [r, n].sort().join("") : ""; // en mA el aparato es un cable
+  const cerrado = s.puente || hilo === "JN";
+  const corto = s.v > 0 && (hilo === "NP" || (hilo === "JP" && s.puente));
+  const sinFreno = !s.quemada && s.v >= 2.5 && (hilo === "BN" || (hilo === "BJ" && s.puente));
+  const sinLuz = hilo === "BP" && s.puente;
+  const i = s.quemada || !cerrado || sinLuz ? 0 : mA(s.v, R);
+  let lectura = null;
+  if (puestas && s.modo === "V") {
+    const flota = s.quemada ? 0 : s.v;
+    const pot = { P: s.v, N: 0, J: cerrado ? 0 : flota, B: !cerrado ? flota : s.quemada ? 0 : s.v - Math.min(s.v, 2) };
+    lectura = pot[r] - pot[n];
+  } else if (puestas) {
+    lectura = s.fusible ? "FUSE" : hilo === "JN" && !s.puente ? (r === "J" ? i : -i) : sinLuz ? (r === "P" ? 1 : -1) * s.v / R * 1000 : 0;
+  }
+  return { lectura, i, hilo, cerrado, corto, sinFreno };
+}
+const azar = xs => xs[Math.floor(Math.random() * xs.length)];
+const mezcla = xs => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// como en el juego publicado: cada fallo hace esperar y la espera crece
+function castiga() { e.errores++; e.espera = Math.min(6, 3 + e.fallos++ * .5); return `Espera ${Math.ceil(e.espera)} s.`; }
+// Linterna: pila → fusible → resistencia → luz → cable → pila. El tramo k está entre los puntos k y k+1; devuelve el voltaje de cada punto.
+const TRAMOS = ["fusible", "resistencia", "luz", "cable"], FALLAS = ["fusible", "resistencia", "valor", "luz", "al_reves", "cable"];
+function puntos({ v, falla }) {
+  const corte = { fusible: 0, resistencia: 1, luz: 2, al_reves: 2, cable: 3 }[falla];
+  if (corte !== undefined) return [0, 1, 2, 3, 4].map(n => n <= corte ? v : 0); // abierto: todo el voltaje aparece en la pieza cortada
+  return [v, v, 2, 0, 0]; // con paso de cargas la luz se queda con 2 V y la resistencia con el resto, valga lo que valga
+}
+console.assert(puntos({ v: 9, falla: "resistencia" }).join() === "9,9,0,0,0" && puntos({ v: 9, falla: null }).join() === "9,9,2,0,0" && puntos({ v: 12, falla: "cable" })[3] === 12, "fallo en la linterna");
+// Fusible justo: el menor que aguanta 1,25 veces el consumo
+const FUSIBLES = [8, 16, 25, 32, 50, 100], fusibleDe = i => FUSIBLES.find(f => f >= i * 1.25);
+console.assert([470, 560, 680].every(r => [9, 12].every(v => fusibleDe(mA(v, r)) <= mA(v, r) * 2 && mA(v, r) <= 30)), "fallo en los fusibles");
+
+// Reparación: ranura «?» (r1) y ranura «+» (r2, null = cable). r = resistencia pintada, s = interruptor, c = capacitor, x = resistencia quemada.
+function circuito({ cable, r1, r2, cerrado, v = 4.5, ohm = 220 }) {
+  if (!cable || !r1) return "apagada";
+  if (r1 === "c" || r2 === "c") return "bloqueada";
+  if (r2 === "s" && !cerrado) return "apagada";
+  const n = [r1, r2].filter(x => x === "r").length;
+  const i = n ? mA(v, Math.max(n * ohm, 20)) : 99;
+  return i > 30 ? "quemada" : i >= 10 ? "encendida" : i > 0.5 ? "tenue" : "apagada";
+}
+// Protoboard: nodos "+", "−" (líneas) y 0..8 (columnas). Pieza = { t: "w"|"r"|"l"|"s", a, b } con a, b = { n, x, y }; en la luz, a es la pata larga.
+const une = p => p.t === "w" || (p.t === "s" && p.cerrado);
+function unidos(partes, desde) {
+  const s = new Set([desde]);
+  for (let hubo = true; hubo;) { hubo = false; for (const p of partes) if (une(p) && s.has(p.a.n) !== s.has(p.b.n)) { s.add(p.a.n); s.add(p.b.n); hubo = true; } }
+  return s;
+}
+// shortcut: cada rama calcula su corriente por separado; una resistencia compartida por dos luces en paralelo no reparte la corriente.
+function evalua(partes, led = partes.find(p => p.t === "l")) {
+  if (unidos(partes, "+").has("-")) return { estado: "corto" };
+  const caminos = [];
+  (function anda(n, vistos, camino) {
+    if (n === "-") return caminos.push(camino);
+    for (const p of partes) for (const [de, a] of [["a", "b"], ["b", "a"]]) {
+      if ((p.t === "s" && !p.cerrado) || (p.t === "l" && (p.quemada || (p !== led && de !== "a")))) continue; // otra luz solo deja pasar en su sentido
+      if (p[de].n === n && !vistos.has(p[a].n)) anda(p[a].n, new Set(vistos).add(p[a].n), [...camino, { p, de: p[de], a: p[a], derecho: de === "a" }]);
+    }
+  })("+", new Set(["+"]), []);
+  if (!led) return { estado: "sinLuz" };
+  if (led.quemada) return { estado: "quemada" };
+  if (unidos(partes, led.a.n).has(led.b.n)) return { estado: "puenteada" };
+  const conLuz = caminos.filter(c => c.some(x => x.p === led)), derecho = conLuz.filter(c => c.find(x => x.p === led).derecho);
+  if (!derecho.length) return { estado: conLuz.length ? "reves" : "abierto" };
+  const ohmDe = c => c.reduce((s, x) => s + (x.p.t === "r" ? x.p.o ?? 470 : 0), 0);
+  const camino = derecho.reduce((x, y) => ohmDe(y) < ohmDe(x) ? y : x), i = mA(9, Math.max(ohmDe(camino), 20));
+  return { estado: i > 30 ? "quema" : i < 5 ? "debil" : "encendida", camino };
+}
+// nivel 0: una luz · 1: el interruptor la gobierna · 2: dos luces que no dependen una de otra
+// nivel 3: lo que dice el plano = interruptor, dos resistencias en serie de esos valores y una luz
+function cumple(partes, nivel, plano) {
+  const luces = partes.filter(p => p.t === "l");
+  if (!luces.length) return false;
+  if (nivel === 0) return evalua(partes).estado === "encendida";
+  if (nivel === 1 || nivel === 3) {
+    if (nivel === 3) {
+      const cerrada = evalua(partes.map(p => p.t === "s" ? { ...p, cerrado: true } : p), luces[0]);
+      const usadas = (cerrada.camino || []).filter(x => x.p.t === "r").map(x => x.p.o ?? 470);
+      if (luces.length !== 1 || partes.filter(p => p.t === "r").length !== 2 || usadas.sort().join() !== [...plano].sort().join()) return false;
+    }
+    const sw = partes.find(p => p.t === "s");
+    if (!sw) return false;
+    const con = cerrado => evalua(partes.map(p => p === sw ? { ...p, cerrado } : p), luces[0]).estado;
+    return con(true) === "encendida" && !["encendida", "corto", "quema"].includes(con(false));
+  }
+  return luces.length === 2 && luces.every(l => evalua(partes.filter(p => p.t !== "l" || p === l), l).estado === "encendida");
+}
+{
+  const base = { v: 9, puente: true, quemada: false, fusible: false, modo: "V", roja: "A", negra: "B" };
+  console.assert(Math.round(mA(9, 470) * 10) === 149 && zona(mA(16, R_FIJA)) === "mucha" && zona(mA(16.5, R_FIJA)) === "quema", "fallo en el modelo del LED");
+  console.assert(medir(base).lectura === 2 && medir({ ...base, roja: "menos", negra: "mas" }).lectura === -9, "fallo midiendo voltaje");
+  console.assert(Math.round(medir({ ...base, modo: "mA", puente: false, roja: "J1", negra: "J2" }).lectura * 10) === 149 && medir({ ...base, modo: "mA", roja: "mas", negra: "menos" }).corto && medir({ ...base, modo: "mA", roja: "B", negra: "J1" }).sinFreno, "fallo midiendo corriente");
+  console.assert(circuito({ cable: false, r1: "r" }) === "apagada" && circuito({ cable: true, r1: "s" }) === "quemada" && circuito({ cable: true, r1: "r" }) === "encendida"
+    && circuito({ cable: true, r1: "c" }) === "bloqueada" && circuito({ cable: true, r1: "r", r2: "r" }) === "tenue" && circuito({ cable: true, r1: "r", r2: "s", cerrado: false }) === "apagada", "fallo en la reparación");
+  const p = (t, a, b) => ({ t, a: { n: a }, b: { n: b } }), R = p("r", "+", 1), L = p("l", 1, 3), W = p("w", 3, "-");
+  console.assert(evalua([R, L, W]).estado === "encendida" && evalua([p("w", "+", 1), L, W]).estado === "quema" && evalua([p("w", "+", "-")]).estado === "corto"
+    && evalua([R, p("l", 3, 1), W]).estado === "reves" && evalua([R, p("l", 1, 1), W]).estado === "puenteada" && evalua([R, L]).estado === "abierto", "fallo en la protoboard");
+  const S = { ...p("s", 3, "-"), cerrado: false }, L2 = p("l", 1, 3);
+  console.assert(cumple([R, L, S], 1) && !cumple([R, L, W, S], 1) && cumple([R, L, L2, W], 2) && !cumple([R, p("l", 1, 4), p("l", 4, 3), W], 2) && evalua([{ ...R, o: 10000 }, L, W]).estado === "debil", "fallo en los niveles de la protoboard");
+  const R1 = { ...p("r", "+", 0), o: 220 }, R2 = { ...p("r", 0, 1), o: 330 }, D = p("l", 1, 3);
+  console.assert(cumple([R1, R2, D, S], 3, [330, 220]) && !cumple([R1, R2, D, S], 3, [220, 470]) && !cumple([R1, R2, D, W], 3, [220, 330]), "fallo en el plano");
+  console.assert(circuito({ cable: true, r1: "r", v: 12, ohm: 680 }) === "encendida" && circuito({ cable: true, r1: "r", v: 12, ohm: 220 }) === "quemada", "fallo en la placa");
+}
+
+const $ = id => document.getElementById(id);
+const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let vista, e, antes = performance.now();
+
+function nuevo() {
+  e = { t1: 0, t2: 0, t3: 0, t4: 0, quemadas: 0, fusibles: 0, errores: 0, fallos: 0, espera: 0, avance: 0, chispa: null, nv: { v: 0, f: 0 }, verdes: [], quemasTubo: 0, pt: { repintadas: 0 } };
+  nivelEmpuje(0); nivelFreno(0); nivelRep(0); nivelLinterna(); nivelPb(0);
+  $("portada").innerHTML = $("placa").innerHTML.replace(/ (tabindex|id)="\w+"/g, "");
+  ir("inicio");
+}
+function ir(id) {
+  vista = id;
+  document.querySelectorAll("section").forEach(x => x.hidden = x.id !== id);
+  if (id === "final") { $("r1").textContent = Math.round(e.t1) + " s"; $("r2").textContent = Math.round(e.t2) + " s"; $("r4").textContent = Math.round(e.verdes.reduce((s, v) => s + v.verde, 0)) + " de " + e.verdes.reduce((s, v) => s + v.total, 0) + " s"; $("r5").textContent = Math.round(e.t3) + " s"; $("r8").textContent = Math.round(e.t4) + " s"; $("r3").textContent = e.quemadas; $("r7").textContent = e.fusibles; $("r6").textContent = e.errores; $("r9").textContent = e.pt.repintadas; }
+  if (id === "atasco") pintaTres();
+  scrollTo(0, 0);
+}
+document.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
+
+// ---------------------------------------------------------------- dibujo común
+const punto = (svg, ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+const cerca = (p, x, y, r) => Math.hypot(p.x - x, p.y - y) <= r;
+function luz(x, y, estado) {
+  const on = estado === "encendida", tenue = estado === "tenue";
+  const halo = on ? `<circle cx="${x}" cy="${y - 4}" r="42" fill="#ff6a55" opacity=".35"/><path d="M${x - 34} ${y - 4}h-10M${x + 34} ${y - 4}h10M${x} ${y - 30}v-10M${x - 25} ${y - 27}l-8-8M${x + 25} ${y - 27}l8-8" stroke="#ffd1a8" stroke-width="3" stroke-linecap="round"/>` : tenue ? `<circle cx="${x}" cy="${y - 4}" r="28" fill="#ff6a55" opacity=".25"/>` : "";
+  const color = estado === "quemada" ? "#2f2a2a" : on ? "url(#domo)" : tenue ? "#c4413a" : "#7a3a38";
+  return `${halo}<path d="M${x - 17} ${y + 18}v-22a17 17 0 0 1 34 0v22z" fill="${color}" stroke="#4a1512" stroke-width="2"/><rect x="${x - 21}" y="${y + 16}" width="42" height="7" rx="2" fill="${color}" stroke="#4a1512" stroke-width="2"/><ellipse cx="${x - 7}" cy="${y - 11}" rx="3.5" ry="6" fill="#fff" opacity="${estado === "quemada" ? .08 : .45}"/>${estado === "quemada" ? `<path d="M${x - 10} ${y - 10}l20 20M${x + 10} ${y - 10}l-20 20" stroke="#ffcf5c" stroke-width="4"/>` : ""}`;
+}
+function chispas(x, y, n) {
+  if (quieto) n = 0;
+  let s = "";
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 6.283, l = 22 + Math.random() * 30, c = Math.cos(a), d = Math.sin(a);
+    s += `<path d="M${x + c * 12} ${y + d * 12}L${x + c * l / 1.6 + Math.random() * 10 - 5} ${y + d * l / 1.6 + Math.random() * 10 - 5}L${x + c * l} ${y + d * l}" fill="none" stroke="${k % 2 ? "#fff" : "#ffd93b"}" stroke-width="2.5"/>`;
+  }
+  return s;
+}
+const humo = (x, y, t) => [0, 1, 2].map(k => { const p = quieto ? k / 3 : (t / 1600 + k / 3) % 1; return `<circle cx="${x + Math.sin((p + k) * 7) * 7}" cy="${y - 20 - p * 46}" r="${4 + p * 10}" fill="#aab" opacity="${.55 * (1 - p)}"/>`; }).join("");
+const estallido = t => e.chispa && e.chispa.en === vista && t < e.chispa.hasta ? chispas(e.chispa.x, e.chispa.y, 22) : "";
+function salta(x, y) { e.chispa = { x, y, en: vista, hasta: performance.now() + 1300 }; navigator.vibrate?.(180); }
+function cargas(camino, n) {
+  const L = camino.getTotalLength();
+  return Array.from({ length: n }, (_, k) => { const p = camino.getPointAtLength((k * L / n + e.avance) % L); return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#6cc8ff" stroke="#0e3350"/>`; }).join("");
+}
+const cable = (d, color) => `<path d="${d}" fill="none" stroke="#2b2417" stroke-opacity=".55" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linejoin="round"/>`;
+const tornillo = (x, y) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#8f8b80"/><path d="M${x - 2.5} ${y}h5" stroke="#4d4a42"/>`;
+
+// ---------------------------------------------------------------- 1 · empuje: fuente sin voltímetro y multímetro como el de verdad
+const VMAX = 20;
+const SITIOS = { menos: [140, 128], mas: [178, 128], A: [290, 250], B: [290, 330], J2: [40, 258], J1: [40, 312] };
+const REPOSO = { negra: [248, 197], roja: [296, 197] };
+const METAS = ["Multímetro en V: lleva sus puntas a los bornes + y − de la fuente.", "La fuente no dice los voltios. Gira hasta que el multímetro marque 9 V.", "Ahora mide solo la luz: pon las puntas en sus dos lados.", "Corriente: quita el puente, elige mA y pon las puntas en el hueco.", "¡Listo! Si te atreves, sube más y mira qué le pasa a la luz."];
+function sorteaEmpuje(n) {
+  if (n === 0) { const v = azar([6, 9, 12]); return { r: 470, v, metas: [METAS[0], METAS[1].replace(/9 V/g, v + " V"), METAS[2], METAS[3], METAS[4]] }; }
+  if (n === 1) {
+    const r = azar([220, 330, 470]), [a, b] = azar([[12, 15], [14, 17], [16, 19]]);
+    return { r, a, b, metas: [`Resistencia de ${r} Ω y fuente en 0 V. Mide en serie y deja la luz entre ${a} y ${b} mA.`, "¡Justo! Otra resistencia pide otro voltaje."] };
+  }
+  const r = azar([470, 560, 680]), v = azar([9, 12]);
+  return { r, v, metas: [`Falta el fusible. Mide el consumo a ${v} V y pon uno que aguante entre 1,25 y 2 veces eso.`, "¡Protegido! Aguanta el consumo normal y se funde si algo falla."] };
+}
+const bandasDe = o => { const s = String(o); return [+s[0], +s[1], s.length - 2]; };
+const empujeListo = () => e.s.paso >= (e.nv.v ? 1 : 4);
+function nivelEmpuje(n) {
+  e.nv.v = n; e.chispa = null; e.em = sorteaEmpuje(n);
+  e.s = { v: 0, puente: true, quemada: false, fusible: false, modo: "V", roja: null, negra: null, paso: 0, calor: 0, r: e.em.r, consumo: null };
+  $("nv1").textContent = `Nivel ${n + 1}/3`; $("gav1").hidden = n !== 2; $("empuje").classList.toggle("fusible", n === 2);
+  $("sigue").textContent = n < 2 ? "Siguiente nivel" : "Siguiente";
+  if (n === 2) {
+    const item = f => ({ id: f, nombre: f + " mA", detalle: "fusible", dibujo: `<path d="M-34 0h68" stroke="#9a9a9a" stroke-width="3"/><rect x="-22" y="-10" width="44" height="20" rx="4" fill="#e9e4d4" stroke="#777"/><text y="6" text-anchor="middle" font-size="15" fill="#222">${f}</text>` });
+    const pon = q => ponFusible(q.id);
+    gavetero($("gav1"), [["Pequeños", 0], ["Medianos", 2], ["Grandes", 4]].map(([nombre, k]) => ({ nombre, piezas: FUSIBLES.slice(k, k + 2).map(item) })), pon, (q, ev) => { const r = $("banco").getBoundingClientRect(); if (ev.clientY < r.bottom) pon(q); });
+  }
+  revisaEmpuje();
+}
+function ponFusible(f) {
+  const s = e.s;
+  if (e.espera > 0 || s.paso) return;
+  if (s.consumo === null) { $("dice1").textContent = "Primero mide cuánto consume: fuente en el voltaje pedido, sin puente y multímetro en mA."; return; }
+  if (f === fusibleDe(s.consumo)) { s.paso = 1; return revisaEmpuje(); }
+  const corto = f < s.consumo * 1.25;
+  if (corto) { e.fusibles++; salta(159, 128); }
+  $("dice1").textContent = (corto ? "Se fundió enseguida: ese fusible es muy justo. " : "No protege: dejaría pasar demasiado antes de fundirse. ") + castiga();
+}
+$("sigue").onclick = () => e.nv.v < 2 ? nivelEmpuje(e.nv.v + 1) : ir("pintar");
+function pintaBanco(arrastre) {
+  const s = e.s, m = medir(s), ang = s.v / VMAX * 300 - 150;
+  const pantalla = m.lectura === null ? "- - -" : m.lectura === "FUSE" ? "FUSE" : coma(m.lectura, s.modo === "V" ? 2 : 1);
+  const estado = s.quemada ? "quemada" : m.i >= 10 ? "encendida" : m.i > 0.3 ? "tenue" : "apagada";
+  const punta = (id, color) => {
+    const [x, y] = arrastre && arrastre.id === id ? [arrastre.x, arrastre.y] : s[id] ? SITIOS[s[id]] : REPOSO[id];
+    const jx = id === "negra" ? 250 : 288;
+    return `<path d="M${jx} 162C${jx} 200 ${x} ${y + 55} ${x} ${y}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" pointer-events="none"/><circle cx="${x}" cy="${y}" r="12" fill="${color}" stroke="#fff" stroke-width="2" data-id="${id}" tabindex="0" role="button" aria-label="Punta ${id} del multímetro"/><circle cx="${x}" cy="${y}" r="3" fill="#ddd" pointer-events="none"/>`;
+  };
+  $("banco").innerHTML = `
+  <path id="hilo" d="M178 140V230H290V340H40V230H140V140" fill="none" stroke="#27405c" stroke-width="15" stroke-linejoin="round"/>
+  ${s.puente ? "" : `<rect x="31" y="259" width="18" height="52" fill="#0e1120"/>`}
+  <g id="cargas" pointer-events="none"></g>
+  <rect x="130" y="329" width="76" height="22" rx="8" fill="url(#barro)" stroke="#6d5433"/>${[...bandasDe(s.r).map((c, k) => [COLORES[c][1], 146 + 10 * k]), ["#d4a017", 188]].map(([c, x]) => `<rect x="${x}" y="329" width="5" height="22" fill="${c}"/>`).join("")}<text x="168" y="364" text-anchor="middle" font-size="11" fill="#a6aec9">RESISTENCIA ${s.r} Ω</text>
+  ${luz(290, 288, estado)}
+  ${Object.values(SITIOS).slice(2).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="#d9d6cc" stroke="#555" stroke-width="2"/>`).join("")}
+  <g transform="${s.puente ? "" : "translate(46 0)"}">${cable("M40 266V304", "#e8794f")}</g>
+  <rect x="24" y="270" width="76" height="30" fill="transparent" data-id="puente" tabindex="0" role="button" aria-label="${s.puente ? "Quitar el puente" : "Poner el puente"}"/>
+  <text x="${s.puente ? 52 : 96}" y="289" font-size="11" fill="#e8794f" pointer-events="none">PUENTE</text>
+  <rect x="6" y="6" width="202" height="168" rx="9" fill="url(#metal)" stroke="#6f6b60" stroke-width="2"/><rect x="7" y="7" width="200" height="22" rx="8" fill="#2a3152"/><text x="107" y="22" text-anchor="middle" font-size="12" fill="#f2ecdd">FUENTE DC</text>${tornillo(17, 18)}${tornillo(197, 18)}
+  <rect x="16" y="36" width="130" height="38" rx="5" fill="#180b0b" stroke="#555"/><text x="138" y="64" text-anchor="end" font-size="26" fill="#ff5a4a">${coma(m.i / 1000, 3)} A</text><circle cx="171" cy="52" r="7" fill="${s.v ? "#4ee06a" : "#3a5a40"}"/><text x="171" y="73" text-anchor="middle" font-size="9" fill="#222">SALIDA</text>
+  ${Array.from({ length: 11 }, (_, k) => `<path d="M60 83v7" stroke="${k > 7 ? "#c0392b" : "#555"}" stroke-width="3" transform="rotate(${k * 30 - 150} 60 125)"/>`).join("")}
+  <circle cx="60" cy="125" r="31" fill="#3a3f52" stroke="#1b1e2b" stroke-width="3" data-id="perilla" tabindex="0" role="slider" aria-label="Perilla de voltaje" aria-valuemin="0" aria-valuemax="${VMAX}" aria-valuenow="${s.v}"/>
+  <g pointer-events="none" transform="rotate(${ang} 60 125)"><circle cx="60" cy="125" r="22" fill="#4c5268"/><path d="M60 122V98" stroke="#ffcf5c" stroke-width="6" stroke-linecap="round"/></g>
+  <text x="60" y="170" text-anchor="middle" font-size="10" fill="#222">VOLTAJE: GIRA</text>
+  <circle cx="140" cy="128" r="12" fill="#222" stroke="#777" stroke-width="3"/><circle cx="178" cy="128" r="12" fill="#c0392b" stroke="#777" stroke-width="3"/><text x="140" y="108" text-anchor="middle" font-size="18" fill="#222">−</text><text x="178" y="108" text-anchor="middle" font-size="18" fill="#222">+</text>
+  <rect x="214" y="6" width="108" height="168" rx="14" fill="#e9b72a" stroke="#8a6a0f" stroke-width="2"/><rect x="220" y="12" width="96" height="156" rx="9" fill="#2b2e38"/>
+  <rect x="226" y="18" width="84" height="44" rx="4" fill="#c3d6a2"/><text x="231" y="31" font-size="10" fill="#223">DC ${s.modo}</text><text x="305" y="55" text-anchor="end" font-size="23" fill="#18210f">${pantalla}</text>
+  <circle cx="268" cy="106" r="22" fill="#14161d" stroke="#777" stroke-width="2"/><path d="M268 106V87" stroke="#fff" stroke-width="6" stroke-linecap="round" transform="rotate(${s.modo === "V" ? -50 : 50} 268 106)"/>
+  <text x="237" y="86" text-anchor="middle" font-size="15" fill="${s.modo === "V" ? "#ffcf5c" : "#9aa"}">V</text><text x="298" y="86" text-anchor="middle" font-size="15" fill="${s.modo === "mA" ? "#ffcf5c" : "#9aa"}">mA</text>
+  <rect x="222" y="68" width="92" height="64" fill="transparent" data-id="dial" tabindex="0" role="button" aria-label="Selector del multímetro: ahora ${s.modo}. Toca para cambiar"/>
+  <circle cx="250" cy="154" r="7" fill="#111" stroke="#888" stroke-width="2"/><circle cx="288" cy="154" r="7" fill="#b3241a" stroke="#888" stroke-width="2"/><text x="250" y="142" text-anchor="middle" font-size="9" fill="#ccc">COM</text><text x="288" y="142" text-anchor="middle" font-size="9" fill="#ccc">V mA</text>
+  ${punta("negra", "#23252e")}${punta("roja", "#d33a2c")}
+  <g id="fx" pointer-events="none"></g>`;
+}
+function revisaEmpuje() {
+  const s = e.s;
+  let m = medir(s);
+  if (!s.fusible && (m.corto || m.sinFreno)) {
+    s.fusible = true; e.fusibles++;
+    if (m.sinFreno) { s.quemada = true; e.quemadas++; salta(290, 284); } else salta(159, 128);
+    m = medir(s);
+  }
+  const r = NODO[s.roja], n = NODO[s.negra], enFuente = s.modo === "V" && r === "P" && n === "N";
+  if (e.nv.v === 0) {
+    if (s.paso === 0 && enFuente) s.paso = 1;
+    if (s.paso === 1 && enFuente && s.v === e.em.v) s.paso = 2;
+    if (s.paso === 2 && s.modo === "V" && !s.quemada && s.v >= 2 && ((r === "P" && n === "B") || (r === "B" && n === "P"))) s.paso = 3;
+    if (s.paso === 3 && m.hilo === "JN" && !s.puente && m.i > 0) s.paso = 4;
+  } else if (m.hilo === "JN" && !s.puente && m.i > 0) {
+    if (e.nv.v === 1 && m.i >= e.em.a && m.i <= e.em.b) s.paso = 1;
+    if (e.nv.v === 2 && s.v === e.em.v) s.consumo = m.i;
+  }
+  const roto = s.quemada || s.fusible;
+  $("repone").hidden = !roto; $("sigue").hidden = roto; $("sigue").disabled = !empujeListo();
+  $("repone").textContent = s.quemada ? "Poner luz nueva" : "Cambiar el fusible";
+  $("meta1").textContent = e.em.metas[s.paso];
+  $("dice1").textContent =
+    s.fusible ? "¡Chispazo! En mA el multímetro es un cable: ahí hizo un corto." :
+    s.quemada ? "¡Se quemó! Demasiado voltaje empuja demasiada corriente." :
+    typeof m.lectura === "number" && m.lectura < -0.001 ? "Sale negativo: las puntas están cambiadas." :
+    s.modo === "mA" && r && n && !(m.hilo === "JN" && !s.puente) ? (m.hilo === "JN" ? "El puente sigue puesto: la corriente pasa por él. Quítalo." : "En mA las cargas deben pasar por dentro: usa el hueco del puente.") :
+    !m.cerrado ? "Sin el puente el camino está abierto: no pasan cargas." :
+    m.i > 30 ? "¡Se está quemando! ¡Baja la perilla!" : m.i > 20 ? "Cuidado: la luz se calienta y suelta chispas." :
+    e.nv.v === 0 && s.paso === 3 && s.modo === "V" && (r === "B" || n === "B") ? "La luz se queda con unos 2 V de los de la fuente." :
+    s.v <= 2 ? "Con tan poco empuje no pasan cargas." : m.i < 10 ? "Pasan pocas cargas: la luz brilla poco." : "Más empuje: más cargas por segundo y más luz.";
+  pintaBanco();
+}
+const gira = v => Math.max(0, Math.min(VMAX, Math.round(v * 2) / 2));
+$("repone").onclick = () => { const s = e.s; if (s.quemada) { s.quemada = false; s.v = 0; } s.fusible = false; s.modo = "V"; s.roja = s.negra = null; s.calor = 0; e.chispa = null; revisaEmpuje(); };
+function accionBanco(id) {
+  const s = e.s;
+  if (id === "dial") s.modo = s.modo === "V" ? "mA" : "V";
+  else if (id === "puente") s.puente = !s.puente;
+  else return false;
+  revisaEmpuje(); $("banco").querySelector(`[data-id=${id}]`).focus({ preventScroll: true }); return true;
+}
+{
+  const svg = $("banco"); let tomado = null;
+  const angulo = p => Math.atan2(p.x - 60, 125 - p.y) * 180 / Math.PI;
+  svg.onpointerdown = ev => {
+    const p = punto(svg, ev), id = ev.target.dataset.id;
+    if (id === "dial" || id === "puente") { ev.preventDefault(); return accionBanco(id); }
+    if (id === "roja" || id === "negra") tomado = { id, x: p.x, y: p.y };
+    else if (cerca(p, 60, 125, 50)) tomado = { id: "perilla", a: angulo(p), v: e.s.v };
+    else return;
+    svg.setPointerCapture(ev.pointerId); ev.preventDefault();
+  };
+  svg.onpointermove = ev => {
+    if (!tomado) return;
+    const p = punto(svg, ev);
+    if (tomado.id === "perilla") {
+      const a = angulo(p), d = ((a - tomado.a + 540) % 360) - 180; tomado.a = a;
+      tomado.v = Math.max(0, Math.min(VMAX, tomado.v + d / 300 * VMAX));
+      if (gira(tomado.v) !== e.s.v) { e.s.v = gira(tomado.v); revisaEmpuje(); }
+    } else { tomado.x = p.x; tomado.y = p.y; pintaBanco(tomado); }
+  };
+  svg.onpointerup = svg.onpointercancel = ev => {
+    if (!tomado) return;
+    const p = punto(svg, ev), id = tomado.id;
+    if (id !== "perilla") {
+      const donde = Object.keys(SITIOS).find(k => cerca(p, ...SITIOS[k], 21)) || null, otra = id === "roja" ? "negra" : "roja";
+      e.s[id] = donde; if (donde && e.s[otra] === donde) e.s[otra] = null;
+    }
+    tomado = null; revisaEmpuje(); svg.querySelector(`[data-id=${id}]`).focus({ preventScroll: true });
+  };
+  svg.onkeydown = ev => {
+    const id = ev.target.dataset.id, paso = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key];
+    if (id === "perilla" && paso) e.s.v = gira(e.s.v + paso * 0.5);
+    else if (ev.key === "Enter" && accionBanco(id)) return ev.preventDefault();
+    else if ((id === "roja" || id === "negra") && ev.key === "Enter") { const k = [null, ...Object.keys(SITIOS)]; e.s[id] = k[(k.indexOf(e.s[id]) + 1) % k.length]; }
+    else return;
+    ev.preventDefault(); revisaEmpuje(); svg.querySelector(`[data-id=${id}]`).focus({ preventScroll: true });
+  };
+}
+
+// ---------------------------------------------------------------- 2 · freno: pintar tres resistencias y aguantar con ellas
+const FRENO = [
+  { n: 4, vs: [4.5, 6, 9, 12], dur: 7, aviso: true, meta: "Mete o saca tus resistencias para que la luz siga en verde aunque la pila cambie." },
+  { n: 5, vs: [5, 7, 9, 12, 15], dur: 6, aviso: true, meta: "Más rápido, cinco cambios y voltajes más altos." },
+  { n: 6, vs: [4, 6, 8, 10, 12, 16], dur: 5, aviso: false, meta: "Sin aviso del siguiente voltaje: mira la pila y reacciona." },
+];
+const VALORES = [100, 150, 180, 220, 270, 330, 390, 470, 560, 680];
+const sumas = p => [1, 2, 3, 4, 5, 6, 7].map(m => p.reduce((s, r, k) => s + (m >> k & 1 ? r : 0), 0));
+const cabe = (p, v) => sumas(p).some(r => zona(mA(v, r)) === "justa");
+function sorteaFreno({ n, vs }) {
+  for (;;) {
+    const pedido = mezcla(VALORES).slice(0, 3).sort((a, b) => a - b), posibles = vs.filter(v => cabe(pedido, v));
+    if (posibles.length < 3 || Math.max(...posibles) / Math.min(...posibles) < 2) continue;
+    const olas = [Math.min(...posibles), Math.max(...posibles)];
+    while (olas.length < n) olas.push(azar(posibles.filter(v => v !== olas.at(-1))));
+    if (new Set(olas).size >= 3) return { pedido, olas };
+  }
+}
+const CX = [64, 164, 264], fr = () => e.fs, largo = () => fr().olas.length * fr().dur;
+const COLORES = [["Negro", "#16161a"], ["Marrón", "#8a5a2b"], ["Rojo", "#d33a2c"], ["Naranja", "#ef7f1a"], ["Amarillo", "#f2d01e"], ["Verde", "#2f9e4f"], ["Azul", "#2f62c9"], ["Violeta", "#7b3fa0"], ["Gris", "#8b8f99"], ["Blanco", "#f5f5f5"]];
+const POR = ["×1", "×10", "×100", "×1 k", "×10 k", "×100 k", "×1 M", "×10 M", "×100 M", "×1 G"];
+const valor = b => (b[0] * 10 + b[1]) * 10 ** b[2];
+const ohmios = r => r >= 1e9 ? coma(r / 1e9, r % 1e9 ? 1 : 0) + " GΩ" : r >= 1e6 ? coma(r / 1e6, r % 1e6 ? 1 : 0) + " MΩ" : r >= 1000 ? coma(r / 1000, r % 1000 ? 1 : 0) + " kΩ" : r + " Ω";
+console.assert(valor([4, 7, 1]) === 470 && FRENO.every(f => Array.from({ length: 30 }, () => sorteaFreno(f)).every(s => s.olas.length === f.n && s.olas.every(v => cabe(s.pedido, v)))), "fallo en el sorteo de resistencias");
+const malas = () => fr().pedido.map((r, k) => valor(e.pt.r[k]) !== r);
+function ronda() { return { dentro: [true, true, true], corre: false, t: 0, calor: 0, verde: 0, quemada: false, hecho: false }; }
+
+function dibujaResis(b, sel, titulo) {
+  return `<text x="164" y="21" text-anchor="middle" font-size="16" fill="#f2ecdd">${titulo}</text>
+  <path d="M20 58H308" stroke="#b9bcc6" stroke-width="5"/><rect x="69" y="34" width="190" height="48" rx="20" fill="url(#barro)" stroke="#6d5433" stroke-width="2"/>
+  ${b.map((c, k) => { const x = 105 + 40 * k; return `<rect x="${x - 11}" y="35" width="22" height="46" fill="${c === null ? "#fff5" : COLORES[c][1]}" ${c === null ? `stroke="#5a4322" stroke-dasharray="4 3"` : ""}/>${c === null ? `<text x="${x}" y="65" text-anchor="middle" font-size="18" fill="#4a3718">?</text>` : ""}<rect x="${x - 19}" y="29" width="38" height="58" rx="6" fill="transparent" stroke="${sel === k ? "#ffcf5c" : "none"}" stroke-width="3" data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c][0]}"/><text x="${x}" y="99" text-anchor="middle" font-size="10" fill="${sel === k ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
+  <rect x="227" y="35" width="10" height="46" fill="#d4a017"/>`;
+}
+function franjas(svg, elige, repinta) {
+  svg.onclick = ev => { const k = ev.target.dataset.b; if (k !== undefined) { elige(+k); repinta(); } };
+  svg.onkeydown = ev => { const k = ev.target.dataset.b; if (ev.key !== "Enter" || k === undefined) return; ev.preventDefault(); elige(+k); repinta(); svg.querySelector(`[data-b="${k}"]`).focus(); };
+}
+function creaTabla(el, alColor) {
+  COLORES.forEach(([nombre, color], n) => {
+    const b = document.createElement("button"); b.type = "button";
+    b.innerHTML = `<i style="background:${color}"></i>${nombre}<span><b>${n}</b><em>${POR[n]}</em></span>`;
+    b.onclick = () => alColor(n);
+    el.append(b);
+  });
+}
+// pinta la franja elegida y devuelve la siguiente vacía (o la que sigue, si ya están todas)
+function pintaFranja(banda, sel, n) { banda[sel] = n; return [1, 2].map(k => (sel + k) % 3).find(k => banda[k] === null) ?? (sel + 1) % 3; }
+
+function pintaResis() {
+  const p = e.pt, pedido = fr().pedido;
+  $("pedido").querySelectorAll("button").forEach((x, k) => {
+    x.classList.toggle("sel", k === p.q); x.setAttribute("aria-pressed", k === p.q);
+    x.innerHTML = `${pedido[k]} Ω<svg viewBox="-40 -9 80 18" aria-hidden="true"><path d="M-40 0h80" stroke="#9a9a9a" stroke-width="3"/><rect x="-26" y="-9" width="52" height="18" rx="7" fill="url(#barro)"/>${resistencia(p.r[k], 52, 18)}</svg>`;
+  });
+  $("resis").innerHTML = dibujaResis(p.r[p.q], p.sel, `Pinta la de ${pedido[p.q]} Ω`);
+  $("tabla").classList.toggle("mult", p.sel === 2);
+  $("listas").disabled = p.r.flat().includes(null);
+}
+franjas($("resis"), k => e.pt.sel = k, pintaResis);
+[0, 1, 2].forEach(k => {
+  const b = document.createElement("button"); b.type = "button";
+  b.onclick = () => { e.pt.q = k; e.pt.sel = Math.max(0, e.pt.r[k].indexOf(null)); pintaResis(); };
+  $("pedido").append(b);
+});
+creaTabla($("tabla"), n => {
+  const p = e.pt, completa = !p.r[p.q].includes(null);
+  p.sel = pintaFranja(p.r[p.q], p.sel, n);
+  // al terminar una resistencia, salta a la siguiente que falte
+  const otra = [1, 2].map(k => (p.q + k) % 3).find(k => p.r[k].includes(null));
+  if (!completa && !p.r[p.q].includes(null) && otra !== undefined) { p.q = otra; p.sel = p.r[otra].indexOf(null); }
+  pintaResis();
+});
+
+$("tubo").innerHTML = `
+  <rect width="328" height="34" fill="#2a3152"/><text id="vol" x="12" y="23" font-size="18" fill="#ffcf5c"></text><text id="luego" x="316" y="22" text-anchor="end" font-size="13" fill="#a6aec9"></text>
+  <text id="serie" x="164" y="56" text-anchor="middle" font-size="12" fill="#f2ecdd"></text>
+  <rect y="68" width="328" height="88" fill="#27405c"/><path d="M0 68h328M0 156h328" stroke="#4d7196" stroke-width="4"/>
+  <g id="flujo" pointer-events="none"></g><g id="tres" pointer-events="none"></g>
+  ${CX.map((x, k) => `<rect x="${x - 47}" y="71" width="94" height="82" rx="6" fill="transparent" stroke="#6f93ba" stroke-opacity=".5" stroke-dasharray="3 4" data-k="${k}" tabindex="0" role="button"/>`).join("")}
+  <g id="bombillo"></g>
+  <text id="amp" x="316" y="204" text-anchor="end" font-size="20" fill="#6cc8ff"></text><text x="316" y="222" text-anchor="end" font-size="11" fill="#a6aec9">cargas por segundo</text>
+  <text x="12" y="188" font-size="11" fill="#a6aec9">CALOR</text><rect x="12" y="196" width="84" height="12" rx="4" fill="#222a47"/><rect id="calor" x="12" y="196" width="0" height="12" rx="4" fill="#ff7a66"/>`;
+// dentro = en el camino; fuera = puenteada con un cable. Lo que mide de verdad solo se ve al terminar la ronda.
+function pintaTres() {
+  const j = e.j, fin = j.quemada || j.hecho, pedido = fr().pedido;
+  $("tres").innerHTML = CX.map((x, k) => {
+    const d = j.dentro[k], mide = valor(e.pt.r[k]), mal = mide !== pedido[k];
+    const texto = fin ? `mide ${ohmios(mide)} ${mal ? "✗" : "✓"}` : `${pedido[k]} Ω${d ? "" : " fuera"}`;
+    return `${d ? `<path d="M${x - 44} 112h88" stroke="#b9bcc6" stroke-width="3"/>` : `<path d="M${x - 42} 126h84" stroke="#4fae7e" stroke-width="5" stroke-linecap="round"/>`}<g transform="translate(${x} ${d ? 112 : 92})" opacity="${d ? 1 : .45}"><rect x="-31" y="-14" width="62" height="28" rx="11" fill="url(#barro)" stroke="#6d5433"/>${resistencia(e.pt.r[k], 62, 28)}</g><text x="${x}" y="147" text-anchor="middle" font-size="11" fill="${fin ? (mal ? "#ff7a66" : "#6fd39a") : "#f2ecdd"}">${texto}</text>`;
+  }).join("");
+  const puestas = pedido.filter((_, k) => j.dentro[k]);
+  $("serie").textContent = puestas.length ? `En el camino: ${puestas.join(" + ")} Ω` : "En el camino: solo cable";
+  $("tubo").querySelectorAll("[data-k]").forEach((x, k) => x.setAttribute("aria-label", `Resistencia de ${pedido[k]} ohmios, ${j.dentro[k] ? "en el camino" : "fuera"}`));
+}
+function mete(k) { if (e.j.quemada || e.j.hecho) return; e.j.dentro[k] = !e.j.dentro[k]; pintaTres(); }
+$("tubo").onpointerdown = ev => { const k = ev.target.dataset.k; if (k === undefined) return; ev.preventDefault(); mete(+k); };
+$("tubo").onkeydown = ev => { const k = ev.target.dataset.k; if (ev.key !== "Enter" || k === undefined) return; ev.preventDefault(); mete(+k); };
+function listoTubo() {
+  e.j = ronda();
+  $("meta2").textContent = fr().meta; $("aguanta").max = largo();
+  $("juega").hidden = false; $("juega").disabled = false; $("juega").textContent = "¡Empezar!"; $("fin").hidden = e.quemasTubo < 3;
+  $("fin").textContent = e.nv.f < 2 ? "Siguiente nivel" : "Siguiente";
+}
+function nivelFreno(n) {
+  e.nv.f = n; e.quemasTubo = 0; e.fs = { ...FRENO[n], ...sorteaFreno(FRENO[n]) };
+  e.pt = { r: [0, 1, 2].map(() => [null, null, null]), q: 0, sel: 0, repintadas: e.pt.repintadas };
+  $("nv2").textContent = $("nv2b").textContent = `Nivel ${n + 1}/3`;
+  listoTubo(); pintaResis(); pintaTres();
+}
+$("fin").onclick = () => { if (e.nv.f < 2) { nivelFreno(e.nv.f + 1); ir("pintar"); } else ir("reparar"); };
+$("juega").onclick = () => {
+  const j = e.j, acabada = j.quemada || j.hecho;
+  if (acabada && malas().includes(true)) { e.pt.repintadas++; e.pt.q = malas().indexOf(true); e.pt.sel = 0; listoTubo(); pintaResis(); return ir("pintar"); }
+  const dentro = j.t || j.quemada ? ronda().dentro : j.dentro; // lo que preparó antes de empezar se respeta
+  e.j = Object.assign(ronda(), { dentro, corre: true }); e.chispa = null; pintaTres();
+  $("juega").disabled = true; $("juega").textContent = "¡Aguanta!";
+};
+function juegoTubo(dt, ahora) {
+  const j = e.j, { olas, dur, aviso } = fr(), ola = Math.min(olas.length - 1, Math.floor(j.t / dur)), v = olas[ola], mal = malas().includes(true);
+  const ohm = j.dentro.reduce((s, d, k) => s + (d ? valor(e.pt.r[k]) : 0), 0);
+  const i = j.quemada || !(j.corre || j.hecho) ? 0 : mA(v, Math.max(ohm, 20)), z = zona(i);
+  if (j.corre) {
+    j.t += dt; e.t2 += dt;
+    if (z === "justa") j.verde += dt;
+    j.calor = Math.max(0, j.calor + (z === "quema" ? dt : -dt));
+    if (j.calor > 1.2) {
+      j.quemada = true; j.corre = false; e.quemadas++; e.quemasTubo++; salta(164, 204); pintaTres();
+      $("juega").disabled = false; $("juega").textContent = mal ? "Volver a pintar" : "Luz nueva y repetir"; if (e.quemasTubo >= 3) $("fin").hidden = false;
+    } else if (j.t >= largo()) {
+      j.corre = false; j.hecho = true; e.verdes[e.nv.f] = { verde: j.verde, total: largo() }; pintaTres();
+      $("juega").hidden = !mal; $("juega").disabled = false; $("juega").textContent = "Volver a pintar"; $("fin").hidden = false;
+      $("meta2").textContent = "Tiene nombre: la pila da voltaje, las cargas son corriente y en serie las resistencias se suman.";
+    }
+  }
+  const estrellas = j.verde >= largo() * .75 ? 3 : j.verde >= largo() / 2 ? 2 : 1, falta = Math.ceil(dur - j.t % dur);
+  $("vol").textContent = `PILA: ${coma(v, v % 1 ? 1 : 0)} V`;
+  $("luego").textContent = !j.corre ? "" : !aviso ? "Sin aviso" : ola === olas.length - 1 ? `Última: ${falta} s` : `En ${falta} s: ${coma(olas[ola + 1], olas[ola + 1] % 1 ? 1 : 0)} V`;
+  $("luego").setAttribute("fill", j.corre && falta <= 3 ? "#ffcf5c" : "#a6aec9");
+  $("amp").textContent = coma(i, 1) + " mA";
+  $("calor").setAttribute("width", Math.min(84, j.calor / 1.2 * 84));
+  $("aguanta").value = j.t;
+  document.querySelectorAll("#zonas span").forEach(x => x.classList.toggle("on", i > 0 && x.dataset.z === (z === "quema" ? "mucha" : z)));
+  const dice = j.quemada ? (mal ? "¡Se quemó! Mira lo que mide de verdad cada resistencia." : "¡Se quemó! Muy poca resistencia para ese voltaje.") : j.hecho ? `¡Aguantaste! ${"★".repeat(estrellas)}${"☆".repeat(3 - estrellas)} ${mal ? "Una no mide lo pedido: vuelve a pintarla." : "En serie, las resistencias se suman."}` : !j.corre ? "Toca una resistencia para sacarla o meterla. Luego empieza." : z === "poca" ? "Poca luz: sobra resistencia." : z === "justa" ? "¡En verde! Atento al próximo cambio." : z === "mucha" ? "Se calienta: falta resistencia." : "¡¡Mete resistencia ya!!";
+  if ($("dice2").textContent !== dice) $("dice2").textContent = dice;
+  e.avance += Math.min(i * 9, 420) * dt;
+  $("flujo").innerHTML = Array.from({ length: 33 }, (_, k) => {
+    const x = (k * 328 / 33 + e.avance) % 328, dentro = CX.some((c, n) => j.dentro[n] && Math.abs(x - c) < 44);
+    return `<circle cx="${x.toFixed(1)}" cy="${112 + (k % 3 - 1) * (dentro ? 4 : 15)}" r="3.5" fill="#6cc8ff"/>`;
+  }).join("");
+  $("bombillo").innerHTML = luz(164, 206, j.quemada ? "quemada" : i >= 10 ? "encendida" : i > 0.5 ? "tenue" : "apagada") + (j.quemada ? humo(164, 206, ahora) : z === "mucha" ? chispas(164, 202, 4) : z === "quema" ? chispas(164, 202, 12) : "") + estallido(ahora);
+}
+
+const resistencia = (b, ancho, alto) => [...b.map((c, k) => [c === null ? "#fff5" : COLORES[c][1], k]), ["#d4a017", 3.4]].map(([c, k]) => `<rect x="${-ancho / 2 + ancho * (.17 + k * .18)}" y="${-alto / 2}" width="${ancho * .11}" height="${alto}" fill="${c}"/>`).join("");
+
+// ---------------------------------------------------------------- gavetero: los cajones se abren deslizando hacia arriba (o tocando)
+function tarjeta(t, dibujo, nombre, detalle) {
+  const b = document.createElement("button"); b.type = "button"; b.dataset.t = t;
+  b.innerHTML = `<svg viewBox="-40 -24 80 48" aria-hidden="true">${dibujo}</svg>${nombre}<small>${detalle}</small>`;
+  return b;
+}
+function arrastrable(p, elegir, soltar) {
+  const b = tarjeta(p.id, p.dibujo, p.nombre, p.detalle);
+  if (p.aria) b.setAttribute("aria-label", p.aria);
+  let inicio = null, sombra = null, arrastrado = false;
+  const marca = () => { b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b)); };
+  b.onpointerdown = ev => { inicio = [ev.clientX, ev.clientY]; arrastrado = false; b.setPointerCapture(ev.pointerId); };
+  b.onpointermove = ev => {
+    if (!inicio || (!sombra && Math.hypot(ev.clientX - inicio[0], ev.clientY - inicio[1]) < 8)) return;
+    if (!sombra) { sombra = b.querySelector("svg").cloneNode(true); sombra.setAttribute("class", "fantasma"); document.body.append(sombra); arrastrado = true; }
+    sombra.style.left = ev.clientX + "px"; sombra.style.top = ev.clientY + "px";
+  };
+  b.onpointerup = ev => { inicio = null; if (!sombra) return; sombra.remove(); sombra = null; marca(); soltar(p, ev); };
+  b.onpointercancel = () => { inicio = null; sombra?.remove(); sombra = null; };
+  b.onclick = () => { if (arrastrado) { arrastrado = false; return; } marca(); elegir(p); };
+  return b;
+}
+function gavetero(el, cajones, elegir, soltar) {
+  el.innerHTML = `<div class="bandeja"></div><div class="frentes">${cajones.map(c => `<button type="button" aria-expanded="false">${c.nombre}</button>`).join("")}</div>`;
+  const bandeja = el.firstChild, frentes = [...el.querySelectorAll(".frentes button")];
+  function abre(k) {
+    frentes.forEach((f, n) => f.setAttribute("aria-expanded", n === k));
+    bandeja.innerHTML = k < 0 ? "<p>Desliza un cajón hacia arriba y coge la pieza.</p>" : "";
+    if (k >= 0) bandeja.append(...cajones[k].piezas.map(p => arrastrable(p, elegir, soltar)));
+  }
+  frentes.forEach((f, k) => {
+    let y0 = null, deslizado = false;
+    f.onpointerdown = ev => { y0 = ev.clientY; deslizado = false; f.setPointerCapture(ev.pointerId); };
+    f.onpointermove = ev => { if (y0 === null || Math.abs(y0 - ev.clientY) < 18) return; deslizado = true; abre(y0 > ev.clientY ? k : -1); y0 = null; };
+    f.onpointerup = f.onpointercancel = () => y0 = null;
+    f.onclick = () => { if (deslizado) { deslizado = false; return; } abre(f.getAttribute("aria-expanded") === "true" ? -1 : k); };
+  });
+  abre(-1);
+}
+
+// ---------------------------------------------------------------- 3 · reparar: la resistencia llega sin color y se pinta en su propia pantalla
+const REP = [
+  { vs: [4.5], min: 10, max: 20, rs: [150, 180, 220] },
+  { vs: [6, 9, 12, 15], min: 10, max: 20 },
+];
+const CUENTA = " Pista: ohmios = voltios que sobran ÷ amperios (10 mA = 0,01 A).";
+const NOMBRE = { s: ["Interruptor", "abre y cierra"], c: ["Capacitor", "100 µF"] };
+const cuerpoR = (x, y, dentro) => `<path d="M${x - 34} ${y}h68" stroke="#9a9a9a" stroke-width="4"/><rect x="${x - 23}" y="${y - 11}" width="46" height="22" rx="9" fill="url(#barro)" stroke="#6d5433"/>${dentro}`;
+function pieza(t, x, y, cerrado, bandas) {
+  if (t === "r") return cuerpoR(x, y, bandas ? `<g transform="translate(${x} ${y})">${resistencia(bandas, 46, 22)}</g>` : `<text x="${x}" y="${y + 6}" text-anchor="middle" font-size="16" fill="#4a3718">?</text>`);
+  if (t === "s") return `<rect x="${x - 29}" y="${y - 3}" width="58" height="19" rx="5" fill="#3c4466" stroke="#1b2038" stroke-width="2"/><circle cx="${x - 17}" cy="${y + 1}" r="5.5" fill="url(#metal)"/><circle cx="${x + 17}" cy="${y + 1}" r="5.5" fill="url(#metal)"/><path d="M${x - 17} ${y}${cerrado ? "h34" : "l27 -21"}" stroke="#ffcf5c" stroke-width="6" stroke-linecap="round"/>`;
+  return `<path d="M${x - 34} ${y}h68" stroke="#9a9a9a" stroke-width="4"/><rect x="${x - 15}" y="${y - 19}" width="30" height="38" rx="6" fill="#2f62c9" stroke="#173574" stroke-width="2"/><rect x="${x + 4}" y="${y - 18}" width="7" height="36" fill="#cfd8f0"/><path d="M${x + 5} ${y}h5" stroke="#173574" stroke-width="2"/><rect x="${x - 10}" y="${y - 15}" width="4" height="30" rx="2" fill="#fff" opacity=".35"/>`;
+}
+const pila = v => `<ellipse cx="52" cy="151" rx="30" ry="6" fill="#000" opacity=".18"/><rect x="34" y="55" width="12" height="9" rx="2" fill="url(#metal)"/><rect x="52" y="55" width="12" height="9" rx="2" fill="url(#metal)"/><rect x="26" y="62" width="46" height="86" rx="7" fill="url(#verde)" stroke="#14301c" stroke-width="2"/><rect x="27" y="63" width="44" height="17" rx="6" fill="#d9f2a8"/><rect x="27" y="122" width="44" height="25" rx="6" fill="#14301c"/><text x="49" y="107" text-anchor="middle" font-size="16" fill="#fff">${coma(v, v % 1 ? 1 : 0)}V</text><text x="40" y="76" text-anchor="middle" font-size="14" fill="#14301c">+</text><text x="58" y="76" text-anchor="middle" font-size="14" fill="#14301c">−</text>`;
+function estadoPlaca() { const s = e.rep; if (s.quemada) return "quemada"; if (s.destello) return "encendida"; const c = circuito(s); return c === "bloqueada" ? "apagada" : c; }
+function pintaPlaca(arrastre) {
+  const s = e.rep;
+  const ranura = (n, x, y, w, h, t, nombre) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${t ? "#f8f1da" : "#eda48d"}" fill-opacity="${t ? .85 : .92}" stroke="#c94f38" stroke-width="3" ${t ? "" : `stroke-dasharray="9 5" class="hueco"`} data-id="${n}" tabindex="0" role="button" aria-label="Ranura ${nombre}"/><g pointer-events="none">${t ? pieza(t, x + w / 2, y + h / 2, s.cerrado, s.bandas) : `<text x="${x + w / 2}" y="${y + h / 2 + 9}" text-anchor="middle" font-size="26" fill="#4a1c12">${nombre}</text>`}</g>`;
+  const suelto = !s.cable && !arrastre, [px, py] = arrastre ? [arrastre.x, arrastre.y] : s.cable ? [40, 56] : [106, 130];
+  $("placa").innerHTML = `
+  <rect width="328" height="236" fill="#ece3c6"/><rect x="6" y="38" width="316" height="188" fill="url(#hoyos)" opacity=".85"/><rect y="146" width="328" height="11" fill="#cbbd93"/><path d="M0 146h328M0 157h328" stroke="#a8996f"/>
+  <rect width="328" height="26" fill="#2a3152"/>${tornillo(12, 13)}${tornillo(316, 13)}<text x="164" y="18" text-anchor="middle" font-size="13" fill="#f2ecdd">REPARA: LUZ DE ARRANQUE</text>
+  <path d="M0 33h328" stroke="#e0705f" stroke-width="2"/><path d="M0 231h328" stroke="#5f7fd0" stroke-width="2"/>
+  ${cable("M58 62V48H84V200H304V150H292V128", "#4a6fc4")}
+  ${cable("M196 107C235 80 240 150 272 130", "#4fae7e")}
+  ${cable(suelto ? "M128 107C108 107 126 130 106 130" : `M128 107C100 107 118 42 96 42S${px} 42 ${px} ${py}`, "#e8794f")}
+  <path id="hilo3" d="M40 56C40 42 74 42 96 42C118 42 100 107 128 107H196C235 80 240 150 272 130V112H292V150H304V200H84V48H58V62" fill="none" stroke="none"/>
+  ${pila(s.v)}
+  <path d="M272 112v18M292 112v18" stroke="#9a9a9a" stroke-width="4"/><g>${luz(282, 90, estadoPlaca())}</g>
+  <g id="cargas3" pointer-events="none"></g>
+  ${ranura("r1", 118, 79, 88, 58, s.r1, "?")}
+  ${s.fase >= 2 ? ranura("r2", 146, 173, 84, 52, s.r2, "+") : ""}
+  ${s.cable && !arrastre ? "" : `<circle cx="${px}" cy="${py}" r="${s.r1 ? 13 : 10}" fill="#e8794f" stroke="${s.r1 ? "#222" : "#fff"}" stroke-width="3" data-id="cable" tabindex="0" role="button" aria-label="Cable suelto de la pila"/>`}
+  ${s.sel === "cable" ? `<circle cx="40" cy="58" r="18" fill="none" stroke="#14301c" stroke-width="3" stroke-dasharray="4 4" class="hueco"/>` : ""}
+  <g id="fx3" pointer-events="none"></g>`;
+}
+const corrienteRep = () => e.rep.r1 === "r" ? mA(e.rep.v, Math.max(e.rep.ohm, 20)) : 0;
+const pintadaBien = () => { const s = e.rep, i = corrienteRep(), n = REP[e.nv.r]; return s.dado ? s.ohm === s.dado : i >= n.min && i <= n.max; };
+function dicePlaca(extra) {
+  const s = e.rep, c = circuito(s), n = REP[e.nv.r], i = corrienteRep();
+  const [texto, falta] =
+    extra ? [extra, false] :
+    s.quemada ? [s.r1 === "s" ? "¡Se quemó! El interruptor solo no frena las cargas." : `¡Se quemó! Esa resistencia es muy pequeña para ${coma(s.v, s.v % 1 ? 1 : 0)} V.`, false] :
+    s.fase === 4 ? ["¡Reparada! La pila empuja, la resistencia protege y el interruptor controla.", false] :
+    s.fase === 3 ? ["Toca el interruptor para encender y apagar la luz.", false] :
+    s.fase === 2 && s.r2 === "r" ? ["Brilla menos, pero sigue sin poder apagarse. Toca la pieza para quitarla.", false] :
+    s.fase === 2 && s.r2 === "c" ? ["Se apagó y no vuelve: el capacitor deja de pasar cargas. Tócalo para quitarlo.", false] :
+    s.fase === 2 ? ["¡En su punto! Ahora apágala sin quitar la resistencia. Falta otro componente: ponlo en «+».", true] :
+    s.r1 && !s.cable ? ["No enciende. Falta conectar la pila: lleva el cable suelto hasta el +.", true] :
+    c === "bloqueada" ? ["Un destello y se apaga: el capacitor se llena y ya no deja pasar. Tócalo para quitarlo.", false] :
+    s.cable && s.r1 === "r" && c === "encendida" && s.dado ? [`Enciende, pero la placa pide ${s.dado} Ω. Toca la resistencia y píntala bien.`, false] :
+    s.cable && s.r1 === "r" && c === "encendida" ? [`Enciende, pero pasa ${i > n.max ? "más" : "menos"} corriente de la pedida. Toca la resistencia para quitarla y pintar otra.`, false] :
+    s.cable && s.r1 === "r" ? ["Casi no pasan cargas: esa resistencia es demasiado grande. Tócala y pinta otra.", false] :
+    s.cable ? ["La pila está conectada, pero el camino está cortado en «?». Pon una pieza.", false] :
+    ["La luz no funciona: falta una pieza en «?». Abre un cajón y llévala.", false];
+  $("dice3").textContent = texto; $("dice3").classList.toggle("falta", falta);
+  $("cambia").hidden = !s.quemada; $("termina").hidden = s.quemada; $("termina").disabled = s.fase !== 4;
+}
+function revisaPlaca() {
+  const s = e.rep, c = circuito(s), bien = pintadaBien();
+  if (c === "quemada" && !s.quemada) { s.quemada = true; e.quemadas++; salta(282, 86); }
+  if (s.cable && s.r1 === "r" && s.fase === 1) { if (bien) s.fase = 2; else if (!s.contado) { s.contado = true; s.fallos++; castiga(); } }
+  if (s.fase === 2 && s.r2 === "s") { s.fase = 3; s.cerrado = false; }
+  pintaPlaca(); dicePlaca();
+}
+function destello() { const s = e.rep; s.destello = true; pintaPlaca(); setTimeout(() => { s.destello = false; pintaPlaca(); }, 450); }
+function pon(n, t) {
+  const s = e.rep;
+  if (e.espera > 0) return dicePlaca("Espera un momento antes de probar otra pieza.");
+  if (n === "r1" && s.fase === 2) return dicePlaca("Esa ranura ya quedó bien. La pieza nueva va en la ranura «+».");
+  if (s.quemada || s.fase >= 3 || (n === "r1" && s.fase !== 1) || (n === "r2" && s.fase !== 2)) return;
+  s.sel = null;
+  if (n === "r1" && t === "r") return abrePintura();
+  s[n] = t;
+  if (t !== "s") castiga();
+  revisaPlaca(); if (t === "c" && s.cable) destello();
+}
+function pintaColorea() {
+  const s = e.rep;
+  $("resis3").innerHTML = dibujaResis(s.bandas, s.q, "Resistencia sin color");
+  $("tabla3").classList.toggle("mult", s.q === 2);
+  $("ponerla").disabled = s.bandas.includes(null);
+}
+function abrePintura() {
+  const s = e.rep;
+  $("pide3").textContent = (s.dado ? `Esta placa usa una resistencia de ${s.dado} Ω. Píntala.` : `Pila de ${s.v} V. La luz se queda con 2 V y necesita de 10 a 20 mA. ¿Cuántos ohmios? Píntalos.` + (s.fallos >= 2 ? CUENTA : ""));
+  pintaColorea(); ir("colorea");
+}
+franjas($("resis3"), k => e.rep.q = k, pintaColorea);
+creaTabla($("tabla3"), n => { const s = e.rep; s.q = pintaFranja(s.bandas, s.q, n); pintaColorea(); });
+$("ponerla").onclick = () => { const s = e.rep; s.ohm = valor(s.bandas); s.r1 = "r"; s.contado = false; ir("reparar"); revisaPlaca(); };
+function conecta() { const s = e.rep; s.cable = true; s.sel = null; revisaPlaca(); if (circuito(s) === "bloqueada") destello(); }
+function toca(id) {
+  const s = e.rep;
+  if (id === "cable") { s.sel = "cable"; pintaPlaca(); dicePlaca("Ahora toca el + de la pila (o arrastra el cable hasta allí)."); return; }
+  if (id !== "r1" && id !== "r2") return;
+  if (s.sel && s.sel !== "cable") return pon(id, s.sel);
+  if (id === "r2" && s.fase >= 3) { s.cerrado = !s.cerrado; if (s.fase === 3 && ++s.toques >= 2) s.fase = 4; return revisaPlaca(); }
+  if (id === "r1" && s.fase !== 1) return dicePlaca("La resistencia se queda: es la que protege la luz.");
+  if (!s.quemada && s[id]) { s[id] = null; revisaPlaca(); }
+}
+function nivelRep(n) {
+  e.nv.r = n; e.chispa = null;
+  e.rep = { dado: REP[n].rs ? azar(REP[n].rs) : null, cable: false, r1: null, r2: null, cerrado: false, fase: 1, quemada: false, toques: 0, sel: null, destello: false, v: azar(REP[n].vs), ohm: 220, bandas: [null, null, null], q: 0, fallos: 0, contado: false };
+  $("nv3").textContent = $("nv3b").textContent = `Nivel ${n + 1}/3`;
+  $("termina").textContent = "Siguiente nivel";
+  const item = (t, nombre, detalle) => ({ id: t, nombre, detalle, dibujo: pieza(t, 0, 0, false) });
+  gavetero($("gav3"), [{ nombre: "Resistencias", piezas: [item("r", "Sin color", "tú la pintas")] }, { nombre: "Interruptores", piezas: [item("s", ...NOMBRE.s)] }, { nombre: "Capacitores", piezas: [item("c", ...NOMBRE.c)] }],
+    p => { e.rep.sel = p.id; pintaPlaca(); dicePlaca(`${p.id === "r" ? "Resistencia" : p.nombre}: ahora toca una ranura.`); },
+    (p, ev) => {
+      const q = punto($("placa"), ev);
+      if (q.x > 106 && q.x < 220 && q.y > 62 && q.y < 150) pon("r1", p.id);
+      else if (e.rep.fase >= 2 && q.x > 134 && q.x < 244 && q.y > 158 && q.y < 240) pon("r2", p.id);
+    });
+  pintaPlaca(); dicePlaca();
+}
+$("termina").onclick = () => e.nv.r < 1 ? nivelRep(e.nv.r + 1) : ir("linterna");
+$("cambia").onclick = () => { Object.assign(e.rep, { quemada: false, r1: null, cable: false }); e.chispa = null; pintaPlaca(); dicePlaca("Luz nueva. Por seguridad quitamos la pieza y desconectamos la pila."); };
+{
+  const svg = $("placa"); let tomado = null;
+  svg.onpointerdown = ev => {
+    const p = punto(svg, ev), id = ev.target.dataset.id || (e.rep.sel === "cable" && cerca(p, 44, 60, 34) ? "mas" : null);
+    if (!id) return;
+    tomado = { id, x0: p.x, y0: p.y, movido: false }; svg.setPointerCapture(ev.pointerId); ev.preventDefault();
+  };
+  svg.onpointermove = ev => {
+    if (tomado?.id !== "cable") return;
+    const p = punto(svg, ev);
+    if (!cerca(p, tomado.x0, tomado.y0, 6)) tomado.movido = true;
+    if (tomado.movido) pintaPlaca({ x: p.x, y: p.y });
+  };
+  svg.onpointerup = ev => {
+    if (!tomado) return;
+    const p = punto(svg, ev), { id, movido } = tomado; tomado = null;
+    if (id === "mas") return conecta();
+    if (id === "cable" && movido) return cerca(p, 44, 60, 34) ? conecta() : (pintaPlaca(), dicePlaca());
+    toca(id);
+  };
+  svg.onpointercancel = () => { tomado = null; pintaPlaca(); };
+  svg.onkeydown = ev => { const id = ev.target.dataset.id; if (ev.key !== "Enter" || !id) return; ev.preventDefault(); if (id === "cable") conecta(); else toca(id); };
+}
+
+// ---------------------------------------------------------------- 3c · linterna: diagnosticar con pocas medidas y cambiar solo la pieza mala
+const PT = [[84, 56], [168, 56], [286, 56], [286, 172], [112, 196]], CEN = { fusible: [126, 56], resistencia: [227, 56], luz: [286, 112], cable: [199, 188] };
+function nivelLinterna() {
+  const r = azar([470, 680]);
+  e.li = { v: azar([9, 12]), r, falla: azar(FALLAS), medidas: 3, roja: null, negra: null, sel: null };
+  const li = e.li;
+  $("meta5").textContent = `La linterna no alumbra bien. Mide entre dos puntos, halla la pieza mala y cámbiala. La etiqueta pide ${r} Ω.`;
+  const res = o => ({ id: "r" + o, nombre: "Resist.", detalle: "lee colores", aria: `Resistencia ${bandasDe(o).map(c => COLORES[c][0]).join(", ")}`, dibujo: cuerpoR(0, 0, resistencia(bandasDe(o), 46, 22)) });
+  gavetero($("gav5"), [
+    { nombre: "Fusibles", piezas: [{ id: "fusible", nombre: "Fusible", detalle: "nuevo", dibujo: fusibleDib(0, 0) }] },
+    { nombre: "Resist.", piezas: mezcla([r, r * 10, r / 10 * 1]).map(res) },
+    { nombre: "Luces", piezas: [{ id: "luz", nombre: "Luz LED", detalle: "nueva", dibujo: `<g transform="scale(.8)">${luz(0, -2, "apagada")}</g>` }] },
+    { nombre: "Cables", piezas: [{ id: "cable", nombre: "Cable", detalle: "nuevo", dibujo: cable("M-30 8C-10 -22 10 -22 30 8", "#4fae7e") }] },
+  ], q => { e.li.sel = q.id; diceLint(`${q.nombre}: ahora toca la pieza que quieres cambiar.`); },
+  (q, ev) => { const pt = punto($("lint"), ev), donde = TRAMOS.find(k => cerca(pt, ...CEN[k], 36)); if (donde) cambia(q.id, donde); });
+  pintaLint(); diceLint();
+}
+const fusibleDib = (x, y) => `<path d="M${x - 32} ${y}h64" stroke="#9a9a9a" stroke-width="4"/><rect x="${x - 21}" y="${y - 10}" width="42" height="20" rx="5" fill="#e9e4d4" stroke="#8a8576"/><rect x="${x - 21}" y="${y - 10}" width="8" height="20" fill="url(#metal)"/><rect x="${x + 13}" y="${y - 10}" width="8" height="20" fill="url(#metal)"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="12" fill="#333">F</text>`;
+function pintaLint() {
+  const li = e.li, pot = puntos(li), mide = li.roja !== null && li.negra !== null;
+  const estado = !li.falla ? "encendida" : li.falla === "valor" ? "tenue" : "apagada";
+  const bandas = bandasDe(li.falla === "valor" ? li.r * 10 : li.r), masArriba = li.falla !== "al_reves";
+  $("lint").innerHTML = `
+  <rect width="328" height="232" fill="#23304f"/><rect x="6" y="8" width="316" height="216" rx="46" fill="#d9a21f" stroke="#7a5a0c" stroke-width="3"/><rect x="18" y="22" width="292" height="190" rx="30" fill="#2b2416"/>
+  ${cable("M40 96V38H64V56H84", "#d33a2c")}${cable("M84 56H168M168 56H286", "#7d7461")}${cable("M286 56V172", "#7d7461")}${cable("M286 172C250 214 170 160 112 196", "#4fae7e")}${cable("M112 196H58V104", "#4a6fc4")}
+  <path id="hilo5" d="M40 96V38H64V56H286V172C250 214 170 160 112 196H58V104" fill="none" stroke="none"/>
+  <g transform="translate(0 42)">${pila(li.v)}</g>
+  ${fusibleDib(126, 56)}${cuerpoR(227, 56, `<g transform="translate(227 56)">${resistencia(bandas, 46, 22)}</g>`)}
+  <g transform="translate(286 112) scale(.9)">${luz(0, 0, estado)}</g><circle cx="262" cy="${masArriba ? 88 : 140}" r="8" fill="#b4170f" stroke="#fff"/><text x="262" y="${masArriba ? 93 : 145}" text-anchor="middle" font-size="14" fill="#fff">+</text>
+  <text x="190" y="88" text-anchor="middle" font-size="11" fill="#f2ecdd">etiqueta: ${li.r} Ω</text>
+  <rect x="96" y="104" width="128" height="46" rx="6" fill="#c3d6a2"/><text x="102" y="118" font-size="10" fill="#223">${mide ? `rojo ${li.roja + 1} · negro ${li.negra + 1}` : "toca dos puntos"}</text><text x="218" y="142" text-anchor="end" font-size="22" fill="#182212">${mide ? coma(pot[li.roja] - pot[li.negra], 2) + " V" : "- - -"}</text>
+  <text x="160" y="168" text-anchor="middle" font-size="12" fill="${li.medidas ? "#ffcf5c" : "#ff7a66"}">Medidas que quedan: ${li.medidas}</text>
+  <g id="cargas5" pointer-events="none"></g>
+  <g fill="transparent">${TRAMOS.map(k => `<rect x="${CEN[k][0] - (k === "luz" ? 22 : 28)}" y="${CEN[k][1] - (k === "luz" ? 30 : 16)}" width="${k === "luz" ? 44 : 56}" height="${k === "luz" ? 60 : 32}" data-k="${k}" tabindex="0" role="button" aria-label="Pieza: ${k}"/>`).join("")}</g>
+  ${PT.map(([x, y], n) => `<circle cx="${x}" cy="${y}" r="11" fill="${li.roja === n ? "#d33a2c" : li.negra === n ? "#111" : "#d9d6cc"}" stroke="${li.roja === n || li.negra === n ? "#fff" : "#555"}" stroke-width="2" data-n="${n}" tabindex="0" role="button" aria-label="Punto de medida ${n + 1}"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" fill="${li.roja === n || li.negra === n ? "#fff" : "#222"}" pointer-events="none">${n + 1}</text>`).join("")}
+  <g id="fx5" pointer-events="none"></g>`;
+}
+function diceLint(extra) {
+  const li = e.li;
+  $("dice5").textContent = extra || (!li.falla ? "¡Reparada! Medir primero te dijo qué pieza cambiar." : li.falla === "valor" ? "Alumbra muy poco." : "No alumbra.");
+  $("sigue5").disabled = !!li.falla;
+}
+function medirEn(n) {
+  const li = e.li;
+  if (!li.falla) return;
+  if (li.roja === null || li.negra !== null) {
+    if (!li.medidas) return diceLint("Ya no quedan medidas: decide qué pieza cambiar.");
+    li.roja = n; li.negra = null; pintaLint(); return diceLint("Punta roja puesta. Toca el segundo punto.");
+  }
+  if (n === li.roja) return;
+  li.negra = n; li.medidas--; pintaLint(); diceLint(`Entre ${li.roja + 1} y ${n + 1} hay ${coma(puntos(li)[li.roja] - puntos(li)[n], 2)} V.`);
+}
+function arreglada() { const li = e.li; li.falla = null; li.sel = null; li.roja = li.negra = null; pintaLint(); diceLint(); }
+function falloLint(texto) { const li = e.li; li.sel = null; li.medidas = Math.max(li.medidas, 1); li.roja = li.negra = null; const espera = castiga(); pintaLint(); diceLint(`${texto} ${espera} Te queda al menos una medida.`); }
+function cambia(item, donde) {
+  const li = e.li;
+  if (!li.falla) return;
+  if (e.espera > 0) return diceLint("Espera un momento antes de cambiar otra pieza.");
+  if ((item.startsWith("r") ? "resistencia" : item) !== donde) return diceLint("Esa pieza no va ahí.");
+  if (donde === "resistencia") {
+    if (+item.slice(1) !== li.r) return falloLint("Mira la etiqueta y lee los colores: esa no es.");
+    return li.falla === "resistencia" || li.falla === "valor" ? arreglada() : falloLint("La resistencia estaba bien.");
+  }
+  if (li.falla === donde || (donde === "luz" && li.falla === "al_reves")) return arreglada();
+  falloLint("Esa pieza estaba bien.");
+}
+{
+  const svg = $("lint");
+  const toca = el => {
+    const li = e.li;
+    if (el.dataset.n !== undefined) return medirEn(+el.dataset.n);
+    const k = el.dataset.k;
+    if (!k || !li.falla) return;
+    if (li.sel) return cambia(li.sel, k);
+    if (k !== "luz") return diceLint("Para cambiar una pieza, abre un cajón y llévala encima.");
+    if (e.espera > 0) return;
+    return li.falla === "al_reves" ? arreglada() : falloLint("La luz ya estaba bien puesta: mira su +.");
+  };
+  svg.onclick = ev => toca(ev.target);
+  svg.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); toca(ev.target); } };
+}
+
+// ---------------------------------------------------------------- 4 · armar: protoboard; cada pieza se estira de un hueco a otro
+const PB = [
+  { cab: "N1: UNA LUZ · PILA 9 V", luces: 1, res: 1, ofrece: [10000, 100, 470], intro: "Enciende una luz. Abre un cajón, lee los colores y estira cada pieza de un hueco a otro.", logro: "¡La armaste tú! Las cargas van de + a − pasando por la resistencia y la luz." },
+  { cab: "N2: CON INTERRUPTOR · PILA 9 V", luces: 1, res: 1, ofrece: [100, 680, 10000], intro: "La luz debe obedecer a un interruptor: ponlo en su camino y tócalo para apagar y encender.", logro: "¡El interruptor manda! Al abrirlo se corta el camino." },
+  { cab: "N3: DOS LUCES · PILA 9 V", luces: 2, res: 2, ofrece: [100, 470, 560, 4700], intro: "Arma dos luces que no dependan una de otra: si quitas una, la otra debe seguir.", logro: "¡En paralelo! Cada luz tiene su propio camino." },
+  { cab: "N4: SIGUE EL PLANO · 9 V", luces: 1, res: 2, ofrece: [100, 220, 330, 470], intro: "Arma lo que dice el plano. No verás si está bien hasta pulsar «Probar».", logro: "¡Igual que el plano! Lo leíste y lo armaste." },
+];
+const HUECOS = [];
+for (let c = 0; c < 9; c++) {
+  const x = 24 + 31 * c;
+  HUECOS.push({ n: "+", x, y: 46 }, { n: "-", x, y: 228 });
+  for (let f = 0; f < 5; f++) HUECOS.push({ n: c, x, y: 90 + 24 * f });
+}
+const huecoEn = p => HUECOS.find(h => cerca(p, h.x, h.y, 13)) || null;
+const ocupado = h => e.pb.partes.some(q => [q.a, q.b].some(u => u.x === h.x && u.y === h.y));
+function dibujaParte(q, k) {
+  const { a, b } = q, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  const pata = d => `<circle cx="${d.x}" cy="${d.y}" r="4" fill="#d9d6cc" stroke="#555"/>`;
+  const alambre = `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#9a9a9a" stroke-width="3"/>`;
+  let cuerpo;
+  if (q.t === "w") cuerpo = cable(`M${a.x} ${a.y}Q${mx + (b.y - a.y) * .18} ${my - Math.abs(b.x - a.x) * .18} ${b.x} ${b.y}`, a.n === "-" || b.n === "-" ? "#4a6fc4" : a.n === "+" || b.n === "+" ? "#d33a2c" : "#4fae7e");
+  else if (q.t === "r") cuerpo = `${alambre}<g transform="translate(${mx} ${my}) rotate(${ang})"><rect x="-16" y="-8" width="32" height="16" rx="6" fill="url(#barro)" stroke="#6d5433"/>${resistencia(bandasDe(q.o), 32, 16)}</g>`;
+  else if (q.t === "s") cuerpo = `${alambre}<g transform="translate(${mx} ${my}) rotate(${ang})"><rect x="-17" y="-9" width="34" height="18" rx="5" fill="#3c4466" stroke="#1b2038" stroke-width="2"/><circle cx="-9" r="3.5" fill="#ddd"/><circle cx="9" r="3.5" fill="#ddd"/><path d="M-9 0${q.cerrado ? "h18" : "l14 -14"}" stroke="#ffcf5c" stroke-width="4" stroke-linecap="round"/></g>`;
+  else cuerpo = `<path d="M${a.x} ${a.y}L${mx} ${my - 18}L${b.x} ${b.y}" fill="none" stroke="#9a9a9a" stroke-width="3"/><g transform="translate(${mx} ${my - 22}) scale(.72)">${luz(0, 0, q.quemada ? "quemada" : q.estado === "encendida" ? "encendida" : q.estado === "debil" ? "tenue" : "apagada")}</g><circle cx="${a.x}" cy="${a.y + 13}" r="8" fill="#b4170f" stroke="#fff"/><text x="${a.x}" y="${a.y + 18}" text-anchor="middle" font-size="14" fill="#fff">+</text>`;
+  return `<g data-p="${k}" tabindex="0" role="button" aria-label="${q.t === "s" ? "Interruptor: tocar para " + (q.cerrado ? "abrir" : "cerrar") : "Quitar pieza"}">${cuerpo}${pata(a)}${pata(b)}</g>`;
+}
+function pintaProto(vivo) {
+  const pb = e.pb, mas = unidos(pb.partes, "+"), menos = unidos(pb.partes, "-");
+  const tinte = n => mas.has(n) && menos.has(n) ? "#ffd93b" : mas.has(n) ? "#f3a99b" : menos.has(n) ? "#a9bdf0" : "#ddd2ae";
+  $("proto").innerHTML = `
+  <rect width="328" height="252" fill="#ece3c6"/><rect width="328" height="24" fill="#2a3152"/><text x="164" y="17" text-anchor="middle" font-size="12" fill="#f2ecdd">${PB[e.nv.p].cab}</text>
+  <rect x="8" y="35" width="282" height="22" rx="5" fill="#f6d3ca"/><rect x="8" y="217" width="282" height="22" rx="5" fill="#cdd9f6"/>
+  ${Array.from({ length: 9 }, (_, c) => `<rect x="${24 + 31 * c - 11}" y="77" width="22" height="122" rx="8" fill="${tinte(c)}"/>`).join("")}  ${HUECOS.map(h => `<rect x="${h.x - 3.5}" y="${h.y - 3.5}" width="7" height="7" rx="1.5" fill="#4a4330"/>`).join("")}
+  <rect x="298" y="92" width="26" height="92" rx="5" fill="url(#verde)" stroke="#14301c"/><text x="311" y="108" text-anchor="middle" font-size="15" fill="#fff">+</text><text x="311" y="176" text-anchor="middle" font-size="15" fill="#fff">−</text>
+  ${cable("M311 92V46H284", "#d33a2c")}${cable("M311 184V228H284", "#4a6fc4")}
+  <path id="hilo4" d="${pb.camino || ""}" fill="none" stroke="none"/>
+  ${pb.partes.map(dibujaParte).join("")}
+  <g id="cargas4" pointer-events="none"></g>
+  ${pb.inicio ? `<circle cx="${pb.inicio.x}" cy="${pb.inicio.y}" r="10" fill="none" stroke="#14301c" stroke-width="3" stroke-dasharray="4 3" class="hueco"/>` : ""}
+  ${vivo ? `<path d="M${pb.inicio.x} ${pb.inicio.y}L${vivo.x} ${vivo.y}" stroke="#14301c" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 5" pointer-events="none"/>` : ""}
+  <g id="fx4" pointer-events="none"></g>`;
+}
+function dibujaPlano([a, b]) {
+  const zig = x => `M${x} 22l5 -8 9 16 9 -16 9 16 9 -16 5 8`;
+  $("plano").setAttribute("aria-label", `Plano: pila de 9 voltios, interruptor, resistencia de ${a} ohmios, resistencia de ${b} ohmios y una luz, en serie`);
+  $("plano").innerHTML = `<g stroke="#14182b" stroke-width="2.5" fill="none"><path d="M30 44V22H58M82 22H100M146 22H170M216 22H250M276 22H302V74H30V54"/><path d="M18 44h24M23 54h14"/><path d="M58 22l22 -13"/><circle cx="58" cy="22" r="2.5"/><circle cx="82" cy="22" r="2.5"/><path d="${zig(100)}"/><path d="${zig(170)}"/><path d="M250 11v22l26 -11zM276 11v22M258 8l8 -7M270 11l8 -7"/></g>
+  <g font-size="12" fill="#14182b" text-anchor="middle"><text x="66" y="53">9 V</text><text x="70" y="40">S1</text><text x="123" y="46">${a} Ω</text><text x="193" y="46">${b} Ω</text><text x="263" y="48">LED</text><text x="166" y="68">PLANO</text></g>`;
+}
+function armando() { // en el nivel del plano nada se enciende ni se explica hasta probar
+  const pb = e.pb;
+  pb.partes.forEach(q => { if (q.t === "l") q.estado = "apagada"; });
+  pb.estado = "armando"; pb.camino = "";
+}
+function revisaProto(extra) {
+  const pb = e.pb, nivel = e.nv.p, luces = pb.partes.filter(q => q.t === "l");
+  $("listo").textContent = nivel < 3 ? "Siguiente nivel" : "Probar mi circuito";
+  if (nivel === 3 && !pb.probado) {
+    armando();
+    $("dice4").textContent = extra || PB[3].intro; $("dice4").classList.remove("falta");
+    $("cambia4").hidden = true; $("listo").hidden = false; $("listo").disabled = !luces.length;
+    return pintaProto();
+  }
+  const mide = () => luces.length ? luces.map(l => evalua(pb.partes, l)) : [evalua(pb.partes)];
+  let rs = mide();
+  const arden = luces.filter((l, k) => rs[k].estado === "quema");
+  if (arden.length) { for (const l of arden) { l.quemada = true; e.quemadas++; salta((l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2 - 22); } rs = mide(); }
+  luces.forEach((l, k) => l.estado = rs[k].estado);
+  const quemada = luces.some(l => l.quemada), corto = rs.some(r => r.estado === "corto");
+  const estado = corto ? "corto" : quemada ? "quemada" : rs.find(r => r.estado !== "encendida")?.estado || "encendida";
+  if (corto && pb.estado !== "corto") { e.fusibles++; salta(300, 60); }
+  pb.estado = estado;
+  pb.camino = corto ? "" : rs.filter(r => r.estado === "encendida").map(r => "M300 46L" + r.camino.map(x => `${x.de.x} ${x.de.y}L${x.a.x} ${x.a.y}`).join("L") + "L300 228").join("");
+  const sirve = cumple(pb.partes, nivel, pb.plano);
+  if (sirve && !quemada && (nivel === 3 || (estado === "encendida" && (nivel !== 1 || pb.toques >= 2)))) pb.logrado = true;
+  if (nivel === 3 && pb.logrado) $("listo").textContent = "Terminar";
+  const hayR = pb.partes.some(q => q.t === "r"), sw = pb.partes.find(q => q.t === "s");
+  const [texto, falta] =
+    extra ? [extra, false] :
+    corto ? ["¡Cortocircuito! Un camino sin nada que frene une + y −. Quita lo que lo une.", false] :
+    quemada ? ["¡Se quemó! Esa luz quedó con muy poca resistencia en su camino.", false] :
+    !pb.partes.length ? [PB[nivel].intro, false] :
+    sirve && nivel === 1 && pb.toques < 2 ? ["Funciona. Toca el interruptor para apagar y volver a encender.", false] :
+    pb.logrado && sirve && (estado === "encendida" || nivel === 3) ? [PB[nivel].logro, false] :
+    nivel === 3 ? [`No coincide con el plano. Revisa símbolos, colores y que todo vaya en un solo camino. ${pb.espera}`, false] :
+    !hayR && !luces.length ? ["Falta un componente: agrega una resistencia que proteja la luz.", true] :
+    !luces.length ? ["Falta un componente: agrega la luz. La pata larga (+) es donde empiezas a estirar.", true] :
+    !hayR ? ["Falta un componente: agrega la resistencia antes de cerrar el camino.", true] :
+    estado === "puenteada" ? ["Las dos patas de una luz están unidas. Ponlas en columnas distintas.", false] :
+    estado === "reves" ? ["No enciende: una luz está al revés. Tócala para quitarla y vuelve a ponerla.", false] :
+    estado === "debil" ? ["Casi no brilla: esa resistencia es demasiado grande. Lee sus colores.", false] :
+    sw && !sw.cerrado && estado === "abierto" ? ["El interruptor está abierto: tócalo.", false] :
+    estado === "abierto" ? ["El camino está cortado. Sigue el rojo (+) y el azul (−): falta unirlos.", true] :
+    nivel === 1 && !sw ? ["Enciende. Falta un componente: el interruptor, en el mismo camino.", true] :
+    nivel === 1 ? ["La luz no obedece al interruptor: ponlo en su camino.", false] :
+    nivel === 2 && luces.length < 2 ? ["Una encendida. Falta un componente: la segunda luz.", true] :
+    nivel === 2 ? ["Dependen una de otra: si quitas una, la otra se apaga. Dale a cada una su camino.", false] :
+    [PB[nivel].intro, false];
+  $("dice4").textContent = texto; $("dice4").classList.toggle("falta", falta);
+  $("cambia4").hidden = !quemada; $("listo").hidden = quemada; $("listo").disabled = !pb.logrado && nivel !== 3;
+
+  pintaProto();
+}
+function estira(a, b) {
+  const pb = e.pb; pb.inicio = null;
+  if (!pb.sel) return revisaProto("Primero abre un cajón y coge una pieza.");
+  if (ocupado(a) || ocupado(b)) return revisaProto("En cada hueco cabe una sola pata. Usa otro de la misma columna.");
+  pb.probado = false;
+  const t = pb.sel[0];
+  if (t !== "w") { // hay pocas piezas de cada tipo: la más antigua se muda
+    const mismas = pb.partes.filter(q => q.t === t), caben = t === "s" ? 1 : t === "r" ? PB[e.nv.p].res : PB[e.nv.p].luces;
+    if (mismas.length >= caben) pb.partes.splice(pb.partes.indexOf(mismas[0]), 1);
+  }
+  pb.partes.push({ t, a, b, o: t === "r" ? +pb.sel.slice(1) : undefined, cerrado: false }); revisaProto();
+}
+function tocaParte(k) {
+  const pb = e.pb, q = pb.partes[k]; pb.inicio = null;
+  if (q.t === "s") { q.cerrado = !q.cerrado; pb.toques++; } else { pb.partes.splice(k, 1); pb.probado = false; }
+  revisaProto();
+}
+$("cambia4").onclick = () => { e.pb.partes = e.pb.partes.filter(q => !q.quemada); e.pb.probado = false; e.chispa = null; revisaProto(); };
+{
+  const svg = $("proto"); let tomado = null;
+  svg.onpointerdown = ev => {
+    const p = punto(svg, ev), parte = ev.target.closest("[data-p]"), h = huecoEn(p);
+    // arrastrar desde un hueco libre crea una pieza; tocar una pieza la usa, aunque el dedo caiga junto a un hueco
+    if (h && !ocupado(h)) tomado = { h, x0: p.x, y0: p.y, parte };
+    else if (parte) { ev.preventDefault(); return tocaParte(+parte.dataset.p); }
+    else return;
+    svg.setPointerCapture(ev.pointerId); ev.preventDefault();
+  };
+  svg.onpointermove = ev => {
+    if (!tomado || !e.pb.sel) return;
+    const p = punto(svg, ev);
+    if (cerca(p, tomado.x0, tomado.y0, 8) && !tomado.movido) return;
+    tomado.movido = true; e.pb.inicio = tomado.h; pintaProto(p);
+  };
+  svg.onpointerup = ev => {
+    if (!tomado) return;
+    const fin = huecoEn(punto(svg, ev)), { h, movido, parte } = tomado; tomado = null;
+    if (movido) return fin && fin !== h ? estira(h, fin) : (e.pb.inicio = null, revisaProto());
+    if (parte && !e.pb.inicio) return tocaParte(+parte.dataset.p);
+    // sin arrastrar: dos toques, uno por pata
+    if (!e.pb.sel) return revisaProto("Primero abre un cajón y coge una pieza.");
+    if (e.pb.inicio && e.pb.inicio !== h) return estira(e.pb.inicio, h);
+    e.pb.inicio = h; revisaProto("Ahora toca el otro hueco.");
+  };
+  svg.onpointercancel = () => { tomado = null; e.pb.inicio = null; pintaProto(); };
+  svg.onkeydown = ev => { const g = ev.target.closest("[data-p]"); if (ev.key === "Enter" && g) { ev.preventDefault(); tocaParte(+g.dataset.p); } };
+}
+function cajonesPb(nivel) {
+  const res = o => ({ id: "r" + o, nombre: "Resistencia", detalle: "lee sus colores", aria: `Resistencia ${bandasDe(o).map(c => COLORES[c][0]).join(", ")}`, dibujo: cuerpoR(0, 0, resistencia(bandasDe(o), 46, 22)) });
+  return [
+    { nombre: "Cables", piezas: [{ id: "w", nombre: "Cable", detalle: "une huecos", dibujo: cable("M-30 8C-10 -22 10 -22 30 8", "#4fae7e") }] },
+    { nombre: "Resistencias", piezas: mezcla(PB[nivel].ofrece).map(res) },
+    { nombre: "Luces", piezas: [{ id: "l", nombre: "Luz LED", detalle: "tiene lado +", dibujo: `<path d="M-9 6v16M9 6v10" stroke="#9a9a9a" stroke-width="3"/><g transform="scale(.8)">${luz(0, -4, "tenue")}</g>` }] },
+    ...(nivel === 1 || nivel === 3 ? [{ nombre: "Interruptores", piezas: [{ id: "s", nombre: "Interruptor", detalle: "abre y cierra", dibujo: pieza("s", 0, 0, false) }] }] : []),
+  ];
+}
+function nivelPb(n) {
+  e.nv.p = n; e.chispa = null;
+  e.pb = { partes: [], sel: null, inicio: null, estado: "sinLuz", logrado: false, toques: 0, camino: "", probado: false, plano: n === 3 ? azar([[220, 330], [220, 470], [330, 330]]) : null, espera: "" };
+  $("plano").toggleAttribute("hidden", n !== 3); $("armar").classList.toggle("plano", n === 3); if (n === 3) dibujaPlano(e.pb.plano);
+  $("nv4").textContent = `Nivel ${n + 1}/4`;
+  const elige = p => { e.pb.sel = p.id; e.pb.inicio = null; revisaProto(p.id === "l" ? "Luz: estira desde la pata larga (+) hasta la corta." : "Estírala de un hueco a otro."); };
+  gavetero($("gav4"), cajonesPb(n), elige, (p, ev) => {
+    elige(p);
+    const h = huecoEn(punto($("proto"), ev));
+    if (h && !ocupado(h)) { e.pb.inicio = h; revisaProto("Ahora toca el hueco de la otra pata."); }
+  });
+  revisaProto();
+}
+$("listo").onclick = () => {
+  const pb = e.pb;
+  if (e.nv.p < 3) return nivelPb(e.nv.p + 1);
+  if (pb.logrado) return ir("final");
+  if (e.espera > 0) return revisaProto("Espera un momento antes de probar otra vez.");
+  const bien = cumple(pb.partes, 3, pb.plano);
+  pb.probado = true; pb.espera = bien ? "" : castiga();
+  if (bien) pb.partes.forEach(q => { if (q.t === "s") q.cerrado = true; });
+  revisaProto();
+};
+
+// ---------------------------------------------------------------- animación
+function cuadro(ahora) {
+  const dt = Math.min((ahora - antes) / 1000, 0.1); antes = ahora;
+  e.espera = Math.max(0, e.espera - dt);
+  document.querySelectorAll(".gaveta").forEach(g => g.classList.toggle("frio", e.espera > 0));
+  if (vista === "empuje") {
+    const s = e.s, i = medir(s).i;
+    if (!empujeListo()) e.t1 += dt;
+    s.calor = i > 30 ? s.calor + dt : 0;
+    if (s.calor > 0.7) { s.quemada = true; s.calor = 0; e.quemadas++; salta(290, 284); revisaEmpuje(); }
+    e.avance += Math.min(i * 9, 420) * dt;
+    $("cargas").innerHTML = cargas($("hilo"), 28);
+    $("fx").innerHTML = (s.quemada ? humo(290, 288, ahora) : i > 30 ? chispas(290, 284, 12) : i > 20 ? chispas(290, 284, 4) : "") + estallido(ahora);
+  } else if (vista === "atasco") {
+    juegoTubo(dt, ahora);
+  } else if (vista === "pintar") {
+    e.t2 += dt;
+  } else if (vista === "colorea") {
+    e.t3 += dt;
+  } else if (vista === "reparar") {
+    const s = e.rep, est = estadoPlaca();
+    if (s.fase < 4) e.t3 += dt;
+    const i = est === "encendida" ? 12 : est === "tenue" ? 6 : 0;
+    e.avance += i * 9 * dt;
+    $("cargas3").innerHTML = i ? cargas($("hilo3"), 30) : "";
+    $("fx3").innerHTML = (s.quemada ? humo(282, 90, ahora) : "") + estallido(ahora);
+  } else if (vista === "linterna") {
+    const li = e.li;
+    if (li.falla) e.t3 += dt;
+    e.avance += 90 * dt;
+    $("cargas5").innerHTML = li.falla ? "" : cargas($("hilo5"), 30);
+    $("fx5").innerHTML = estallido(ahora);
+  } else if (vista === "armar") {
+    const pb = e.pb, led = pb.partes.find(q => q.t === "l");
+    if (!pb.logrado) e.t4 += dt;
+    e.avance += 100 * dt;
+    $("cargas4").innerHTML = pb.camino ? cargas($("hilo4"), 26) : "";
+    $("fx4").innerHTML = (led?.quemada ? humo((led.a.x + led.b.x) / 2, (led.a.y + led.b.y) / 2 - 22, ahora) : "") + (pb.estado === "corto" ? chispas(300, 60, 8) : "") + estallido(ahora);
+  }
+  requestAnimationFrame(cuadro);
+}
+$("reinicia").onclick = nuevo;
+nuevo();
+requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

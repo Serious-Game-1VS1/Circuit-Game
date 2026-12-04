@@ -39,6 +39,8 @@ export class Pintor {
   private readonly zonasB: Phaser.GameObjects.Zone[];
   private readonly zonasC: Phaser.GameObjects.Zone[];
   private readonly zonaV: Phaser.GameObjects.Zone;
+  /** Para que un toque entre botones de la hoja no llegue a las pestañas de debajo. */
+  private readonly tapa: Phaser.GameObjects.Zone;
   private readonly l1: Phaser.GameObjects.BitmapText;
   private readonly l2: Phaser.GameObjects.BitmapText;
 
@@ -57,7 +59,8 @@ export class Pintor {
     this.zonasC = COLORES_CIFRA.map((n, i) => s.add.zone(COL_X[i % 5]!, FILA_Y[Math.floor(i / 5)]!, 62, 46).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.tocarColor(n)));
     const cerrar = s.add.zone(cerrarX, resY, 44, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.ev.cerrar());
     const fondo = marco(s, 0, h / 2, "panel_fondo", w, h);
-    this.c = s.add.container(0, 0, [fondo, this.g, this.valT, this.verT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2,
+    this.tapa = s.add.zone(0, h / 2, w, h).setInteractive();
+    this.c = s.add.container(0, 0, [fondo, this.tapa, this.g, this.valT, this.verT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2,
       letras(s, cerrarX, resY, "X", 3, PALETA.marfil).setOrigin(0.5), this.zonaV, ...this.zonasB, ...this.zonasC, cerrar]).setDepth(970).setVisible(false);
     this.cerrarZonas();
   }
@@ -65,14 +68,14 @@ export class Pintor {
   get abierto() { return this.abierta; }
   /** Abre la hoja con el borde de abajo en (x, yAbajo) de la escena. */
   abrir(x: number, yAbajo: number) {
-    this.c.setPosition(x, yAbajo - HOJA.h).setVisible(true);
+    this.c.setPosition(x, Math.max(0, yAbajo - HOJA.h)).setVisible(true); // sin salirse por arriba
     this.abierta = true;
     this.activarZonas(true);
     if (this.datos) this.pintar();
   }
   cerrar() { this.abierta = false; this.c.setVisible(false); this.activarZonas(false); }
   private cerrarZonas() { this.activarZonas(false); }
-  private activarZonas(on: boolean) { for (const z of [this.zonaV, ...this.zonasB, ...this.zonasC]) z.input!.enabled = on; }
+  private activarZonas(on: boolean) { for (const z of [this.tapa, this.zonaV, ...this.zonasB, ...this.zonasC]) z.input!.enabled = on; }
 
   private tocarColor(n: string) {
     const d = this.datos;

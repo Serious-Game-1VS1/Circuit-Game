@@ -3,7 +3,7 @@
  * color de la tabla según la banda y el texto «de 2 líneas» con la cuenta. El motor (valores válidos, serie E12) vive en spike/src/engine/pintada.ts.
  * Los textos pasan por `aPixel` al dibujarse (la fuente pixel no tiene «=» ni «−»): por eso la cuenta dice «da» y no «=».
  */
-import { LED_VF, ledLabel, R_INTERNA } from "../../spike/src/engine/circuit";
+import { LED_VF_COLOR, ledLabel, R_INTERNA, type ColorLed } from "../../spike/src/engine/circuit";
 import { corrientes3, tipoDe, type Montaje3 } from "../../spike/src/engine/placa3";
 import { colorSirve, coloresPintados, COLORES_CIFRA, e12Cercano, esE12, esPintada, ohmiosDePintada, ohmiosPintados } from "../../spike/src/engine/pintada";
 import { textoOhmios } from "./colores";
@@ -40,7 +40,8 @@ export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean
   if (!ver && !cerrado) return { visible: false, l1: "Pinta con la tabla de colores.", l2: p ? "Cierra el circuito o toca ? Ω." : "Arrástrala a la placa." };
   const l1 = esE12(ohms) ? `${textoOhmios(ohms)}: I sale de (V - Vf) / R` : `Valor no comercial, el más cercano es ${textoOhmios(e12Cercano(ohms))}`;
   if (!cerrado) return { visible: true, l1, l2: "Cierra el circuito y mira los mA." };
-  const leds = m.piezas.filter((x) => tipoDe(x.id) === "L").map((x) => Math.abs(flujo!.piezas[x.id] ?? 0));
-  const simple = leds.some((a) => Math.abs(a - amps) <= 0.02 * amps) && Math.abs(amps - (v - LED_VF) / (ohms + R_INTERNA)) <= 0.02 * amps;
-  return { visible: true, l1, l2: simple ? `(${volts(v)} - ${LED_VF}) V / ${textoOhmios(ohms)} da ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}` : `Por ella pasan ${textoCorriente(amps)}.` };
+  // el LED en serie con ella: misma corriente y la cuenta cuadra con el Vf de su color
+  const vf = m.piezas.filter((x) => tipoDe(x.id) === "L").map((x) => ({ a: Math.abs(flujo!.piezas[x.id] ?? 0), vf: LED_VF_COLOR[x.id.split(":")[1] as ColorLed] }))
+    .find((l) => Math.abs(l.a - amps) <= 0.02 * amps && Math.abs(amps - (v - l.vf) / (ohms + R_INTERNA)) <= 0.02 * amps)?.vf;
+  return { visible: true, l1, l2: vf ? `(${volts(v)} - ${volts(vf)}) V / ${textoOhmios(ohms)} da ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}` : `Por ella pasan ${textoCorriente(amps)}.` };
 }

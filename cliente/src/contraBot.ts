@@ -1,6 +1,7 @@
 import { Arbiter, MEDIR_COMPETITIVO_MS } from "../../spike/src/arbiter/arbiter";
 import { evaluar } from "../../spike/src/engine/pods";
 import { candidatosPlaca3, codificar, plantillaDe } from "../../spike/src/engine/placa3";
+import { candidatos, evaluarEjercicio, type EjercicioVisto } from "../../spike/src/engine/ejercicios";
 import type { Perfil } from "../../spike/src/engine/generador";
 import type { Familia, PodView, ServerMsg, ZonaView } from "../../spike/src/protocol";
 import { esResistencia } from "./vista";
@@ -28,14 +29,18 @@ export const PERFILES_BOT: Record<DificultadBot, { lectura: number; min: number;
  */
 export const COMPLEJIDAD: Record<Familia, number> = {
   led: 1, cabina: 1, invertido: 1, abierto: 1, fusible: 1.2, perilla: 1.2, combinar: 1.25, divisor: 1.3, protegido: 1.3, interruptor: 1.4, luces: 1.5, cadena: 1.4, fusible3: 1.5, placa3: 2, diagnostico: 1.4,
+  // ejercicios: pintar y aguantar es lo que más tarda una persona (≈ 30 s solo de aguante)
+  empuje: 2, freno: 3.5, reparar: 2, linterna: 1.5, armar: 2.5,
 };
 const esDiag = (z: ZonaView) => (z.circuito as Familia) === "diagnostico";
 /** Complejidad de una zona: en nivel 3 las resistencias se leen por colores (más lentas y con más errores). */
 export const complejidad = (z: ZonaView, nivel?: number) => COMPLEJIDAD[z.circuito] * (nivel === 3 && esResistencia(z.circuito) ? 1.3 : 1);
 /** `muerta`: en la cadena, el hueco (1..n) que el bot localizó midiendo continuidad; sin él no se puede evaluar. */
-export const veredicto = (z: ZonaView, p: string, muerta?: number) => evaluar({ circuito: z.circuito, volts: z.volts, r1: Number(/R1 (\d+)/.exec(z.fija ?? "")?.[1]) || undefined, ...consumoDe(z), cadena: z.cadena, muerta, plantilla: plantillaDe(z.enunciado), opciones: z.opciones }, p);
+/** La linterna no se puede juzgar sin su falla: el bot prueba cambios que no ha probado, como quien aún no midió. */
+const veredictoEj = (e: EjercicioVisto, p: string) => (e.tipo === "linterna" ? "correcto" : evaluarEjercicio(e, p) ?? "mal");
+export const veredicto = (z: ZonaView, p: string, muerta?: number) => z.reto ? veredictoEj(z.reto, p) : evaluar({ circuito: z.circuito, volts: z.volts, led: z.led, r1: Number(/R1 (\d+)/.exec(z.fija ?? "")?.[1]) || undefined, ...consumoDe(z), cadena: z.cadena, muerta, plantilla: plantillaDe(z.enunciado), opciones: z.opciones, ajustable: z.ajustable, esquema: z.esquema }, p);
 /** Jugadas que considera el bot: las opciones o, en la placa experta, montajes armados con las piezas visibles (placa3.ts, candidatosPlaca3). */
-export const jugadasBot = (z: ZonaView): string[] => (z.circuito === "placa3" ? candidatosPlaca3(plantillaDe(z.enunciado), z.opciones).map(codificar) : z.opciones);
+export const jugadasBot = (z: ZonaView): string[] => z.reto ? candidatos(z.reto) : (z.circuito === "placa3" ? candidatosPlaca3(plantillaDe(z.enunciado), z.opciones, z.ajustable ? z.inicial : undefined).map(codificar) : z.opciones);
 
 /** fusible3: el consumo normal sale del dato impreso en el pod («Consumo 0,9 A» / «Motor 1,8 A»), como lo lee un jugador. */
 const consumoDe = (z: ZonaView) => {
@@ -81,7 +86,7 @@ export class ContraBotTransport implements Transport {
   private fin = false;
 
   constructor(nivel: Perfil = 1, semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
-    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; diagnostico?: boolean; sinCadena?: boolean } = {}) {
+    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number } = {}) {
     this.now = opts.now ?? Date.now;
     this.autoListo = opts.autoListo ?? true;
     this.dificultad = dificultad;
@@ -89,8 +94,7 @@ export class ContraBotTransport implements Transport {
     this.rnd = mulberry32(semilla ^ 0x9e3779b9);
     this.arbiter = new Arbiter(
       (peer, msg) => (peer === "bot" ? this.delBot(msg) : queueMicrotask(() => this.onMessage(msg, "arbitro"))),
-      // mejorasDuelo: mejoras entre pods y sabotajes al 2.º pod limpio, también contra el bot (el árbitro aplica topes e inmunidad).
-      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, diagnostico: opts.diagnostico ?? DIAGNOSTICO_CLIENTE, sinCadena: opts.sinCadena ?? !DIAGNOSTICO_CLIENTE, mejorasDuelo: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
+      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, ejercicios: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
     );
   }
 
@@ -168,6 +172,6 @@ export class ContraBotTransport implements Transport {
     pool = nuevas(pool);
     const pieza = pool[Math.floor(this.rnd() * pool.length)]!;
     this.probadas.set(z.zona, vistas.add(pieza));
-    this.arbiter.handle("bot", { t: "test", ...base, zone: z.zona, pieza });
+    this.arbiter.handle("bot", { t: "test", ...base, zone: z.zona, pieza: z.reto ? `${pieza}#${this.seq}` : pieza });
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, marcarTutorial, tutorialCompletado, tutorialesHechos, cambiarNivel, nivelBotElegido, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarOleada, registrarTiempo, registrarTotal, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
+import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, cambiarNivel, nivelBotElegido, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const ids = (r: ReturnType<typeof aplicarPartida>) => r.eventos.insignias.map((i) => i.id);
@@ -152,89 +152,6 @@ describe("récord personal por pod", () => {
   });
 });
 
-describe("récord de Oleadas", () => {
-  it("guarda los pods por nivel solo si superan la marca", () => {
-    const a = registrarOleada(perfilNuevo("ana"), 1, 7);
-    expect(a).toMatchObject({ record: 7, nuevo: true });
-    const b = registrarOleada(a.perfil, 1, 5);
-    expect(b).toMatchObject({ record: 7, nuevo: false });
-    expect(b.perfil.oleadas).toEqual({ "1": 7 });
-    expect(registrarOleada(b.perfil, 2, 3).perfil.oleadas).toEqual({ "1": 7, "2": 3 });
-  });
-
-  it("se guarda y se recarga; valores raros se descartan", () => {
-    const almacen = new Map<string, string>();
-    const disco = { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) };
-    guardarPerfil(registrarOleada(perfilNuevo("lola"), 1, 9).perfil, disco);
-    expect(cargarPerfil("lola", disco).oleadas).toEqual({ "1": 9 });
-    almacen.clear();
-    almacen.set("circuitsync.perfil.mia", JSON.stringify({ oleadas: { "1": -3, "2": "x", "3": 4 } }));
-    expect(cargarPerfil("mia", disco).oleadas).toEqual({ "3": 4 });
-  });
-
-  it("guarda el mejor tiempo total por nivel y dice la marca anterior", () => {
-    const a = registrarTotal(perfilNuevo("ana"), 1, 200_000);
-    expect(a.previo).toBeUndefined();
-    expect(a.perfil.totales).toEqual({ "1": 200_000 });
-    const b = registrarTotal(a.perfil, 1, 250_000);
-    expect(b.previo).toBe(200_000);
-    expect(b.perfil.totales).toEqual({ "1": 200_000 });
-    const c = registrarTotal(b.perfil, 1, 150_000);
-    expect(c.perfil.totales).toEqual({ "1": 150_000 });
-    expect(registrarTotal(c.perfil, 2, 90_000).perfil.totales).toEqual({ "1": 150_000, "2": 90_000 });
-  });
-  it("carga los totales descartando valores raros", () => {
-    const almacen = new Map<string, string>();
-    const disco = { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) };
-    almacen.set("circuitsync.perfil.tot", JSON.stringify({ totales: { "1": 120_000, "2": -5, "3": "x" } }));
-    expect(cargarPerfil("tot", disco).totales).toEqual({ "1": 120_000 });
-  });
-});
-
-
-describe("mini-tutoriales completados", () => {
-  it("perfil nuevo sin tutoriales; perfil viejo sin el campo carga con []", () => {
-    expect(perfilNuevo("ana").tutoriales).toEqual([]);
-    const viejo = cargarPerfil("viejo", { getItem: () => JSON.stringify({ xp: 40, insignias: ["primer-pod"] }), setItem: () => {} });
-    expect(viejo.tutoriales).toEqual([]);
-    expect(tutorialCompletado(viejo, "t1")).toBe(false);
-  });
-  it("marcar dos veces no duplica y no altera el perfil original", () => {
-    const p = perfilNuevo("ana");
-    const a = marcarTutorial(p, "t1");
-    const b = marcarTutorial(a, "t1");
-    expect(b.tutoriales).toEqual(["t1"]);
-    expect(p.tutoriales).toEqual([]);
-    expect(a.tutoriales).toEqual(["t1"]);
-    expect(marcarTutorial(a, "t2").tutoriales).toEqual(["t1", "t2"]);
-    expect(tutorialCompletado(b, "t1")).toBe(true);
-    expect(tutorialCompletado(b, "t2")).toBe(false);
-  });
-  it("id inválido (vacío, solo espacios o no string) no se marca", () => {
-    const p = perfilNuevo("ana");
-    expect(marcarTutorial(p, "").tutoriales).toEqual([]);
-    expect(marcarTutorial(p, "   ").tutoriales).toEqual([]);
-    expect(marcarTutorial(p, 7 as unknown as string).tutoriales).toEqual([]);
-  });
-  it("al cargar descarta valores no string, vacíos y duplicados; se guarda y se lee", () => {
-    const almacen = new Map<string, string>();
-    const disco = { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) };
-    almacen.set("circuitsync.perfil.sucio", JSON.stringify({ tutoriales: ["a", 3, "a", null, "", "b"] }));
-    expect(cargarPerfil("sucio", disco).tutoriales).toEqual(["a", "b"]);
-    guardarPerfil(marcarTutorial(perfilNuevo("gio"), "t1"), disco);
-    expect(cargarPerfil("gio", disco).tutoriales).toEqual(["t1"]);
-  });
-  it("guía en partida: «mec-»/«med-» conocidos se guardan; los desconocidos se descartan al marcar y al cargar", () => {
-    const almacen = new Map<string, string>();
-    const disco = { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) };
-    const p = ["mec-led", "med-tension", "mec-nada", "med-voltaje", "mec-constructor"].reduce(marcarTutorial, perfilNuevo("guia"));
-    expect(p.tutoriales).toEqual(["mec-led", "med-tension"]);
-    almacen.set("circuitsync.perfil.vieja", JSON.stringify({ tutoriales: ["resistencia", "mec-cadena", "mec-xyz", "med-continuidad", "med-"] }));
-    expect(cargarPerfil("vieja", disco).tutoriales).toEqual(["resistencia", "mec-cadena", "med-continuidad"]);
-    guardarPerfil(p, disco);
-    expect(cargarPerfil("guia", disco).tutoriales).toEqual(["mec-led", "med-tension"]);
-  });
-});
 
 describe("bienvenida del menú", () => {
   it("primer uso, con partidas y con nivel 2", async () => {
@@ -242,13 +159,5 @@ describe("bienvenida del menú", () => {
     expect(bienvenida(perfilNuevo("ana"))).toBe("Bienvenido al taller.");
     const p = { ...perfilNuevo("ana"), partidas: 2, xp: 180 };
     expect(bienvenida(p)).toBe("Hola, ana. Te faltan 120 XP para Técnico.");
-  });
-});
-
-describe("tutorialesHechos", () => {
-  it("no cuenta los ids de la guía en partida", () => {
-    const p = { ...perfilNuevo("a"), tutoriales: ["mec-1", "med-2", "ohm"] };
-    expect(tutorialesHechos(p)).toEqual(["ohm"]);
-    expect(tutorialesHechos(perfilNuevo("a"))).toEqual([]);
   });
 });

@@ -12,17 +12,17 @@ import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, typ
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
-import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, tutorialCompletado, ultimoAlias } from "./perfil";
+import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
 import type { Pantalla } from "./pantalla";
-import { GRUPOS, mecanica, ofrecerBasico } from "./tutorial";
+import { cargarInforme, LECCIONES } from "./lab";
+import { tablaColores } from "./ui";
 import { lanzarIntro } from "./intro";
-import { COLORES, CUCHILLAS, PLATA } from "./colores";
 import { chasis } from "./podio";
 import { filasNaves } from "./logros";
 import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
 import { panelLogros } from "./recompensas";
 
-const W = 360, D = 1900; // el panel de recompensas/logros va a 2000: queda encima
+const W = 360, D = 1900; // el panel de recompensas/logros va a 2200: queda encima
 const AMBAR = PALETA.ambar, CIAN = PALETA.cian, GRIS = PALETA.niebla, ROJO = PALETA.coral, VERDE = PALETA.salvia;
 const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Courier New",monospace;letter-spacing:2px;color:${CSS.marfil};background:${CSS.noche};border:2px solid ${CSS.niebla};border-radius:8px;padding:0 10px;outline:none`;
 
@@ -263,11 +263,11 @@ export function menu(s: Phaser.Scene, net: Net) {
   s.events.once("shutdown", () => { consulta = Infinity; net.dejarDeListar(); });
   pintarSalas();
 
-  // Jugar solo: mismo juego que el duelo (mismos pods y fallas) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
+  // Jugar solo: mismo juego que el duelo (mismos ejercicios) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
   const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
-  // Una línea por opción (verdad según generador.ts y PERFILES_BOT): mixto = pods 1-3 de nivel 1 y 4-5 de nivel 2.
-  const DESC_NIV: Record<NivelBot, string> = { "1": "Pods sencillos, pocas piezas", "2": "Más piezas y fallas", mixto: "Empieza fácil y sube de dificultad", "3": "Colores, fusibles y placa de pruebas" };
+  // Una línea por opción (verdad según engine/sorteoEjercicios.ts, RUTA_EJERCICIOS).
+  const DESC_NIV: Record<NivelBot, string> = { "1": "Voltaje, resistencias, reparar y armar", "2": "Calcular, interruptor y dos luces", mixto: "Empieza fácil y sube de dificultad", "3": "Fusible, linterna y seguir un plano" };
   const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
@@ -299,9 +299,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   solo.add(boton(W / 2, 412, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
-    const partida = () => void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
-    if (ofrecerBasico(quien, almacen)) return void net.practicar(quien, 1, true, false, "basico", partida); // la primera vez por alias: «Primeros pasos»; al terminar o saltar sigue a la partida
-    partida();
+    void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
   }, 2.5));
   solo.add(boton(W / 2, 462, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
@@ -312,55 +310,15 @@ export function menu(s: Phaser.Scene, net: Net) {
   privacidad.add(boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5));
   privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
 
-  // Aprender: MECÁNICAS (tarjetas por mecánica), PRÁCTICA con selector de nivel (en duelo el nivel lo fija el servidor) y VOLVER.
+  // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de nivel y VOLVER.
   let sel: Nivel = 1, pf = cargarPerfil(alias() || "Aprendiz");
   const quien = () => alias() || "Aprendiz";
-  const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
+  const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
   // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
   const conTest = import.meta.env.DEV;
-  const aprender = panel(60, conTest ? 530 : 478, "APRENDER"); // rejilla: huecos de 24 px entre bloques (antes 28-60 irregulares)
-  aprender.add(boton(W / 2, 136, 296, 56, "TUTORIAL", false, () => abrir(mecs)));
+  const aprender = panel(60, conTest ? 530 : 490, "APRENDER");
+  aprender.add(boton(W / 2, 136, 296, 56, "RUTA PROTOBOARD", true, () => { jugar(); s.scene.start("Ruta"); }, 2.5));
 
-  // Tutoriales: 2 columnas x 3 filas (6 tutoriales, 26-nov; cada uno encadena sus partes) y debajo la tabla de colores.
-  const mecs = panel(28, 492, "TUTORIAL"), PASO_MEC = 76;
-  const hecho = (g: (typeof GRUPOS)[number]) => g.partes.every((id) => tutorialCompletado(pf, id));
-  const tarjetas = GRUPOS.map((g, k) => {
-    const x = W / 2 + (k % 2 ? 76 : -76), y = 116 + PASO_MEC * Math.floor(k / 2);
-    const f = marco(s, x, y, "boton_secundario", 144, 64, 4);
-    const nombre = letras(s, x, y - 6, g.nombre.toUpperCase(), 2).setOrigin(0.5);
-    const partes = letras(s, x, y + 16, `${g.partes.length} ${g.partes.length > 1 ? "partes" : "parte"}`, 1.25, GRIS).setOrigin(0.5);
-    const marca = s.add.image(x + 58, y - 26, "icono_pasa").setScale(1.5);
-    const z = s.add.zone(x, y, 144, 64).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
-      const id = g.partes.find((p) => !tutorialCompletado(pf, p)) ?? g.partes[0]!; // retoma la primera parte sin hacer
-      void net.practicar(jugar(), mecanica(id)!.nivel, true, false, id);
-    }));
-    mecs.add([f, nombre, partes, marca, z]);
-    return { f, marca, g };
-  });
-  // Tabla de colores (referencia del nivel 3): solo desde Aprender, nunca durante una partida.
-  const tabla = panel(30, 580, "TABLA DE COLORES");
-  const paginas: Phaser.GameObjects.GameObject[][] = [[], []];
-  const fila2 = (pag: number, y: number, hex: number, a: string, b: string, c = "") => {
-    const x0 = 36;
-    paginas[pag]!.push(s.add.rectangle(x0 + 16, y, 32, 14, hex).setStrokeStyle(1, PALETA.marfil), letras(s, x0 + 42, y, a, 2).setOrigin(0, 0.5), letras(s, 196, y, b, 2).setOrigin(0, 0.5), letras(s, 262, y, c, 2).setOrigin(0, 0.5));
-  };
-  const cab = (pag: number, y: number, a: string, b: string, c = "") => paginas[pag]!.push(letras(s, 78, y, a, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 196, y, b, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 262, y, c, 1.5, GRIS).setOrigin(0, 0.5));
-  const MULT = ["x1", "x10", "x100", "x1k", "x10k", "x100k", "x1M", "x10M", "", ""];
-  cab(0, 78, "COLOR", "CIFRA", "BANDA 3");
-  COLORES.forEach((c, k) => fila2(0, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), String(k), MULT[k]));
-  fila2(0, 100 + 26 * 10, PLATA.hex, "PLATA", "", "+/-10 %");
-  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (plata +/-10 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
-  cab(1, 78, "CUCHILLA", "AMPERIOS");
-  Object.entries(CUCHILLAS).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([a, c], k) => fila2(1, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), `${a.replace(".", ",")} A`));
-  paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign());
-  tabla.add(paginas.flat());
-  let pagTabla = 0;
-  const verTabla = (p: number) => { pagTabla = p; paginas.forEach((l, k) => l.forEach((o) => (o as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.GameObject).setVisible(k === p))); pasar.setText(p ? "RESISTENCIAS" : "FUSIBLES"); (tabla.list[2] as Phaser.GameObjects.BitmapText).setText(p ? "TABLA DE FUSIBLES" : "TABLA DE COLORES"); }; // list[2]: el título de panel()
-  const bp = boton(W / 2, 520, 296, 44, "FUSIBLES", false, () => verTabla(1 - pagTabla), 2.5), pasar = bp[1] as Phaser.GameObjects.BitmapText;
-  tabla.add(bp);
-  tabla.add(boton(W / 2, 568, 296, 36, "VOLVER", false, () => abrir(mecs), 2));
-  mecs.add(boton(W / 2, 362, 296, 44, "TABLA DE COLORES", false, () => { verTabla(0); abrir(tabla); }, 2)); // no es un tutorial: la referencia (también fusibles)
-  mecs.add(boton(W / 2, 486, 296, 44, "VOLVER", false, () => abrir(aprender)));
   const fichas = ([1, 2, 3] as Nivel[]).map((n) => {
     const x = W / 2 + (n - 2) * 100;
     const m = marco(s, x, 212, "boton_secundario", 96, 48, 4);
@@ -386,9 +344,10 @@ export function menu(s: Phaser.Scene, net: Net) {
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel), false, true))); // sin fin: pods hasta perder las 3 vidas (modo Oleadas del árbitro)
-  if (conTest) aprender.add(boton(W / 2, 486, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
-  aprender.add(boton(W / 2, conTest ? 544 : 496, 296, 48, "VOLVER", false, () => abrir(null)));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => void net.practicar(jugar(), nivelElegido(pf, sel))));
+  aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
+  if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
+  aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
   function refrescar() {
@@ -397,7 +356,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     sel = nivelElegido(pf, sel);
     bien.setText(bienvenida(pf));
     placaBien.setSize(bien.width + 12, bien.height + 4);
-    const nuevos = mensajesMenu({ ...pf, tutoriales: GRUPOS.filter(hecho).map((g) => g.nombre) }, GRUPOS.length, Math.floor(Date.now() / 864e5));
+    const informe = cargarInforme(quien(), almacen), hechas = LECCIONES.filter((l) => informe[l.id]?.hecha).map((l) => l.id);
+    const nuevos = mensajesMenu({ ...pf, tutoriales: hechas }, LECCIONES.length, Math.floor(Date.now() / 864e5));
     if (JSON.stringify(nuevos) !== clave) { clave = JSON.stringify(nuevos); msgs = nuevos; mi = 0; hablar(); }
     rango.setText(r.actual.toUpperCase());
     xp.setText(r.siguiente ? `${r.n}/${r.m} XP` : `${pf.xp} XP`);
@@ -418,11 +378,6 @@ export function menu(s: Phaser.Scene, net: Net) {
     }
     textoSel.setText(`${textoNivel(pf, sel)}
 ${DESC_NIV[String(sel) as NivelBot]}`);
-    const sug = GRUPOS.find((g) => !hecho(g));
-    for (const t of tarjetas) {
-      t.marca.setVisible(hecho(t.g));
-      t.f.setTexture(t.g === sug ? "boton_primario" : "boton_secundario");
-    }
     return pf;
   }
   refrescar();

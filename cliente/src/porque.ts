@@ -2,10 +2,11 @@
  * El porqué de cada reparación (al acertar) y cómo se resolvía (al perder un pod por tiempo), pedido tras la prueba de «serious game».
  * Sin Phaser (test/porque.test.ts). La solución se calcula con el motor SOLO cuando el pod ya se perdió: antes no se muestra nada.
  */
-import { LED_VF, solve } from "../../spike/src/engine/circuit";
+import { LED_VF, LED_VF_COLOR, solve } from "../../spike/src/engine/circuit";
 import { evaluar, montar, type ZonaCircuito } from "../../spike/src/engine/pods";
 import type { Familia, ZonaView } from "../../spike/src/protocol";
 import { plantillaDe } from "../../spike/src/engine/placa3";
+import { porPintar } from "./mesaTextos";
 import { CAMINO } from "./pistaPlaca";
 import { leerColores } from "./colores";
 
@@ -15,7 +16,7 @@ const DIODO_V = 0.7;
 /** La zona tal como la entiende el motor, a partir de lo que ve el cliente (el dato fijo va impreso: «R1 470 Ω», «Motor 1,8 A»). */
 function motor(z: ZonaView): ZonaCircuito {
   const r1 = /^R1 (\d+)/.exec(z.fija ?? "")?.[1], carga = /^(Consumo|Motor) ([\d,.]+) A$/.exec(z.fija ?? "");
-  return { circuito: z.circuito, volts: z.volts, opciones: z.opciones, ...(r1 && { r1: Number(r1) }), ...(carga && { consumo: Number(carga[2]!.replace(",", ".")), arranque: carga[1] === "Motor" }) };
+  return { circuito: z.circuito, volts: z.volts, opciones: z.opciones, ...(z.led && { led: z.led }), ...(r1 && { r1: Number(r1) }), ...(carga && { consumo: Number(carga[2]!.replace(",", ".")), arranque: carga[1] === "Motor" }) };
 }
 /** mA que pasan por el LED (la última pieza del montaje en serie; en la cabina, cada uno de los dos). */
 function miliamperios(z: ZonaView, pieza: string): number {
@@ -24,7 +25,13 @@ function miliamperios(z: ZonaView, pieza: string): number {
 }
 
 /** Una frase que explica por qué quedó bien. `pieza` = la que pasó el CHECK. */
+const POR_PLANO = "Un plano dice qué piezas van y cómo se unen: en fila comparten corriente, en filas aparte cada camino va solo.";
+const POR_PINTAR = "La resistencia frena la corriente: R = (V de la pila - 2 V del LED) / 0,015 A.";
+const POR_PILA = "Con una resistencia fija, la pila decide la corriente: V = 2 V del LED + R × 0,015 A.";
 export function porQue(z: ZonaView, pieza: string | undefined): string {
+  if (z.esquema) return POR_PLANO;
+  if (z.ajustable) return POR_PILA;
+  if (porPintar(z)) return POR_PINTAR;
   const c = z.circuito as Familia, v = z.volts; // puede llegar «diagnostico»
   const colores = pieza && (c === "led" || c === "cabina" || c === "protegido" || c === "divisor") ? leerColores(Number(pieza)) : "";
   const lectura = colores ? `${colores.charAt(0).toUpperCase()}${colores.slice(1)} es ${pieza} Ω. ` : "";
@@ -44,7 +51,8 @@ function razon(z: ZonaView, pieza: string | undefined): string {
   }
   switch (c) {
     case "led": case "cabina": case "protegido": return "La resistencia dejó pasar justo la corriente que pide el LED.";
-    case "combinar": case "perilla": return "Con esos ohmios pasan de 10 a 20 mA, lo que pide el LED.";
+    case "perilla": if (z.led) return `El LED ${z.led} gasta cerca de ${num(LED_VF_COLOR[z.led])} V: la fuente tiene que dar eso y un poco más para la resistencia.`; // sin led, sigue en el texto de los ohmios
+    case "combinar": return "Con esos ohmios pasan de 10 a 20 mA, lo que pide el LED.";
     case "divisor": return "Las dos resistencias se reparten la batería.";
     case "fusible": return "El fusible aguanta el consumo normal y se funde si hay falla.";
     case "fusible3": return motor(z).arranque ? "Aguanta el consumo y, al ser lento (T), también el arranque del motor." : "El fusible aguanta el consumo normal y corta la falla.";
@@ -59,6 +67,9 @@ function razon(z: ZonaView, pieza: string | undefined): string {
 
 /** Cómo se resolvía una zona que quedó sin reparar. */
 export function solucion(z: ZonaView): string {
+  if (z.esquema) return POR_PLANO;
+  if (z.ajustable) return POR_PILA;
+  if (porPintar(z)) return POR_PINTAR;
   const c = z.circuito as Familia;
   if (c === "led" || c === "cabina" || c === "protegido" || c === "combinar" || c === "divisor" || c === "fusible") {
     const ok = z.opciones.find((o) => evaluar(motor(z), o) === "correcto");
@@ -68,7 +79,7 @@ export function solucion(z: ZonaView): string {
     }
   }
   switch (c) {
-    case "perilla": return "Había que girar la perilla hasta dejar la aguja en verde (10 a 20 mA).";
+    case "perilla": return z.led ? `Había que subir la fuente hasta la aguja verde. El LED ${z.led} gasta cerca de ${num(LED_VF_COLOR[z.led])} V.` : "Había que girar la perilla hasta dejar la aguja en verde (10 a 20 mA).";
     case "fusible3": { const m = motor(z); return `Hacía falta un fusible que aguante ${num(m.consumo ?? 0)} A${m.arranque ? " y sea lento (T)" : ""}.`; }
     case "cadena": return "Había que medir cada pieza con CONTINUIDAD y cambiar la que no pasa.";
     case "diagnostico": return "Había que medir las piezas y marcar la que no pasa o mide otro número.";
@@ -79,11 +90,15 @@ export function solucion(z: ZonaView): string {
   }
 }
 
-/** «15 mA» o, si pasa de 1 A, «14 A». */
-export const textoCorriente = (amps: number) => (amps >= 1 ? `${num(amps)} A` : `${Math.round(amps * 1000)} mA`);
+/** «15 mA» o, si pasa de 1 A, «14 A». Junto a un límite (10, 20, 30 mA) va con decimal: 30,3 mA quema y no puede leerse «30». */
+export const textoCorriente = (amps: number) => {
+  if (amps >= 1) return `${num(amps)} A`;
+  const ma = amps * 1000, r = Math.round(ma);
+  return `${[10, 20, 30].includes(r) && Math.abs(ma - r) >= 0.05 ? num(ma) : r} mA`;
+};
 
-/** Aviso al quemarse un LED en la placa (2 líneas cortas): cuánta corriente pasó, cuánto aguanta y por qué (Ley de Ohm). `sinR`: ninguna resistencia lo protegía. */
+/** Aviso al quemarse un LED en la placa (2 líneas cortas): cuánta corriente pasó, desde cuánta se quema y por qué (Ley de Ohm). `sinR`: ninguna resistencia lo protegía. */
 export function porqueQuemado(volts: number, amps: number, sinR: boolean): string {
   const pasa = textoCorriente(amps);
-  return `¡Puff! Pasan ${pasa} y el LED aguanta 20 mA.\nI = (V − Vf) / R: ${sinR ? "sin R, nada limita la corriente." : "con una R mayor, I baja."}`;
+  return `¡Puff! Pasan ${pasa}. Se quema sobre 30 mA.\nI = (V − Vf) / R: ${sinR ? "falta una R." : "sube la R."}`;
 }

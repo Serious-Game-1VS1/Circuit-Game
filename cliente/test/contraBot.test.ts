@@ -26,7 +26,7 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
       proximo = Infinity;
       const z = pod.zonas.find((x) => !x.reparada);
       const base = { seq: ++seq, t0: t };
-      tr.send(z ? { t: "test", ...base, zone: z.zona, pieza: z.cadena || z.circuito === "placa3" ? tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!.solucion : z.opciones.find((p) => evaluar(z, p) === "correcto") } : { t: "despachar", ...base });
+      tr.send(z ? { t: "test", ...base, zone: z.zona, pieza: z.cadena || z.circuito === "placa3" || z.reto ? tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!.solucion : z.opciones.find((p) => evaluar(z, p) === "correcto") } : { t: "despachar", ...base });
     }
     await Promise.resolve();
     espera = i;
@@ -38,7 +38,7 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
 /** El jugador no hace nada: ¿cuánto tarda el bot en despachar 5 pods (reloj virtual, sin límite de partida)? */
 async function soloBot(dif: DificultadBot, semilla: number, nivel: Perfil = 1) {
   let t = 1_000;
-  const tr = new ContraBotTransport(nivel, semilla, dif, { now: () => t, limitMs: 1e9, diagnostico: true, sinCadena: false }); // el bot debe seguir pudiendo con todas las familias
+  const tr = new ContraBotTransport(nivel, semilla, dif, { now: () => t, limitMs: 1e9 });
   let fin: End | undefined;
   tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
   await tr.join();
@@ -78,7 +78,7 @@ describe("ContraBotTransport", () => {
   });
 
   it("ritmo por dificultad: ningún perfil se estanca y el tiempo medio por pod cae en su rango", async () => {
-    const rango = { facil: [35, 60], normal: [25, 40], dificil: [15, 25] } as const;
+    const rango = { facil: [35, 70], normal: [25, 45], dificil: [15, 30] } as const; // 4-dic: los 5 pods se arman en protoboard y tardan más
     for (const dif of ["facil", "normal", "dificil"] as const) {
       let suma = 0;
       for (let s = 1; s <= 10; s++) {
@@ -99,15 +99,6 @@ describe("ContraBotTransport", () => {
     }
     expect(n).toBeLessThan(f);
   }, 60_000);
-
-  it("ciclo de poderes contra el bot: cada 2 pods limpios el jugador recibe una oferta de poder y el bot una desventaja; se repite", async () => {
-    const { log } = await partida("facil", 5);
-    const desp = log.filter((m) => m.t === "despachado") as Extract<ServerMsg, { t: "despachado" }>[];
-    expect(desp.map((d) => d.limpios)).toEqual([1, 0, 1, 0, 1]); // jugador perfecto: 5 pods limpios
-    expect(desp.map((d) => d.enviado !== undefined)).toEqual([false, true, false, true, false]); // la desventaja del bot, al 2.º y al 4.º
-    expect(log.filter((m) => m.t === "mejora-oferta")).toHaveLength(2);
-    expect(log.some((m) => m.t === "rival" && m.sabotaje !== undefined)).toBe(true); // se ve en el marcador del bot
-  });
 
   it("es determinista por semilla", async () => {
     const a = await partida("normal", 9), b = await partida("normal", 9);
@@ -146,8 +137,8 @@ describe("ContraBotTransport", () => {
         }
       }
     }
-    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor"].includes(c)).sort()); // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
-  });
+    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor", "empuje", "freno", "reparar", "linterna", "armar"].includes(c)).sort()); // los ejercicios de la partida se prueban en spike/test/ejercicios.test.ts; // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
+  }, 30_000); // 240 partidas sorteadas: ronda los 5 s
 
   it("con el coste creciente de medir (M-1) el bot completa 5 pods en menos de 12 min en todo nivel y dificultad (peor caso, 12 semillas)", async () => {
     let max = 0;
@@ -160,7 +151,7 @@ describe("ContraBotTransport", () => {
     console.log(`bot peor caso: ${Math.round(max)} s`);
   }, 240_000);
 
-  it("completa 5 pods en nivel 1, nivel 2, nivel 3 y mixto con cada perfil, en tiempo razonable, sin atascarse (todas las familias de nivel 2 aparecen)", async () => {
+  it("completa 5 pods en nivel 1, nivel 2, nivel 3 y mixto con cada perfil, en tiempo razonable, sin atascarse (siempre con ejercicios)", async () => {
     const tope = { facil: 70, normal: 45, dificil: 35 } as const; // s/pod medios (27-nov: difícil 28 → 35 y normal 42 → 45, la Placa libre se arma entera y su pod dura más; el bot es B: sus pods cambian de familia respecto a los del jugador, con más cadenas, más lentas)
     const vistas = new Set<string>();
     for (const nivel of [1, 2, 3, "mixto"] as Perfil[]) {
@@ -175,73 +166,7 @@ describe("ContraBotTransport", () => {
         expect(suma / 8, `${nivel} ${dif}`).toBeLessThanOrEqual(tope[dif]);
       }
     }
-    expect(vistas.size).toBe(10); // 26-nov: luces e interruptor pasan a la placa (placa3)
-    expect(vistas.has("placa3")).toBe(true); // el bot resuelve la placa experta buscando con el solver
-    expect(vistas.has("fusible3")).toBe(true);
-    expect(vistas.has("cadena")).toBe(true); // el bot la resuelve midiendo continuidad
-  }, 120_000);
-
-  it("cadena: el bot localiza la pieza muerta midiendo continuidad (sin penalizar) y solo entonces prueba repuestos en ese hueco", async () => {
-    let t = 1_000;
-    const tr = new ContraBotTransport(2, 3, "dificil", { now: () => t, limitMs: 1e9, sinCadena: false });
-    const bot: Record<string, unknown>[] = [];
-    const manejar = tr.arbiter.handle.bind(tr.arbiter);
-    tr.arbiter.handle = (peer, m) => { if (peer === "bot") bot.push(m as Record<string, unknown>); return manejar(peer, m); };
-    let fin: End | undefined;
-    tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
-    await tr.join();
-    tr.send({ t: "hello", alias: "ana" });
-    for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
-    await tr.close();
-    expect(fin?.score.B?.despachados).toBe(5);
-    const medidas = bot.filter((m) => m.t === "medir"), cadenas = tr.arbiter.podsB.flatMap((p) => p.zonas).filter((z) => z.circuito === "cadena");
-    expect(cadenas.length).toBeGreaterThan(0);
-    expect(medidas.length).toBeGreaterThan(0);
-    expect(medidas.every((m) => m.modo === "continuidad" && m.pieza === "ninguna" && /^t\d$/.test(String(m.punto)))).toBe(true);
-    for (const m of bot.filter((x) => x.t === "test" && /^\d:/.test(String(x.pieza)))) {
-      expect(cadenas.some((z) => z.zona === m.zone && String(z.muerta) === String(m.pieza)[0]), `hueco ${m.pieza} zona ${m.zone}`).toBe(true);
-    }
-  }, 60_000);
-
-  it("Dos ramas (semilla 7, nivel 2, difícil): el bot mide la rama de abajo y no se atasca marcando lo mismo", async () => {
-    let t = 1_000;
-    const tr = new ContraBotTransport(2, 7, "dificil", { now: () => t, limitMs: 1e9, podLimitMs: 0, diagnostico: true });
-    let fin: End | undefined;
-    tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
-    await tr.join();
-    tr.send({ t: "hello", alias: "ana" });
-    expect(tr.arbiter.podsB.flatMap((p) => p.zonas).some((z) => z.rama)).toBe(true);
-    for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
-    await tr.close();
-    expect(fin?.score.B?.despachados).toBe(5);
-  }, 60_000);
-
-  it("Diagnóstico: el bot mide con continuidad (≤ 3 medidas por zona, pieza «ninguna») y marca la averiada; completa los 5 pods", async () => {
-    let revisadas = 0;
-    for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      let t = 1_000;
-      const tr = new ContraBotTransport(1, s, "dificil", { now: () => t, limitMs: 1e9, diagnostico: true });
-      const bot: Record<string, unknown>[] = [], manejar = tr.arbiter.handle.bind(tr.arbiter);
-      tr.arbiter.handle = (peer, m) => { if (peer === "bot") bot.push(m as Record<string, unknown>); return manejar(peer, m); };
-      let fin: End | undefined;
-      tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
-      await tr.join();
-      tr.send({ t: "hello", alias: "ana" });
-      for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
-      await tr.close();
-      expect(fin?.score.B?.despachados, `semilla ${s}`).toBe(5);
-      const diags = tr.arbiter.podsB.flatMap((p) => p.zonas).filter((z) => (z.circuito as string) === "diagnostico");
-      expect(diags.length, `semilla ${s}`).toBe(1);
-      // las medidas de la zona Diagnóstico; se saltan las semillas donde una cadena comparte su número de zona (sus medidas se confundirían); solo ella se marca
-      if (tr.arbiter.podsB.some((p) => p.zonas.some((x) => x.circuito === "cadena" && x.zona === diags[0]!.zona))) continue;
-      revisadas++;
-      const z = diags[0]!, medidas = bot.filter((m) => m.t === "medir" && m.zone === z.zona && m.pieza === "ninguna"), marcas = bot.filter((m) => m.t === "test" && String(m.pieza).startsWith("marcar:"));
-      expect(medidas.length).toBeGreaterThan(0);
-      expect(medidas.every((m) => m.modo === "continuidad")).toBe(true);
-      expect(medidas.length).toBeLessThanOrEqual(3);
-      expect(marcas.at(-1)?.pieza).toBe(`marcar:${z.muerta}`);
-    }
-    expect(revisadas).toBeGreaterThanOrEqual(2);
+    expect([...vistas].sort()).toEqual(["armar", "empuje", "freno", "linterna", "reparar"]);
   }, 120_000);
 
   it("fácil se equivoca más que difícil también en nivel 2 y es determinista por semilla", async () => {

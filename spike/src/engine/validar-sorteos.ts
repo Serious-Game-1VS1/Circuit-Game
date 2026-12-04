@@ -90,7 +90,7 @@ if (!soloDemo) {
   let ok = 0;
   const lee = (h: ZonaDiag, p: Prueba) => {
     const l = medir({ circuito: "diagnostico", ...h }, "ninguna", p.modo, p.punto)!;
-    return "pasa" in l ? `${l.pasa}/${l.ohmios ?? "-"}` : (Math.round(l.voltios * 10) / 10).toFixed(1); // el jugador lee a 0,1 V
+    return "pasa" in l ? `${l.pasa}/${l.ohmios ?? "-"}` : "voltios" in l ? (Math.round(l.voltios * 10) / 10).toFixed(1) : "?"; // el jugador lee a 0,1 V
   };
   for (let i = 0; i < N; i++) {
     const s = Math.floor(semillas() * 2 ** 32);

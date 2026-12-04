@@ -5,8 +5,6 @@ import { PracticaTransport } from "../src/practica";
 import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
 import { despachable, reloj } from "../src/pantalla";
-import { DIAGNOSTICO } from "../src/progreso";
-import { conPlaca } from "../src/placa";
 import { botonesGaveta, pestanas, reparadas, vistaDeVeredicto } from "../src/vista";
 
 /** Cliente contra el árbitro real en memoria (sin red), con reloj falso. */
@@ -188,31 +186,6 @@ describe("cliente conectado al árbitro", () => {
       reparar(ana);
     }
     expect([...vistos].sort()).toEqual(expect.arrayContaining(["perilla", "cadena", "led", "placa3"])); // luces e interruptor: gabinetes de la placa (26-nov)
-    expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
-  });
-
-  it("demo de cableado: el cliente lo sabe por el start y el pod 1 es Radar (LED), el 3 la perilla y los demás Cabina y/o Turbina con su placa", async () => {
-    arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, demo: "cableado" });
-    await empezar();
-    expect(ana.estado.demo).toBe(true);
-    for (let i = 0; i < 5 && ana.estado.fase === "taller"; i++) {
-      const zs = ana.estado.pod!.zonas;
-      if (i === 0) expect(zs.map((z) => z.circuito)).toEqual(["led"]);
-      else if (i === 2) expect(zs.map((z) => z.circuito)).toEqual(["perilla"]);
-      else expect(zs.every((z) => z.circuito === "placa3" && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true); // gabinetes de la Placa libre
-      reparar(ana);
-    }
-    expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
-  });
-
-  it("demo radar (--demo radar): el cliente lo sabe por el start y los 5 pods son solo Radar con las 4 resistencias", async () => {
-    arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, demo: "radar" });
-    await empezar();
-    expect(ana.estado.demo).toBe(true);
-    for (let i = 0; i < 5 && ana.estado.fase === "taller"; i++) {
-      expect(ana.estado.pod!.zonas.map((z) => [z.nombre, z.opciones.length])).toEqual([["radar", 4]]);
-      reparar(ana);
-    }
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
   });
 
@@ -419,85 +392,11 @@ describe("cliente conectado al árbitro", () => {
     expect(t).toBe("Juega CircuitSync conmigo: https://x.azurestaticapps.net/juego/?sala=ABC234");
   });
 
-  it("Tutorial por mecánica: práctica de un solo pod con su id", async () => {
-    const solo = new Net(new Mem("p7"), () => t);
-    await solo.practicar("lola", 1, true, false, "resistencia");
-    await new Promise((r) => setTimeout(r, 0));
-    expect(solo.tutorial).toBe(true);
-    expect(solo.idTutorial).toBe("resistencia");
-    expect(solo.estado.total).toBe(1);
-    await solo.salir();
-    expect(solo.idTutorial).toBeNull();
-  });
-
-  it("Tutorial de un pod: al despachar se queda en el Taller (sin «Práctica terminada») y sigue siendo tutorial", async () => {
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-    const solo = new Net(new Mem("p8"), () => t);
-    await solo.practicar("lola", 1, true, false, "resistencia");
-    await flush();
-    const arb = (solo as unknown as { transport: PracticaTransport }).transport.arbiter;
-    for (const z of arb.pods[0]!.zonas) solo.probar(z.zona, z.solucion);
-    await flush();
-    solo.despachar();
-    await flush();
-    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, despachados: 1, end: undefined });
-    expect(solo.idTutorial).toBe("resistencia");
-    await solo.salir();
-    expect(solo.estado.fase).toBe("entrar");
-  });
-
-  it("Oleadas: pasa de 5 pods sin terminar, y el Escudo se gasta cuando el árbitro lo usa", async () => {
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-    const solo = new Net(new Mem("p6"), () => t);
-    await solo.practicar("lola", 1, false, true);
-    await flush();
-    expect(solo.estado).toMatchObject({ fase: "taller", oleadas: true, total: 0, quemadas: 0 });
-    const practica = (solo as unknown as { transport: PracticaTransport }).transport;
-    for (let i = 0; i < 6; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
-      await flush();
-      solo.despachar();
-      await flush();
-    }
-    expect(solo.estado).toMatchObject({ fase: "taller", despachados: 6, pod: { numero: 7 } });
-    solo.elegirMejora("escudo");
-    solo.elegirMejora("enfriamiento");
-    expect(solo.mejoras).toMatchObject({ escudo: true, enfriamiento: true, doble: false });
-    expect(solo.usadas).toEqual(["escudo", "enfriamiento"]);
-    solo.onMessage({ t: "result", seq: 1, t0: 0, zona: 0, veredicto: "se quema", waitMs: 2000, despachados: 6, pod: solo.estado.pod, escudo: true });
-    expect(solo.mejoras.escudo).toBe(false);
-    expect(solo.mejoras.enfriamiento).toBe(true);
-    expect(solo.estado.quemadas).toBe(0);
-    await solo.practicar("lola", 1); // una práctica nueva empieza sin mejoras
-    expect(solo.mejoras).toMatchObject({ enfriamiento: false, escudo: false });
-    expect(solo.usadas).toEqual([]);
-  });
-
   it("elige el transporte por configuración", () => {
     expect(elegirTransporte({})).toBe("local");
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x" })).toBe("photon");
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x", VITE_TRANSPORT: "local" })).toBe("local");
     expect(() => crearTransporte({ VITE_TRANSPORT: "photon" }, { hostname: "", search: "" })).toThrow(/VITE_PHOTON_APP_ID/);
-  });
-});
-
-describe("falla encadenada: bono Diagnóstico", () => {
-  it("solo si midió después de salir la segunda y la acierta a la primera", () => {
-    const solo = new Net(new Mem("p8"), () => t);
-    const pod = { numero: 7, zonas: [{ zona: 0, nombre: "radar" as const, circuito: "led" as const, volts: 9, opciones: ["100", "470"], reparada: false }] };
-    const res = (veredicto: "correcto" | "poco", hayMas?: true) => solo.onMessage({ t: "result", seq: 1, t0: 0, zona: 0, veredicto, waitMs: 0, despachados: 6, pod, ...(hayMas && { hayMas }) });
-    const medir = () => solo.medir(0, "470", "tension", "pieza");
-
-    medir(); res("correcto", true); res("correcto"); // midió antes de salir la segunda: no cuenta
-    expect(solo.hayMas).toBe(1);
-    expect(solo.diagnosticos).toBe(0);
-    res("correcto", true); medir(); res("correcto"); // midió y acertó a la primera
-    expect(solo.diagnosticos).toBe(1);
-    expect(solo.extra).toBe(DIAGNOSTICO);
-    res("correcto", true); medir(); res("poco"); res("correcto"); // falló antes de acertar
-    res("correcto", true); res("correcto"); // no midió
-    expect(solo.diagnosticos).toBe(1);
-    expect(solo.segunda).toBeUndefined();
   });
 });
 
@@ -550,44 +449,14 @@ describe("nivelRapida", () => {
   });
 });
 
-describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)", () => {
-  const conInterruptores = () => { arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 1, limitMs: 60_000, revanchaMs: 60_000, mejorasDuelo: true }); };
-
-  it("start con sabotajeLimpios 2; oferta del árbitro, elegir envía y mejora-activa pone la etiqueta", async () => {
-    conInterruptores();
-    await empezar();
-    expect(ana.estado.limpiosMeta).toBe(2);
-    reparar(ana);
-    expect(ana.ofertaDuelo).toBeNull(); // ciclo de poderes: con 1 limpio aún no
-    reparar(ana);
-    expect(ana.ofertaDuelo).toHaveLength(2);
-    expect(beto.estado.sabotaje).toBeDefined(); // la desventaja al rival llega a la vez
-    const id = ana.ofertaDuelo![0]!;
-    ana.elegirMejoraDuelo(id);
-    expect(ana.ofertaDuelo).toBeNull();
-    expect(ana.mejoras[id]).toBe(true);
-    expect(ana.usadas).toEqual([id]);
-    ana.elegirMejoraDuelo(id); // ya no hay oferta: el árbitro rechaza
-    expect(ana.estado.aviso).toBe("No hay ninguna mejora para elegir ahora.");
-  });
-
-  it("al reconectar, el start repone la oferta pendiente", async () => {
-    conInterruptores();
-    await empezar();
-    reparar(ana); reparar(ana);
-    const o = ana.ofertaDuelo;
-    expect(o).toHaveLength(2);
-    ana.ofertaDuelo = null;
-    arb.leave("p1");
-    arb.handle("p1", { t: "hello", alias: "ana" });
-    expect(ana.ofertaDuelo).toEqual(o);
-  });
+describe("revancha del árbitro (interruptor encendido)", () => {
+  const conInterruptores = () => { arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 1, limitMs: 60_000, revanchaMs: 60_000 }); };
 
   it("revancha: ambos aceptan y el start nuevo deja la partida a cero", async () => {
     conInterruptores();
     await empezar();
     reparar(ana);
-    ana.podMs.push(1234); ana.extra = 9; ana.dominio = { led: { aciertos: 1, fallos: 0 } } as never;
+    ana.podMs.push(1234); ana.dominio = { led: { aciertos: 1, fallos: 0 } } as never;
     t += 60_000; arb.tick();
     expect(ana.estado.fase).toBe("carrera");
     expect(ana.revancha).toMatchObject({ aceptan: [], hasta: t + 60_000 });
@@ -601,7 +470,7 @@ describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)",
     t += 3000; arb.tick();
     expect(ana.estado).toMatchObject({ fase: "taller", despachados: 0, end: undefined, quemadas: 0 });
     expect(ana.revancha).toBeNull();
-    expect([ana.podMs, ana.extra, ana.dominio, ana.usadas, ana.ofertaDuelo]).toEqual([[], 0, {}, [], null]);
+    expect([ana.podMs, ana.dominio]).toEqual([[], {}]);
     expect(reloj(ana.estado, t)).toBe("1:00");
   });
 
@@ -617,12 +486,4 @@ describe("duelo con mejoras y revancha del árbitro (interruptores encendidos)",
     expect(beto.estado.fase).not.toBe("entrar");
   });
 
-  it("árbitro sin interruptores: sin revancha ni oferta (comportamiento de siempre)", async () => {
-    await empezar();
-    reparar(ana);
-    expect(ana.ofertaDuelo).toBeNull();
-    expect(ana.estado.limpiosMeta).toBeUndefined();
-    t += 12 * 60_000; arb.tick();
-    expect(ana.revancha).toBeNull();
-  });
 });

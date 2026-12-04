@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { porQue, porqueQuemado, solucion } from "../src/porque";
+import { porQue, porqueQuemado, solucion, textoCorriente } from "../src/porque";
 import type { ZonaView } from "../../spike/src/protocol";
 import { dañoLive, decodificar } from "../../spike/src/engine/placa3";
 
@@ -23,10 +23,14 @@ describe("porqué al acertar y solución al perder", () => {
 });
 
 describe("porqueQuemado: aviso del LED que se quema en la placa", () => {
+  it("junto a un límite la lectura lleva decimal", () => {
+    expect([0.0303, 0.0203, 0.0099, 0.03, 0.0151].map(textoCorriente)).toEqual(["30,3 mA", "20,3 mA", "9,9 mA", "30 mA", "15 mA"]);
+  });
+
   it("dos líneas cortas con la corriente real y la Ley de Ohm", () => {
     const t = porqueQuemado(9, 14, true).split("\n");
-    expect(t).toEqual(["¡Puff! Pasan 14 A y el LED aguanta 20 mA.", "I = (V − Vf) / R: sin R, nada limita la corriente."]);
-    expect(porqueQuemado(9, 0.07, false)).toBe("¡Puff! Pasan 70 mA y el LED aguanta 20 mA.\nI = (V − Vf) / R: con una R mayor, I baja.");
+    expect(t).toEqual(["¡Puff! Pasan 14 A. Se quema sobre 30 mA.", "I = (V − Vf) / R: falta una R."]);
+    expect(porqueQuemado(9, 0.07, false)).toBe("¡Puff! Pasan 70 mA. Se quema sobre 30 mA.\nI = (V − Vf) / R: sube la R.");
   });
 });
 

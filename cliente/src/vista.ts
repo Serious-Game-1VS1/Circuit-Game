@@ -45,7 +45,10 @@ export const RETO: Record<Familia, string> = {
   fusible3: "Aguanta lo normal y corta la falla",
   placa3: "Resuelve el problema en la placa", // el globo muestra el enunciado del pod
   diagnostico: "Mide y marca la pieza averiada", // el globo muestra el síntoma del pod
+  empuje: "Ajusta la fuente", freno: "Pinta y aguanta", reparar: "Repara la luz", linterna: "Halla la pieza mala", armar: "Arma tu luz",
 };
+
+export const RETO_FUENTE = "Sube los voltios hasta el verde"; // perilla de voltaje
 
 /** Qué se arrastra desde la gaveta al hueco: pieza o montaje. */
 export const GAVETA: Record<Familia, string> = {
@@ -55,6 +58,7 @@ export const GAVETA: Record<Familia, string> = {
   fusible3: "Lee su tamaño, marca y color",
   placa3: "Usa solo lo que pide el problema",
   diagnostico: "Toca la pieza y pulsa MARCAR", // sin gaveta: se marca la pieza del circuito
+  empuje: "Abre un cajón y coge un fusible", freno: "Pinta cada franja", reparar: "Abre un cajón y coge la pieza", linterna: "Abre un cajón y cambia solo la mala", armar: "Abre un cajón y coge la pieza",
 };
 
 /**
@@ -152,13 +156,20 @@ const CARGA: Record<Familia, { poco: string; demasiado: string; quema: string }>
   placa3: { poco: "Todavía no cumple la meta. Mira la pista.", demasiado: "Llega demasiada energía. Mira la pista.", quema: "¡Se quemó! Cambia la resistencia o ponle una." },
   diagnostico: { poco: "Esa pieza está sana. Prueba con otra.", demasiado: "Esa pieza está sana. Prueba con otra.", quema: "Esa pieza está sana. Prueba con otra." }, // marcar nunca quema
   fusible: { poco: "Corta sin falla: es demasiado fino.", demasiado: "El calefactor sufre: prueba uno que corte antes.", quema: "El fusible no cortó y el calefactor se quemó." },
+  empuje: { poco: "Poca corriente: mide y ajusta.", demasiado: "Pasa de lo pedido: mide y ajusta.", quema: "¡Se quemó! Demasiado voltaje." },
+  freno: { poco: "Poco tiempo en verde: mete o saca resistencias a tiempo.", demasiado: "Demasiada corriente.", quema: "¡Se quemó! Faltó resistencia en el camino." },
+  reparar: { poco: "Casi no brilla: esa resistencia es muy grande.", demasiado: "Brilla de más: esa resistencia es muy pequeña.", quema: "¡Se quemó! Faltó resistencia." },
+  linterna: { poco: "Sigue sin alumbrar.", demasiado: "Sigue fallando.", quema: "¡Se quemó!" }, // la linterna nunca quema
+  armar: { poco: "Casi no brilla.", demasiado: "Brilla de más.", quema: "¡Se quemó! Esa luz quedó con poca resistencia." },
 };
 
 /** Lo que se muestra a partir del veredicto que manda el árbitro (SCRUM-90): el cliente no decide. En la placa el detalle lo da la pista (pistaPlaca.ts). */
-export function vistaDeVeredicto(label: Verdict, circuito: Familia = "led"): Vista {
+const CARGA_FUENTE = { poco: "Poca luz: faltan voltios. Gira a la derecha.", demasiado: "Demasiada corriente: baja los voltios.", quema: "¡El LED se quemó! Sobraron voltios." };
+
+export function vistaDeVeredicto(label: Verdict, circuito: Familia = "led", fuente = false): Vista {
   if (label === "corto") return { aguja: null, quemado: false, cortocircuito: true, mensaje: "¡Cortocircuito! La corriente tiene un atajo sin carga. Revisa los cables." };
   if (circuito === "placa3" && label === "mal") return { aguja: "poco", quemado: false, cortocircuito: false, mal: true, mensaje: "Todavía no cumple la meta. Mira la pista." };
-  const t = CARGA[circuito];
+  const t = fuente ? CARGA_FUENTE : CARGA[circuito];
   if (label === "se quema") return { aguja: "demasiado", quemado: true, cortocircuito: false, mensaje: t.quema };
   // placa3: no cumple el problema; no se dice qué conexión falla (luz ámbar, penaliza como «poco»)
   if (label === "mal") return { aguja: "poco", quemado: false, cortocircuito: false, mal: true, mensaje: esDiagnostico(circuito) ? t.poco : "Mal conectado: revisa los cables y las piezas." };

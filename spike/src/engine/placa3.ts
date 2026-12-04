@@ -12,19 +12,24 @@
  * El árbitro la decodifica (dato no fiable: se valida todo), arma el netlist con la conectividad de la placa, lo resuelve con circuit.ts
  * y comprueba el OBJETIVO del problema, no posiciones: vale cualquier montaje que lo cumpla.
  *
- * Modelo DC (supuestos documentados): todos los LED caen 2 V (circuit.ts), interruptor y pulsador cerrados = cable y abiertos = nada,
+ * Modelo DC (supuestos documentados): cada LED cae lo de su color (LED_VF_COLOR en circuit.ts), interruptor y pulsador cerrados = cable y abiertos = nada,
  * capacitor = circuito abierto (CC estacionaria), LED dañado si soporta > 5 V en inversa; para eso, solo al probar la batería invertida,
  * cada LED fuga 1 MΩ y cada diodo 100 MΩ (el diodo en serie se queda casi toda la tensión inversa).
  */
-import { classify, ledLabel, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type Part, type SolveResult } from "./circuit.js";
+import { classify, ledLabel, LAMP_OHMS, MOTOR_OHMS, R_INTERNA, solve, type ColorLed, type Part, type SolveResult } from "./circuit.js";
 import type { Verdict } from "../protocol.js";
-import { esPintada, PINTABLE } from "./pintada.js";
+import { esPintada, idPintada, PINTABLE } from "./pintada.js";
 
 export const FILAS = 4, COLUMNAS = 10, MITAD = 5, RIEL = 8;
 export const LED_INVERSA_MAX = 5;
 export type Hoyo = string;
 export interface Puesta { id: string; f: number; c: number; g: boolean }
-export interface Montaje3 { piezas: Puesta[]; cables: [Hoyo, Hoyo][] }
+export interface Montaje3 { piezas: Puesta[]; cables: [Hoyo, Hoyo][]; /** Pila elegida por el alumno; solo cuenta en zonas `ajustable`. */ v?: number }
+/** Pilas que se pueden poner en una fuente ajustable (2, 3 y 4 pilas AA, la de 9 V y 8 AA). */
+export const PILAS = [3, 4.5, 6, 9, 12] as const;
+export const voltsDe = (z: { volts: number; ajustable?: boolean }, m?: Pick<Montaje3, "v"> | null) => (z.ajustable && m?.v) || z.volts;
+/** La pila siguiente (`paso` 1) o anterior (-1); en los extremos se queda. */
+export const otraPila = (v: number, paso: 1 | -1) => (paso > 0 ? PILAS.find((p) => p > v) : [...PILAS].reverse().find((p) => p < v)) ?? v;
 
 /** Catálogo: «tipo:valor:n». R = resistencia (Ω), L = LED (color), D = diodo, S = interruptor («int») o pulsador («pul»), C = capacitor,
  * F = foco, M = motor, U = fusible (amperios). Los tres últimos son de la Placa libre (26-nov): gabinetes Luces, Motor y Protección. */
@@ -53,7 +58,7 @@ export const patas = (p: Puesta): [Hoyo, Hoyo] => {
 };
 
 export const codificar = (m: Montaje3) =>
-  `${m.piezas.map((p) => `${p.id}@${p.f},${p.c}${p.g ? "^" : ""}`).join(";")}|${m.cables.map(([a, b]) => `${a}>${b}`).join(";")}`;
+  `${m.piezas.map((p) => `${p.id}@${p.f},${p.c}${p.g ? "^" : ""}`).join(";")}|${m.cables.map(([a, b]) => `${a}>${b}`).join(";")}${m.v ? `|${m.v}` : ""}`;
 
 const RE_PIEZA = /^([RLDSCFMU]:[\w.]+:\d)@([0-2]),([0-9])(\^?)$/;
 const MAX_JUGADA = 2000, MAX_CABLES = 24;
@@ -61,7 +66,8 @@ const MAX_JUGADA = 2000, MAX_CABLES = 24;
 export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 | null {
   if (typeof s !== "string" || s.length > MAX_JUGADA) return null;
   const partes = s.split("|");
-  if (partes.length !== 2) return null;
+  const v = partes.length === 3 ? PILAS.find((p) => String(p) === partes[2]) : undefined;
+  if (partes.length !== 2 && !v) return null;
   const piezas: Puesta[] = [], cables: [Hoyo, Hoyo][] = [], usados = new Set<string>();
   const ocupar = (h: Hoyo) => !usados.has(h) && !!usados.add(h);
   for (const t of partes[0] ? partes[0].split(";") : []) {
@@ -78,7 +84,7 @@ export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 |
     if (resto.length || !esHoyo(a) || !esHoyo(b) || a === b || !ocupar(a) || !ocupar(b) || cables.length >= MAX_CABLES) return null;
     cables.push([a, b]);
   }
-  return { piezas, cables };
+  return { piezas, cables, ...(v && { v }) };
 }
 
 interface Red { parts: Part[]; leds: Map<string, number>; /** Índice de cada foco, motor y LED. */ cargas: Map<string, number> }
@@ -94,7 +100,7 @@ function red(m: Montaje3, volts: number, o: { abiertos?: boolean; inversa?: bool
     else if (t === "U") { if (!o.sinFusible) parts.push({ kind: "fuse", a, b, maxA: Number(valorDe(p.id)) }); }
     else if (t === "L" || t === "D") {
       if (t === "L") leds.set(p.id, parts.length);
-      parts.push({ kind: t === "L" ? "led" : "diode", a, b });
+      parts.push(t === "L" ? { kind: "led", a, b, color: valorDe(p.id) as ColorLed } : { kind: "diode", a, b });
       if (o.inversa) parts.push({ kind: "resistor", a, b, ohms: t === "L" ? 1e6 : 1e8 });
     } else if (t === "S" && !o.abiertos) parts.push({ kind: "wire", a, b });
     // C: abierto en CC; S abierto: nada
@@ -427,23 +433,27 @@ export function sortearProblema(rnd: Rnd, p: Plantilla = pick(rnd, PLANTILLAS_N3
 }
 
 /** null si el problema es válido: piezas del catálogo y sin repetir, la referencia cumple con ±5 % y ninguna trampa cumple con ningún margen. */
-export function validarProblema(z: { volts: number; opciones: readonly string[]; solucion: string; trampas?: readonly string[]; plantilla?: string }): string | null {
+export function validarProblema(z: { volts: number; ajustable?: boolean; opciones: readonly string[]; solucion: string; trampas?: readonly string[]; plantilla?: string; esquema?: string }): string | null {
   const p = z.plantilla as Plantilla | undefined;
   if (!p || !(p in ENUNCIADOS)) return "plantilla desconocida";
   if (new Set(z.opciones).size !== z.opciones.length || !z.opciones.every((o) => CATALOGO.includes(o) || o === PINTABLE)) return "piezas repetidas o fuera de catálogo";
   const obj = objetivoDe(p, z.opciones), ref = decodificar(z.solucion, z.opciones);
-  if (!ref || !sirve(ref, z.volts, obj)) return `placa3/${p} ${z.volts} V: la referencia no cumple`;
+  if (!ref || !sirve(ref, voltsDe(z, ref), obj)) return `placa3/${p} ${z.volts} V: la referencia no cumple`;
+  if (z.esquema && !calca(ref, z.esquema, voltsDe(z, ref))) return `placa3/${p}: la referencia no es el plano`;
   for (const t of z.trampas ?? []) {
     const m = decodificar(t, z.opciones);
-    if (!m || !nunca(m, z.volts, obj)) return `placa3/${p} ${z.volts} V: una trampa valida (${t})`;
+    if (!m || !nunca(m, voltsDe(z, m), obj)) return `placa3/${p} ${z.volts} V: una trampa valida (${t})`;
   }
   return null;
 }
 
 /** Veredicto de una jugada (lo que hace el árbitro con TestMsg.pieza). Jugada no decodificable = «mal». */
-export function evaluarPlaca3(z: { volts: number; plantilla?: string; opciones?: readonly string[] }, jugada: string): Verdict {
+export function evaluarPlaca3(z: { volts: number; ajustable?: boolean; plantilla?: string; opciones?: readonly string[]; esquema?: string }, jugada: string): Verdict {
   const p = z.plantilla as Plantilla | undefined, m = decodificar(jugada, z.opciones ?? []);
-  return !p || !m ? "mal" : evaluarMontaje(m, z.volts, objetivoDe(p, z.opciones ?? []));
+  if (!p || !m) return "mal";
+  const v = evaluarMontaje(m, voltsDe(z, m), objetivoDe(p, z.opciones ?? []));
+  // con plano no basta con que funcione: tiene que ser ese circuito
+  return v === "correcto" && z.esquema && !calca(m, z.esquema, voltsDe(z, m)) ? "mal" : v;
 }
 
 /**
@@ -451,8 +461,10 @@ export function evaluarPlaca3(z: { volts: number; plantilla?: string; opciones?:
  * lee el problema) y busca con el solver qué piezas de la gaveta poner en cada papel; añade las variantes de forma típicas de un error
  * (pieza girada, interruptor en paralelo, sin diodo, una R común…). Son pocas decenas o cientos de combinaciones.
  */
-export function candidatosPlaca3(p: Plantilla | undefined, opciones: readonly string[]): Montaje3[] {
-  const de = (t: string) => opciones.filter((o) => o !== PINTABLE && tipoDe(o) === t), Rs = de("R"), Ls = de("L"), Ss = [...de("S"), ...de("C")], Ds = [...de("D"), ...de("C")];
+export function candidatosPlaca3(p: Plantilla | undefined, opciones: readonly string[], conPilas?: string): Montaje3[] {
+  const dado = conPilas ? decodificar(conPilas, opciones) : null; // fuente ajustable: el montaje viene dado y solo se elige la pila
+  if (dado) return PILAS.map((v) => ({ ...dado, v }));
+  const de = (t: string) => opciones.filter((o) => o !== PINTABLE && tipoDe(o) === t), hechas = de("R"), Rs = hechas.length || !opciones.includes(PINTABLE) ? hechas : VALORES_R.map(idPintada), Ls = de("L"), Ss = [...de("S"), ...de("C")], Ds = [...de("D"), ...de("C")];
   const out: Montaje3[] = [], L = Ls[0], Fs = de("F"), Ms = de("M"), Us = de("U");
   if (p === "luces" && Fs[1]) return [rama([Fs[0]!, Fs[1]], 0), ...Rs.map((r) => unir(rama([r, Fs[0]!], 0), rama([Fs[1]!], 1))), unir(rama([Fs[0]!], 0), rama([Fs[1]], 1))]; // sin LED
   if (!L) return out;
@@ -480,18 +492,112 @@ export function candidatosPlaca3(p: Plantilla | undefined, opciones: readonly st
   return out;
 }
 
+// ---------------------------------------------------------------- Plano (esquema)
+
+/** Un plano son sus ramas en paralelo entre + y −, cada una con sus piezas en serie: «S:int R:470 L:rojo/R:330 L:verde». */
+export const clase = (id: string) => `${tipoDe(id)}:${valorDe(id)}`;
+export const ramasDe = (esquema: string) => esquema.split("/").map((r) => r.split(" "));
+/** El plano de un montaje de referencia armado con `rama` (una rama por mitad, de arriba abajo). */
+export const esquemaDe = (m: Montaje3) => [m.piezas.filter((p) => p.c < MITAD), m.piezas.filter((p) => p.c >= MITAD)]
+  .filter((r) => r.length).map((r) => [...r].sort((a, b) => a.f - b.f).map((p) => clase(p.id)).join(" ")).join("/");
+/** Montaje que dibuja el plano (máximo 2 ramas de 3 piezas). */
+export function montajeDe(esquema: string): Montaje3 {
+  const veces = new Map<string, number>();
+  const ids = ramasDe(esquema).map((r) => r.map((c) => { const n = (veces.get(c) ?? 0) + 1; veces.set(c, n); return `${c}:${n}`; }));
+  return unir(...ids.map((r, i) => rama(r, i as 0 | 1)));
+}
+/** Cómo se comporta el circuito: mA de cada clase de pieza entero, con los interruptores abiertos y quitando cada pieza.
+ * Reordenar piezas en serie no la cambia; unirlas de otra forma, girar un LED o puentear una pieza sí. */
+function huella(m: Montaje3, volts: number): string {
+  const mA = (x: Montaje3) => {
+    const f = corrientes3(x, volts);
+    return f.corto ? "corto" : x.piezas.map((p) => `${clase(p.id)}=${Math.round(Math.abs(f.piezas[p.id] ?? 0) * 1000)}`).sort().join();
+  };
+  const sin = (fuera: (p: Puesta) => boolean) => mA({ ...m, piezas: m.piezas.filter((p) => !fuera(p)) });
+  return [mA(m), sin((p) => tipoDe(p.id) === "S"), ...m.piezas.map((q) => `${clase(q.id)}:${sin((p) => p === q)}`).sort()].join("|");
+}
+const clases = (m: Montaje3) => m.piezas.map((p) => clase(p.id)).sort();
+/** ¿El montaje es el circuito del plano? Mismas piezas (ni una más) y mismas uniones. */
+export function calca(m: Montaje3, esquema: string, volts: number): boolean {
+  const ref = montajeDe(esquema);
+  return clases(m).join() === clases(ref).join() && huella(m, volts) === huella(ref, volts);
+}
+const NOMBRE: Record<string, (v: string) => string> = {
+  R: (v) => `resistencia de ${v} Ω`, L: (v) => `LED ${v}`, D: () => "diodo", S: (v) => (v === "pul" ? "pulsador" : "interruptor"), C: () => "capacitor",
+};
+export const nombreClase = (c: string) => { const [t, v] = c.split(":") as [string, string]; return NOMBRE[t]?.(v) ?? c; };
+/** Qué separa lo armado del plano, en una frase para el alumno; null si ya coincide. */
+export function difEsquema(m: Montaje3, esquema: string, volts: number): string | null {
+  if (calca(m, esquema, volts)) return null;
+  const faltan = ramasDe(esquema).flat(), sobran: string[] = [];
+  for (const c of clases(m)) { const i = faltan.indexOf(c); if (i < 0) sobran.push(c); else faltan.splice(i, 1); }
+  if (sobran.length) return `Sobra en la placa: ${nombreClase(sobran[0]!)}. No está así en el plano.`;
+  if (faltan.length) return `Falta en la placa: ${nombreClase(faltan[0]!)}. Búscala en el plano.`;
+  const girada = m.piezas.find((q) => polar(q.id) && calca({ ...m, piezas: m.piezas.map((p) => (p === q ? { ...p, g: !p.g } : p)) }, esquema, volts));
+  if (girada) return `El ${nombreClase(clase(girada.id))} está al revés: el triángulo del plano apunta del + al -.`;
+  const n = ramasDe(esquema).length;
+  return `Están las piezas, pero unidas de otra forma. El plano tiene ${n === 1 ? "un solo camino" : `${n} caminos separados`} de + a -.`;
+}
+
 /** Probador de continuidad: 3 V con 1 kΩ en serie (igual que medir.ts). */
 const PROBADOR_V = 3, PROBADOR_OHMS = 1000, PASA_A = 1e-6;
-export type LecturaPlaca = { pasa: boolean; dial?: "poco" | "correcto" | "demasiado" } | { tension: "nada" | "parte" | "toda"; fraccion: number; voltios: number; dial?: "poco" | "correcto" | "demasiado" };
+type Dial3 = "poco" | "correcto" | "demasiado";
+export type ModoPlaca = "continuidad" | "tension" | "corriente" | "ohmios";
+export type LecturaPlaca = { pasa: boolean; dial?: Dial3 } | { tension: "nada" | "parte" | "toda"; fraccion: number; voltios: number; dial?: Dial3 }
+  | { amperios: number; dial?: Dial3 } | { /** null = «OL»: abierto. */ ohmios: number | null; dial?: Dial3 } | { /** Mal puesto el aparato: qué hacer. */ aviso: string; dial?: Dial3 };
+/** Agujeros (índices de nodo) que los cables y los interruptores cerrados vuelven un mismo punto. */
+function puntos(parts: Part[]): (n: number) => number {
+  const padre = new Map<number, number>();
+  const raiz = (n: number): number => { const q = padre.get(n); return q === undefined ? n : raiz(q); };
+  for (const p of parts) if (p.kind === "wire") { const a = raiz(p.a), b = raiz(p.b); if (a !== b) padre.set(a, b); }
+  return raiz;
+}
+/** Amperímetro: el aparato es un cable entre las puntas, así que solo vale metido EN SERIE, en un hueco del camino. En paralelo con
+ * algo que ya conduce lo puentea (y en la pila hace corto): en vez de una cifra se explica el error. */
+function amperimetro(parts: Part[], a: number, b: number): LecturaPlaca {
+  const raiz = puntos(parts), x = raiz(a), y = raiz(b);
+  if (x === y) return { aviso: "Es el mismo punto. Quita un cable y toca los dos lados del hueco." };
+  const con = solve([...parts, { kind: "wire", a, b }]);
+  if (con.short) return { aviso: "¡Corto! Así el amperímetro une + y - sin freno: se funde su fusible." };
+  const leds = parts.flatMap((p, i) => (p.kind === "led" ? [con.parts[i]!.label!] : []));
+  const sin = solve(parts);
+  if (sin.short) return { aviso: "Hay un corto en la placa: arréglalo antes de medir." };
+  // ¿Ya había un camino con corriente entre las puntas? Entonces no están en un hueco: el aparato quedó en paralelo.
+  const vivos = parts.filter((p, i) => p.kind !== "wire" && Math.abs(sin.parts[i]!.amps) > 1e-5).map((p) => [raiz(p.a), raiz(p.b)] as const);
+  const vistos = new Set([x]), cola = [x];
+  while (cola.length) {
+    const n = cola.pop()!;
+    for (const [p, q] of vivos) for (const [de, hacia] of [[p, q], [q, p]]) if (de === n && !vistos.has(hacia!)) { vistos.add(hacia!); cola.push(hacia!); }
+  }
+  if (vistos.has(y)) return { aviso: leds.includes("se quema") ? "¡Cuidado! Así puenteas una pieza y el LED se quema. Mide en un hueco." : "En paralelo no vale. Quita un cable y mide en ese hueco." };
+  const amperios = Math.round(Math.abs(con.parts.at(-1)!.amps) * 100000) / 100000;
+  const dial = !leds.length || amperios === 0 ? undefined : leds.some((l) => l === "demasiado" || l === "se quema") ? "demasiado" as const : leds.includes("correcto") ? "correcto" as const : "poco" as const;
+  return { amperios, ...(dial && { dial }) };
+}
+/** Óhmetro: pone su propia pila chica, así que el circuito tiene que estar apagado. Los LED y diodos no los atraviesa (marca «OL»). */
+function ohmetro(parts: Part[], a: number, b: number): LecturaPlaca {
+  const raiz = puntos(parts);
+  const encendido = solve(parts);
+  if (encendido.short || Math.abs(encendido.parts[0]!.amps) > 1e-5 || Math.abs((encendido.nodes[a] ?? 0) - (encendido.nodes[b] ?? 0)) > 0.05) {
+    return { aviso: "Apaga primero: quita el cable de la barra +. Luego mide Ω." };
+  }
+  if (raiz(a) === raiz(b)) return { ohmios: 0 };
+  const extra = 1 + Math.max(...parts.flatMap((p) => [p.a, p.b]), a, b, 9);
+  const r = solve([...parts.slice(1).filter((p) => p.kind !== "led" && p.kind !== "diode"), { kind: "battery", a, b: extra, volts: PROBADOR_V }, { kind: "resistor", a: extra, b, ohms: PROBADOR_OHMS }]);
+  const i = r.short ? 0 : Math.abs(r.parts.at(-1)!.amps);
+  return { ohmios: i < PASA_A ? null : Math.round(PROBADOR_V / i - PROBADOR_OHMS - R_INTERNA) };
+}
 /**
  * Multímetro entre dos agujeros («h1~h2», rojo y negro) con los interruptores cerrados. `dial` = el del veredicto (correcto / poco / demasiado,
  * corto y quemado = demasiado) cuando el circuito cumple la forma del problema; «mal conectado» = sin dial (gris). null = punto no válido.
  */
-export function medirPlaca3(z: { volts: number; plantilla?: string; opciones?: readonly string[] }, jugada: string, modo: "continuidad" | "tension", punto: string): LecturaPlaca | null {
+export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?: string; opciones?: readonly string[]; esquema?: string }, jugada: string, modo: ModoPlaca, punto: string): LecturaPlaca | null {
   const m = decodificar(jugada, z.opciones ?? []), [ha, hb, ...resto] = punto.split("~");
   if (!m || resto.length || !esHoyo(ha) || !esHoyo(hb)) return null;
   const v = evaluarPlaca3(z, jugada), dial = v === "mal" ? undefined : v === "correcto" || v === "poco" ? v : "demasiado";
-  const n = red(m, z.volts), a = indice(nodoDe(ha)), b = indice(nodoDe(hb));
+  const volts = voltsDe(z, m), n = red(m, volts), a = indice(nodoDe(ha)), b = indice(nodoDe(hb));
+  if (modo === "corriente") return amperimetro(n.parts, a, b);
+  if (modo === "ohmios") return ohmetro(n.parts, a, b);
   if (modo === "continuidad") {
     const extra = 1 + Math.max(...n.parts.flatMap((p) => [p.a, p.b]), 9);
     const r = solve([...n.parts.slice(1), { kind: "battery", a, b: extra, volts: PROBADOR_V }, { kind: "resistor", a: extra, b, ohms: PROBADOR_OHMS }]);
@@ -500,6 +606,6 @@ export function medirPlaca3(z: { volts: number; plantilla?: string; opciones?: r
   const r = solve(n.parts);
   if (r.short) return { tension: "nada", fraccion: 0, voltios: 0, dial: "demasiado" };
   // una tira sin nada conectado no entra en la matriz: flota a 0 V
-  const volt = Math.abs((r.nodes[a] ?? 0) - (r.nodes[b] ?? 0)), fr = Math.min(1, volt / z.volts), sin = Math.abs(r.parts[0]!.amps) < 1e-4;
-  return { tension: fr < 0.05 ? "nada" : fr > 0.6 && sin ? "toda" : "parte", fraccion: Math.round(fr * 10) / 10, voltios: Math.round(Math.min(volt, z.volts) * 100) / 100, ...(dial && { dial }) };
+  const volt = Math.abs((r.nodes[a] ?? 0) - (r.nodes[b] ?? 0)), fr = Math.min(1, volt / volts), sin = Math.abs(r.parts[0]!.amps) < 1e-4;
+  return { tension: fr < 0.05 ? "nada" : fr > 0.6 && sin ? "toda" : "parte", fraccion: Math.round(fr * 10) / 10, voltios: Math.round(Math.min(volt, volts) * 100) / 100, ...(dial && { dial }) };
 }
