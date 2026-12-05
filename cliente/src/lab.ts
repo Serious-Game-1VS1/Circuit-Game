@@ -145,7 +145,7 @@ export const LECCIONES: Leccion[] = [
     tareas: [
       { texto: "Baja la pila a 4,5 V con PILA - y mira el LED.", pista: "Pulsa PILA - dos veces. Mira los mA junto al LED.", listo: (h) => h.t === "montaje" && h.m.v === 4.5 },
       { texto: "Súbela a 12 V y mide la TENSIÓN en la resistencia.", pista: "PILA + hasta 12 V. Luego Medir: un toque a cada lado de la resistencia.", listo: (h) => h.t === "medida" && h.m.v === 12 && mideV(R(470), 9.5, 10.5)(h) },
-      { texto: "Con 12 V va forzado: cambia la R y pulsa COMPROBAR.", pista: "(12 V - 2 V) / 0,015 A. Prueba 680 Ω (azul-gris-marrón).", comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" && h.m.v === 12 },
+      { texto: "Va forzado: quita la R vieja, pon otra y COMPROBAR.", pista: "Toca la R puesta y QUITAR. (12 V - 2 V) / 0,015 A: prueba 680 Ω.", comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" && h.m.v === 12 },
     ],
     aprendiste: "Más voltaje empuja más corriente. Si cambias la pila, revisa la resistencia.",
     real: "4 pilas AA dan 6 V: usa 330 Ω. Nunca subas la pila sin revisar la resistencia.",

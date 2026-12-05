@@ -25,6 +25,12 @@ describe("sorteo", () => {
       expect(generarEjercicios(s, nivel)).toEqual(pods);
     }
   });
+  it("linterna: la pila y la resistencia sorteadas dejan la luz en verde", () => {
+    for (let s = 1; s <= 500; s++) {
+      const e = sorteaEjercicio(mulberry32(s), "linterna", 0) as Extract<Ejercicio, { tipo: "linterna" }>;
+      expect(zonaLuz(mA(e.v, e.r)), `${e.v} V / ${e.r}`).toBe("justa");
+    }
+  });
   it("pinta y aguanta: ninguna posición fija de las tres aprueba la ronda", () => {
     for (const nivel of [0, 1, 2]) for (let s = 1; s <= 1000; s++) {
       const e = sorteaEjercicio(mulberry32(s), "freno", nivel) as Extract<Ejercicio, { tipo: "freno" }>;

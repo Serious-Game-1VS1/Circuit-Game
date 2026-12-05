@@ -42,6 +42,8 @@ Corregido al cerrar la ronda: el fusible menor que el consumo decía «muy justo
 | Baja | La PISTA de «Pinta y aguanta» no mira el momento; «todo salió a la primera» aunque se pidió pista; «Ya jugué» no comprueba nada | | Siguen de antes |
 | Por confirmar | LOGROS se abrió solo tras «Ir a jugar»; «Esa pieza ya está en la placa» tras arrastres correctos; con teclado en mA las puntas pasan por la fuente | | Vistos una vez o solo en código |
 
+**Arreglado después (5-dic):** la linterna ya no sortea 470 Ω con 12 V; el amperímetro, sobre 200 mA, avisa que salta su fusible en vez de dar la cifra; la lección 7 pide quitar la R vieja y su pista dice cómo.
+
 ## Qué arreglar primero
 
 1. Linterna: que la pila y la resistencia sorteadas den 10 a 20 mA.

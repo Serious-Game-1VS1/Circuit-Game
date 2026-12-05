@@ -140,6 +140,12 @@ describe("multímetro: corriente y ohmios", () => {
     const abierta = med(sinPila, "corriente", barraMas[0], barraMas[1]);
     expect(abierta.amperios).toBeCloseTo(7 / 470, 2);
   });
+  it("en el hueco de un LED sin resistencia avisa en vez de marcar miles de mA", () => {
+    const solo = montajeDe("L:rojo"), mas = solo.cables.find((c) => c.some((h) => h.startsWith("+")))!;
+    const l = med({ ...solo, cables: solo.cables.filter((c) => c !== mas) }, "corriente", mas[0], mas[1]);
+    expect(l.amperios).toBeUndefined();
+    expect(l.aviso).toMatch(/200 mA/);
+  });
   it("en paralelo o sobre la pila explica el error en vez de dar una cifra", () => {
     expect(med(cerrado, "corriente", r[0]!, r[1]!).aviso).toMatch(/quema/);
     expect(med(cerrado, "corriente", led[0]!, led[1]!).aviso).toMatch(/paralelo/);

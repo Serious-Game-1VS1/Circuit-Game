@@ -60,7 +60,7 @@ export function sorteaEjercicio(rnd: Rnd, tipo: FamiliaEjercicio, nivel: number)
     }
     case "freno": return sorteaFreno(rnd, nivel);
     case "reparar": return nivel === 0 ? { tipo, nivel, v: 4.5, dado: pick(rnd, [150, 180, 220]) } : { tipo, nivel, v: pick(rnd, [6, 9, 12, 15]) };
-    case "linterna": { const r = pick(rnd, [470, 680]); return { tipo, v: pick(rnd, [9, 12]), r, falla: pick(rnd, FALLAS), repuestos: mezcla(rnd, [r, r * 10, r / 10]) }; }
+    case "linterna": { const r = pick(rnd, [470, 680]), v = pick(rnd, [9, 12]); return { tipo, v: r === 470 ? 9 : v, /* 470 Ω con 12 V pasa de 20 mA */ r, falla: pick(rnd, FALLAS), repuestos: mezcla(rnd, [r, r * 10, r / 10]) }; }
     case "armar": return { tipo, nivel, ofrece: mezcla(rnd, OFRECE[nivel]!), ...(nivel === 3 && { plano: [...pick(rnd, [[220, 330], [220, 470], [330, 330]] as const)] as [number, number] }) };
   }
 }

@@ -573,6 +573,7 @@ function amperimetro(parts: Part[], a: number, b: number): LecturaPlaca {
   }
   if (vistos.has(y)) return { aviso: leds.includes("se quema") ? "¡Cuidado! Así puenteas una pieza y el LED se quema. Mide en un hueco." : "En paralelo no vale. Quita un cable y mide en ese hueco." };
   const amperios = Math.round(Math.abs(con.parts.at(-1)!.amps) * 100000) / 100000;
+  if (amperios > 0.2) return { aviso: "Pasan más de 200 mA: salta el fusible del amperímetro. Falta una resistencia.", ...(leds.length && { dial: "demasiado" as const }) };
   const dial = !leds.length || amperios === 0 ? undefined : leds.some((l) => l === "demasiado" || l === "se quema") ? "demasiado" as const : leds.includes("correcto") ? "correcto" as const : "poco" as const;
   return { amperios, ...(dial && { dial }) };
 }
