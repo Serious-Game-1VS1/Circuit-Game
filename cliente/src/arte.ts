@@ -8,7 +8,7 @@ import { CSS, PALETA } from "./paleta";
 import { infoFusible } from "./colores";
 import { PIEZAS_CODIGO } from "./pixeles";
 import { ANIMACIONES, type Montaje, sprite, SPRITES } from "./sprites";
-import { aPixel, CONSEJOS } from "./vista"; // glifos que la fuente no trae
+import { aPixel, CONSEJOS, unidades } from "./vista"; // glifos que la fuente no trae
 
 export const FUENTE = "pixel";
 /** Fuente de títulos de panel (k = 3, letras claras sobre fondo oscuro): Pixel Game, generada con scripts/generar-fuente.py. Es ilegible en botones claros, en el logo y a tamaño pequeño: ahí se usa FUENTE. */
@@ -161,13 +161,14 @@ export const marco = (s: Phaser.Scene, x: number, y: number, nombre: string, w: 
 /** Texto con la fuente pixel del kit (glifos de 8 px de alto × k). Ancho ≈ 4·k px por letra. `fuente`: FUENTE_TITULO solo con k = 3. */
 export const letras = (s: Phaser.Scene, x: number, y: number, t: string, k = 2, color: number = PALETA.marfil, fuente = FUENTE) => {
   k = Math.max(k, MIN_K); // escala tipográfica: etiqueta/texto = 2 (16 px de alto), título = 3 o 4; nada por debajo de 2 (legible en móvil 360x640)
-  const b = s.add.bitmapText(x, y, fuente, aPixel(t), 8 * k).setTint(color), poner = b.setText.bind(b);
+  const prepara = (v: string) => (fuente === FUENTE ? unidades(aPixel(v)) : aPixel(v)); // la fuente de títulos no trae esos glifos
+  const b = s.add.bitmapText(x, y, fuente, prepara(t), 8 * k).setTint(color), poner = b.setText.bind(b);
   if (fuente === FUENTE && ESPACIADO && k < 3) { // el texto grande ya tiene 1 px de aire entre letras: más espacio rompía las palabras (APRENDER, LOGROS)
     b.setLetterSpacing(ESPACIADO);
     const ajusta = b.setMaxWidth.bind(b); // Phaser parte las líneas sin contar el espaciado (letra ≈ 3 u de avance): se reduce el ancho para que el texto no se salga
     b.setMaxWidth = (w, c) => ajusta(w ? (w * 3) / (3 + ESPACIADO) : w, c);
   }
-  b.setText = (v) => poner(aPixel(String(v))); // los setText posteriores (avisos, globo) también pasan por aPixel
+  b.setText = (v) => poner(prepara(String(v))); // los setText posteriores (avisos, globo) también pasan por aquí
   return b;
 };
 

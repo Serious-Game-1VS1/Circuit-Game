@@ -163,6 +163,8 @@ export const gavetaDe = (id: string): Gaveta => { const t = tipoDe(id); return t
 /** Piezas de una gaveta que siguen en ella (las puestas en la placa no). */
 export const enGaveta = (opciones: readonly string[], m: Montaje3, g: Gaveta) => opciones.filter((o) => gavetaDe(o) === g && !m.piezas.some((p) => (o === PINTABLE ? esPintada(p.id) : p.id === o))).sort(); // la sin pintar sale de la gaveta cuando ya hay una pintada en la placa // siempre en el mismo orden (foco y motor cambiaban de sitio)
 export const AYUDA_CABLES = "Arrastra: une piezas o barras.";
+export const textoGavetaVacia = (opciones: readonly string[], g: Gaveta) =>
+  opciones.some((o) => gavetaDe(o) === g) ? "Estas piezas ya están en la placa. Para quitar una, tócala." : "En esta gaveta no hay piezas para este circuito.";
 
 /** Nombre de la pieza (sin el valor de las resistencias: en nivel 3 se leen por sus bandas). */
 export function nombrePieza(id: string): string {

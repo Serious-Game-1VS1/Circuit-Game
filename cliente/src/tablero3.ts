@@ -14,7 +14,7 @@ import { ohmiosDePintura, PINTURA_INICIAL, pintarBanda, pinturaDe, textoPintada,
 import { Pintor } from "./pintor";
 import { esPintada, idPintada, ohmiosDePintada, PINTABLE } from "../../spike/src/engine/pintada";
 import {
-  ALTO3, ANCHO3, AYUDA_CABLES, CANAL, COLOR_LED, COLOR_ZONA, GAVETAS, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
+  ALTO3, ANCHO3, AYUDA_CABLES, CANAL, COLOR_LED, COLOR_ZONA, GAVETAS, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3, textoGavetaVacia,
   hoyoCerca, puntoCorriente, tirasUnidas, hoyoDePieza, hoyoLibre, nombrePieza, ocupados, piezaEn3, polar, poner3, ponerCable3, puntaVista, quitar3, quitarCable3, ranuraPieza, renombrar3, ruta, tiraEn, tipoDe, TODOS, valorDe,
   type Gaveta, type Hoyo, type Montaje3, type P2,
 } from "./placa3";
@@ -39,7 +39,8 @@ export interface Eventos3 {
   /** Hay humo del rival encima: el toque lo limpia y no toca la placa (antes atravesaba y creaba cables). */
   humo?: () => boolean;
   /** Un LED se quemó en vivo (lazo cerrado con sobrecorriente): texto del porqué, de 2 líneas. */
-  quemo?: (texto: string) => void;
+  /** `repetida`: se volvió a quemar al repintar una resistencia con el LED ya quemado. */
+  quemo?: (texto: string, repetida: boolean) => void;
 }
 
 /** Dibujo vertical de una pieza: patas en (0, −PASO/2) y (0, +PASO/2); ánodo arriba salvo girada. */
@@ -94,6 +95,10 @@ export class Tablero3 {
   gavetaActual: Gaveta = "R";
   /** Interruptores abiertos (solo la Ruta los abre; en las partidas el juez prueba las dos posiciones). */
   abierto = false;
+  /** Paso de calcular (solo la Ruta): ni mA junto al LED, ni zona en los puntos, ni veredicto al pintar. */
+  aCiegas = false;
+  /** El repintado en curso partió de un LED ya quemado: si vuelve a quemarse es la misma quemada. */
+  private repetida = false;
   /** Pieza de la gaveta tocada (sin arrastrar), esperando un toque en la placa. */
   private elegida: string | null = null;
   /** Pieza puesta seleccionada (menú Girar / Quitar). */
@@ -236,7 +241,7 @@ export class Tablero3 {
       else s.tweens.add({ targets: flash, scale: 3, alpha: 0, duration: 280, onComplete: () => flash.destroy() });
       if (!reducido && s.anims.exists("humo_negro")) { const h = anim(s, x, y - 6, "humo_negro", 2).setOrigin(0.5, 1); this.efectos.add(h); s.time.delayedCall(1800, () => h.destroy()); }
     }
-    this.ev.quemo?.(texto);
+    this.ev.quemo?.(texto, this.repetida);
   }
   /** Barra de corriente del LED (0-40 mA): gris < 10, verde 10-20, ámbar 20-30, rojo > 30; la marca es la corriente y el número va debajo. Quemado: marca al tope con lo que pasó. */
   private barra(x: number, y: number, amps: number, rota: boolean, izq: boolean) {
@@ -287,7 +292,7 @@ export class Tablero3 {
         const izq = p.c >= 8, n = letras(s, x + (izq ? -14 : 14), d.y + 10, rota ? "Quemado" : NOMBRE_CORTO[tipoDe(p.id)] ?? "", 1, rota ? PALETA.coral : OSCURO).setOrigin(izq ? 1 : 0, 0.5);
         this.piezasC.add([s.add.rectangle(n.x + (izq ? 2 : -2), n.y, n.width + 4, n.height + 2, 0xf1e8cf, 0.92).setOrigin(izq ? 1 : 0, 0.5), n]);
       }
-      if (tipoDe(p.id) === "L") { if (vivo || rota) this.barra(x, d.y, rota ? this.dañadas.get(p.id)! : Math.abs(i), rota, p.c >= 8); } // el LED muestra sus mA; foco y motor, «ON»
+      if (tipoDe(p.id) === "L") { if (rota || (vivo && !this.aCiegas)) this.barra(x, d.y, rota ? this.dañadas.get(p.id)! : Math.abs(i), rota, p.c >= 8); } // el LED muestra sus mA; foco y motor, «ON»
       else if (vivo && "FM".includes(tipoDe(p.id))) this.piezasC.add(letras(s, x + 16, d.y - 6, "ON", 1.5, PALETA.salvia).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1));
     }
     if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, "¡CORTO! Toca un cable: Quitar", 2, OSCURO).setOrigin(0.5)]);
@@ -317,7 +322,7 @@ export class Tablero3 {
       sl.nombre.setVisible(vis).setText(nom).setFontSize(nom.length > 8 ? 10 : 12).setTint(id === this.elegida ? OSCURO : PALETA.marfil); // «Interruptor», «Fusible 0,5 A»: no caben a 12 px
     });
     const vacia = this.gavetaActual !== "medir" && this.gavetaActual !== "cable" && !piezas.length;
-    this.ayuda.setVisible(this.gavetaActual === "cable" || vacia).setText(vacia ? "Esa pieza ya está en la placa. Para quitarla, tócala." : `${AYUDA_CABLES} Para quitar un cable, tócalo.`);
+    this.ayuda.setVisible(this.gavetaActual === "cable" || vacia).setText(vacia ? textoGavetaVacia(this.opciones, this.gavetaActual) : `${AYUDA_CABLES} Para quitar un cable, tócalo.`);
     // Menú de la pieza seleccionada, al lado de la pieza (hacia el centro de la placa).
     const p = this.sel ? m.piezas.find((q) => q.id === this.sel) : undefined, k = this.selCable !== null ? m.cables[this.selCable] : undefined;
     this.menu.setVisible(!!p || !!k);
@@ -338,7 +343,7 @@ export class Tablero3 {
   }
   private actualizarPintor() {
     if (!this.pintor.abierto) return;
-    const t = textoPintada(this.volts, this.m, this.pint, this.ver);
+    const t = textoPintada(this.volts, this.m, this.pint, this.ver, this.aCiegas);
     this.pintor.actualizar({ pint: this.pint, visible: t.visible, valor: textoOhmios(ohmiosDePintura(this.pint)), l1: t.l1, l2: t.l2, editable: !this.ev.bloqueado() });
   }
   /** Pinta una banda: si la resistencia ya está en la placa cambia su valor al instante (el lazo se recalcula en vivo); repintar vuelve a ocultar el valor y repone el LED quemado. */
@@ -350,8 +355,11 @@ export class Tablero3 {
     if (!p) return this.repintar();
     const nuevo = idPintada(ohmiosDePintura(n));
     if (this.sel === p.id) this.sel = nuevo;
+    // shortcut: banda a banda, un valor intermedio que queme desde un LED sano aún cuenta una vez; si molesta, aplicar el color al cerrar la hoja.
+    this.repetida = this.dañadas.size > 0;
     this.dañadas.clear(); // repintar = volver a probar con un LED nuevo
     this.ev.cambio(renombrar3(this.m, p.id, nuevo));
+    this.repetida = false;
   }
 
   /** Puntos que corren por donde pasa energía (en el sentido de la corriente): velocidad y color según los mA. */
@@ -359,7 +367,7 @@ export class Tablero3 {
     const g = this.energiaG.clear();
     if (!this.c.visible) return;
     for (const { r, amps } of this.flujos) {
-      const { paso, color } = puntoCorriente(amps, this.ampsLed);
+      const { paso, color } = puntoCorriente(amps, this.aCiegas ? [] : this.ampsLed);
       let resto = (this.tic * paso) % 16;
       for (let k = 0; k + 1 < r.length; k++) {
         const a = r[k]!, b = r[k + 1]!, l = Math.hypot(b.x - a.x, b.y - a.y);

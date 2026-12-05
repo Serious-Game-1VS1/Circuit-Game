@@ -107,6 +107,9 @@ export const LEYENDA_ZONAS = "Rojo: falla. Verde: lista. Cian: tú.";
  */
 export const aPixel = (t: string) => t.replace(/;/g, ",").replace(/º/g, "").replace(/[•—−]/g, "-").replace(/ ?= ?/g, " es ").replace(/ ?÷ ?/g, "/").replace(/[«»]/g, '"').replace(/…/g, "...").replace(/ ?✔/g, "");
 
+/** La fuente pixel dibuja todo en mayúsculas y «MA» sería megaamperio: la «m» y la «k» de las unidades van con sus glifos propios. */
+export const unidades = (t: string) => t.replace(/(?<!\p{L})mA(?!\p{L})/gu, "\uE000A").replace(/kΩ/g, "\uE001Ω").replace(/(\d ?)k(?!\p{L})/gu, "$1\uE001");
+
 /** Tiempos (ms) de los carteles al despachar: el «¡REPARADO!» termina antes de que llegue el pod nuevo (sale en 450 ms, entra a los 250). */
 export const CARTEL = { reparadoMs: 350, averiaRetraso: 700, avisoDespachoMs: 450, puntosMs: 550 } as const;
 

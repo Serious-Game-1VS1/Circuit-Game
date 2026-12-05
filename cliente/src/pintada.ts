@@ -32,7 +32,7 @@ const volts = (v: number) => String(v).replace(".", ",");
  * El valor sale solo cuando el lazo se cierra (pasa corriente por la resistencia, aunque el LED ya se haya quemado: se cuenta lo que pasó).
  * La cuenta (V − Vf) / R solo se muestra si de verdad explica la corriente (una R con el LED); si no, se dice cuánto pasa por ella.
  */
-export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean): { visible: boolean; l1: string; l2: string } {
+export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean, aCiegas = false): { visible: boolean; l1: string; l2: string } {
   const p = m.piezas.find((x) => esPintada(x.id)), ohms = p ? ohmiosDePintada(p.id) : ohmiosDePintura(pint);
   const flujo = p ? corrientes3(m, v) : null;
   if (flujo?.corto) return { visible: ver, l1: "Hay un corto: toca un cable y quítalo.", l2: "" };
@@ -40,6 +40,7 @@ export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean
   if (!ver && !cerrado) return { visible: false, l1: "Pinta con la tabla de colores.", l2: p ? "Cierra el circuito o toca ? Ω." : "Arrástrala a la placa." };
   const l1 = esE12(ohms) ? `${textoOhmios(ohms)}: I sale de (V - Vf) / R` : `Valor no comercial, el más cercano es ${textoOhmios(e12Cercano(ohms))}`;
   if (!cerrado) return { visible: true, l1, l2: "Cierra el circuito y mira los mA." };
+  if (aCiegas) return { visible: true, l1, l2: "Pulsa COMPROBAR para ver los mA." };
   // el LED en serie con ella: misma corriente y la cuenta cuadra con el Vf de su color
   const vf = m.piezas.filter((x) => tipoDe(x.id) === "L").map((x) => ({ a: Math.abs(flujo!.piezas[x.id] ?? 0), vf: LED_VF_COLOR[x.id.split(":")[1] as ColorLed] }))
     .find((l) => Math.abs(l.a - amps) <= 0.02 * amps && Math.abs(amps - (v - l.vf) / (ohms + R_INTERNA)) <= 0.02 * amps)?.vf;

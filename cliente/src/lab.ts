@@ -20,7 +20,7 @@ export type Hecho =
   | { t: "interruptor"; m: Montaje3; abierto: boolean }
   | { t: "quemado" };
 
-export interface Tarea { texto: string; pista: string; listo: (h: Hecho, l: Leccion) => boolean; /** Se cumple con COMPROBAR. */ comprobar?: boolean }
+export interface Tarea { texto: string; pista: string; listo: (h: Hecho, l: Leccion) => boolean; /** Se cumple con COMPROBAR. */ comprobar?: boolean; /** Hay que calcular: no se ven los mA ni el veredicto antes de comprobar. */ calcula?: boolean }
 export type Dibujo = "plano" | "protoboard" | "led" | "resistencia" | "pila" | "multimetro" | "interruptor" | "serie" | "paralelo" | "diodo";
 export interface Leccion {
   id: string; titulo: string; dibujo: Dibujo;
@@ -103,7 +103,7 @@ export const LECCIONES: Leccion[] = [
     tareas: [
       { texto: "Toca ? Ω, píntala de 100 Ω (marrón-negro-marrón) y ponla en las filas 1 y 2.", pista: "Va en el hueco entre el cable rojo y el LED. Una pata en cada fila.", listo: (h) => h.t === "quemado" },
       { texto: "Toca la R puesta y repíntala en 2200 Ω (rojo-rojo-rojo). Sale un LED nuevo.", pista: "Toca la resistencia en la placa y pon las tres bandas en rojo.", listo: (h, l) => h.t === "montaje" && h.m.piezas.some((p) => p.id === idPintada(2200)) && miliamperios(l, h.m, ROJO) > 0.5 },
-      comprobar("Calcula y pinta la R para 10 a 20 mA. Pulsa COMPROBAR.", "R es (9 V - 2 V) / 0,015 A. Unos 470 Ω."),
+      { ...comprobar("Calcula y pinta la R para 10 a 20 mA. Pulsa COMPROBAR.", "R es (9 V - 2 V) / 0,015 A. Unos 470 Ω."), calcula: true },
     ],
     aprendiste: "Banda 1 y 2: cifras. Banda 3: ceros. R = (V pila - V del LED) / corriente.",
     real: "Busca amarillo-violeta-marrón (470 Ω). Nunca un LED directo a la pila.",
@@ -196,7 +196,7 @@ export const LECCIONES: Leccion[] = [
     id: "plano", titulo: "Leer un plano", dibujo: "plano", volts: 9, opciones: [SW, R(470), R(470, 2), R(100), ROJO, VERDE], inicial: VACIO, plantilla: "soloRojo", esquema: "S:int R:470 L:rojo/R:470 L:verde",
     tareas: [
       comprobar("Arma lo que muestra el plano de abajo y pulsa COMPROBAR.", "Cada fila del plano es un camino de + a -. La palanca es el interruptor."),
-      { texto: "Pulsa ABRIR INTERRUPTOR: ¿qué LED se apaga? Compruébalo en el plano.", pista: "El botón está debajo de la protoboard.", listo: (h, l) => h.t === "interruptor" && h.abierto && cumple(l, h.m) },
+      { texto: "¿Qué LED apagará el interruptor? Toca aquí, mira el plano y pruébalo.", pista: "El botón está debajo de la protoboard.", listo: (h, l) => h.t === "interruptor" && h.abierto && cumple(l, h.m) },
     ],
     aprendiste: "En un plano cada símbolo es una pieza y cada línea una unión. El interruptor solo apaga el camino donde está dibujado.",
     real: "Pon el plano al lado de la protoboard y arma un camino completo antes de empezar el otro.",

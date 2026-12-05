@@ -98,7 +98,7 @@ export class Ruta extends Phaser.Scene {
       medir: () => (tablero.gavetaActual === "medir" && !terminada ? (punto) => medir(punto) : null),
       bloqueado: () => terminada || modal,
       gaveta: (g) => { if (g === "medir") modo = modoDeTarea(l.tareas[actual(l, hechas)]?.texto ?? "") ?? modo; pintarModos(); },
-      quemo: (t) => { sonar("quemada"); verPlano(false); hablar(t, MAL); this.anotar(l.id, (r) => { r.quemados++; }); this.time.delayedCall(0, () => hecho({ t: "quemado" }, true)); },
+      quemo: (t, repetida) => { sonar("quemada"); verPlano(false); hablar(t, MAL); if (!repetida) this.anotar(l.id, (r) => { r.quemados++; }); this.time.delayedCall(0, () => hecho({ t: "quemado" }, true)); },
     });
     const pintar = () => tablero.pintar(l.opciones, voltsDe(l, m), m, "normal", dañadas);
 
@@ -173,6 +173,7 @@ export class Ruta extends Phaser.Scene {
       const k = actual(l, hechas);
       cabeza.setText(`LECCIÓN ${i + 1}/${LECCIONES.length} · PASO ${Math.min(k + 1, l.tareas.length)}/${l.tareas.length}`);
       tarea.setText(l.tareas[k]?.texto ?? "¡Lo lograste! Pulsa CONTINUAR.").setTint(k < l.tareas.length ? CLARO : BIEN);
+      tablero.aCiegas = !!l.tareas[k]?.calcula; // rige desde el próximo repintado: la lectura del paso anterior sigue a la vista
     };
     /** Un hecho de la placa puede cumplir tareas. `callado`: ya hay una lectura o un veredicto en pantalla, no lo tapa. */
     const hecho = (h: Hecho, callado = false) => {
@@ -185,6 +186,7 @@ export class Ruta extends Phaser.Scene {
       pintarTarea();
       if (actual(l, hechas) < l.tareas.length) return;
       terminada = true;
+      pintar(); // el paso de calcular ya se comprobó: vuelven los mA
       abajo.forEach((b) => b.quitar()); sw?.ver(false); pilas.forEach((b) => b.ver(false)); pintarModos();
       this.anotar(l.id, (r) => { r.hecha = true; });
       this.boton(W / 2, 608, 332, "CONTINUAR", () => this.ir({ vista: "tarjeta", i }));
