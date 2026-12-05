@@ -1,7 +1,7 @@
 /** Ejercicios de la partida: sorteo, juez, medidas de la linterna y que lo secreto no viaje. */
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../src/arbiter/arbiter";
-import { candidatos, evaluarEjercicio, medirLinterna, mA, visto, zonaLuz, type Ejercicio } from "../src/engine/ejercicios";
+import { candidatos, evaluarEjercicio, medirLinterna, mA, VERDE_MIN, visto, zonaLuz, type Ejercicio } from "../src/engine/ejercicios";
 import { mulberry32 } from "../src/engine/generador";
 import { generarEjercicios, RUTA_EJERCICIOS, sorteaEjercicio } from "../src/engine/sorteoEjercicios";
 import type { ServerMsg } from "../src/protocol";
@@ -36,6 +36,31 @@ describe("sorteo", () => {
       }
     }
   });
+  it("pinta y aguanta: ningún plan memorizado por ola aprueba más de una de cada cuatro rondas", () => {
+    for (const nivel of [0, 1, 2]) {
+      // verde[sorteo][ola][posición]: 1 en verde, 0 fuera, -1 quema
+      const verde = Array.from({ length: 1000 }, (_, s) => {
+        const e = sorteaEjercicio(mulberry32(s + 1), "freno", nivel) as Extract<Ejercicio, { tipo: "freno" }>;
+        return e.olas.map((v) => [1, 2, 3, 4, 5, 6, 7].map((m) => {
+          const z = zonaLuz(mA(v, Math.max(20, e.pedido.reduce((a, r, k) => a + ((m >> k) & 1 ? r : 0), 0))));
+          return z === "quema" ? -1 : z === "justa" ? 1 : 0;
+        }));
+      });
+      const n = verde[0]!.length;
+      let mejor = 0;
+      for (let c = 0; c < 7 ** n; c++) {
+        const plan = Array.from({ length: n }, (_, k) => Math.floor(c / 7 ** k) % 7);
+        let pasan = 0;
+        for (const olas of verde) {
+          let g = 0, k = 0;
+          for (; k < n && olas[k]![plan[k]!]! >= 0; k++) g += olas[k]![plan[k]!]!;
+          if (k === n && Math.round((100 * g) / n) >= VERDE_MIN) pasan++;
+        }
+        mejor = Math.max(mejor, pasan);
+      }
+      expect(mejor / verde.length, `nivel ${nivel}`).toBeLessThanOrEqual(0.25);
+    }
+  }, 60_000);
 });
 
 describe("juez", () => {
@@ -50,9 +75,9 @@ describe("juez", () => {
     const doble: Ejercicio = { tipo: "empuje", nivel: 2, r: 560, v: 9 }; // 12,5 mA: 16 y 25 caben entre 1,25 y 2 veces
     expect(["f:8", "f:16", "f:25", "f:32"].map((j) => evaluarEjercicio(doble, j))).toEqual(["poco", "correcto", "correcto", "demasiado"]);
   });
-  it("aguantar pide pintar bien y la mitad del tiempo en verde", () => {
+  it("aguantar pide pintar bien y el tiempo mínimo en verde", () => {
     const e: Ejercicio = { tipo: "freno", nivel: 0, pedido: [100, 220, 470], olas: [4.5, 9], dur: 7, aviso: true };
-    expect([evaluarEjercicio(e, "ok:100,220,470:80"), evaluarEjercicio(e, "ok:100,220,470:20"), evaluarEjercicio(e, "ok:100,220,47:90"), evaluarEjercicio(e, "quemada#2")]).toEqual(["correcto", "poco", "mal", "se quema"]);
+    expect([evaluarEjercicio(e, `ok:100,220,470:${VERDE_MIN}`), evaluarEjercicio(e, `ok:100,220,470:${VERDE_MIN - 1}`), evaluarEjercicio(e, "ok:100,220,47:90"), evaluarEjercicio(e, "quemada#2")]).toEqual(["correcto", "poco", "mal", "se quema"]);
   });
   it("reparar pide la resistencia buena y el interruptor", () => {
     const e: Ejercicio = { tipo: "reparar", nivel: 1, v: 9 };

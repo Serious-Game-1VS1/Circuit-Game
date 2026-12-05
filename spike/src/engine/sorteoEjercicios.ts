@@ -2,7 +2,7 @@
  * Sorteo de la partida: 5 pods, un ejercicio cada uno, con las cuatro mecánicas en orden de dificultad.
  * El rival recibe la misma ruta con otros valores.
  */
-import { candidatos, evaluarEjercicio, mA, zonaLuz, type Ejercicio, type Falla, type FamiliaEjercicio } from "./ejercicios.js";
+import { candidatos, evaluarEjercicio, mA, VERDE_MIN, zonaLuz, type Ejercicio, type Falla, type FamiliaEjercicio } from "./ejercicios.js";
 import { mulberry32, ZONAS, type Perfil, type Pod } from "./generador.js";
 
 type Paso = readonly [FamiliaEjercicio, number];
@@ -36,7 +36,7 @@ export const cabe = (pedido: readonly number[], v: number) =>
 const aguantaQuieto = (pedido: readonly number[], olas: readonly number[]) =>
   [1, 2, 3, 4, 5, 6, 7].some((m) => {
     const zs = olas.map((v) => zonaLuz(mA(v, pedido.reduce((s, r, k) => s + ((m >> k) & 1 ? r : 0), 0))));
-    return !zs.includes("quema") && zs.filter((z) => z === "justa").length * 2 >= olas.length;
+    return !zs.includes("quema") && zs.filter((z) => z === "justa").length * 100 >= VERDE_MIN * olas.length;
   });
 
 function sorteaFreno(rnd: Rnd, nivel: number): Ejercicio {
@@ -44,9 +44,9 @@ function sorteaFreno(rnd: Rnd, nivel: number): Ejercicio {
   for (;;) {
     const pedido = mezcla(rnd, VALORES).slice(0, 3).sort((a, b) => a - b), posibles = vs.filter((v) => cabe(pedido, v));
     if (posibles.length < 3 || Math.max(...posibles) / Math.min(...posibles) < 2) continue;
-    const olas = [Math.min(...posibles), Math.max(...posibles)];
+    const olas: number[] = []; // en cualquier orden: con el mínimo y el máximo en sitio fijo, las primeras olas se sabían de memoria
     while (olas.length < n) olas.push(pick(rnd, posibles.filter((v) => v !== olas.at(-1))));
-    if (new Set(olas).size >= 3 && !aguantaQuieto(pedido, olas)) return { tipo: "freno", nivel, pedido, olas, dur, aviso };
+    if (new Set(olas).size >= 3 && Math.max(...olas) / Math.min(...olas) >= 2 && !aguantaQuieto(pedido, olas)) return { tipo: "freno", nivel, pedido, olas, dur, aviso };
   }
 }
 

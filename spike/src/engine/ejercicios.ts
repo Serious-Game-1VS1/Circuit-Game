@@ -31,6 +31,8 @@ export const mA = (v: number, r: number) => (Math.max(0, v - 2) / r) * 1000;
 export const zonaLuz = (i: number) => (i < 10 ? "poca" : i <= 20 ? "justa" : i <= 30 ? "mucha" : "quema");
 const ETIQUETA: Record<ReturnType<typeof zonaLuz>, Label> = { poca: "poco", justa: "correcto", mucha: "demasiado", quema: "se quema" };
 
+/** «Pinta y aguanta»: % mínimo del tiempo en verde. Con la mitad, memorizar qué poner en cada ola bastaba demasiadas veces. */
+export const VERDE_MIN = 60;
 export const FUSIBLES = [8, 16, 25, 32, 50, 100];
 /** El menor fusible que aguanta 1,25 veces el consumo. */
 export const fusibleDe = (i: number) => FUSIBLES.find((f) => f >= i * 1.25)!;
@@ -155,7 +157,7 @@ export function evaluarEjercicio(e: Ejercicio, jugada: string): Label | "corto" 
       const m = /^ok:(\d{1,11}),(\d{1,11}),(\d{1,11}):(\d{1,3})$/.exec(p);
       if (!m || Number(m[4]) > 100) return null;
       if (e.pedido.some((r, k) => Number(m[k + 1]) !== r)) return "mal"; // pintó otra cosa
-      return Number(m[4]) < 50 ? "poco" : "correcto"; // aguantar sin quemar no basta: la mitad del tiempo en verde
+      return Number(m[4]) < VERDE_MIN ? "poco" : "correcto"; // aguantar sin quemar no basta
     }
     case "reparar": {
       if (p === "int") return "se quema";

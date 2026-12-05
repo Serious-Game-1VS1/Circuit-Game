@@ -1,5 +1,5 @@
 /** Ejercicio «freno»: pintar tres resistencias y aguantar con ellas (meterlas o sacarlas) mientras la pila cambia de voltaje. */
-import { mA, zonaLuz, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
+import { mA, VERDE_MIN, zonaLuz, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 import { buscador, chispas, chispazo, creaTabla, dibujaResis, franjas, humo, luz, ohmios, pintaFranja, resistencia, valor, voltios, type Bandas, type Mesa, type Vista } from "./dibujo";
 
 type Freno = Extract<EjercicioVisto, { tipo: "freno" }>;
@@ -128,7 +128,7 @@ export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
     veredicto(v) {
       if (v === "correcto") resultado = `¡Aguantaste! En verde el ${pct()} % del tiempo. En serie, las resistencias se suman.`;
       else if (v === "mal") resultado = "Aguantaste, pero una resistencia no mide lo pedido: vuelve a pintarla.";
-      else if (v === "poco") resultado = `Solo estuvo en verde el ${pct()} % y hace falta la mitad. Repite la ronda.`;
+      else if (v === "poco") resultado = `Solo estuvo en verde el ${pct()} % y hace falta el ${VERDE_MIN} %. Repite la ronda.`;
     },
     pista(n) {
       return n === 1 ? "Las dos primeras franjas son cifras; la tercera dice cuántos ceros se agregan. Abre la TABLA."
