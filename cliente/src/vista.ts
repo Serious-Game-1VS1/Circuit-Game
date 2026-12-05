@@ -153,7 +153,7 @@ const CARGA: Record<Familia, { poco: string; demasiado: string; quema: string }>
   // Sin decir cuál pieza ni por qué.
   cadena: { poco: "El LED no enciende. Mide y revisa el repuesto.", demasiado: "El LED sufre. Revisa el repuesto.", quema: "¡El LED se quemó! Revisa el repuesto." },
   fusible3: { poco: "Se funde sin que haya falla: es muy pequeño o muy rápido.", demasiado: "La carga sufre: prueba uno que corte antes.", quema: "El fusible no cortó y la carga se quemó." }, // nivel 3: la carga puede ser un motor
-  placa3: { poco: "Todavía no cumple la meta. Mira la pista.", demasiado: "Llega demasiada energía. Mira la pista.", quema: "¡Se quemó! Cambia la resistencia o ponle una." },
+  placa3: { poco: "Todavía no cumple la meta. Mira la pista.", demasiado: "Pasa demasiada corriente. Mira la pista.", quema: "¡Se quemó! Cambia la resistencia o ponle una." },
   diagnostico: { poco: "Esa pieza está sana. Prueba con otra.", demasiado: "Esa pieza está sana. Prueba con otra.", quema: "Esa pieza está sana. Prueba con otra." }, // marcar nunca quema
   fusible: { poco: "Corta sin falla: es demasiado fino.", demasiado: "El calefactor sufre: prueba uno que corte antes.", quema: "El fusible no cortó y el calefactor se quemó." },
   empuje: { poco: "Poca corriente: mide y ajusta.", demasiado: "Pasa de lo pedido: mide y ajusta.", quema: "¡Se quemó! Demasiado voltaje." },

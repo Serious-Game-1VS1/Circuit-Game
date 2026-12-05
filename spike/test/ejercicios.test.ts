@@ -90,9 +90,20 @@ describe("juez", () => {
       expect(evaluarEjercicio(e, cambio), falla).toBe("correcto");
       expect(evaluarEjercicio(e, "x:r4700"), falla).toBe("mal");
     }
+    expect(evaluarEjercicio(linterna("valor"), "x:r47")).toBe("se quema"); // 149 mA
+    expect(evaluarEjercicio(linterna("luz"), "x:r47")).toBe("mal"); // con la luz rota no pasa corriente
     expect(medirLinterna(linterna("cable") as Extract<Ejercicio, { tipo: "linterna" }>, "3~4")).toBe(9);
     expect(medirLinterna(linterna("cable") as Extract<Ejercicio, { tipo: "linterna" }>, "0~0")).toBeNull();
   });
+  it("armar «dos luces»: cada una con su resistencia; compartir una no vale", () => {
+    const e: Ejercicio = { tipo: "armar", nivel: 2, ofrece: [330, 470] };
+    expect(evaluarEjercicio(e, "m:r,+,0,470;l,0,1;w,1,-;r,+,2,470;l,2,3;w,3,-")).toBe("correcto");
+    expect(evaluarEjercicio(e, "m:r,+,0,470;l,0,1;w,1,-;l,2,-;r,+,2,330")).toBe("correcto");
+    expect(evaluarEjercicio(e, "m:r,+,0,470;l,0,1;l,0,2;w,1,-;w,2,-")).toBe("mal"); // una sola, antes de las dos
+    expect(evaluarEjercicio(e, "m:l,+,0;l,+,0;r,0,-,330")).toBe("mal"); // una sola, después de las dos
+    expect(evaluarEjercicio(e, "m:r,+,0,470;r,+,0,470;l,0,-;l,0,-")).toBe("mal"); // dos juntas siguen siendo compartidas
+  });
+
   it("armar: acepta el montaje del plano, rechaza el corto y las jugadas con piezas que no se ofrecen", () => {
     const e: Ejercicio = { tipo: "armar", nivel: 3, ofrece: [100, 220, 330, 470], plano: [220, 330] };
     expect(evaluarEjercicio(e, "m:s,+,0,0;r,0,1,330;r,1,2,220;l,2,3;w,3,-")).toBe("correcto");

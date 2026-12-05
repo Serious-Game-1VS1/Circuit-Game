@@ -28,7 +28,7 @@ const SIN_RESPUESTA_MS = 5000;
 
 const NOMBRE: Record<EjercicioVisto["tipo"], string> = { empuje: "EL EMPUJE", freno: "PINTA Y AGUANTA", reparar: "REPARA LA LUZ", linterna: "LA LINTERNA", armar: "ARMA TU LUZ" };
 const logro = (e: EjercicioVisto) =>
-  e.tipo === "empuje" ? ["El multímetro mide el empuje (V) y las cargas (mA).", "Otra resistencia pide otro voltaje.", "El fusible justo protege el circuito."][e.nivel]!
+  e.tipo === "empuje" ? ["El multímetro mide voltios (V, el empuje) y miliamperios (mA, la corriente).", "Otra resistencia pide otro voltaje.", "El fusible justo protege el circuito."][e.nivel]!
   : e.tipo === "freno" ? "En serie, las resistencias se suman."
   : e.tipo === "reparar" ? "La resistencia protege y el interruptor controla."
   : e.tipo === "linterna" ? "Medir primero te dice qué pieza cambiar."
@@ -198,7 +198,9 @@ export class Taller extends Phaser.Scene {
       this.vista!.medida?.(p.medida.voltios ?? 0, p.medida.punto, p.medida.restantes ?? 0);
     }
     this.vaciar();
-    if (this.$("hudCapa").hidden) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // PISTA, TABLA y SALIR pausan el reto
+    const abierta = !this.$("hudCapa").hidden;
+    this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
+    if (!abierta) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // PISTA, TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
       this.net.despachar();

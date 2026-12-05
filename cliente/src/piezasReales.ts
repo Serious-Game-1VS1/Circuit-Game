@@ -64,3 +64,19 @@ export function simbolo(g: G, x: number, y: number, cual: Simbolo, color: number
   }
   else { l(-30, 0, -10, 0); g.strokeTriangle(x - 10, y - 12, x - 10, y + 12, x + 10, y); l(10, -12, 10, 12); l(10, 0, 30, 0); if (cual === "led") for (const d of [-4, 8]) { l(d, -16, d + 9, -26); l(d + 9, -26, d + 3, -25); l(d + 9, -26, d + 8, -20); } }
 }
+
+/** Esquema en circuito cerrado para las tarjetas «Lo que aprendiste»: pila abajo (+ a la izquierda) y piezas arriba, así el diodo y el LED quedan a favor de la corriente. Alturas relativas al centro. */
+export function esquemaCerrado(d: string) {
+  const par = d === "paralelo", filas = par ? [-34, 6] : [-20], base = par ? 42 : 34, centros = par ? [130, 230] : [90, 180, 270];
+  const fila: Simbolo[] = par ? ["resistencia", "led"] : d === "serie" ? ["resistencia", "led", "led"] : d === "diodo" ? ["resistencia", "diodo", "led"] : ["interruptor", "resistencia", "led"];
+  const hilos: [number, number, number, number][] = [[40, base, 150, base], [210, base, 320, base]], piezas: [Simbolo, number, number][] = [["pila", 180, base]];
+  filas.forEach((f, i) => {
+    const abajo = filas[i + 1] ?? base;
+    hilos.push([40, f, 40, abajo], [320, f, 320, abajo]);
+    let desde = 40;
+    fila.forEach((s, k) => { const c = centros[k]!; hilos.push([desde, f, c - 30, f]); piezas.push([s, c, f]); desde = c + 30; });
+    hilos.push([desde, f, 320, f]);
+  });
+  const nudos = filas.slice(1).flatMap((f): [number, number][] => [[40, f], [320, f]]);
+  return { hilos, piezas, nudos };
+}

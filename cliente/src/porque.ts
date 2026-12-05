@@ -57,11 +57,11 @@ function razon(z: ZonaView, pieza: string | undefined): string {
     case "fusible": return "El fusible aguanta el consumo normal y se funde si hay falla.";
     case "fusible3": return motor(z).arranque ? "Aguanta el consumo y, al ser lento (T), también el arranque del motor." : "El fusible aguanta el consumo normal y corta la falla.";
     case "cadena": case "diagnostico": return "Las piezas van en fila: una sola dañada afecta a todo el camino.";
-    case "invertido": return "El LED solo deja pasar la energía en un sentido.";
-    case "abierto": return "Un cable cortado abre el circuito: al unirlo, la energía vuelve a circular.";
+    case "invertido": return "El LED solo deja pasar la corriente en un sentido.";
+    case "abierto": return "Un cable cortado abre el circuito: al unirlo, la corriente vuelve a circular.";
     case "luces": return "Cada luz tiene su propio camino (paralelo): si una falla, la otra sigue.";
     case "interruptor": return "El interruptor está en el camino del motor y puede cortarlo.";
-    default: return "La energía sale del +, pasa por las piezas y vuelve al -, como pide la meta.";
+    default: return "La corriente sale del +, pasa por las piezas y vuelve al -, como pide la meta.";
   }
 }
 
@@ -99,6 +99,6 @@ export const textoCorriente = (amps: number) => {
 
 /** Aviso al quemarse un LED en la placa (2 líneas cortas): cuánta corriente pasó, desde cuánta se quema y por qué (Ley de Ohm). `sinR`: ninguna resistencia lo protegía. */
 export function porqueQuemado(volts: number, amps: number, sinR: boolean): string {
-  const pasa = textoCorriente(amps);
-  return `¡Puff! Pasan ${pasa}. Se quema sobre 30 mA.\nI = (V − Vf) / R: ${sinR ? "falta una R." : "sube la R."}`;
+  const pasa = amps >= 1 ? "muchísima corriente" : textoCorriente(amps); // sin freno el modelo da amperios que una pila real no entrega
+  return `¡Puff! ${amps >= 1 ? "Pasa" : "Pasan"} ${pasa}. Se quema sobre 30 mA.\nI = (pila − LED) / R: ${sinR ? "falta una R." : "sube la R."}`;
 }

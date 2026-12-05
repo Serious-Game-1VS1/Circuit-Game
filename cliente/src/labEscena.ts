@@ -11,7 +11,7 @@ import { modoDeTarea, actual, anotar, avanzar, cargarInforme, guardarInforme, LE
 import { ayudaModo, MODOS, textoLectura } from "./mesaTextos";
 import { PALETA } from "./paleta";
 import { ultimoAlias } from "./perfil";
-import { ledReal, pilaReal, resistenciaReal, simbolo } from "./piezasReales";
+import { esquemaCerrado, ledReal, pilaReal, resistenciaReal, simbolo } from "./piezasReales";
 import { dibujarPlano } from "./plano";
 import { VACIO, X0, tipoDe, type Montaje3 } from "./placa3";
 import { Tablero3 } from "./tablero3";
@@ -257,12 +257,10 @@ export class Ruta extends Phaser.Scene {
       g.fillStyle(0xd9a21b).fillRoundedRect(x - 46, y + 20, 120, 58, 8).fillStyle(0x203024).fillRect(x - 34, y + 28, 96, 24);
     } else {
       g.fillStyle(PALETA.pizarra).fillRoundedRect(20, y - 62, 320, 124, 8);
-      const fila = (yy: number, piezas: ("resistencia" | "led")[]) => piezas.forEach((s, k) => simbolo(g, x - 40 + k * 76 - (piezas.length - 2) * 20, yy, s));
-      simbolo(g, 62, y, "pila");
-      if (d === "paralelo") { fila(y - 30, ["resistencia", "led"]); fila(y + 30, ["resistencia", "led"]); }
-      else if (d === "serie") { simbolo(g, 140, y, "resistencia"); simbolo(g, 214, y, "led"); simbolo(g, 288, y, "led"); }
-      else if (d === "diodo") { simbolo(g, 140, y, "resistencia"); g.lineStyle(3, CLARO).strokeTriangle(204, y - 12, 204, y + 12, 224, y).lineBetween(224, y - 12, 224, y + 12).lineBetween(184, y, 204, y).lineBetween(224, y, 244, y); simbolo(g, 282, y, "led"); }
-      else { g.lineStyle(3, CLARO).lineBetween(106, y, 126, y).lineBetween(126, y, 154, y - 20).lineBetween(162, y, 180, y).fillStyle(CLARO).fillCircle(126, y, 5).fillCircle(162, y, 5); simbolo(g, 214, y, "resistencia"); simbolo(g, 288, y, "led"); }
+      const { hilos, piezas, nudos } = esquemaCerrado(d);
+      for (const [a, b, c, e] of hilos) g.lineStyle(3, CLARO).lineBetween(a, y + b, c, y + e);
+      for (const [px, py] of nudos) g.fillStyle(CLARO).fillCircle(px, y + py, 4);
+      for (const [s, px, py] of piezas) simbolo(g, px, y + py, s);
     }
   }
 }

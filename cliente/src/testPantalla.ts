@@ -8,7 +8,7 @@ import {
   type Momento, type Registro, type Respuestas,
 } from "./testAprendizaje";
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => new Date().toLocaleDateString("sv-SE"); // AAAA-MM-DD en hora local, no UTC
 const disco = () => { try { return localStorage; } catch { return null; } };
 
 export function abrirTest(aliasInicial: string, partidasDe: (alias: string) => number): void {

@@ -12,7 +12,7 @@ const CUENTA = " Pista: ohmios = voltios que sobran ÷ amperios (10 mA = 0,01 A)
 export function circuito(s: Placa, v: number) {
   if (!s.cable || !s.r1) return "apagada";
   if (s.r1 === "c" || s.r2 === "c") return "bloqueada";
-  if (s.r2 === "s" && !s.cerrado) return "apagada";
+  if ((s.r1 === "s" || s.r2 === "s") && !s.cerrado) return "apagada";
   const n = [s.r1, s.r2].filter((x) => x === "r").length, i = n ? mA(v, Math.max(n * s.ohm, 20)) : 99;
   return i > 30 ? "quemada" : i >= 10 ? "encendida" : i > 0.5 ? "tenue" : "apagada";
 }
@@ -35,6 +35,7 @@ export function reparar(raiz: HTMLElement, ej: Reparar, mesa: Mesa): Vista {
     <svg class="escena" id="resis" viewBox="0 0 328 106" aria-label="Resistencia sin color para pintar"></svg>
     <div class="tabla" id="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>
     <button id="ponerla" disabled>Ponerla en la placa</button>
+    <button id="vuelve">Volver sin ponerla</button>
   </section>`;
   const $ = buscador(raiz), svg = $<SVGSVGElement>("placa"), fx = chispazo(), v = ej.v;
   const s = { cable: false, r1: null as En, r2: null as En, cerrado: false, ohm: 220, fase: 1, quemada: false, toques: 0, sel: null as string | null, destello: false, bandas: [null, null, null] as Bandas, q: 0, fallos: 0, contado: false };
@@ -66,7 +67,7 @@ export function reparar(raiz: HTMLElement, ej: Reparar, mesa: Mesa): Vista {
     const c = circuito(s, v), i = s.r1 === "r" ? mA(v, Math.max(s.ohm, 20)) : 0;
     const [texto, falta]: [string, boolean] =
       extra ? [extra, false] :
-      s.quemada ? [s.r1 === "s" ? "¡Se quemó! El interruptor solo no frena las cargas." : `¡Se quemó! Esa resistencia es muy pequeña para ${voltios(v)} V.`, false] :
+      s.quemada ? [s.r1 === "s" ? "¡Se quemó! Cerrado, el interruptor es como un cable: no frena las cargas." : `¡Se quemó! Esa resistencia es muy pequeña para ${voltios(v)} V.`, false] :
       s.fase === 4 ? ["¡Reparada! La pila empuja, la resistencia protege y el interruptor controla.", false] :
       s.fase === 3 ? ["Toca el interruptor para encender y apagar la luz.", false] :
       s.fase === 2 && s.r2 === "r" ? ["Brilla menos, pero sigue sin poder apagarse. Toca la pieza para quitarla.", false] :
@@ -99,6 +100,7 @@ export function reparar(raiz: HTMLElement, ej: Reparar, mesa: Mesa): Vista {
     if (s.quemada || s.fase >= 3 || (n === "r1" && s.fase !== 1) || (n === "r2" && s.fase !== 2)) return;
     s.sel = null;
     if (n === "r1" && t === "r") return abrePintura();
+    if (n === "r1" && t === "s") s.cerrado = true; // en «?» entra cerrado: conduce como un cable y así se dibuja
     s[n] = t; mesa.sonar("pieza");
     if (t !== "s") mesa.probar(n === "r2" && t === "r" ? "rr" : "cap"); // pieza que no sirve ahí: cuenta como fallo
     revisa(); if (t === "c" && s.cable) destello();
@@ -115,6 +117,7 @@ export function reparar(raiz: HTMLElement, ej: Reparar, mesa: Mesa): Vista {
   franjas($<SVGElement>("resis"), (k) => { s.q = k; }, pintaColorea);
   creaTabla($("tabla"), (n) => { mesa.sonar("pieza"); s.q = pintaFranja(s.bandas, s.q, n); pintaColorea(); });
   $("ponerla").onclick = () => { s.ohm = valor(s.bandas); s.r1 = "r"; s.contado = false; ver("placaS"); revisa(); };
+  $("vuelve").onclick = () => { ver("placaS"); dice(); };
   const conecta = () => { s.cable = true; s.sel = null; mesa.sonar("pieza"); revisa(); if (circuito(s, v) === "bloqueada") destello(); };
   function toca(id: string) {
     if (id === "cable") { s.sel = "cable"; pinta(); return dice("Ahora toca el + de la pila (o arrastra el cable hasta allí)."); }

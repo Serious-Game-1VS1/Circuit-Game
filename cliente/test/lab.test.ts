@@ -75,8 +75,9 @@ describe("Ruta Protoboard", () => {
 
   it("falla: la continuidad delata el corte y arreglarlo cumple", () => {
     const l = leccion("falla")!;
-    expect(jugar(l, [medida(l, l.inicial, "continuidad", "0,0~1,0")]).size).toBe(0);
-    expect(jugar(l, [medida(l, l.inicial, "continuidad", "2,3~-6"), comprobar(l, REF.falla!)]).size).toBe(2);
+    const m = l.inicial, apagado: Montaje3 = { ...m, cables: m.cables.slice(1) };
+    expect(jugar(l, [medida(l, m, "continuidad", "2,3~-6")]).size).toBe(0); // con la pila puesta solo avisa
+    expect(jugar(l, [{ t: "montaje", antes: m, m: apagado }, medida(l, apagado, "continuidad", "2,3~-6"), comprobar(l, REF.falla!)]).size).toBe(3);
   });
 
   it("interruptor: abierto, la tensión de la pila queda entre sus patas", () => {

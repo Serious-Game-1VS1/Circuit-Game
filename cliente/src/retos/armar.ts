@@ -1,5 +1,5 @@
 /** Ejercicio «armar»: protoboard; cada pieza se estira de un hueco a otro. Nivel 4: seguir un plano y no ver nada hasta probar. */
-import { CABEN, cumple, evalua, textoPartes, unidos, type EjercicioVisto, type Lectura, type Nodo, type Parte } from "../../../spike/src/engine/ejercicios";
+import { CABEN, comparteR, cumple, evalua, textoPartes, unidos, type EjercicioVisto, type Lectura, type Nodo, type Parte } from "../../../spike/src/engine/ejercicios";
 import { bandasDe, buscador, cable, cargas, cerca, chispas, chispazo, cuerpoR, gavetero, humo, interruptor, luz, nombreColores, punto, resistencia, type Cajon, type Mesa, type Pieza, type Vista } from "./dibujo";
 
 type Armar = Extract<EjercicioVisto, { tipo: "armar" }>;
@@ -9,7 +9,7 @@ interface Puesta extends Parte { a: Hueco; b: Hueco; estado?: Lectura<Parte>["es
 export const NIVELES = [
   { cab: "UNA LUZ · PILA 9 V", intro: "Enciende una luz. Abre un cajón, lee los colores y estira cada pieza de un hueco a otro.", logro: "¡La armaste tú! Las cargas van de + a − pasando por la resistencia y la luz." },
   { cab: "CON INTERRUPTOR · PILA 9 V", intro: "La luz debe obedecer a un interruptor: ponlo en su camino y tócalo para apagar y encender.", logro: "¡El interruptor manda! Al abrirlo se corta el camino." },
-  { cab: "DOS LUCES · PILA 9 V", intro: "Arma dos luces que no dependan una de otra: si quitas una, la otra debe seguir.", logro: "¡En paralelo! Cada luz tiene su propio camino." },
+  { cab: "DOS LUCES · PILA 9 V", intro: "Arma dos luces que no dependan una de otra, cada una con su resistencia.", logro: "¡En paralelo! Cada luz tiene su camino y su resistencia." },
   { cab: "SIGUE EL PLANO · 9 V", intro: "Arma lo que dice el plano. No verás si está bien hasta pulsar «Probar».", logro: "¡Igual que el plano! Lo leíste y lo armaste." },
 ];
 const MAX_PIEZAS = 12; // el mismo tope que acepta el árbitro
@@ -117,6 +117,7 @@ export function armar(raiz: HTMLElement, ej: Armar, mesa: Mesa): Vista {
       nivel === 1 && !sw ? ["Enciende. Falta un componente: el interruptor, en el mismo camino.", true] :
       nivel === 1 ? ["La luz no obedece al interruptor: ponlo en su camino.", false] :
       nivel === 2 && luces.length < 2 ? ["Una encendida. Falta un componente: la segunda luz.", true] :
+      nivel === 2 && comparteR(partes) ? ["Comparten una resistencia: si quitas una luz, cambia la corriente de la otra. Pon una en cada camino.", false] :
       nivel === 2 ? ["Dependen una de otra: si quitas una, la otra se apaga. Dale a cada una su camino.", false] :
       [N.intro, false];
     dice(texto, falta);
@@ -138,7 +139,8 @@ export function armar(raiz: HTMLElement, ej: Armar, mesa: Mesa): Vista {
   }
   function tocaParte(k: number) {
     const q = partes[k]!; inicio = null;
-    if (q.t === "s") { q.cerrado = !q.cerrado; toques++; } else { partes.splice(k, 1); probado = false; }
+    if (q.t !== "s") { partes.splice(k, 1); probado = false; }
+    else { q.cerrado = !q.cerrado; if (cumple(partes, nivel, ej.plano)) toques++; } // el toque solo cuenta si el interruptor ya manda la luz
     mesa.sonar("pieza"); revisa();
   }
   $("cambia").onclick = () => { partes = partes.filter((q) => !q.quemada); probado = false; fx.apaga(); revisa(); };
@@ -205,7 +207,7 @@ export function armar(raiz: HTMLElement, ej: Armar, mesa: Mesa): Vista {
       revisa();
     },
     pista(n) {
-      if (n === 1) return ["Los 5 huecos de una columna están unidos. El camino es: línea + → resistencia → luz → línea −.", "El interruptor va en el mismo camino que la luz, uno detrás de otro.", "Para que no dependan una de otra, cada luz tiene su propio camino desde + hasta −.", "Sigue el plano en orden: + → interruptor → resistencia → resistencia → luz → −."][nivel]!;
+      if (n === 1) return ["Los 5 huecos de una columna están unidos. El camino es: línea + → resistencia → luz → línea −.", "El interruptor va en el mismo camino que la luz, uno detrás de otro.", "Para que no dependan una de otra, cada luz tiene su propio camino desde + hasta −, con su resistencia.", "Sigue el plano en orden: + → interruptor → resistencia → resistencia → luz → −."][nivel]!;
       return "La luz tiene lado +: estira desde la pata larga, que es la que mira hacia el +. Para los colores, abre la TABLA.";
     },
   };

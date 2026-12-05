@@ -67,6 +67,8 @@ const mideV = (id: string | null, min: number, max: number) => (h: Hecho) => {
 const mideA = (h: Hecho) => (h.t === "medida" && h.modo === "corriente" && "amperios" in h.lectura && h.lectura.amperios > 0.005);
 const mideOhm = (ohmios: number | null, id?: string) => (h: Hecho) => h.t === "medida" && h.modo === "ohmios" && "ohmios" in h.lectura && h.lectura.ohmios === ohmios && (!id || midePieza(h.m, h.punto, id));
 const comprobar = (texto: string, pista: string): Tarea => ({ texto, pista, comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" });
+/** Ω y continuidad se miden apagado: sin el cable que sale de la barra +. */
+const apagar: Tarea = { texto: "Apaga primero: pestaña Cables, toca el cable rojo y Quitar.", pista: "Es el cable que sale de la barra + .", listo: (h) => h.t === "montaje" && !h.m.cables.some((c) => c.some((x) => x.startsWith("+"))) };
 const cuantosLed = (m: Montaje3) => m.piezas.filter((p) => tipoDe(p.id) === "L").length;
 /** Tenía el circuito bien y ahora falta un LED. */
 const quitoUnLed = (h: Hecho, l: Leccion): h is Extract<Hecho, { t: "montaje" }> => h.t === "montaje" && cumple(l, h.antes) && cuantosLed(h.m) === cuantosLed(h.antes) - 1;
@@ -90,10 +92,10 @@ export const LECCIONES: Leccion[] = [
   {
     id: "polaridad", titulo: "Patas del LED", dibujo: "led", volts: 9, opciones: [R(470), ROJO], inicial: rama([R(470), ROJO], 0, [ROJO]), plantilla: "led",
     tareas: [
-      { texto: "El LED no enciende. Mide la TENSIÓN a los dos lados del LED.", pista: "Pestaña Medir, TENSIÓN: un toque en la fila de cada pata.", listo: mideV(ROJO, 8, 9.1) },
+      { texto: "El LED no enciende. Mide su TENSIÓN (voltios) a los dos lados.", pista: "Pestaña Medir, TENSIÓN: un toque en la fila de cada pata.", listo: mideV(ROJO, 8, 9.1) },
       comprobar("Está al revés: toca el LED, pulsa Girar y luego COMPROBAR.", "Toca el LED puesto en la placa: sale el botón Girar."),
     ],
-    aprendiste: "Un LED al revés no deja pasar corriente: se queda con los 9 V y no enciende. La pata larga va al + .",
+    aprendiste: "Un LED al revés no deja pasar corriente: se queda con los 9 V y no enciende. Ojo: su ficha solo garantiza 5 V al revés. La pata larga va al + .",
     real: "Pata larga hacia el + . Si las cortaste, el lado plano del borde es el - .",
   },
   {
@@ -113,7 +115,7 @@ export const LECCIONES: Leccion[] = [
       { texto: "Ahora mide la tensión a los dos lados del LED.", pista: "Toca las dos filas donde están las patas del LED.", listo: mideV(ROJO, 1.7, 2.3) },
       { texto: "Mide la pila: una punta en la barra + y otra en la barra - .", pista: "Las barras son las tiras largas de los bordes.", listo: mideV(null, 8.5, 9.1) },
     ],
-    aprendiste: "En serie las tensiones se suman: 7 V de la R más 2 V del LED son los 9 V de la pila.",
+    aprendiste: "En serie (una pieza tras otra) las tensiones se suman: 7 V de la R más 2 V del LED son los 9 V de la pila.",
     real: "Multímetro en V continua (escala de 20 V), pila puesta, punta roja hacia el + .",
   },
   {
@@ -130,12 +132,12 @@ export const LECCIONES: Leccion[] = [
   {
     id: "ohmios", titulo: "Medir resistencia", dibujo: "multimetro", volts: 9, opciones: [R(470), R(1000), ROJO], inicial: rama([R(470), R(1000), ROJO], 0), plantilla: "led",
     tareas: [
-      { texto: "Apaga primero: pestaña Cables, toca el cable rojo y Quitar.", pista: "Es el cable que sale de la barra + .", listo: (h) => h.t === "montaje" && !h.m.cables.some((c) => c.some((x) => x.startsWith("+"))) },
+      apagar,
       { texto: "Medir, OHMIOS: toca las dos patas de la resistencia de arriba.", pista: "Botón Ω. Una punta en la primera fila y otra en la segunda.", listo: mideOhm(470, R(470)) },
       { texto: "OHMIOS: ahora mide las dos resistencias juntas, de punta a punta.", pista: "Una punta en la primera fila y otra en la tercera.", listo: mideOhm(1470) },
       { texto: "OHMIOS: toca las dos patas del LED. ¿Qué marca?", pista: "Las dos filas donde están las patas del LED.", listo: mideOhm(null, ROJO) },
     ],
-    aprendiste: "Los ohmios se miden apagado. En serie se suman: 470 + 1000 = 1470 Ω. Por el LED marca OL.",
+    aprendiste: "Los ohmios se miden apagado. En serie se suman: 470 + 1000 = 1470 Ω. En el LED marca OL: no puede medirlo.",
     real: "Sin pila. Perilla en Ω, escala 2k. OL (o un 1) es abierto o fuera de escala.",
   },
   {
@@ -151,15 +153,16 @@ export const LECCIONES: Leccion[] = [
   {
     id: "falla", titulo: "Buscar la falla", dibujo: "multimetro", volts: 9, opciones: [R(470), ROJO], inicial: cableMal, plantilla: "led",
     tareas: [
+      apagar,
       { texto: "CONTINUIDAD: ¿hay camino entre la pata de abajo del LED y la barra - ?", pista: "Una punta en la fila de la pata de abajo del LED (la tercera) y otra en la barra azul.", listo: (h) => {
         if (h.t !== "medida" || h.modo !== "continuidad" || !("pasa" in h.lectura) || h.lectura.pasa) return false;
         const led = h.m.piezas.find((p) => p.id === ROJO);
         return !!led && par(...(h.punto.split("~").map(nodoDe) as [string, string])) === par(nodoDe(patas(led)[1]), "-");
       } },
-      comprobar("No pita: arregla el cable (tócalo y Quitar) y pulsa COMPROBAR.", "El cable de regreso debe salir de la misma fila que la pata del LED."),
+      comprobar("No pita: arregla ese cable, vuelve a poner el rojo y COMPROBAR.", "El de regreso sale de la fila de la pata del LED. El rojo, de la barra + a la fila de arriba de la R."),
     ],
-    aprendiste: "Buscar una falla es seguir el camino de + a - y medir dónde deja de haber continuidad.",
-    real: "Quita la pila antes de medir continuidad. Si no pita, ahí está el corte.",
+    aprendiste: "Una falla se busca de + a -, apagado. La continuidad pita en un cable, no en una resistencia ni en un LED.",
+    real: "Quita la pila antes de medir continuidad. Si un cable no pita, está cortado.",
   },
   {
     id: "interruptor", titulo: "El interruptor", dibujo: "interruptor", volts: 9, opciones: [SW, R(470), ROJO], inicial: VACIO, plantilla: "interruptor",
@@ -168,7 +171,7 @@ export const LECCIONES: Leccion[] = [
       { texto: "Pulsa ABRIR INTERRUPTOR y mira el LED.", pista: "El botón está debajo de la protoboard.", listo: (h, l) => h.t === "interruptor" && h.abierto && cumple(l, h.m) },
       { texto: "Con el interruptor abierto, mide la TENSIÓN en sus dos patas.", pista: "Medir, TENSIÓN: toca las dos filas del interruptor.", listo: (h, l) => { const v = voltios(h); return h.t === "medida" && v !== null && v > 6 && midePieza(h.m, h.punto, SW) && l.id === "interruptor"; } },
     ],
-    aprendiste: "El interruptor abierto corta el camino: sin corriente, y la tensión de la pila aparece entre sus patas.",
+    aprendiste: "El interruptor abierto corta el camino: sin corriente, y casi toda la tensión de la pila aparece entre sus patas.",
     real: "Usa un interruptor deslizante o un pulsador. En el pulsador, usa dos patas opuestas.",
   },
   {
@@ -186,7 +189,7 @@ export const LECCIONES: Leccion[] = [
       comprobar("Del otro lado, arma el LED verde con SU resistencia de + a - . COMPROBAR.", "Haz un segundo camino completo a la derecha del canal."),
       { texto: "Quita un LED (tócalo, Quitar) y mira el otro.", pista: "Primero deja los dos encendidos y luego quita uno.", listo: (h, l) => quitoUnLed(h, l) && h.m.piezas.some((p) => tipoDe(p.id) === "L" && miliamperios(l, h.m, p.id) >= 10) },
     ],
-    aprendiste: "En paralelo cada rama tiene su camino: todas reciben los 9 V y una no depende de la otra.",
+    aprendiste: "En paralelo cada rama (R + LED) tiene su camino, recibe los 9 V y no depende de la otra.",
     real: "Cada LED con su propia resistencia. El verde pide un poco más de voltaje que el rojo.",
   },
   {
@@ -226,7 +229,7 @@ export function pista(l: Leccion, hechas: ReadonlySet<number>, m: Montaje3, vece
   if (!t.comprobar || l.ajustable) return t.pista; // con pila ajustable el paso pide una pila concreta
   if (l.esquema) return veces > 1 ? difEsquema(m, l.esquema, l.volts) ?? "Ya coincide con el plano. Pulsa COMPROBAR." : t.pista;
   const p = pistaPlaca(m, l.plantilla, veces - 1, l.volts);
-  return bienConectado(p) ? "Está bien conectado. Pulsa COMPROBAR." : veces > 1 ? p.replace(/CHECK/g, "COMPROBAR") : t.pista;
+  return bienConectado(p) ? (cumple(l, m) ? "Está bien conectado. Pulsa COMPROBAR." : `Bien conectado, pero revisa los valores. ${t.pista}`) : veces > 1 ? p.replace(/CHECK/g, "COMPROBAR") : t.pista;
 }
 
 /** Lo que se dice al pulsar COMPROBAR, con las cifras reales del circuito. */

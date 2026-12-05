@@ -29,15 +29,16 @@ export function medirBanco(s: Banco) {
   } else if (puestas) {
     lectura = s.fusible ? "FUSE" : hilo === "JN" && !s.puente ? (r === "J" ? i : -i) : sinLuz ? (r === "P" ? 1 : -1) * (s.v / R) * 1000 : 0;
   }
-  return { lectura, i, hilo, cerrado, corto, sinFreno };
+  const salida = sinLuz ? (s.v / R) * 1000 : i; // lo que entrega la fuente, pase o no por la luz
+  return { lectura, i, salida, hilo, cerrado, corto, sinFreno };
 }
 
 type Empuje = Extract<EjercicioVisto, { tipo: "empuje" }>;
 export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
   const metas = ej.nivel === 0
-    ? ["Multímetro en V: lleva sus puntas a los bornes + y − de la fuente.", `La fuente no dice los voltios. Gira hasta que el multímetro marque ${ej.v} V.`, "Ahora mide solo la luz: pon las puntas en sus dos lados.", "Corriente: quita el puente, elige mA y pon las puntas en el hueco.", "¡Listo!"]
+    ? ["Multímetro en V: lleva sus puntas a los bornes (tornillos + y −) de la fuente.", `La fuente no dice los voltios. Gira hasta que el multímetro marque ${ej.v} V.`, "Ahora mide solo la luz: pon las puntas en sus dos lados.", `Corriente a ${ej.v} V: quita el puente, elige mA y pon las puntas en el hueco.`, "¡Listo!"]
     : ej.nivel === 1 ? [`Resistencia de ${ej.r} Ω y fuente en 0 V. Mide en serie y deja la luz entre ${ej.min} y ${ej.max} mA.`, "¡Justo! Otra resistencia pide otro voltaje."]
-    : [`Falta el fusible. Mide el consumo a ${ej.v} V y pon uno que aguante entre 1,25 y 2 veces eso.`, "¡Protegido! Aguanta el consumo normal y se funde si algo falla."];
+    : [`Falta el fusible. Mide el consumo a ${ej.v} V y pon uno que aguante entre 1,25 y 2 veces eso.`, "¡Protegido! Aguanta el consumo normal y se funde si hay un corto."];
   const fin = metas.length - 1;
   raiz.innerHTML = `<section>
     <p class="caja meta" id="meta"></p>
@@ -48,7 +49,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
   </section>`;
   const $ = buscador(raiz), svg = $<SVGSVGElement>("banco"), fx = chispazo();
   const s: Banco = { v: 0, puente: true, quemada: false, fusible: false, modo: "V", roja: null, negra: null, r: ej.r };
-  let paso = 0, calor = 0, consumo: number | null = null, avance = 0;
+  let paso = 0, calor = 0, consumo: number | null = null, avance = 0, girando = false, chispazoPor = "";
   const dice = (t: string) => { $("dice").textContent = t; };
 
   function pinta(arrastre?: { id: Sonda; x: number; y: number }) {
@@ -71,7 +72,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     <rect x="24" y="270" width="76" height="30" fill="transparent" data-id="puente" tabindex="0" role="button" aria-label="${s.puente ? "Quitar el puente" : "Poner el puente"}"/>
     <text x="${s.puente ? 52 : 96}" y="289" font-size="11" fill="#e8794f" pointer-events="none">PUENTE</text>
     <rect x="6" y="6" width="202" height="168" rx="9" fill="url(#metal)" stroke="#6f6b60" stroke-width="2"/><rect x="7" y="7" width="200" height="22" rx="8" fill="#2a3152"/><text x="107" y="22" text-anchor="middle" font-size="12" fill="#f2ecdd">FUENTE DC</text>${tornillo(17, 18)}${tornillo(197, 18)}
-    <rect x="16" y="36" width="130" height="38" rx="5" fill="#180b0b" stroke="#555"/><text x="138" y="64" text-anchor="end" font-size="26" fill="#ff5a4a">${coma(m.i / 1000, 3)} A</text><circle cx="171" cy="52" r="7" fill="${s.v ? "#4ee06a" : "#3a5a40"}"/><text x="171" y="73" text-anchor="middle" font-size="9" fill="#222">SALIDA</text>
+    <rect x="16" y="36" width="130" height="38" rx="5" fill="#180b0b" stroke="#555"/><text x="138" y="64" text-anchor="end" font-size="26" fill="#ff5a4a">${ej.nivel === 2 ? "- - -" : coma(m.salida / 1000, 3)} A</text><circle cx="171" cy="52" r="7" fill="${s.v ? "#4ee06a" : "#3a5a40"}"/><text x="171" y="73" text-anchor="middle" font-size="9" fill="#222">SALIDA</text>
     ${Array.from({ length: 11 }, (_, k) => `<path d="M60 83v7" stroke="${k > 7 ? "#c0392b" : "#555"}" stroke-width="3" transform="rotate(${k * 30 - 150} 60 125)"/>`).join("")}
     <circle cx="60" cy="125" r="31" fill="#3a3f52" stroke="#1b1e2b" stroke-width="3" data-id="perilla" tabindex="0" role="slider" aria-label="Perilla de voltaje" aria-valuemin="0" aria-valuemax="${VMAX}" aria-valuenow="${s.v}"/>
     <g pointer-events="none" transform="rotate(${ang} 60 125)"><circle cx="60" cy="125" r="22" fill="#4c5268"/><path d="M60 122V98" stroke="#ffcf5c" stroke-width="6" stroke-linecap="round"/></g>
@@ -93,13 +94,14 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     let m = medirBanco(s);
     if (!s.fusible && (m.corto || m.sinFreno)) {
       s.fusible = true;
+      chispazoPor = m.sinFreno ? "saltaste la resistencia y la luz se quemó" : "uniste el + con el − (un corto)";
       if (m.sinFreno) { s.quemada = true; fx.salta(290, 284); } else fx.salta(159, 128);
       mesa.probar("corto");
       m = medirBanco(s);
     }
     const r = s.roja ? NODO[s.roja] : undefined, n = s.negra ? NODO[s.negra] : undefined;
     const enFuente = s.modo === "V" && r === "P" && n === "N", enSerie = m.hilo === "JN" && !s.puente && m.i > 0;
-    if (paso < fin && tomado?.id !== "perilla") { // se juzga al soltar la perilla: pasar por el valor no cuenta
+    if (paso < fin && !girando && tomado?.id !== "perilla") { // se juzga al soltar la perilla o la flecha: pasar por el valor no cuenta
       if (ej.nivel === 0) {
         if (paso === 0 && enFuente) paso = 1;
         if (paso === 1 && enFuente && s.v === ej.v) paso = 2;
@@ -114,12 +116,12 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     repone.hidden = !roto; repone.textContent = s.quemada ? "Poner luz nueva" : "Cambiar el fusible";
     $("meta").textContent = metas[paso]!;
     dice(
-      s.fusible ? "¡Chispazo! En mA el multímetro es un cable: ahí hizo un corto." :
+      s.fusible ? `¡Chispazo! En mA el multímetro es un cable: ${chispazoPor}. Antes de mover las puntas, vuelve a V.` :
       s.quemada ? "¡Se quemó! Demasiado voltaje empuja demasiada corriente." :
       typeof m.lectura === "number" && m.lectura < -0.001 ? "Sale negativo: las puntas están cambiadas." :
       s.modo === "mA" && r && n && !(m.hilo === "JN" && !s.puente) ? (m.hilo === "JN" ? "El puente sigue puesto: la corriente pasa por él. Quítalo." : "En mA las cargas deben pasar por dentro: usa el hueco del puente.") :
       !m.cerrado ? "Sin el puente el camino está abierto: no pasan cargas." :
-      m.i > 30 ? "¡Se está quemando! ¡Baja la perilla!" : m.i > 20 ? "Cuidado: la luz se calienta y suelta chispas." :
+      m.i > 30 ? "¡Se está quemando! ¡Baja la perilla!" : m.i > 20 ? "Cuidado: pasa de 20 mA, la luz se calienta y se gasta." :
       ej.nivel === 0 && paso === 3 && s.modo === "V" && (r === "B" || n === "B") ? "La luz se queda con unos 2 V de los de la fuente." :
       ej.nivel === 0 && paso === 3 && enSerie ? `Estás midiendo a otro voltaje: la fuente tiene que quedar en ${ej.v} V.` :
       s.v <= 2 ? "Con tan poco empuje no pasan cargas." : zonaLuz(m.i) === "poca" ? "Pasan pocas cargas: la luz brilla poco." : "Más empuje: más cargas por segundo y más luz.");
@@ -148,6 +150,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
   let tomado: { id: Sonda; x: number; y: number } | { id: "perilla"; a: number; v: number } | null = null;
   const angulo = (p: DOMPoint) => (Math.atan2(p.x - 60, 125 - p.y) * 180) / Math.PI;
   svg.onpointerdown = (ev) => {
+    girando = false; // si la flecha se soltó con el foco fuera, no dejar el juicio bloqueado
     const p = punto(svg, ev), id = (ev.target as SVGElement).dataset.id;
     if (id === "dial" || id === "puente") { ev.preventDefault(); accion(id); return; }
     if (id === "roja" || id === "negra") tomado = { id, x: p.x, y: p.y };
@@ -175,13 +178,14 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
   };
   svg.onkeydown = (ev) => {
     const id = (ev.target as SVGElement).dataset.id, d = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 } as Record<string, number>)[ev.key];
-    if (id === "perilla" && d) s.v = gira(s.v + d * 0.5);
+    if (id === "perilla" && d) { girando = true; s.v = gira(s.v + d * 0.5); }
     else if (ev.key === "Enter" && accion(id)) return ev.preventDefault();
     else if ((id === "roja" || id === "negra") && ev.key === "Enter") { const k = [null, ...(Object.keys(SITIOS) as Sitio[])]; s[id] = k[(k.indexOf(s[id]) + 1) % k.length]!; }
     else return;
     ev.preventDefault(); revisa(); svg.querySelector<SVGElement>(`[data-id=${id}]`)?.focus({ preventScroll: true });
   };
-  $("repone").onclick = () => { if (s.quemada) { s.quemada = false; s.v = 0; s.puente = true; if (ej.nivel === 0 && paso < fin) paso = 0; } s.fusible = false; s.modo = "V"; s.roja = s.negra = null; calor = 0; fx.apaga(); revisa(); };
+  svg.onkeyup = () => { if (!girando) return; girando = false; revisa(); svg.querySelector<SVGElement>("[data-id=perilla]")?.focus({ preventScroll: true }); };
+  $("repone").onclick = () => { if (s.quemada) { s.quemada = false; s.v = 0; s.puente = true; } s.fusible = false; s.modo = "V"; s.roja = s.negra = null; calor = 0; fx.apaga(); revisa(); };
   revisa();
 
   return {
@@ -197,7 +201,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     veredicto(v, jugada) {
       if (ej.nivel !== 2 || !jugada.startsWith("f:")) return;
       if (v === "correcto") { paso = 1; return revisa(); }
-      if (v === "poco") { fx.salta(159, 128); dice("Se fundió enseguida: ese fusible es muy justo."); }
+      if (v === "poco") { fx.salta(159, 128); dice(Number(jugada.slice(2)) < mA(ej.v!, ej.r) ? "Se fundió enseguida: aguanta menos que el consumo." : "Muy justo: se fundiría con cualquier subida. Hace falta 1,25 veces el consumo o más."); }
       else dice("No protege: dejaría pasar demasiado antes de fundirse.");
     },
     pista(n) {

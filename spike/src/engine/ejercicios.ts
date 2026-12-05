@@ -70,7 +70,7 @@ export function unidos(partes: readonly Parte[], desde: Nodo): Set<Nodo> {
   return s;
 }
 
-// shortcut: cada rama calcula su corriente por separado; una resistencia compartida por dos luces en paralelo no reparte la corriente.
+// shortcut: cada rama calcula su corriente por separado, sin repartirla; por eso «dos luces» rechaza una resistencia compartida (comparteR).
 export function evalua<P extends Parte>(partes: readonly P[], led: P | undefined = partes.find((p) => p.t === "l")): Lectura<P> {
   if (unidos(partes, "+").has("-")) return { estado: "corto" };
   const caminos: Tramo<P>[][] = [];
@@ -91,6 +91,12 @@ export function evalua<P extends Parte>(partes: readonly P[], led: P | undefined
   return { estado: i > 30 ? "quema" : i < 5 ? "debil" : "encendida", camino };
 }
 
+/** ¿Alguna resistencia está en el camino de dos luces? Entonces se reparten su corriente y dependen una de otra. */
+export function comparteR(partes: readonly Parte[]): boolean {
+  const usadas = partes.filter((p) => p.t === "l").flatMap((l) => (evalua(partes.filter((p) => p.t !== "l" || p === l), l).camino ?? []).filter((x) => x.p.t === "r").map((x) => x.p));
+  return new Set(usadas).size < usadas.length;
+}
+
 export function cumple(partes: readonly Parte[], nivel: number, plano?: readonly number[]): boolean {
   const luces = partes.filter((p) => p.t === "l");
   if (!luces.length) return false;
@@ -106,7 +112,7 @@ export function cumple(partes: readonly Parte[], nivel: number, plano?: readonly
     const con = (cerrado: boolean) => evalua(partes.map((p) => (p === sw ? { ...p, cerrado } : p)), luces[0]).estado;
     return con(true) === "encendida" && !["encendida", "corto", "quema"].includes(con(false));
   }
-  return luces.length === 2 && luces.every((l) => evalua(partes.filter((p) => p.t !== "l" || p === l), l).estado === "encendida");
+  return luces.length === 2 && !comparteR(partes) && luces.every((l) => evalua(partes.filter((p) => p.t !== "l" || p === l), l).estado === "encendida");
 }
 
 /** Cuántas piezas de cada tipo admite cada nivel de armar (los cables, hasta 12 en total de piezas). */
@@ -175,7 +181,8 @@ export function evaluarEjercicio(e: Ejercicio, jugada: string): Label | "corto" 
       if (p === "x:giro") return e.falla === "al_reves" ? "correcto" : "mal";
       const m = /^x:r(\d{1,6})$/.exec(p);
       if (!m || !e.repuestos.includes(Number(m[1]))) return null;
-      return Number(m[1]) === e.r && (e.falla === "resistencia" || e.falla === "valor") ? "correcto" : "mal";
+      if (e.falla !== "resistencia" && e.falla !== "valor") return "mal";
+      return Number(m[1]) === e.r ? "correcto" : zonaLuz(mA(e.v, Number(m[1]))) === "quema" ? "se quema" : "mal"; // la décima parte deja pasar de más
     }
     case "armar": {
       const partes = leerPartes(e, p);

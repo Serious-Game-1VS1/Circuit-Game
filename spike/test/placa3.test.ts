@@ -107,13 +107,18 @@ describe("placa3: la jugada es un dato no fiable", () => {
 describe("placa3: multímetro entre dos agujeros", () => {
   const z = { volts: 9, plantilla: "led", opciones: ["R:470:1", "L:rojo:1", "C:100uF:1"] };
   const j = codificar(rama(["R:470:1", "L:rojo:1"], 0));
-  it("tensión del LED ≈ 2 V y del riel + al − = la batería; continuidad en la misma tira pasa", () => {
+  it("la continuidad pide el circuito apagado y solo pita casi sin ohmios, sin atravesar R ni LED", () => {
+    const m = rama(["R:470:1", "L:rojo:1"], 0), apagado = codificar({ ...m, cables: m.cables.slice(1) });
+    expect(medirPlaca3(z, j, "continuidad", "0,0~0,3")).toHaveProperty("aviso");
+    const pita = (punto: string) => (medirPlaca3(z, apagado, "continuidad", punto) as { pasa: boolean }).pasa;
+    expect([pita("0,0~0,3"), pita("2,1~-5")]).toEqual([true, true]); // misma tira y a través del cable de regreso
+    expect([pita("0,0~1,0"), pita("1,1~2,1"), pita("0,0~0,7")]).toEqual([false, false, false]); // 470 Ω, LED y canal
+  });
+  it("tensión del LED ≈ 2 V y del riel + al − = la batería", () => {
     const t = medirPlaca3(z, j, "tension", "1,0~2,1") as { voltios: number; dial?: string };
     expect(t.voltios).toBeCloseTo(2, 1);
     expect(t.dial).toBe("correcto");
     expect((medirPlaca3(z, j, "tension", "+3~-5") as { voltios: number }).voltios).toBeGreaterThan(8.9);
-    expect(medirPlaca3(z, j, "continuidad", "0,0~0,3")).toMatchObject({ pasa: true });
-    expect(medirPlaca3(z, j, "continuidad", "0,0~0,7")).toMatchObject({ pasa: false }); // el canal central aísla los dos lados
     expect(medir({ circuito: "placa3", ...z }, j, "tension", "nada")).toBeNull();
   });
   it("circuito incompleto o mal conectado: lectura sin dial (gris)", () => {

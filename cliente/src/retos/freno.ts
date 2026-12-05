@@ -132,7 +132,7 @@ export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
     },
     pista(n) {
       return n === 1 ? "Las dos primeras franjas son cifras; la tercera dice cuántos ceros se agregan. Abre la TABLA."
-        : "En serie se suman. Verde es (voltios − 2) ÷ ohmios entre 10 y 20 mA: cuando suben los voltios, mete más resistencia.";
+        : "En serie se suman. Verde: (voltios − 2) ÷ ohmios × 1000 entre 10 y 20 mA; cuando suben los voltios, mete más resistencia.";
     },
   };
 }

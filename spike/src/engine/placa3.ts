@@ -541,6 +541,8 @@ export function difEsquema(m: Montaje3, esquema: string, volts: number): string 
 
 /** Probador de continuidad: 3 V con 1 kΩ en serie (igual que medir.ts). */
 const PROBADOR_V = 3, PROBADOR_OHMS = 1000, PASA_A = 1e-6;
+/** La continuidad pita por debajo de esto, como en un multímetro real. */
+const PITA_OHMS = 50;
 type Dial3 = "poco" | "correcto" | "demasiado";
 export type ModoPlaca = "continuidad" | "tension" | "corriente" | "ohmios";
 export type LecturaPlaca = { pasa: boolean; dial?: Dial3 } | { tension: "nada" | "parte" | "toda"; fraccion: number; voltios: number; dial?: Dial3 }
@@ -575,11 +577,11 @@ function amperimetro(parts: Part[], a: number, b: number): LecturaPlaca {
   return { amperios, ...(dial && { dial }) };
 }
 /** Óhmetro: pone su propia pila chica, así que el circuito tiene que estar apagado. Los LED y diodos no los atraviesa (marca «OL»). */
-function ohmetro(parts: Part[], a: number, b: number): LecturaPlaca {
+function ohmetro(parts: Part[], a: number, b: number, que = "Ω"): { aviso: string } | { ohmios: number | null } {
   const raiz = puntos(parts);
   const encendido = solve(parts);
   if (encendido.short || Math.abs(encendido.parts[0]!.amps) > 1e-5 || Math.abs((encendido.nodes[a] ?? 0) - (encendido.nodes[b] ?? 0)) > 0.05) {
-    return { aviso: "Apaga primero: quita el cable de la barra +. Luego mide Ω." };
+    return { aviso: `Apaga primero: quita el cable de la barra +. Luego mide ${que}.` };
   }
   if (raiz(a) === raiz(b)) return { ohmios: 0 };
   const extra = 1 + Math.max(...parts.flatMap((p) => [p.a, p.b]), a, b, 9);
@@ -598,10 +600,9 @@ export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?:
   const volts = voltsDe(z, m), n = red(m, volts), a = indice(nodoDe(ha)), b = indice(nodoDe(hb));
   if (modo === "corriente") return amperimetro(n.parts, a, b);
   if (modo === "ohmios") return ohmetro(n.parts, a, b);
-  if (modo === "continuidad") {
-    const extra = 1 + Math.max(...n.parts.flatMap((p) => [p.a, p.b]), 9);
-    const r = solve([...n.parts.slice(1), { kind: "battery", a, b: extra, volts: PROBADOR_V }, { kind: "resistor", a: extra, b, ohms: PROBADOR_OHMS }]);
-    return { pasa: !r.short && Math.abs(r.parts.at(-1)!.amps) > PASA_A, ...(dial && { dial }) };
+  if (modo === "continuidad") { // mide como el óhmetro (circuito apagado, sin atravesar LED ni diodos) y pita solo casi sin resistencia
+    const o = ohmetro(n.parts, a, b, "continuidad");
+    return "aviso" in o ? o : { pasa: o.ohmios !== null && o.ohmios < PITA_OHMS, ...(dial && { dial }) };
   }
   const r = solve(n.parts);
   if (r.short) return { tension: "nada", fraccion: 0, voltios: 0, dial: "demasiado" };

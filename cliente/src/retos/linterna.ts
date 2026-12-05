@@ -16,7 +16,7 @@ export function linterna(raiz: HTMLElement, ej: Lint, medidas: number, mesa: Mes
     <div class="gaveta" id="gav"></div>
   </section>`;
   const $ = buscador(raiz), svg = $<SVGSVGElement>("lint"), fx = chispazo();
-  let restantes = medidas, roja: number | null = null, negra: number | null = null, lectura: number | null = null, sel: string | null = null, arreglada = false, avance = 0;
+  let mirada = false, restantes = medidas, roja: number | null = null, negra: number | null = null, lectura: number | null = null, sel: string | null = null, arreglada = false, avance = 0;
 
   function pinta() {
     const tenue = ej.puesta !== ej.r, estado = arreglada ? "encendida" : tenue ? "tenue" : "apagada";
@@ -66,7 +66,8 @@ export function linterna(raiz: HTMLElement, ej: Lint, medidas: number, mesa: Mes
     if (!k || arreglada) return;
     if (sel) return cambia(sel, k);
     if (k !== "luz") return dice("Para cambiar una pieza, abre un cajón y llévala encima.");
-    if (mesa.espera() === 0) mesa.probar("x:giro"); // tocar la luz la gira
+    if (!mirada) { mirada = true; return dice("Es la luz: mira dónde está su +. Tócala otra vez para girarla."); } // mirar no cuenta como fallo
+    if (mesa.espera() === 0) { mirada = false; mesa.probar("x:giro"); }
   }
   svg.onclick = (ev) => toca(ev.target as SVGElement);
   svg.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); toca(ev.target as SVGElement); } };
@@ -87,11 +88,12 @@ export function linterna(raiz: HTMLElement, ej: Lint, medidas: number, mesa: Mes
       if (v === "correcto") { arreglada = true; roja = negra = lectura = null; pinta(); return dice(); }
       restantes = Math.max(restantes, 1); roja = negra = lectura = null; pinta();
       const m = /^x:r(\d+)$/.exec(jugada);
+      if (v === "se quema") { fx.salta(...CEN.luz); return dice(`¡Se quemó! ${m![1]} Ω es muy poco: pasa demasiada corriente. Va una luz nueva; mira la etiqueta.`); }
       const por = m ? (Number(m[1]) !== ej.r ? "Mira la etiqueta y lee los colores: esa no es." : "La resistencia estaba bien.") : jugada === "x:giro" ? "La luz ya estaba bien puesta: mira su +." : "Esa pieza estaba bien.";
       dice(`${por} Te queda al menos una medida.`);
     },
     pista(n) {
-      return n === 1 ? "Si el camino está cortado, todo el voltaje de la pila aparece justo en la pieza cortada."
+      return n === 1 ? "Si el camino está cortado, todo el voltaje de la pila (con un medidor real, casi todo) aparece en la pieza cortada."
         : "Mide entre los dos lados de una pieza (puntos seguidos). Si marca el voltaje de la pila, ésa corta. Mira también la etiqueta y el + de la luz.";
     },
   };
