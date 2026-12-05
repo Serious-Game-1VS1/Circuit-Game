@@ -45,6 +45,14 @@ describe("Ruta Protoboard", () => {
     expect(cumple(l, con(12))).toBe(false);
     expect(jugar(l, [{ t: "montaje", antes: l.inicial, m: con(4.5) }, medida(l, con(12), "tension", "0,0~1,0"), comprobar(l, con(9))]).size).toBe(2);
     expect(jugar(l, [{ t: "montaje", antes: l.inicial, m: con(4.5) }, medida(l, con(12), "tension", "0,0~1,0"), comprobar(l, con(12, 680))]).size).toBe(3);
+    // cambiar la resistencia antes de medir no deja la lección atascada
+    expect(jugar(l, [{ t: "montaje", antes: l.inicial, m: con(4.5) }, medida(l, con(12, 680), "tension", "0,0~1,0"), comprobar(l, con(12, 680))]).size).toBe(3);
+  });
+
+  it("amperímetro: con una resistencia muy pequeña puesta no dice que falta", () => {
+    const l = leccion("resistencia")!, m = rama(["R:33:9", ROJO], 0), mas = m.cables.find((c) => c.some((h) => h.startsWith("+")))!;
+    const r = medirPlaca3(l, codificar({ ...m, cables: m.cables.filter((c) => c !== mas) }), "corriente", mas.join("~"));
+    expect(r).toMatchObject({ aviso: expect.stringMatching(/o es muy pequeña/) });
   });
 
   it("resistencia: pintada de 100 quema de verdad, de 2200 alumbra poco y de 470 cumple", () => {

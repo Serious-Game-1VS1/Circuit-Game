@@ -20,6 +20,13 @@ describe("pista de la placa: dice qué está mal sin decir el agujero", () => {
     expect(focos).toBe("Está bien conectado. Pulsa CHECK.");
     expect(pistaPlaca(unir(rama([S, M], 0), rama([R, L], 1, [L])), "motor")).toMatch(/al revés/);
   });
+  it("en fila, señala la pieza que está al revés y no la primera apagada", () => {
+    const L2 = "L:rojo:2", D = "D:1N4007:1";
+    expect(pistaPlaca(rama([R, L, L2], 0, [L2]), "serie2")).toMatch(/^El LED de más abajo está al revés/);
+    expect(pistaPlaca(rama([R, L, L2], 0, [L]), "serie2")).toMatch(/^El LED de más arriba está al revés/);
+    expect(pistaPlaca(rama([R, D, L], 0, [D]), "protegido")).toMatch(/^El diodo está al revés/);
+    expect(pistaPlaca(rama([R, L, L2], 0, [L, L2]), "serie2")).toMatch(/puede estar al revés/);
+  });
   it("interruptor directo del + al − es un corto; suelto, nunca se le manda a las barras", () => {
     const corto = m(`${S}@0,0|+0>0,4;1,4>-2`, [S]);
     expect(pistaPlaca(unir(corto, m(`${M}@2,0;${R}@0,5;${L}@1,6|`, [M, R, L])), "motor")).toMatch(/^¡Corto!/);

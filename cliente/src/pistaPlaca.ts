@@ -3,7 +3,7 @@
  * interruptor en la rama equivocada…), sin decir en qué agujero va cada cosa. Con `veces` ≥ 2 fallos añade el camino de la corriente.
  * Sin Phaser (test/pistaPlaca.test.ts). El veredicto lo sigue dando el árbitro.
  */
-import { corrientes3, nodoDe, patas, tipoDe, valorDe, type Montaje3, type Plantilla, type Puesta } from "../../spike/src/engine/placa3";
+import { corrientes3, nodoDe, patas, polar, tipoDe, valorDe, type Montaje3, type Plantilla, type Puesta } from "../../spike/src/engine/placa3";
 
 const NOMBRE: Record<string, string> = { R: "la resistencia", L: "el LED", D: "el diodo", S: "el interruptor", F: "el foco", M: "el motor", U: "el fusible", C: "el capacitor" };
 const mayus = (t: string) => t[0]!.toUpperCase() + t.slice(1);
@@ -85,12 +85,23 @@ export function pistaPlaca(m: Montaje3, plantilla: Plantilla, veces = 1, volts =
   const nota = sobra ? ` Esta placa no pide ${NOMBRE[tipoDe(sobra.id)]}: si algo no funciona, toca esa pieza y pulsa Quitar.` : "";
   return ((veces >= 2 && !bienConectado(falta) ? `${falta} ${CAMINO[plantilla]}` : falta) + nota).replace(/\bde el\b/g, "del").replace(/\ba el\b/g, "al"); // «de el motor»
 }
+/** Con dos piezas del mismo tipo, cuál de ellas según dónde está puesta. */
+function cual(m: Montaje3, p: Puesta): string {
+  const otra = m.piezas.find((o) => o !== p && tipoDe(o.id) === tipoDe(p.id));
+  return !otra ? "" : p.f !== otra.f ? (p.f > otra.f ? " de más abajo" : " de más arriba") : p.c > otra.c ? " de la derecha" : " de la izquierda";
+}
 /** Los cables están bien: lo que queda es de energía (fusible chico, algo que no la recibe, o el valor de la resistencia). */
 function energia(m: Montaje3, plantilla: Plantilla, volts: number): string {
   if (m.piezas.some((p) => tipoDe(p.id) === "U" && Number(valorDe(p.id)) < 0.3)) return "El fusible de 0,1 A es muy chico y se quema. Cámbialo por el de 0,5 A.";
   const flujo = corrientes3(m, volts), pide = PIDE[plantilla];
   const sin = m.piezas.find((p) => "LFM".includes(tipoDe(p.id)) && pide.includes(tipoDe(p.id)) && Math.abs(flujo.piezas[p.id] ?? 0) < 1e-3);
-  if (sin) return tipoDe(sin.id) === "L" ? "El LED no recibe energía: puede estar al revés. Tócalo y pulsa Girar." : `${mayus(NOMBRE[tipoDe(sin.id)]!)} no recibe energía: revisa sus cables.`;
+  if (sin) {
+    // La pieza que, girada, deja pasar corriente: en fila se apagan las dos y señalar la primera hacía girar la buena
+    const girada = (p: Puesta) => ({ ...m, piezas: m.piezas.map((o) => (o === p ? { ...o, g: !o.g } : o)) });
+    const reves = m.piezas.find((p) => polar(p.id) && Math.abs(corrientes3(girada(p), volts).piezas[sin.id] ?? 0) >= 1e-3);
+    if (reves) return `${mayus(NOMBRE[tipoDe(reves.id)]!)}${cual(m, reves)} está al revés: tócalo y pulsa Girar.`;
+    return tipoDe(sin.id) === "L" ? "El LED no recibe energía: puede estar al revés. Tócalo y pulsa Girar." : `${mayus(NOMBRE[tipoDe(sin.id)]!)} no recibe energía: revisa sus cables.`;
+  }
   if (m.piezas.some((p) => tipoDe(p.id) === "L" && Math.abs(flujo.piezas[p.id] ?? 0) > MUCHA_A)) return "Los cables unen bien, pero al LED le llega demasiada energía (dice ¡MUCHA!). No pulses CHECK: cambia la resistencia por una de más ohmios.";
   return m.piezas.some((p) => tipoDe(p.id) === "R") && pide.includes("R") ? "Está bien conectado. Pulsa CHECK. Si no sale verde, cambia la resistencia por otra." : "Está bien conectado. Pulsa CHECK.";
 }

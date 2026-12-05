@@ -36,7 +36,7 @@ export function medirBanco(s: Banco) {
 type Empuje = Extract<EjercicioVisto, { tipo: "empuje" }>;
 export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
   const metas = ej.nivel === 0
-    ? ["Multímetro en V: lleva sus puntas a los bornes (tornillos + y −) de la fuente.", `La fuente no dice los voltios. Gira hasta que el multímetro marque ${ej.v} V.`, "Ahora mide solo la luz: pon las puntas en sus dos lados.", `Corriente a ${ej.v} V: quita el puente, elige mA y pon las puntas en el hueco.`, "¡Listo!"]
+    ? ["Multímetro en V: lleva sus puntas a los bornes (tornillos + y −) de la fuente.", `La fuente no dice los voltios. Gira hasta que el multímetro marque ${ej.v} V.`, "Ahora mide solo la luz: pon las puntas en sus dos lados.", `Corriente a ${ej.v} V: aparta las puntas, quita el puente, elige mA y ponlas en el hueco.`, "¡Listo!"]
     : ej.nivel === 1 ? [`Resistencia de ${ej.r} Ω y fuente en 0 V. Mide en serie y deja la luz entre ${ej.min} y ${ej.max} mA.`, "¡Justo! Otra resistencia pide otro voltaje."]
     : [`Falta el fusible. Mide el consumo a ${ej.v} V y pon uno que aguante entre 1,25 y 2 veces eso.`, "¡Protegido! Aguanta el consumo normal y se funde si hay un corto."];
   const fin = metas.length - 1;
@@ -207,7 +207,7 @@ export function empuje(raiz: HTMLElement, ej: Empuje, mesa: Mesa): Vista {
     pista(n) {
       if (ej.nivel === 2) return n === 1 ? `Primero mide cuánto consume: ${voltios(ej.v!)} V, sin el puente y el multímetro en mA.` : "El fusible justo es el más pequeño que aguanta 1,25 veces el consumo medido.";
       if (ej.nivel === 1) return n === 1 ? "Quita el puente, elige mA y pon una punta a cada lado del hueco: las cargas pasan por dentro del aparato." : `Corriente ≈ (voltios − 2) ÷ ${ej.r} Ω × 1000 mA. Sube la perilla de a poco.`;
-      return ["En V, la punta roja va en el + y la negra en el − de lo que quieres medir.", "Gira la perilla arrastrando en círculo hasta que la pantalla marque el voltaje pedido.", "Para la luz sola: una punta en cada uno de los dos puntos que la rodean.", "En corriente, el multímetro reemplaza al puente: quítalo, pon mA y las puntas en esos dos puntos.", "¡Ya está!"][paso]!;
+      return ["En V, la punta roja va en el + y la negra en el − de lo que quieres medir.", "Gira la perilla arrastrando en círculo hasta que la pantalla marque el voltaje pedido.", "Para la luz sola: una punta en cada uno de los dos puntos que la rodean.", "En corriente, el multímetro reemplaza al puente. En orden: aparta las puntas, quita el puente, pon mA y llévalas a sus dos puntos.", "¡Ya está!"][paso]!;
     },
   };
 }

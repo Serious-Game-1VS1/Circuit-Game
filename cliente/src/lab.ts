@@ -102,7 +102,7 @@ export const LECCIONES: Leccion[] = [
     id: "resistencia", titulo: "Pintar la R", dibujo: "resistencia", volts: 9, opciones: [PINTABLE, ROJO], inicial: sinResistencia, plantilla: "led",
     tareas: [
       { texto: "Toca ? Ω, píntala de 100 Ω (marrón-negro-marrón) y ponla en las filas 1 y 2.", pista: "Va en el hueco entre el cable rojo y el LED. Una pata en cada fila.", listo: (h) => h.t === "quemado" },
-      { texto: "Pon un LED nuevo y repinta la R en 2200 Ω (rojo-rojo-rojo).", pista: "Toca el LED quemado y Quitar. Toca la R puesta para repintarla.", listo: (h, l) => h.t === "montaje" && h.m.piezas.some((p) => p.id === idPintada(2200)) && miliamperios(l, h.m, ROJO) > 0.5 },
+      { texto: "Toca la R puesta y repíntala en 2200 Ω (rojo-rojo-rojo). Sale un LED nuevo.", pista: "Toca la resistencia en la placa y pon las tres bandas en rojo.", listo: (h, l) => h.t === "montaje" && h.m.piezas.some((p) => p.id === idPintada(2200)) && miliamperios(l, h.m, ROJO) > 0.5 },
       comprobar("Calcula y pinta la R para 10 a 20 mA. Pulsa COMPROBAR.", "R es (9 V - 2 V) / 0,015 A. Unos 470 Ω."),
     ],
     aprendiste: "Banda 1 y 2: cifras. Banda 3: ceros. R = (V pila - V del LED) / corriente.",
@@ -144,8 +144,8 @@ export const LECCIONES: Leccion[] = [
     id: "pila", titulo: "Cambiar la pila", dibujo: "pila", volts: 9, ajustable: true, opciones: [R(470), R(680), ROJO], inicial: rama([R(470), ROJO], 0), plantilla: "led",
     tareas: [
       { texto: "Baja la pila a 4,5 V con PILA - y mira el LED.", pista: "Pulsa PILA - dos veces. Mira los mA junto al LED.", listo: (h) => h.t === "montaje" && h.m.v === 4.5 },
-      { texto: "Súbela a 12 V y mide la TENSIÓN en la resistencia.", pista: "PILA + hasta 12 V. Luego Medir: un toque a cada lado de la resistencia.", listo: (h) => h.t === "medida" && h.m.v === 12 && mideV(R(470), 9.5, 10.5)(h) },
-      { texto: "Va forzado: quita la R vieja, pon otra y COMPROBAR.", pista: "Toca la R puesta y QUITAR. (12 V - 2 V) / 0,015 A: prueba 680 Ω.", comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" && h.m.v === 12 },
+      { texto: "Súbela a 12 V y mide la TENSIÓN en la resistencia.", pista: "PILA + hasta 12 V. Luego Medir: un toque a cada lado de la resistencia.", listo: (h) => h.t === "medida" && h.m.v === 12 && [R(470), R(680)].some((r) => mideV(r, 9.5, 10.5)(h)) }, // vale también si ya la cambió
+      { texto: "Deja una sola R que no fuerce al LED y pulsa COMPROBAR.", pista: "Para quitar una R: tócala y QUITAR. (12 V - 2 V) / 0,015 A: prueba 680 Ω.", comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" && h.m.v === 12 },
     ],
     aprendiste: "Más voltaje empuja más corriente. Si cambias la pila, revisa la resistencia.",
     real: "4 pilas AA dan 6 V: usa 330 Ω. Nunca subas la pila sin revisar la resistencia.",
