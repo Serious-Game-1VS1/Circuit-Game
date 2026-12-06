@@ -100,5 +100,5 @@ export const textoCorriente = (amps: number) => {
 /** Aviso al quemarse un LED en la placa (2 líneas cortas): cuánta corriente pasó, desde cuánta se quema y por qué (Ley de Ohm). `sinR`: ninguna resistencia lo protegía. */
 export function porqueQuemado(volts: number, amps: number, sinR: boolean): string {
   const pasa = amps >= 1 ? "muchísima corriente" : textoCorriente(amps); // sin freno el modelo da amperios que una pila real no entrega
-  return `¡Puff! ${amps >= 1 ? "Pasa" : "Pasan"} ${pasa}. Se quema sobre 30 mA.\nI = (pila − LED) / R: ${sinR ? "falta una R." : "sube la R."}`;
+  return `¡Puff! ${amps >= 1 ? "Pasa" : "Pasan"} ${pasa}. Se quema sobre 30 mA.\n${sinR ? "Falta una resistencia." : "Sube la resistencia."}`;
 }

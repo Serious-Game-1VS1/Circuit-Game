@@ -7,7 +7,7 @@ import * as Phaser from "phaser";
 import { cargarArte, letras, marco, toque } from "./arte";
 import { sonar } from "./audio";
 import { bandas } from "./colores";
-import { modoDeTarea, actual, anotar, avanzar, cargarInforme, guardarInforme, LECCIONES, pista, textoInforme, textoVeredicto, totales, type Dibujo, type Hecho, type Informe, type Modo, type Registro } from "./lab";
+import { modoDeTarea, actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, LECCIONES, midePieza, pista, textoInforme, textoVeredicto, totales, type Dibujo, type Hecho, type Informe, type Modo, type Registro } from "./lab";
 import { ayudaModo, MODOS, textoLectura } from "./mesaTextos";
 import { PALETA } from "./paleta";
 import { ultimoAlias } from "./perfil";
@@ -77,7 +77,7 @@ export class Ruta extends Phaser.Scene {
     const l = LECCIONES[i]!;
     let m: Montaje3 = l.inicial, hechas = new Set<number>(), modo: Modo = "tension", veces = 0, terminada = false;
     const dañadas = new Map<string, number>();
-    let modal = false;
+    let modal = false, invertida = false, porAmp = false;
     const vivos = (x: Montaje3): Montaje3 => ({ ...x, piezas: x.piezas.filter((p) => !dañadas.has(p.id)) });
     const cabeza = this.txt(12, 8, "", 1.5, AVISO);
     this.txt(12, 24, l.titulo, 2);
@@ -92,15 +92,21 @@ export class Ruta extends Phaser.Scene {
         sonar("pieza");
         const antes = vivos(m);
         m = n; pintar(); tablero.limpiarPuntas();
+        if (!dañadas.size) verNuevo(false);
+        if (!dañadas.size && decir.text.startsWith("¡Puff")) hablar("Ya no hay ningún LED quemado."); // repintó o quitó: el aviso rojo quedaba viejo
         hecho({ t: "montaje", antes, m: vivos(m) });
       },
       aviso: (t) => hablar(t),
       medir: () => (tablero.gavetaActual === "medir" && !terminada ? (punto) => medir(punto) : null),
       bloqueado: () => terminada || modal,
       gaveta: (g) => { if (g === "medir") modo = modoDeTarea(l.tareas[actual(l, hechas)]?.texto ?? "") ?? modo; pintarModos(); },
-      quemo: (t, repetida) => { sonar("quemada"); verPlano(false); hablar(t, MAL); if (!repetida) this.anotar(l.id, (r) => { r.quemados++; }); this.time.delayedCall(0, () => hecho({ t: "quemado" }, true)); },
+      quemo: (t, repetida) => {
+        sonar("quemada"); verPlano(false);
+        if (porAmp) return verNuevo(true); // la quemada que pide la lección: ni cuenta en el informe
+        hablar(t, MAL); if (!repetida) this.anotar(l.id, (r) => { r.quemados++; }); this.time.delayedCall(0, () => hecho({ t: "quemado" }, true));
+      },
     });
-    const pintar = () => tablero.pintar(l.opciones, voltsDe(l, m), m, "normal", dañadas);
+    const pintar = () => { tablero.invertida = invertida; tablero.pintar(l.opciones, voltsDe(l, m), m, "normal", dañadas); };
 
     // Lección de plano: el dibujo tapa los mensajes; se oculta al comprobar y se vuelve a ver tocando la tarea.
     let planoAbierto = !!l.esquema;
@@ -123,12 +129,20 @@ export class Ruta extends Phaser.Scene {
       verPlano(planoAbierto);
     };
     const medir = (punto: string) => {
+      if (invertida) return hablar("Pon la pila al derecho para medir.", AVISO);
+      if (modo === "corriente" && dañadas.size) return hablar("Hay un LED quemado: cámbialo antes de medir.", MAL);
       const conectado = vivos(m), medido = tablero.abierto ? { ...conectado, piezas: conectado.piezas.filter((p) => tipoDe(p.id) !== "S") } : conectado;
       const lectura = medirPlaca3(l, codificar(medido), modo, punto);
       if (!lectura) return;
       sonar("clic");
       this.anotar(l.id, (r) => { r.medidas++; });
       hablar(textoLectura({ modo, ...lectura }), "aviso" in lectura ? MAL : "pasa" in lectura && !lectura.pasa ? AVISO : BIEN);
+      if ("amperios" in lectura && lectura.amperios) { hablar(`La corriente pasa por el medidor: ${textoLectura({ modo, amperios: lectura.amperios }).replace("AMPERÍMETRO: ", "")}`, BIEN); tablero.puentear(punto); }
+      else if ("aviso" in lectura && lectura.aviso.includes("puenteas")) {
+        porAmp = true; tablero.puentear(punto); porAmp = false;
+        hablar("Sin la resistencia en el camino, el LED se quema.", MAL);
+      }
+      if (l.etiquetas && "voltios" in lectura && lectura.voltios > 0.05) for (const p of m.piezas) if (midePieza(conectado, punto, p.id)) tablero.etiquetar(p.id, `${lectura.voltios.toFixed(1).replace(".", ",")} V`);
       hecho({ t: "medida", m: conectado, modo, punto, lectura }, true);
     };
 
@@ -154,13 +168,26 @@ export class Ruta extends Phaser.Scene {
     };
     const pilas = l.ajustable ? [this.boton(74, 562, 124, "PILA -", () => pila(-1), false, 36), this.boton(204, 562, 124, "PILA +", () => pila(1), false, 36)] : [];
 
+    const voltear = l.voltear ? this.boton(136, 562, 250, "VOLTEAR PILA", () => {
+      if (modal) return;
+      invertida = !invertida; pintar(); tablero.limpiarPuntas();
+      const bien = cumple(l, vivos(m));
+      hablar(!invertida ? "Pila al derecho." : bien ? "Pila al revés: el diodo corta el paso. No corre ningún punto." : "Pila al revés. Primero arma el circuito que la aguante.", invertida && bien ? BIEN : AVISO);
+      hecho({ t: "voltear", m: vivos(m), invertida }, true);
+    }, false, 36) : null;
+    // Tapa los otros botones de esa fila mientras haya un LED quemado por el amperímetro.
+    const nuevo = this.boton(136, 562, 250, "LED NUEVO", () => { dañadas.clear(); verNuevo(false); tablero.limpiarPuntas(); pintar(); hablar("LED nuevo puesto.", BIEN); }, true, 36);
+    const verNuevo = (si: boolean) => { nuevo.ver(si); sw?.ver(!si); voltear?.ver(!si); pilas.forEach((b) => b.ver(!si)); };
+    nuevo.ver(false);
+
     const abajo = [
       this.boton(56, 608, 92, "PISTA", () => { veces++; this.anotar(l.id, (r) => { r.pistas++; }); hablar(pista(l, hechas, vivos(m), veces), AVISO); }, false),
-      this.boton(164, 608, 116, "REINICIAR", () => { m = l.inicial === VACIO ? { piezas: [], cables: [] } : { ...l.inicial }; dañadas.clear(); tablero.abierto = false; sw?.l.setText("ABRIR INTERRUPTOR"); pintar(); hablar("Placa como al empezar."); }, false),
+      this.boton(164, 608, 116, "REINICIAR", () => { m = l.inicial === VACIO ? { piezas: [], cables: [] } : { ...l.inicial }; dañadas.clear(); verNuevo(false); invertida = false; tablero.abierto = false; sw?.l.setText("ABRIR INTERRUPTOR"); pintar(); hablar("Placa como al empezar."); }, false),
       this.boton(293, 608, 126, "COMPROBAR", () => {
         this.anotar(l.id, (r) => { r.comprobaciones++; });
         verPlano(false);
         if (dañadas.size) { sonar("rechazo"); return hablar("Hay un LED quemado: quítalo y pon uno nuevo.", MAL); }
+        if (invertida) { invertida = false; pintar(); }
         const v = evaluarPlaca3(l, codificar(m));
         const h: Hecho = { t: "comprobar", m: vivos(m), veredicto: v }, falta = v === "correcto" && avanzar(l, hechas, h).size === hechas.size;
         sonar(v !== "correcto" || falta ? "rechazo" : "correcto");
@@ -172,7 +199,8 @@ export class Ruta extends Phaser.Scene {
     const pintarTarea = () => {
       const k = actual(l, hechas);
       cabeza.setText(`LECCIÓN ${i + 1}/${LECCIONES.length} · PASO ${Math.min(k + 1, l.tareas.length)}/${l.tareas.length}`);
-      tarea.setText(l.tareas[k]?.texto ?? "¡Lo lograste! Pulsa CONTINUAR.").setTint(k < l.tareas.length ? CLARO : BIEN);
+      const t = l.tareas[k];
+      tarea.setText((t?.yaListo && cumple(l, vivos(m)) ? t.yaListo : t?.texto) ?? "¡Lo lograste! Pulsa CONTINUAR.").setTint(k < l.tareas.length ? CLARO : BIEN);
       tablero.aCiegas = !!l.tareas[k]?.calcula; // rige desde el próximo repintado: la lectura del paso anterior sigue a la vista
     };
     /** Un hecho de la placa puede cumplir tareas. `callado`: ya hay una lectura o un veredicto en pantalla, no lo tapa. */
@@ -183,11 +211,14 @@ export class Ruta extends Phaser.Scene {
       hechas = n; veces = 0;
       sonar("correcto");
       if (!callado) hablar("¡Paso logrado!", BIEN);
+      tablero.soltarSeleccion();
       pintarTarea();
       if (actual(l, hechas) < l.tareas.length) return;
       terminada = true;
+      invertida = false;
       pintar(); // el paso de calcular ya se comprobó: vuelven los mA
-      abajo.forEach((b) => b.quitar()); sw?.ver(false); pilas.forEach((b) => b.ver(false)); pintarModos();
+      abajo.forEach((b) => b.quitar()); verNuevo(false); sw?.ver(false); voltear?.ver(false); pilas.forEach((b) => b.ver(false)); pintarModos();
+      if (l.final) hablar(l.final, BIEN);
       this.anotar(l.id, (r) => { r.hecha = true; });
       this.boton(W / 2, 608, 332, "CONTINUAR", () => this.ir({ vista: "tarjeta", i }));
     };

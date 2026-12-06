@@ -38,8 +38,8 @@ export const tarjetaTexto = (s: Phaser.Scene, titulo: string, texto: string, alC
 
 /** [color, cifra, multiplicador, tolerancia]; '' = ese color no se usa en esa columna. */
 export const TABLA: readonly (readonly [string, string, string, string])[] = [
-  ["negro", "0", "x1", ""], ["marrón", "1", "x10", "1%"], ["rojo", "2", "x100", "2%"], ["naranja", "3", "x1K", ""], ["amarillo", "4", "x10K", ""],
-  ["verde", "5", "x100K", "0,5%"], ["azul", "6", "x1M", "0,25%"], ["violeta", "7", "x10M", "0,1%"], ["gris", "8", "", "0,05%"], ["blanco", "9", "", ""],
+  ["negro", "0", "x1", ""], ["marrón", "1", "x10", "1%"], ["rojo", "2", "x100", "2%"], ["naranja", "3", "x1k", ""], ["amarillo", "4", "x10k", ""],
+  ["verde", "5", "x100k", "0,5%"], ["azul", "6", "x1M", "0,25%"], ["violeta", "7", "x10M", "0,1%"], ["gris", "8", "", "0,05%"], ["blanco", "9", "", ""],
   ["oro", "", "x0,1", "5%"], ["plata", "", "x0,01", "10%"],
 ];
 const CLAROS = ["naranja", "amarillo", "verde", "gris", "blanco", "oro", "plata"];

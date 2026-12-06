@@ -147,7 +147,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     c?.setVisible(true);
     const juego = c === modos || c === solo || c === multi; // el alias se ve en los tres paneles de JUGAR; el código solo en multijugador
     aliasDom.setVisible(juego); codigoDom.setVisible(c === multi);
-    aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 380 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
+    aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 546 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === multi) void consultar();
     if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
     if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
@@ -173,7 +173,7 @@ export function menu(s: Phaser.Scene, net: Net) {
 
   // JUGAR: alias + elegir modo (solitario / multijugador). Cada modo es su panel; el alias es el mismo campo en los tres.
   const modos = panel(16, 360, "JUGAR");
-  const solo = panel(16, 480, "SOLITARIO");
+  const solo = panel(16, 520, "SOLITARIO");
   const multi = panel(16, 480, "MULTIJUGADOR");
   for (const p of [modos, solo, multi]) etiqueta(p, 34, 60, "ALIAS");
   etiqueta(multi, 34, 128, "CÓDIGO DE SALA (6)");
@@ -286,22 +286,22 @@ export function menu(s: Phaser.Scene, net: Net) {
   const cNiv = fila(210, NIVS, (v) => {
     aviso.setText(""); nivBot = v; pintarSalas(); try { localStorage.setItem("circuitsync.nivelbot", v); } catch { /* sin disco */ } pintarBot();
   });
-  solo.add(letras(s, W / 2, 312, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
-  const cDif = fila(338, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
+  solo.add(letras(s, W / 2, 328, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
+  const cDif = fila(354, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
   const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
-  const dDif = letras(s, W / 2, 364, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
+  const dDif = letras(s, W / 2, 380, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
     dNiv.setText(DESC_NIV[nivBot]); dDif.setText(DESC_DIF[dif]);
     const nb = String(nivelBotElegido(pf, nivBot));
     for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
   solo.add([dNiv, dDif]);
-  solo.add(boton(W / 2, 412, 296, 44, "JUGAR SOLO", true, () => {
+  solo.add(boton(W / 2, 456, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
     void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
   }, 2.5));
-  solo.add(boton(W / 2, 462, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  solo.add(boton(W / 2, 506, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;

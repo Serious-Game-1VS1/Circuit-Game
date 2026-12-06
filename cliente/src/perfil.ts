@@ -66,7 +66,7 @@ export const completoNivel2 = (r: Resultado) => r.nivel === 2 && r.pods >= r.tot
 export const etiquetaNivel = (n: Nivel) => (["FÁCIL", "NORMAL", "EXPERTO"][n - 1]!);
 
 /** Selector de nivel de la práctica: todos los niveles están abiertos (demo). `nivelDesbloqueado` sólo alimenta rangos e insignias. */
-export const textoNivel = (_p: Perfil, sel: Nivel) => `Nivel de práctica: ${etiquetaNivel(sel)} (toca para cambiar)`;
+export const textoNivel = (_p: Perfil, sel: Nivel) => `Práctica: nivel ${etiquetaNivel(sel)}`;
 export const nivelElegido = (_p: Perfil, sel: Nivel): Nivel => sel;
 /** Nivel de «Jugar solo»: 1, 2, mixto (el del duelo) o 3 (Experto); todos disponibles. */
 export type NivelBot = "1" | "2" | "mixto" | "3";

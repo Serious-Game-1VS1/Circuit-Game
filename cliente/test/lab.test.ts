@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { codificar, dañoLive, decodificar, medirPlaca3, rama, unir, validarProblema, type Montaje3 } from "../../spike/src/engine/placa3";
+import { pilaAlReves } from "../src/placa3";
+import { codificar, corrientes3, dañoLive, decodificar, medirPlaca3, rama, unir, validarProblema, type Montaje3 } from "../../spike/src/engine/placa3";
 import { actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, leccion, LECCIONES, miliamperios, pista, textoInforme, textoVeredicto, totales, type Hecho, type Informe, type Leccion } from "../src/lab";
 
 const ROJO = "L:rojo:1", ROJO2 = "L:rojo:2", VERDE = "L:verde:1", D = "D:1N4007:1", SW = "S:int:1", R = (v: number, n = 1) => `R:${v}:${n}`;
@@ -79,6 +80,12 @@ describe("Ruta Protoboard", () => {
     const l = leccion("ohmios")!, m = l.inicial, apagado: Montaje3 = { ...m, cables: m.cables.slice(1) };
     expect(jugar(l, [medida(l, m, "ohmios", "0,0~1,0")]).size).toBe(0);
     expect(jugar(l, [{ t: "montaje", antes: m, m: apagado }, medida(l, apagado, "ohmios", "0,0~1,0"), medida(l, apagado, "ohmios", "0,0~2,1"), medida(l, apagado, "ohmios", "2,2~3,2")]).size).toBe(4);
+    // con la pila puesta: 2,2 V en la de 470 y 4,8 V en la de 1000, y cada una pide su medida
+    const antes = [{ t: "montaje", antes: m, m: apagado } as Hecho, medida(l, apagado, "ohmios", "0,0~1,0"), medida(l, apagado, "ohmios", "0,0~2,1"), medida(l, apagado, "ohmios", "2,2~3,2")];
+    expect(medida(l, m, "tension", "0,0~1,0")).toMatchObject({ lectura: { voltios: 2.24 } });
+    expect(medida(l, m, "tension", "1,1~2,1")).toMatchObject({ lectura: { voltios: 4.76 } });
+    expect(jugar(l, [...antes, medida(l, m, "tension", "0,0~1,0")]).size).toBe(5);
+    expect(jugar(l, [...antes, medida(l, m, "tension", "1,1~2,1"), medida(l, m, "tension", "0,0~1,0")]).size).toBe(6);
   });
 
   it("falla: la continuidad delata el corte y arreglarlo cumple", () => {
@@ -115,7 +122,40 @@ describe("Ruta Protoboard", () => {
   it("reto: el diodo cae unos 0,7 V; sin diodo no cumple", () => {
     const l = leccion("reto")!, m = REF.reto!;
     expect(cumple(l, rama([R(470), ROJO], 0))).toBe(false);
-    expect(jugar(l, [comprobar(l, m), medida(l, m, "tension", "1,1~2,1")]).size).toBe(2);
+    expect(jugar(l, [comprobar(l, m), medida(l, m, "tension", "1,1~2,1")]).size).toBe(2); // sin voltear la pila no se aprueba
+    expect(jugar(l, [comprobar(l, m), { t: "voltear", m, invertida: true }, medida(l, m, "tension", "1,1~2,1")]).size).toBe(3);
+    expect(jugar(l, [{ t: "voltear", m: rama([R(470), ROJO], 0), invertida: true }]).size).toBe(0);
+    // al revés el diodo corta: sin corto, sin corriente y sin quemar nada
+    const r = corrientes3(pilaAlReves(m), 9);
+    expect(r.corto).toBe(false);
+    expect(Object.keys(r.piezas).length).toBe(3);
+    expect(Object.values(r.piezas).every((a) => Math.abs(a) < 1e-5)).toBe(true);
+    expect(dañoLive(pilaAlReves(m), 9)).toEqual([]);
+  });
+
+  it("amperímetro como cable: puentear la resistencia quema el LED; en el hueco pasan 14,9 mA", () => {
+    const l = leccion("corriente")!, m = l.inicial;
+    expect(dañoLive({ ...m, cables: [...m.cables, ["0,1", "1,0"]] }, 9).map((x) => x.id)).toEqual([ROJO]);
+    expect(miliamperios(l, { ...m, cables: [...m.cables.slice(1), ["+0", "0,4"]] }, ROJO)).toBeCloseTo(14.9, 1);
+  });
+
+  it("corriente: quitar el cable con el LED quemado también cuenta", () => {
+    const l = leccion("corriente")!, q = sin(l.inicial, ROJO);
+    expect(avanzar(l, new Set([0]), { t: "montaje", antes: q, m: { ...q, cables: q.cables.slice(1) } }).has(1)).toBe(true);
+  });
+
+  it("polaridad: girar antes de medir no obliga a reiniciar", () => {
+    const l = leccion("polaridad")!, girado = REF.polaridad!;
+    expect(jugar(l, [medida(l, girado, "tension", "1,1~2,1"), comprobar(l, girado)]).size).toBe(2);
+  });
+
+  it("pistas escalonadas: la primera no dicta la solución", () => {
+    const p = leccion("polaridad")!, r = leccion("resistencia")!;
+    expect(pista(p, new Set([0]), p.inicial, 1)).not.toMatch(/Girar/);
+    expect(pista(p, new Set([0]), p.inicial, 9)).toMatch(/Girar/);
+    expect(pista(r, new Set(), r.inicial, 2)).not.toMatch(/marrón-negro-marrón/);
+    expect(pista(r, new Set(), r.inicial, 3)).toMatch(/marrón-negro-marrón/);
+    expect(r.tareas[0]!.texto + r.tareas[1]!.texto).not.toMatch(/marrón|rojo-rojo/);
   });
 
   it("COMPROBAR antes de su paso no cumple nada ni felicita", () => {

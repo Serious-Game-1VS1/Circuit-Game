@@ -44,22 +44,22 @@ describe("pintura: el texto de 2 líneas que ve el alumno", () => {
     expect(t.l1 + t.l2).not.toMatch(/1 kΩ|1000/);
     expect(textoPintada(9, abierta, pinturaDe(470), false).visible).toBe(false);
     const pedido = textoPintada(9, abierta, pinturaDe(470), true);
-    expect(pedido).toMatchObject({ visible: true, l1: "470 Ω: I sale de (V - Vf) / R" });
+    expect(pedido).toMatchObject({ visible: true, l1: "Resistencia de 470 Ω" });
     expect(pedido.l2).toMatch(/Cierra el circuito/);
   });
   it("al cerrar el lazo sale el valor y la cuenta con la corriente: 470 Ω a 9 V = 15 mA, bien", () => {
     const t = textoPintada(9, placa(470), pinturaDe(470), false);
-    expect(t).toEqual({ visible: true, l1: "470 Ω: I sale de (V - Vf) / R", l2: "(9 - 2) V / 470 Ω da 15 mA: bien" });
+    expect(t).toEqual({ visible: true, l1: "Pila 9 V - LED 2 V: 7 V en la resistencia", l2: "7 V / 470 Ω da 0,015 A, 15 mA: bien" });
   });
   it("valor bajo: la cuenta cuenta lo que pasó (100 Ω a 9 V = 70 mA, se quema); valor alto: tenue", () => {
-    expect(textoPintada(9, placa(100), pinturaDe(100), false).l2).toBe("(9 - 2) V / 100 Ω da 70 mA: se quema");
-    expect(textoPintada(9, placa(4700), pinturaDe(4700), false).l2).toBe("(9 - 2) V / 4,7 kΩ da 1 mA: tenue");
+    expect(textoPintada(9, placa(100), pinturaDe(100), false).l2).toBe("7 V / 100 Ω da 0,070 A, 70 mA: se quema");
+    expect(textoPintada(9, placa(4700), pinturaDe(4700), false).l2).toBe("7 V / 4700 Ω da 0,001 A, 1 mA: tenue");
     expect(textoPintada(9, placa(270), pinturaDe(270), false).l2).toMatch(/forzado$/);
   });
   it("valor no comercial: avisa en una línea con el vecino E12, y el circuito funciona con el valor exacto", () => {
     const t = textoPintada(9, placa(500), pinturaDe(500), false);
     expect(t.l1).toBe("Valor no comercial, el más cercano es 470 Ω");
-    expect(t.l2).toBe("(9 - 2) V / 500 Ω da 14 mA: bien");
+    expect(t.l2).toBe("7 V / 500 Ω da 0,014 A, 14 mA: bien");
   });
   it("lo que se dibuja se lee bien con aPixel (sin «es» de más ni signos que la fuente no trae)", () => {
     for (const ohms of [470, 500, 100]) {
@@ -69,6 +69,6 @@ describe("pintura: el texto de 2 líneas que ve el alumno", () => {
   });
   it("con más piezas que la R y el LED no se inventa la fórmula: dice cuánto pasa por la resistencia", () => {
     const m = decodificar(`${idPintada(470)}@0,0;L:rojo:1@1,1;R:470:1@0,5|+0>0,4;2,4>-0;+1>0,9;1,9>-1`, ops)!; // R pintada con LED + otra rama en paralelo
-    expect(textoPintada(9, m, pinturaDe(470), false).l2).toMatch(/da 15 mA|pasan 15 mA/);
+    expect(textoPintada(9, m, pinturaDe(470), false).l2).toMatch(/A, 15 mA|pasan 15 mA/);
   });
 });

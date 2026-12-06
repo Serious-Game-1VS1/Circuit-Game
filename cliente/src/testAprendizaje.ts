@@ -75,7 +75,12 @@ export function cargarRegistro(alias: string, disco: Disco): Registro | null {
   try { const t = disco?.getItem(clave(alias)); return t ? (JSON.parse(t) as Registro) : null; } catch { return null; }
 }
 export function guardarRegistro(r: Registro, disco: Disco): boolean {
-  try { disco?.setItem(clave(r.alias), JSON.stringify(r)); return !!disco; } catch { return false; }
+  try { disco?.setItem(clave(r.alias), JSON.stringify(r)); disco?.setItem(ALIAS_TEST, r.alias); return !!disco; } catch { return false; }
+}
+const ALIAS_TEST = "circuitsync.test.alias";
+/** Alias del último test guardado aquí: tras recargar, la segunda parte se retoma con el mismo. */
+export function ultimoAliasTest(disco: Disco): string {
+  try { return disco?.getItem(ALIAS_TEST) ?? ""; } catch { return ""; }
 }
 
 const letra = (r: Respuestas) => r.map((x) => (x === null ? "-" : "ABCD"[x])).join("");

@@ -38,11 +38,14 @@ export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean
   if (flujo?.corto) return { visible: ver, l1: "Hay un corto: toca un cable y quítalo.", l2: "" };
   const amps = p && flujo ? Math.abs(flujo.piezas[p.id] ?? 0) : 0, cerrado = amps > 1e-3;
   if (!ver && !cerrado) return { visible: false, l1: "Pinta con la tabla de colores.", l2: p ? "Cierra el circuito o toca ? Ω." : "Arrástrala a la placa." };
-  const l1 = esE12(ohms) ? `${textoOhmios(ohms)}: I sale de (V - Vf) / R` : `Valor no comercial, el más cercano es ${textoOhmios(e12Cercano(ohms))}`;
+  const raro = esE12(ohms) ? null : `Valor no comercial, el más cercano es ${textoOhmios(e12Cercano(ohms))}`, l1 = raro ?? `Resistencia de ${textoOhmios(ohms)}`;
   if (!cerrado) return { visible: true, l1, l2: "Cierra el circuito y mira los mA." };
   if (aCiegas) return { visible: true, l1, l2: "Pulsa COMPROBAR para ver los mA." };
   // el LED en serie con ella: misma corriente y la cuenta cuadra con el Vf de su color
   const vf = m.piezas.filter((x) => tipoDe(x.id) === "L").map((x) => ({ a: Math.abs(flujo!.piezas[x.id] ?? 0), vf: LED_VF_COLOR[x.id.split(":")[1] as ColorLed] }))
     .find((l) => Math.abs(l.a - amps) <= 0.02 * amps && Math.abs(amps - (v - l.vf) / (ohms + R_INTERNA)) <= 0.02 * amps)?.vf;
-  return { visible: true, l1, l2: vf ? `(${volts(v)} - ${volts(vf)}) V / ${textoOhmios(ohms)} da ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}` : `Por ella pasan ${textoCorriente(amps)}.` };
+  if (!vf) return { visible: true, l1, l2: `Por ella pasan ${textoCorriente(amps)}.` };
+  const resto = Math.round((v - vf) * 10) / 10;
+  return { visible: true, l1: raro ?? `Pila ${volts(v)} V - LED ${volts(vf)} V: ${volts(resto)} V en la resistencia`,
+    l2: `${volts(resto)} V / ${ohms} Ω da ${amps.toFixed(3).replace(".", ",")} A, ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}` };
 }

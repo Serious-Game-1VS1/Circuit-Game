@@ -7,6 +7,7 @@ import type { Transport } from "../../spike/src/transport/transport";
 import { Carrera, Podio } from "./carrera";
 import type { Fase, Pantalla } from "./pantalla";
 import { Taller } from "./taller";
+import { aislar } from "./retos/dibujo";
 import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
@@ -166,6 +167,7 @@ class Fin extends Base {
   pintar() {}
 }
 
+aislar(document.getElementById("girar")!); // aviso de girar el móvil: tapa el juego
 desbloquearEnGestos(); // los móviles bloquean el audio hasta un gesto; se reintenta hasta que suene
 
 const game = new Phaser.Game({

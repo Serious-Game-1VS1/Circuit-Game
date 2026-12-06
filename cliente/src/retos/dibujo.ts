@@ -22,6 +22,12 @@ export interface Vista {
   pista(n: number): string;
 }
 
+/** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */
+export function aislar(el: Pick<EventTarget, "addEventListener">): void {
+  // Solo las pulsaciones: si se cortan también las sueltas, el puntero de Phaser queda «pegado».
+  for (const t of ["mousedown", "touchstart"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+}
+
 export const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const coma = (n: number, d: number) => n.toFixed(d).replace(".", ",");
 export const voltios = (v: number) => coma(v, v % 1 ? 1 : 0);

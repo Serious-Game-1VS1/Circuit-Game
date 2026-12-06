@@ -13,7 +13,7 @@ describe("textos de la partida en protoboard", () => {
   it("pintar y elegir pila tienen su propio objetivo y pista", () => {
     const pintar = pods.find((z) => porPintar(z))!, pila = pods.find((z) => z.ajustable)!;
     expect(textoObjetivo(pintar)).toContain("Pinta");
-    expect(pistaMesa(pintar, decodificar(pintar.inicial!, pintar.opciones)!, 1)).toContain("? Ω");
+    expect(pistaMesa(pintar, decodificar(pintar.inicial!, pintar.opciones)!, 1)).toContain("de la gaveta");
     expect(textoObjetivo(pila)).toContain("pila");
     expect(pistaMesa(pila, decodificar(pila.inicial!, pila.opciones)!, 2)).toContain("0,015");
   });

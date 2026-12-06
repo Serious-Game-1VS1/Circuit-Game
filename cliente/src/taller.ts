@@ -11,7 +11,7 @@ import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego } from "./relojJuego";
 import { armar, NIVELES } from "./retos/armar";
-import { buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
+import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { empuje } from "./retos/empuje";
 import { freno } from "./retos/freno";
@@ -85,6 +85,7 @@ export class Taller extends Phaser.Scene {
     <main id="hudCuerpo"></main>
     <div class="cartel" id="hudCartel" hidden></div>
     <div class="capa" id="hudCapa" hidden></div>`;
+    aislar(raiz);
     document.body.append(raiz);
     this.raiz = raiz;
     const altavoz = () => { this.$("hudSon").textContent = silenciado() ? "🔇" : "🔊"; };

@@ -29,8 +29,8 @@ describe("porqueQuemado: aviso del LED que se quema en la placa", () => {
 
   it("dos líneas cortas con la corriente real y la Ley de Ohm", () => {
     const t = porqueQuemado(9, 14, true).split("\n");
-    expect(t).toEqual(["¡Puff! Pasa muchísima corriente. Se quema sobre 30 mA.", "I = (pila − LED) / R: falta una R."]);
-    expect(porqueQuemado(9, 0.07, false)).toBe("¡Puff! Pasan 70 mA. Se quema sobre 30 mA.\nI = (pila − LED) / R: sube la R.");
+    expect(t).toEqual(["¡Puff! Pasa muchísima corriente. Se quema sobre 30 mA.", "Falta una resistencia."]);
+    expect(porqueQuemado(9, 0.07, false)).toBe("¡Puff! Pasan 70 mA. Se quema sobre 30 mA.\nSube la resistencia.");
   });
 });
 

@@ -138,6 +138,7 @@ export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
   const ver = (k: number) => {
     cuerpo.removeAll(true);
     let y = 140;
+    const paso = Math.min(26, Math.floor(368 / paginas[k]![1].length)); // las 19 habilidades caben dentro del marco
     for (const fila of paginas[k]![1]) {
       const [linea, extra] = fila.split("\n"), hecho = linea!.startsWith("✔"), candado = linea!.startsWith("🔒"), estrellas = /^[★☆]+/.exec(linea!)?.[0] ?? "";
       const texto = linea!.replace(/^(✔|🔒|·|[★☆]+)\s*/u, "");
@@ -147,7 +148,7 @@ export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
       else if (estrellas) [...estrellas].forEach((e, i) => cuerpo.add(img(s, 32 + i * 16, y + 8, "icono_estrella", 1.5).setOrigin(0.5).setAlpha(e === "★" ? 1 : 0.25)));
       else cuerpo.add(letras(s, 36, y + 8, "-", 2, GRIS).setOrigin(0.5));
       cuerpo.add(letras(s, x, y, texto, 2, hecho || estrellas.includes("★") ? PALETA.marfil : GRIS).setMaxWidth(W - 24 - x));
-      y += 26;
+      y += paso;
       if (extra) { cuerpo.add(letras(s, 52, y - 6, extra.trim(), 1.5, PALETA.niebla).setMaxWidth(W - 76)); y += 16; }
     }
     pestanas.forEach((p, j) => { p.fondo.setTexture(j === k ? "boton_primario" : "boton_secundario"); p.t.setTint(j === k ? PALETA.noche : PALETA.marfil); });

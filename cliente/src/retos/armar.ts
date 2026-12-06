@@ -103,7 +103,7 @@ export function armar(raiz: HTMLElement, ej: Armar, mesa: Mesa): Vista {
       corto ? ["¡Cortocircuito! Un camino sin nada que frene une + y −. Quita lo que lo une.", false] :
       quemada ? ["¡Se quemó! Esa luz quedó con muy poca resistencia en su camino.", false] :
       !partes.length ? [N.intro, false] :
-      sirve && nivel === 1 && toques < 2 ? ["Funciona. Toca el interruptor para apagar y volver a encender.", false] :
+      sirve && nivel === 1 && toques < 2 ? [estado === "encendida" ? "Funciona. Toca el interruptor para apagar y volver a encender." : "Bien armado. Toca el interruptor para encender.", false] :
       logrado && sirve ? [N.logro, false] :
       delPlano ? ["No coincide con el plano. Revisa símbolos, colores y que todo vaya en un solo camino.", false] :
       !hayR && !luces.length ? ["Falta un componente: agrega una resistencia que proteja la luz.", true] :

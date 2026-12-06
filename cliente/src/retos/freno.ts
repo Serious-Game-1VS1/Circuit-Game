@@ -79,7 +79,7 @@ export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
   $<SVGElement>("tubo").onpointerdown = (ev) => { const k = (ev.target as SVGElement).dataset.k; if (k === undefined) return; ev.preventDefault(); mete(+k); };
   $<SVGElement>("tubo").onkeydown = (ev) => { const k = (ev.target as SVGElement).dataset.k; if (ev.key !== "Enter" || k === undefined) return; ev.preventDefault(); mete(+k); };
 
-  $("listas").onclick = () => { j = nueva(); resultado = ""; ver("atasco"); $("meta").textContent = METAS[ej.nivel]!; pintaTres(); };
+  $("listas").onclick = () => { j = nueva(); resultado = ""; ver("atasco"); $("meta").textContent = `${METAS[ej.nivel]!} «Justa» es verde (10 a 20 mA): mantenla al menos el ${VERDE_MIN} % del tiempo.`; pintaTres(); };
   $("juega").onclick = () => {
     const acabada = j.quemada || j.hecho;
     if (acabada && malas().includes(true)) { pt.q = malas().indexOf(true); pt.sel = 0; pintaResis(); return ver("pintar"); }
@@ -126,6 +126,7 @@ export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
   return {
     cuadro(dt, ahora) { if (!$("atasco").hidden) paso(dt, ahora); },
     veredicto(v) {
+      $("juega").hidden = v === "correcto"; // ganado: «Repetir la ronda» sobraba bajo el cartel
       if (v === "correcto") resultado = `¡Aguantaste! En verde el ${pct()} % del tiempo. En serie, las resistencias se suman.`;
       else if (v === "mal") resultado = "Aguantaste, pero una resistencia no mide lo pedido: vuelve a pintarla.";
       else if (v === "poco") resultado = `Solo estuvo en verde el ${pct()} % y hace falta el ${VERDE_MIN} %. Repite la ronda.`;

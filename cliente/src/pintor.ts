@@ -17,7 +17,7 @@ export interface EventosPintor {
   ver: () => void;
   cerrar: () => void;
 }
-export interface DatosPintor { pint: Pintura; visible: boolean; valor: string; l1: string; l2: string; editable: boolean }
+export interface DatosPintor { pint: Pintura; visible: boolean; valor: string; /** «= 2200 Ω» bajo un valor en kΩ. */ largo?: string; l1: string; l2: string; editable: boolean }
 
 /** Alto de la hoja y centros (x local; el origen es el centro del borde superior). */
 export const HOJA = { w: 340, h: 208, bandaX: [-40, 4, 48], platoX: 92, resY: 30, valX: -118, cerrarX: 148 } as const;
@@ -34,6 +34,7 @@ export class Pintor {
   private readonly valT: Phaser.GameObjects.BitmapText;
   private readonly verT: Phaser.GameObjects.BitmapText;
   private readonly rot: Phaser.GameObjects.BitmapText[];
+  private readonly largoT: Phaser.GameObjects.BitmapText;
   private readonly nombres: Phaser.GameObjects.BitmapText[];
   private readonly valores: Phaser.GameObjects.BitmapText[];
   private readonly zonasB: Phaser.GameObjects.Zone[];
@@ -49,6 +50,7 @@ export class Pintor {
     this.g = s.add.graphics();
     this.valT = letras(s, valX, resY - 4, "? Ω", 2.5, PALETA.marfil).setOrigin(0.5);
     this.verT = letras(s, valX, resY + 15, "VER", 1, PALETA.ambarClaro).setOrigin(0.5).setFontSize(10);
+    this.largoT = letras(s, valX, resY + 30, "", 1, PALETA.ambarClaro).setOrigin(0.5).setFontSize(10);
     this.rot = ["CIFRA 1", "CIFRA 2", "× CEROS"].map((t, i) => letras(s, bandaX[i]!, resY + 29, t, 1, PALETA.niebla).setOrigin(0.5).setFontSize(9));
     this.nombres = COLORES_CIFRA.map((_, i) => letras(s, COL_X[i % 5]!, FILA_Y[Math.floor(i / 5)]! - 12, "", 1, OSCURO).setOrigin(0.5).setFontSize(10));
     this.valores = COLORES_CIFRA.map((_, i) => letras(s, COL_X[i % 5]!, FILA_Y[Math.floor(i / 5)]! + 7, "", 2, OSCURO).setOrigin(0.5));
@@ -60,7 +62,7 @@ export class Pintor {
     const cerrar = s.add.zone(cerrarX, resY, 44, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.ev.cerrar());
     const fondo = marco(s, 0, h / 2, "panel_fondo", w, h);
     this.tapa = s.add.zone(0, h / 2, w, h).setInteractive();
-    this.c = s.add.container(0, 0, [fondo, this.tapa, this.g, this.valT, this.verT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2,
+    this.c = s.add.container(0, 0, [fondo, this.tapa, this.g, this.valT, this.verT, this.largoT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2,
       letras(s, cerrarX, resY, "X", 3, PALETA.marfil).setOrigin(0.5), this.zonaV, ...this.zonasB, ...this.zonasC, cerrar]).setDepth(970).setVisible(false);
     this.cerrarZonas();
   }
@@ -101,6 +103,7 @@ export class Pintor {
     g.fillStyle(d.visible ? 0x2b3350 : 0x3a456b).fillRoundedRect(-163, resY - 24, 90, 48, 8).lineStyle(2, d.visible ? PALETA.niebla : PALETA.ambarClaro).strokeRoundedRect(-163, resY - 24, 90, 48, 8);
     this.valT.setText(d.visible ? d.valor : "? Ω").setY(d.visible ? resY : resY - 4);
     this.verT.setVisible(!d.visible);
+    this.largoT.setText(d.visible ? d.largo ?? "" : "");
     // la tabla de colores de la banda elegida: color, nombre y lo que vale ahí
     COLORES_CIFRA.forEach((n, i) => {
       const x = COL_X[i % 5]!, y = FILA_Y[Math.floor(i / 5)]!, sirve = colorSirve(b, n), tinta = CLARO.includes(n) ? OSCURO : PALETA.marfil, sel = d.pint[b] === n;

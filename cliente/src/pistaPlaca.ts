@@ -114,7 +114,7 @@ function diagnostico(m: Montaje3, plantilla: Plantilla): string | null {
   if (corto) return corto; // con piezas sin poner también: antes se pedía la pieza y el corto quedaba
   for (const t of new Set(pide)) {
     const n = [...pide].filter((c) => c === t).length, hay = de(t).length;
-    if (hay < n) return `Paso 1: toca la pestaña ${PESTANA[t]} (arriba). Luego arrastra ${NOMBRE[t]} desde abajo hasta los agujeros de la placa. Cada pieza ocupa dos filas, una pata en cada una.${n > 1 ? ` Necesitas ${n} y llevas ${hay}.` : ""}`;
+    if (hay < n) return `Paso 1: toca la pestaña ${PESTANA[t]} (arriba) y arrastra ${NOMBRE[t]} a la placa: ocupa dos filas.${n > 1 ? ` Necesitas ${n} y llevas ${hay}.` : ""}`;
   }
   if (!m.cables.length) { // todo puesto y sin un solo cable: la primera acción, no un diagnóstico
     const primera = [..."USRDFML"].find((t) => pide.includes(t))!;

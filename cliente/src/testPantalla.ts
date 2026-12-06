@@ -3,8 +3,9 @@
  * para enunciados largos). Los estilos se ponen por CSSOM (la CSP no permite estilos en línea escritos en HTML).
  */
 import { CSS } from "./paleta";
+import { aislar } from "./retos/dibujo";
 import {
-  ABIERTA, CABECERA_CSV, CONSENTIMIENTO, PERCEPCION, PERFIL, PREGUNTAS, cargarRegistro, etapa, filaCSV, guardarRegistro,
+  ABIERTA, CABECERA_CSV, CONSENTIMIENTO, PERCEPCION, PERFIL, PREGUNTAS, cargarRegistro, etapa, filaCSV, guardarRegistro, ultimoAliasTest,
   type Momento, type Registro, type Respuestas,
 } from "./testAprendizaje";
 
@@ -18,6 +19,7 @@ export function abrirTest(aliasInicial: string, partidasDe: (alias: string) => n
   capa.id = "test-aprendizaje";
   const hoja = el("div", "max-width:520px;margin:0 auto;padding:20px 16px 48px");
   capa.append(hoja);
+  aislar(capa);
   document.body.append(capa);
   const cerrar = () => capa.remove();
 
@@ -94,7 +96,7 @@ export function abrirTest(aliasInicial: string, partidasDe: (alias: string) => n
       }), boton("Ahora no", cerrar, false));
   };
 
-  const campo = el("input", "width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:0 10px"); campo.maxLength = 12; campo.value = aliasInicial; campo.setAttribute("aria-label", "Alias");
+  const campo = el("input", "width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:0 10px"); campo.maxLength = 12; campo.value = ultimoAliasTest(disco()) || aliasInicial; campo.setAttribute("aria-label", "Alias");
   const aviso = parrafo(""); aviso.style.color = CSS.coral;
   pintar(titulo("Test de aprendizaje"), parrafo("Escribe el alias con el que vas a jugar (sin tu nombre real)."), campo, aviso,
     boton("Continuar", () => { const a = campo.value.trim(); if (!a) { aviso.textContent = "Escribe un alias."; return; } segunPaso(a); }), boton("Volver", cerrar, false));
