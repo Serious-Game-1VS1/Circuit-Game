@@ -608,6 +608,7 @@ export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?:
   const r = solve(n.parts);
   if (r.short) return { tension: "nada", fraccion: 0, voltios: 0, dial: "demasiado" };
   // una tira sin nada conectado no entra en la matriz: flota a 0 V
-  const volt = Math.abs((r.nodes[a] ?? 0) - (r.nodes[b] ?? 0)), fr = Math.min(1, volt / volts), sin = Math.abs(r.parts[0]!.amps) < 1e-4;
-  return { tension: fr < 0.05 ? "nada" : fr > 0.6 && sin ? "toda" : "parte", fraccion: Math.round(fr * 10) / 10, voltios: Math.round(Math.min(volt, volts) * 100) / 100, ...(dial && { dial }) };
+  const volt = (r.nodes[a] ?? 0) - (r.nodes[b] ?? 0), fr = Math.min(1, Math.abs(volt) / volts), sin = Math.abs(r.parts[0]!.amps) < 1e-4;
+  // con signo, como el multímetro: punta roja en el lado de menos voltaje marca negativo («|| 0» evita «-0»)
+  return { tension: fr < 0.05 ? "nada" : fr > 0.6 && sin ? "toda" : "parte", fraccion: Math.round(fr * 10) / 10, voltios: Math.round(Math.sign(volt) * Math.min(Math.abs(volt), volts) * 100) / 100 || 0, ...(dial && { dial }) };
 }

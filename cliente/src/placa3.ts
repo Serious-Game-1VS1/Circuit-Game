@@ -33,7 +33,9 @@ export const TODOS: Hoyo[] = [
 ];
 
 /** La pila al revés es, eléctricamente, lo mismo que cambiar de barra los cables (el motor toma un voltaje negativo por corto). */
-export const pilaAlReves = (m: Montaje3): Montaje3 => ({ ...m, cables: m.cables.map((c) => c.map((h) => (h[0] === "+" ? `-${h.slice(1)}` : h[0] === "-" ? `+${h.slice(1)}` : h)) as [Hoyo, Hoyo]) });
+/** Con la pila al revés, la barra + es la - y al contrario; los demás agujeros no cambian. */
+export const hoyoAlReves = (h: Hoyo): Hoyo => (h[0] === "+" ? `-${h.slice(1)}` : h[0] === "-" ? `+${h.slice(1)}` : h) as Hoyo;
+export const pilaAlReves = (m: Montaje3): Montaje3 => ({ ...m, cables: m.cables.map((c) => c.map(hoyoAlReves) as [Hoyo, Hoyo]) });
 
 export const ocupados = (m: Montaje3) => new Set([...m.piezas.flatMap(patas), ...m.cables.flat()]);
 

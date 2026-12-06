@@ -43,7 +43,7 @@ export const PREGUNTAS: Record<Momento, Pregunta[]> = {
 export const CONSENTIMIENTO = [
   "Estás invitado/a a probar «CircuitSync», un juego de electrónica básica de un proyecto de tesis de la UDLA. Harás un cuestionario corto, jugarás una partida de unos 12 minutos y contestarás otro cuestionario y unas preguntas de opinión; en total, unos 25 minutos.",
   "No se evalúa tu desempeño personal ni afecta ninguna nota: se evalúa el juego.",
-  "Usaremos solo un alias; no se pedirán ni guardarán tu nombre ni otros datos personales. Los resultados se reportarán de forma agregada, para fines académicos.",
+  "Usaremos solo un alias; no se pedirán tu nombre ni otros datos personales. Si juegas un duelo en línea, tu alias y sus resultados se guardan en un servidor y el docente puede verlos (mira PRIVACIDAD en el menú). Los resultados se reportarán de forma agregada, para fines académicos.",
   "Tu participación es voluntaria: puedes no responder cualquier pregunta o retirarte en cualquier momento sin consecuencia.",
   "Los resultados son un indicio exploratorio con pocas personas y no prueban por sí solos que el juego enseñe.",
 ];

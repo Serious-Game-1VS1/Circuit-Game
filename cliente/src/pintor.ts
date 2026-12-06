@@ -17,10 +17,10 @@ export interface EventosPintor {
   ver: () => void;
   cerrar: () => void;
 }
-export interface DatosPintor { pint: Pintura; visible: boolean; valor: string; /** «= 2200 Ω» bajo un valor en kΩ. */ largo?: string; l1: string; l2: string; editable: boolean }
+export interface DatosPintor { pint: Pintura; visible: boolean; valor: string; /** «= 2200 Ω» bajo un valor en kΩ. */ largo?: string; l1: string; l2: string; l3?: string; editable: boolean }
 
 /** Alto de la hoja y centros (x local; el origen es el centro del borde superior). */
-export const HOJA = { w: 340, h: 208, bandaX: [-40, 4, 48], platoX: 92, resY: 30, valX: -118, cerrarX: 148 } as const;
+export const HOJA = { w: 340, h: 224, bandaX: [-40, 4, 48], platoX: 92, resY: 30, valX: -118, cerrarX: 148 } as const;
 const COL_X = [-128, -64, 0, 64, 128], FILA_Y = [88, 136];
 const CLARO = ["amarillo", "blanco", "naranja", "verde", "gris"];
 const OSCURO = PALETA.noche, CIAN = PALETA.cian;
@@ -44,6 +44,7 @@ export class Pintor {
   private readonly tapa: Phaser.GameObjects.Zone;
   private readonly l1: Phaser.GameObjects.BitmapText;
   private readonly l2: Phaser.GameObjects.BitmapText;
+  private readonly l3: Phaser.GameObjects.BitmapText;
 
   constructor(private readonly s: Phaser.Scene, private readonly ev: EventosPintor) {
     const { w, h, bandaX, resY, valX, cerrarX } = HOJA;
@@ -56,13 +57,14 @@ export class Pintor {
     this.valores = COLORES_CIFRA.map((_, i) => letras(s, COL_X[i % 5]!, FILA_Y[Math.floor(i / 5)]! + 7, "", 2, OSCURO).setOrigin(0.5));
     this.l1 = letras(s, 0, 166, "", 2, PALETA.marfil).setOrigin(0.5, 0).setFontSize(13); // sin ajuste de línea: 13 px para que «Valor no comercial… 470 Ω» quepa en una
     this.l2 = letras(s, 0, 184, "", 2, PALETA.ambarClaro).setOrigin(0.5, 0).setFontSize(13);
+    this.l3 = letras(s, 0, 202, "", 2, PALETA.niebla).setOrigin(0.5, 0).setFontSize(13);
     this.zonaV = s.add.zone(valX, resY, 90, 48).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.datos?.editable !== false && this.ev.ver());
     this.zonasB = bandaX.map((x, i) => s.add.zone(x, resY, 44, 52).setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.banda = i; this.pintar(); }));
     this.zonasC = COLORES_CIFRA.map((n, i) => s.add.zone(COL_X[i % 5]!, FILA_Y[Math.floor(i / 5)]!, 62, 46).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.tocarColor(n)));
     const cerrar = s.add.zone(cerrarX, resY, 44, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.ev.cerrar());
     const fondo = marco(s, 0, h / 2, "panel_fondo", w, h);
     this.tapa = s.add.zone(0, h / 2, w, h).setInteractive();
-    this.c = s.add.container(0, 0, [fondo, this.tapa, this.g, this.valT, this.verT, this.largoT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2,
+    this.c = s.add.container(0, 0, [fondo, this.tapa, this.g, this.valT, this.verT, this.largoT, ...this.rot, ...this.nombres, ...this.valores, this.l1, this.l2, this.l3,
       letras(s, cerrarX, resY, "X", 3, PALETA.marfil).setOrigin(0.5), this.zonaV, ...this.zonasB, ...this.zonasC, cerrar]).setDepth(970).setVisible(false);
     this.cerrarZonas();
   }
@@ -114,5 +116,6 @@ export class Pintor {
     });
     this.l1.setText(d.l1);
     this.l2.setText(d.l2);
+    this.l3.setText(d.l3 ?? "");
   }
 }

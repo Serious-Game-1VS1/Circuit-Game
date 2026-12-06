@@ -49,7 +49,8 @@ describe("pintura: el texto de 2 líneas que ve el alumno", () => {
   });
   it("al cerrar el lazo sale el valor y la cuenta con la corriente: 470 Ω a 9 V = 15 mA, bien", () => {
     const t = textoPintada(9, placa(470), pinturaDe(470), false);
-    expect(t).toEqual({ visible: true, l1: "Pila 9 V - LED 2 V: 7 V en la resistencia", l2: "7 V / 470 Ω da 0,015 A, 15 mA: bien" });
+    expect(t).toEqual({ visible: true, l1: "Pila 9 V - LED 2 V: 7 V en la resistencia", l2: "7 V / 470 Ω da 0,015 A, 15 mA: bien", l3: "Potencia 0,10 W: la R aguanta 1/4 W" });
+    expect(textoPintada(9, placa(100), pinturaDe(100), false).l3).toBe("Potencia 0,49 W: más de 1/4 W, se calienta"); // 100 Ω a 9 V con LED: 7 V × 70 mA
   });
   it("valor bajo: la cuenta cuenta lo que pasó (100 Ω a 9 V = 70 mA, se quema); valor alto: tenue", () => {
     expect(textoPintada(9, placa(100), pinturaDe(100), false).l2).toBe("7 V / 100 Ω da 0,070 A, 70 mA: se quema");
@@ -64,7 +65,7 @@ describe("pintura: el texto de 2 líneas que ve el alumno", () => {
   it("lo que se dibuja se lee bien con aPixel (sin «es» de más ni signos que la fuente no trae)", () => {
     for (const ohms of [470, 500, 100]) {
       const t = textoPintada(9, placa(ohms), pinturaDe(ohms), false);
-      for (const l of [t.l1, t.l2]) { expect(aPixel(l)).toBe(l); expect(l.length).toBeLessThanOrEqual(43); expect(l).not.toMatch(/[=−→±]/); }
+      for (const l of [t.l1, t.l2, t.l3 ?? ""]) { expect(aPixel(l)).toBe(l); expect(l.length).toBeLessThanOrEqual(43); expect(l).not.toMatch(/[=−→±]/); }
     }
   });
   it("con más piezas que la R y el LED no se inventa la fórmula: dice cuánto pasa por la resistencia", () => {

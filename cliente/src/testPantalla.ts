@@ -85,7 +85,7 @@ export function abrirTest(aliasInicial: string, partidasDe: (alias: string) => n
     const acepto = el("input"); acepto.type = "checkbox";
     const linea = el("label", "display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700"); linea.append(acepto, el("span", "", "Acepto participar"));
     const aviso = parrafo(""); aviso.style.color = CSS.coral;
-    pintar(titulo("Test de aprendizaje"), ...CONSENTIMIENTO.map(parrafo), parrafo("Tus respuestas se guardan solo en este navegador."), linea, ...perfil.map((x) => x.nodo), aviso,
+    pintar(titulo("Test de aprendizaje"), ...CONSENTIMIENTO.map(parrafo), parrafo("Las respuestas de este test se guardan solo en este navegador; no se envían al servidor."), linea, ...perfil.map((x) => x.nodo), aviso,
       boton("Empezar", () => {
         if (!acepto.checked) { aviso.textContent = "Marca «Acepto participar» para continuar."; return; }
         const datos = perfil.map((x, i) => { const v = x.valor(); return v === null ? "" : PERFIL[i]!.opciones[v]!; });

@@ -20,8 +20,9 @@ import {
 } from "./placa3";
 import { INTERRUPTOR } from "./sprites";
 import { corrientes3, dañoLive } from "../../spike/src/engine/placa3";
+import { DIODE_VF, LED_VF, LED_VF_COLOR, type ColorLed } from "../../spike/src/engine/circuit";
 import { porqueQuemado, textoCorriente } from "./porque";
-import { textoVolts } from "./vista";
+import { rotuloPila, textoVolts } from "./vista";
 
 const OSCURO = PALETA.noche, CIAN = PALETA.cian, GRIS = PALETA.niebla;
 /** Pestañas (y local −30) y fila de piezas (y local 277), en coordenadas del tablero. Zonas táctiles ≥ 55 de lienzo (44 px en pantalla). */
@@ -41,6 +42,8 @@ export interface Eventos3 {
   /** Un LED se quemó en vivo (lazo cerrado con sobrecorriente): texto del porqué, de 2 líneas. */
   /** `repetida`: se volvió a quemar al repintar una resistencia con el LED ya quemado. */
   quemo?: (texto: string, repetida: boolean) => void;
+  /** Apareció un corto en la placa (una vez por corto). */
+  corto?: () => void;
 }
 
 /** Dibujo vertical de una pieza: patas en (0, −PASO/2) y (0, +PASO/2); ánodo arriba salvo girada. */
@@ -81,6 +84,12 @@ const DATO: Record<string, string> = {
   U: "Fusible: se corta si pasa demasiada corriente.",
   S: "Interruptor: abre o cierra el camino.",
 };
+/** Lo que se dice al tocar una pieza puesta: su dato y, en LED y diodo, cuánto voltaje se queda (la resistencia no dice su valor). */
+const datoPieza = (id: string) => {
+  const t = tipoDe(id), d = DATO[t];
+  if (t === "L") return `LED ${valorDe(id)}: se queda con ${textoVolts(LED_VF_COLOR[valorDe(id) as ColorLed] ?? LED_VF)}. ${d!.replace(/^LED: /, "")}`;
+  return t === "D" ? `Diodo: se queda con ${textoVolts(DIODE_VF)}. ${d!.replace(/^Diodo: /, "")}` : d ?? "Quitar la devuelve a la gaveta.";
+};
 const NOMBRE_CORTO: Record<string, string> = { L: "LED", D: "Diodo", S: "Interr.", F: "Foco", M: "Motor", U: "Fusible", C: "Capac." };
 
 export class Tablero3 {
@@ -105,6 +114,10 @@ export class Tablero3 {
   aCiegas = false;
   /** El repintado en curso partió de un LED ya quemado: si vuelve a quemarse es la misma quemada. */
   private repetida = false;
+  /** Hay un corto a la vista: el aviso a `ev.corto` sale solo al aparecer. */
+  private cortoVisto = false;
+  /** Las «+» y «-» de los rieles (se cambian con la pila al revés). */
+  private readonly signos: Phaser.GameObjects.BitmapText[];
   /** Pieza de la gaveta tocada (sin arrastrar), esperando un toque en la placa. */
   private elegida: string | null = null;
   /** Pieza puesta seleccionada (menú Girar / Quitar). */
@@ -147,7 +160,7 @@ export class Tablero3 {
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos3) {
     this.c = s.add.container(x, y);
     this.fondo = s.add.graphics();
-    const signos = this.dibujarPlaca();
+    const signos = this.signos = this.dibujarPlaca();
     this.marcas = s.add.graphics();
     this.cablesG = s.add.graphics();
     this.unidasG = s.add.graphics();
@@ -262,7 +275,7 @@ export class Tablero3 {
     COLOR_ZONA.forEach((c, k) => g.fillStyle(c).fillRect(bx + (k * W) / 4, by, W / 4, 6));
     g.lineStyle(1, OSCURO).strokeRect(bx, by, W, 6).fillStyle(OSCURO).fillRect(bx + Math.min(ma, 40) / 40 * W - 1.5, by - 3, 3, 12);
     const color = rota || ma > 20 ? PALETA.coral : ma >= 10 ? PALETA.salvia : OSCURO;
-    this.piezasC.add([g, letras(s, izq ? x - 16 : x + 16, y - 6, amps >= 1 ? "" : textoCorriente(amps), 1.5, color).setOrigin(izq ? 1 : 0, 0.5).setDropShadow(2, 2, PALETA.marfil, 1)]);
+    this.piezasC.add([g, letras(s, izq ? x - 16 : x + 16, y - 6, rota ? "0 mA" : amps >= 1 ? "" : textoCorriente(amps), 1.5, color).setOrigin(izq ? 1 : 0, 0.5).setDropShadow(2, 2, PALETA.marfil, 1)]);
   }
   /** Pestaña de la gaveta por su título («CABLES», «OTROS»…), en coordenadas del panel: ahí apunta la flecha de la pista. */
   rectaPestana(titulo: string): [number, number, number, number] | null {
@@ -289,7 +302,8 @@ export class Tablero3 {
 
   private repintar() {
     const s = this.s, m = this.m, con = this.electrico(m), cables = this.amp ? [...m.cables, this.amp] : m.cables;
-    this.voltsT.setText(`${textoVolts(this.volts)}${this.invertida ? " al revés" : ""}`);
+    this.voltsT.setText(`${rotuloPila(this.volts)}${this.invertida ? " al revés" : ""}`);
+    this.signos.forEach((t, i) => t.setText((i === 0) !== this.invertida ? "+" : "-")); // rótulo coherente con la pila
     this.piezasC.removeAll(true);
     const flujo = corrientes3({ ...con, piezas: m.piezas.filter((q) => !this.dañadas.has(q.id) && !(this.abierto && tipoDe(q.id) === "S")) }, this.volts), quemado = this.estado === "quemado", pasa = (id: string) => !quemado && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado: sin energía, sin «ON»
     // Tiras unidas: rojo = al +, azul = al −, verde = unidas entre sí (así se ve la conexión aunque no haya energía todavía)
@@ -317,6 +331,7 @@ export class Tablero3 {
       if (tipoDe(p.id) === "L") { if (rota || (vivo && !this.aCiegas)) this.barra(x, d.y, rota ? this.dañadas.get(p.id)! : Math.abs(i), rota, p.c >= 8); } // el LED muestra sus mA; foco y motor, «ON»
       else if (vivo && "FM".includes(tipoDe(p.id))) this.piezasC.add(letras(s, x + 16, d.y - 6, "ON", 1.5, PALETA.salvia).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1));
     }
+    if (!!flujo.corto !== this.cortoVisto) { this.cortoVisto = !!flujo.corto; if (flujo.corto) this.ev.corto?.(); }
     if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, "¡CORTO! Toca un cable: Quitar", 2, OSCURO).setOrigin(0.5)]);
     this.cablesG.clear();
     for (const [i, k] of cables.entries()) {
@@ -374,7 +389,7 @@ export class Tablero3 {
   private actualizarPintor() {
     if (!this.pintor.abierto) return;
     const t = textoPintada(this.volts, this.m, this.pint, this.ver, this.aCiegas);
-    this.pintor.actualizar({ pint: this.pint, visible: t.visible, valor: textoOhmios(ohmiosDePintura(this.pint)), largo: ohmiosDePintura(this.pint) >= 1000 ? `son ${ohmiosDePintura(this.pint)} Ω` : "", l1: t.l1, l2: t.l2, editable: !this.ev.bloqueado() });
+    this.pintor.actualizar({ pint: this.pint, visible: t.visible, valor: textoOhmios(ohmiosDePintura(this.pint)), largo: ohmiosDePintura(this.pint) >= 1000 ? `son ${ohmiosDePintura(this.pint)} Ω` : "", l1: t.l1, l2: t.l2, l3: t.l3, editable: !this.ev.bloqueado() });
   }
   /** Pinta una banda: si la resistencia ya está en la placa cambia su valor al instante (el lazo se recalcula en vivo); repintar vuelve a ocultar el valor y repone el LED quemado. */
   private pintaBanda(pos: number, color: string) {
@@ -430,7 +445,7 @@ export class Tablero3 {
     if (medir) {
       const pz = piezaEn3(this.m, x, y);
       if (!pz) { this.soltarSeleccion(); return this.sondear(x, y, medir); }
-      const mantiene = this.s.time.delayedCall(450, () => { this.arr = undefined; this.punta = null; this.medida = null; this.sel = pz.id; this.ev.aviso(DATO[tipoDe(pz.id)] ?? "Quitar la devuelve a la gaveta."); if (esPintada(pz.id)) this.abrirPintor(); this.repintar(); });
+      const mantiene = this.s.time.delayedCall(450, () => { this.arr = undefined; this.punta = null; this.medida = null; this.sel = pz.id; this.ev.aviso(datoPieza(pz.id)); if (esPintada(pz.id)) this.abrirPintor(); this.repintar(); });
       this.arr = { x0: x, y0: y, id: p.id, activo: false, mantiene };
       return;
     }
@@ -487,7 +502,7 @@ export class Tablero3 {
       return this.repintar();
     }
     if (d.pieza) {
-      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel && esPintada(this.sel)) this.abrirPintor(); if (this.sel) this.ev.aviso(DATO[tipoDe(d.pieza)] ?? "Quitar la devuelve a la gaveta."); return this.repintar(); }
+      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel && esPintada(this.sel)) this.abrirPintor(); if (this.sel) this.ev.aviso(datoPieza(d.pieza)); return this.repintar(); }
       const r = ranuraPieza(this.m, d.pieza, x, y);
       if (r) return this.ev.cambio(poner3(this.m, d.pieza, r));
       if (!tiraEn(x, y)) return this.ev.cambio(quitar3(this.m, d.pieza)); // soltada fuera de la placa: vuelve a la gaveta

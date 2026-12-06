@@ -32,7 +32,7 @@ const volts = (v: number) => String(v).replace(".", ",");
  * El valor sale solo cuando el lazo se cierra (pasa corriente por la resistencia, aunque el LED ya se haya quemado: se cuenta lo que pasó).
  * La cuenta (V − Vf) / R solo se muestra si de verdad explica la corriente (una R con el LED); si no, se dice cuánto pasa por ella.
  */
-export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean, aCiegas = false): { visible: boolean; l1: string; l2: string } {
+export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean, aCiegas = false): { visible: boolean; l1: string; l2: string; /** Potencia de la resistencia frente a su límite de 1/4 W. */ l3?: string } {
   const p = m.piezas.find((x) => esPintada(x.id)), ohms = p ? ohmiosDePintada(p.id) : ohmiosDePintura(pint);
   const flujo = p ? corrientes3(m, v) : null;
   if (flujo?.corto) return { visible: ver, l1: "Hay un corto: toca un cable y quítalo.", l2: "" };
@@ -44,8 +44,9 @@ export function textoPintada(v: number, m: Montaje3, pint: Pintura, ver: boolean
   // el LED en serie con ella: misma corriente y la cuenta cuadra con el Vf de su color
   const vf = m.piezas.filter((x) => tipoDe(x.id) === "L").map((x) => ({ a: Math.abs(flujo!.piezas[x.id] ?? 0), vf: LED_VF_COLOR[x.id.split(":")[1] as ColorLed] }))
     .find((l) => Math.abs(l.a - amps) <= 0.02 * amps && Math.abs(amps - (v - l.vf) / (ohms + R_INTERNA)) <= 0.02 * amps)?.vf;
-  if (!vf) return { visible: true, l1, l2: `Por ella pasan ${textoCorriente(amps)}.` };
+  const w = amps * amps * ohms, l3 = `Potencia ${w.toFixed(2).replace(".", ",")} W${w > 0.25 ? ": más de 1/4 W, se calienta" : ": la R aguanta 1/4 W"}`; // P = I² × R
+  if (!vf) return { visible: true, l1, l2: `Por ella pasan ${textoCorriente(amps)}.`, l3 };
   const resto = Math.round((v - vf) * 10) / 10;
   return { visible: true, l1: raro ?? `Pila ${volts(v)} V - LED ${volts(vf)} V: ${volts(resto)} V en la resistencia`,
-    l2: `${volts(resto)} V / ${ohms} Ω da ${amps.toFixed(3).replace(".", ",")} A, ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}` };
+    l2: `${volts(resto)} V / ${ohms} Ω da ${amps.toFixed(3).replace(".", ",")} A, ${textoCorriente(amps)}: ${ESTADO[ledLabel(amps)]}`, l3 };
 }

@@ -37,7 +37,9 @@ describe("textos de la partida en protoboard", () => {
   });
   it("la lectura del multímetro se lee como en el aparato", () => {
     expect(textoLectura({ modo: "continuidad", pasa: false })).toContain("no pita");
-    expect(textoLectura({ modo: "tension", voltios: 5.02, dial: "correcto" })).toBe("VOLTÍMETRO: 5,02 V. En su punto.");
+    expect(textoLectura({ modo: "tension", voltios: 5.02, dial: "correcto" })).toBe("VOLTÍMETRO: 5,02 V."); // la zona del dial es de la corriente, no del voltaje
+    expect(textoLectura({ modo: "tension", voltios: -6.99 })).toMatch(/^VOLTÍMETRO: -6,99 V\. Sale negativo/);
+    expect(textoLectura({ modo: "ohmios", ohmios: null })).toMatch(/OL quiere decir que no hay camino/);
     expect(textoLectura({ modo: "corriente", amperios: 0.0149, dial: "correcto" })).toBe("AMPERÍMETRO: 14,9 mA. En su punto.");
     expect(textoLectura({ modo: "ohmios", ohmios: 470 })).toBe("ÓHMETRO: 470 Ω.");
     expect(textoLectura({ modo: "ohmios", ohmios: null })).toContain("OL");

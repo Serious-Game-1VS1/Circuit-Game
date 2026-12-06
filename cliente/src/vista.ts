@@ -128,6 +128,8 @@ export function textoOpcion(pieza: string, circuito: Circuito): string {
 }
 
 export const textoVolts = (v: number) => `${String(v).replace(".", ",")} V`;
+/** Más de 9 V no es una pila de bolsillo: es una fuente de laboratorio. */
+export const rotuloPila = (v: number) => (v > 9 ? `Fuente ${textoVolts(v)}` : textoVolts(v));
 
 /**
  * Pods de fusible: rótulo bajo el circuito con el dato que hace falta para elegir (la tensión del multímetro no dice cuánto aguanta cada fusible).

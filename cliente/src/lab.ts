@@ -6,7 +6,8 @@
 import { codificar, corrientes3, difEsquema, evaluarPlaca3, nodoDe, patas, rama, tipoDe, voltsDe, type LecturaPlaca, type ModoPlaca, type Montaje3, type Plantilla } from "../../spike/src/engine/placa3";
 import type { Verdict } from "../../spike/src/protocol";
 import { bienConectado, grafo, pistaPlaca } from "./pistaPlaca";
-import { idPintada, PINTABLE } from "../../spike/src/engine/pintada";
+import { e12Cercano, esE12, esPintada, idPintada, ohmiosDePintada, PINTABLE } from "../../spike/src/engine/pintada";
+import { textoOhmios } from "./colores";
 import { VACIO } from "./placa3";
 
 export type Modo = ModoPlaca;
@@ -15,7 +16,7 @@ export const modoDeTarea = (t: string): Modo | null => (t.includes("AMP") ? "cor
 /** Lo que acaba de pasar en la placa; una tarea se cumple con un hecho (y queda cumplida). */
 export type Hecho =
   | { t: "montaje"; antes: Montaje3; m: Montaje3 }
-  | { t: "medida"; m: Montaje3; modo: Modo; punto: string; lectura: LecturaPlaca }
+  | { t: "medida"; m: Montaje3; modo: Modo; punto: string; lectura: LecturaPlaca; /** Ramas distintas ya medidas con el amperímetro (lección en paralelo). */ ramas?: number }
   | { t: "comprobar"; m: Montaje3; veredicto: Verdict }
   | { t: "interruptor"; m: Montaje3; abierto: boolean }
   | { t: "voltear"; m: Montaje3; invertida: boolean }
@@ -44,6 +45,16 @@ export const cumple = (l: Leccion, m: Montaje3) => evaluarPlaca3(l, codificar(m)
 /** Corriente (mA) que pasa por la pieza `id`; 0 si no está. */
 export const miliamperios = (l: Leccion, m: Montaje3, id: string) => Math.abs(corrientes3(m, voltsDe(l, m)).piezas[id] ?? 0) * 1000;
 
+/** LED cuya rama atraviesa el amperímetro puesto entre las dos puntas (null si no mide una rama). */
+export function ramaMedida(l: Leccion, m: Montaje3, punto: string, amperios: number): string | null {
+  const puesto: Montaje3 = { ...m, cables: [...m.cables, punto.split("~") as Montaje3["cables"][number]] };
+  return m.piezas.find((p) => tipoDe(p.id) === "L" && Math.abs(miliamperios(l, puesto, p.id) - amperios * 1000) < 0.2)?.id ?? null;
+}
+/** Lo que se dice al medir la 2.ª rama: las corrientes se suman. */
+export function textoSuma(mA: number[]): string {
+  const n = (x: number) => (Math.round(x * 10) / 10).toString().replace(".", ",");
+  return `${mA.map(n).join(" + ")} da ${n(mA.reduce((a, b) => a + b, 0))} mA. En paralelo las corrientes se suman.`; // sin «=»: la fuente pixel no lo trae
+}
 const par = (a: string, b: string) => [a, b].sort().join();
 /** ¿Las dos puntas están a los dos lados de la pieza `id` (contando lo que unen los cables)? */
 export function midePieza(m: Montaje3, punto: string, id: string): boolean {
@@ -63,7 +74,8 @@ export const mismaFila = (punto: string) => { const [a, b] = punto.split("~") as
 /** Misma fila, uno a cada lado del canal central. */
 export const cruzaCanal = (punto: string) => { const [a, b] = punto.split("~") as [string, string]; return !!tira(a) && !!tira(b) && tira(a)![1] === tira(b)![1] && nodoDe(a) !== nodoDe(b); };
 
-const voltios = (h: Hecho) => (h.t === "medida" && h.lectura && "voltios" in h.lectura ? h.lectura.voltios : null);
+/** El voltímetro marca con signo; los pasos piden «cuánto», no de qué lado puso las puntas. */
+const voltios = (h: Hecho) => (h.t === "medida" && h.lectura && "voltios" in h.lectura ? Math.abs(h.lectura.voltios) : null);
 const mideV = (id: string | null, min: number, max: number) => (h: Hecho) => {
   const v = voltios(h);
   return h.t === "medida" && v !== null && v >= min && v <= max && (id ? midePieza(h.m, h.punto, id) : midePila(h.m, h.punto));
@@ -100,7 +112,7 @@ export const LECCIONES: Leccion[] = [
       { texto: "El LED no enciende. La pila empuja: es el VOLTAJE (V). Mídelo entre sus patas.", pista: "Pestaña Medir, VOLTAJE: un toque en la fila de cada pata.", listo: (h, l) => mideV(ROJO, 8, 9.1)(h) || (h.t === "medida" && cumple(l, h.m) && mideV(ROJO, 1.7, 2.3)(h)) }, // vale si ya lo giró
       { ...comprobar("Hay 9 V en el LED, pero no hay corriente. Prueba a cambiar algo en él y COMPROBAR.", "Mantén el dedo sobre el LED para ver qué puedes cambiar."), yaListo: "El LED ya enciende. Pulsa COMPROBAR.", mas: ["Un LED deja pasar corriente en un solo sentido. Su pata larga (+) va hacia el + .", "Mantén el dedo sobre el LED, pulsa Girar y luego COMPROBAR."] },
     ],
-    aprendiste: "Un LED al revés no deja pasar corriente: se queda con los 9 V y no enciende. Ojo: su ficha solo garantiza 5 V al revés. La pata larga va al + .",
+    aprendiste: "Un LED al revés no deja pasar corriente: se queda con los 9 V y no enciende. Aquí no se quema, pero uno real aguanta solo unos 5 V al revés. La pata larga va al + .",
     real: "Pata larga hacia el + . Si las cortaste, el lado plano del borde es el - .",
   },
   {
@@ -110,8 +122,8 @@ export const LECCIONES: Leccion[] = [
       { texto: "Toca la resistencia puesta, píntala de 2200 Ω y compara la luz. Sale un LED nuevo.", pista: "Toca la resistencia en la placa: se abre la tabla para pintarla.", mas: ["2200 es un 2, otro 2 y dos ceros.", "2200 Ω es rojo-rojo-rojo."], listo: (h, l) => h.t === "montaje" && h.m.piezas.some((p) => p.id === idPintada(2200)) && miliamperios(l, h.m, ROJO) > 0.5 },
       { ...comprobar("Calcula y pinta la resistencia para 10 a 20 mA. Pulsa COMPROBAR.", "15 mA son 0,015 A. R es 7 V ÷ corriente."), calcula: true, solucion: "Sale cerca de 470 Ω: amarillo-violeta-marrón." },
     ],
-    aprendiste: "Banda 1 y 2: cifras. Banda 3: ceros. R = (V pila - V del LED) / corriente.",
-    real: "Busca amarillo-violeta-marrón (470 Ω). Nunca un LED directo a la pila.",
+    aprendiste: "La resistencia frena la corriente y se mide en ohmios (Ω). Banda 1 y 2: cifras. Banda 3: ceros. R = (V pila - V del LED) / corriente.",
+    real: "Busca amarillo-violeta-marrón (470 Ω) de 1/4 W: con 100 Ω se calentaría. Nunca un LED directo a la pila.",
   },
   {
     id: "voltaje", titulo: "Medir voltaje", dibujo: "multimetro", volts: 9, opciones: [R(470), ROJO], inicial: rama([R(470), ROJO], 0), plantilla: "led", etiquetas: true,
@@ -155,7 +167,7 @@ export const LECCIONES: Leccion[] = [
       { texto: "Súbela a 12 V y mide el VOLTAJE en la resistencia.", pista: "PILA + hasta 12 V. Luego Medir: un toque a cada lado de la resistencia.", listo: (h) => h.t === "medida" && h.m.v === 12 && [R(470), R(680)].some((r) => mideV(r, 9.5, 10.5)(h)) }, // vale también si ya la cambió
       { texto: "Deja una sola R que no fuerce al LED y pulsa COMPROBAR.", pista: "Para quitar una R: tócala y QUITAR. (12 V - 2 V) / 0,015 A: prueba 680 Ω.", comprobar: true, listo: (h) => h.t === "comprobar" && h.veredicto === "correcto" && h.m.v === 12 },
     ],
-    aprendiste: "Más voltaje empuja más corriente. Si cambias la pila, revisa la resistencia.",
+    aprendiste: "Más voltaje empuja más corriente. Si cambias la pila, revisa la resistencia. Los 12 V son de una fuente de laboratorio, no de una pila.",
     real: "4 pilas AA dan 6 V: usa 330 Ω. Nunca subas la pila sin revisar la resistencia.",
   },
   {
@@ -169,8 +181,8 @@ export const LECCIONES: Leccion[] = [
       } },
       comprobar("No pita: arregla ese cable, vuelve a poner el rojo y COMPROBAR.", "El de regreso sale de la fila de la pata del LED. El rojo, de la barra + a la fila de arriba de la R."),
     ],
-    aprendiste: "Una falla se busca de + a -, apagado. La continuidad pita en un cable, no en una resistencia ni en un LED.",
-    real: "Quita la pila antes de medir continuidad. Si un cable no pita, está cortado.",
+    aprendiste: "Una falla se busca de + a -, apagado. Aquí un cable estaba en otra fila. La continuidad pita en un cable, no en una resistencia ni en un LED.",
+    real: "Quita la pila antes de medir continuidad. Si un cable no pita, está cortado o en la fila equivocada.",
   },
   {
     id: "interruptor", titulo: "El interruptor", dibujo: "interruptor", volts: 9, opciones: [SW, R(470), ROJO], inicial: VACIO, plantilla: "interruptor",
@@ -195,9 +207,10 @@ export const LECCIONES: Leccion[] = [
     id: "paralelo", titulo: "En paralelo", dibujo: "paralelo", volts: 9, opciones: [R(470), R(470, 2), ROJO, VERDE], inicial: rama([R(470), ROJO], 0), plantilla: "paralelo2",
     tareas: [
       comprobar("Del otro lado, arma el LED verde con SU resistencia de + a - . COMPROBAR.", "Haz un segundo camino completo a la derecha del canal."),
+      { texto: "Medir, AMP: mide la corriente de cada rama, una por una.", pista: "Como en la lección 5: quita el cable + de una rama, mide en el hueco y vuélvelo a poner. Luego la otra.", listo: (h) => h.t === "medida" && h.modo === "corriente" && (h.ramas ?? 0) >= 2 },
       { texto: "Quita un LED (tócalo, Quitar) y mira el otro.", pista: "Primero deja los dos encendidos y luego quita uno.", listo: (h, l) => quitoUnLed(h, l) && h.m.piezas.some((p) => tipoDe(p.id) === "L" && miliamperios(l, h.m, p.id) >= 10) },
     ],
-    aprendiste: "En paralelo cada rama (R + LED) tiene su camino, recibe los 9 V y no depende de la otra.",
+    aprendiste: "En paralelo cada rama (R + LED) tiene su camino, recibe los 9 V y no depende de la otra. La pila entrega la suma de las corrientes.",
     real: "Cada LED con su propia resistencia. El verde pide un poco más de voltaje que el rojo.",
   },
   {
@@ -214,9 +227,10 @@ export const LECCIONES: Leccion[] = [
     tareas: [
       comprobar("Reto: resistencia, diodo y LED que aguanten la pila al revés. COMPROBAR.", "Los tres en fila. R de 470 Ω (amarillo-violeta-marrón)."),
       { texto: "Pulsa VOLTEAR PILA y mira los puntos.", pista: "El botón está debajo de la protoboard.", listo: (h, l) => h.t === "voltear" && h.invertida && cumple(l, h.m) },
+      { texto: "Con la pila al revés, mide el VOLTAJE de la pila: punta roja en la barra + .", pista: "Medir, VOLTAJE: una punta en la barra + y otra en la barra - . ¿Qué signo sale?", listo: (h) => h.t === "medida" && h.modo === "tension" && "voltios" in h.lectura && h.lectura.voltios < -8 && midePila(h.m, h.punto) },
       { texto: "Pon la pila al derecho y mide el VOLTAJE a los dos lados del diodo.", pista: "VOLTEAR PILA otra vez. Medir, VOLTAJE: toca las dos filas del diodo.", listo: mideV(DIODO, 0.4, 1) },
     ],
-    aprendiste: "Un diodo deja pasar en un solo sentido y se queda unos 0,7 V. Protege si la pila se pone al revés.",
+    aprendiste: "Un diodo deja pasar en un solo sentido y se queda unos 0,7 V. Con la pila al revés el voltímetro marca negativo y el diodo protege.",
     real: "Diodo 1N4007: su franja (gris en el real, naranja aquí) marca el cátodo, hacia el - .",
   },
 ];
@@ -252,7 +266,8 @@ export function pista(l: Leccion, hechas: ReadonlySet<number>, m: Montaje3, vece
 /** Lo que se dice al pulsar COMPROBAR, con las cifras reales del circuito. */
 export function textoVeredicto(l: Leccion, m: Montaje3, v: Verdict, falta = false): string {
   const leds = m.piezas.filter((p) => tipoDe(p.id) === "L").map((p) => `${(Math.round(miliamperios(l, m, p.id) * 10) / 10).toString().replace(".", ",")} mA`).join(" y ");
-  if (v === "correcto") return falta ? "El circuito funciona, pero falta el paso de arriba." : `¡Correcto! LED con ${leds}.`;
+  const rara = m.piezas.map((p) => (esPintada(p.id) ? ohmiosDePintada(p.id) : 0)).find((o) => o && !esE12(o)); // pintó un valor que no se vende
+  if (v === "correcto") return falta ? "El circuito funciona, pero falta el paso de arriba." : `¡Correcto! LED con ${leds}.${rara ? ` Ojo: ${textoOhmios(rara)} no es un valor comercial; usa ${textoOhmios(e12Cercano(rara))}.` : ""}`;
   if (v === "corto") return "Corto: hay un camino de + a - sin nada que frene.";
   if (v === "se quema") return "Se quema: le llega demasiada corriente.";
   if (v === "demasiado") return `Demasiada corriente (${leds}). Sube la resistencia.`;
@@ -264,9 +279,9 @@ export function textoVeredicto(l: Leccion, m: Montaje3, v: Verdict, falta = fals
 
 // ---------------------------------------------------------------- evidencia de aprendizaje
 
-export interface Registro { comprobaciones: number; quemados: number; medidas: number; pistas: number; hecha: boolean }
+export interface Registro { comprobaciones: number; quemados: number; /** Cortos y fusibles fundidos: informes viejos no los traen. */ cortos?: number; fusibles?: number; medidas: number; pistas: number; hecha: boolean }
 export type Informe = Partial<Record<string, Registro>>;
-export const vacio = (): Registro => ({ comprobaciones: 0, quemados: 0, medidas: 0, pistas: 0, hecha: false });
+export const vacio = (): Registro => ({ comprobaciones: 0, quemados: 0, cortos: 0, fusibles: 0, medidas: 0, pistas: 0, hecha: false });
 type Disco = Pick<Storage, "getItem" | "setItem"> | null;
 const clave = (alias: string) => `circuitsync.ruta.${alias.trim().toLowerCase()}`;
 export function cargarInforme(alias: string, d: Disco): Informe {
@@ -285,7 +300,7 @@ export function anotar(inf: Informe, id: string, cambio: (r: Registro) => void):
 export function totales(inf: Informe) {
   const rs = LECCIONES.map((l) => inf[l.id]).filter((r): r is Registro => !!r), hechas = rs.filter((r) => r.hecha);
   const suma = (f: (r: Registro) => number) => rs.reduce((a, r) => a + f(r), 0);
-  return { hechas: hechas.length, comprobaciones: suma((r) => r.comprobaciones), quemados: suma((r) => r.quemados), medidas: suma((r) => r.medidas), pistas: suma((r) => r.pistas) };
+  return { hechas: hechas.length, comprobaciones: suma((r) => r.comprobaciones), quemados: suma((r) => r.quemados), cortos: suma((r) => r.cortos ?? 0), fusibles: suma((r) => r.fusibles ?? 0), medidas: suma((r) => r.medidas), pistas: suma((r) => r.pistas) };
 }
 /** Informe en texto, para pegarlo donde haga falta. */
 export function textoInforme(alias: string, inf: Informe): string {
@@ -293,9 +308,9 @@ export function textoInforme(alias: string, inf: Informe): string {
   return [
     `CircuitSync - Ruta Protoboard - ${alias}`,
     `Lecciones terminadas: ${t.hechas}/${LECCIONES.length}`,
-    `Comprobaciones: ${t.comprobaciones} · medidas: ${t.medidas} · LED quemados: ${t.quemados} · pistas: ${t.pistas}`,
+    `Comprobaciones: ${t.comprobaciones} · medidas: ${t.medidas} · LED quemados: ${t.quemados} · cortos: ${t.cortos} · fusibles fundidos: ${t.fusibles} · pistas: ${t.pistas}`,
     "",
-    "Lección | comprobaciones | medidas | quemados | pistas",
-    ...LECCIONES.map((l) => { const r = inf[l.id]; return r?.hecha ? `${l.titulo} | ${r.comprobaciones} | ${r.medidas} | ${r.quemados} | ${r.pistas}` : `${l.titulo} | sin terminar`; }),
+    "Lección | comprobaciones | medidas | quemados | cortos | fusibles | pistas",
+    ...LECCIONES.map((l) => { const r = inf[l.id]; return r?.hecha ? `${l.titulo} | ${r.comprobaciones} | ${r.medidas} | ${r.quemados} | ${r.cortos ?? 0} | ${r.fusibles ?? 0} | ${r.pistas}` : `${l.titulo} | sin terminar`; }),
   ].join("\n");
 }

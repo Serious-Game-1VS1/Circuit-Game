@@ -7,17 +7,18 @@ import * as Phaser from "phaser";
 import { cargarArte, letras, marco, toque } from "./arte";
 import { sonar } from "./audio";
 import { bandas } from "./colores";
-import { modoDeTarea, actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, LECCIONES, midePieza, pista, textoInforme, textoVeredicto, totales, type Dibujo, type Hecho, type Informe, type Modo, type Registro } from "./lab";
+import { modoDeTarea, actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, LECCIONES, midePieza, pista, ramaMedida, textoInforme, textoSuma, textoVeredicto, totales, type Dibujo, type Hecho, type Informe, type Modo, type Registro } from "./lab";
 import { ayudaModo, MODOS, textoLectura } from "./mesaTextos";
 import { PALETA } from "./paleta";
 import { ultimoAlias } from "./perfil";
 import { esquemaCerrado, ledReal, pilaReal, resistenciaReal, simbolo } from "./piezasReales";
 import { dibujarPlano } from "./plano";
-import { VACIO, X0, tipoDe, type Montaje3 } from "./placa3";
+import { VACIO, X0, hoyoAlReves, pilaAlReves, tipoDe, type Hoyo, type Montaje3 } from "./placa3";
 import { Tablero3 } from "./tablero3";
 import { tablaColores } from "./ui";
 import { textoVolts } from "./vista";
 import { codificar, evaluarPlaca3, medirPlaca3, otraPila, voltsDe } from "../../spike/src/engine/placa3";
+import { PINTABLE } from "../../spike/src/engine/pintada";
 
 const W = 360, H = 640, PLACA_Y = 170, BIEN = PALETA.salvia, MAL = PALETA.coral, AVISO = PALETA.ambar, GRIS = PALETA.niebla, CLARO = PALETA.marfil;
 type Vista = "mapa" | "practica" | "tarjeta" | "informe";
@@ -69,19 +70,20 @@ export class Ruta extends Phaser.Scene {
       toque(this, W / 2, y, 340, 35, () => { sonar("clic"); this.abrir(i); });
     });
     this.centro(524, t.hechas ? `Hechas ${t.hechas}/${LECCIONES.length}` : "Se aprende armando,\nmidiendo y corrigiendo.", 1.5, t.hechas ? BIEN : GRIS);
-    this.boton(W / 2, 566, 332, "MI INFORME", () => this.ir({ vista: "informe" }), false, 40);
-    this.boton(W / 2, 612, 332, "VOLVER AL MENÚ", () => this.scene.start("Entrar"), false, 40);
+    this.boton(W / 2, 566, 332, "MI INFORME", () => this.ir({ vista: "informe" }), false, 44);
+    this.boton(W / 2, 612, 332, "VOLVER AL MENÚ", () => this.scene.start("Entrar"), false, 44);
   }
 
   private practica(i: number) {
     const l = LECCIONES[i]!;
     let m: Montaje3 = l.inicial, hechas = new Set<number>(), modo: Modo = "tension", veces = 0, terminada = false;
     const dañadas = new Map<string, number>();
-    let modal = false, invertida = false, porAmp = false;
+    let modal = false, invertida = false, porAmp = false, fusibleOk = true;
+    const ramasV = new Map<string, number>(); // mA de cada rama ya medida con el amperímetro (lección en paralelo)
     const vivos = (x: Montaje3): Montaje3 => ({ ...x, piezas: x.piezas.filter((p) => !dañadas.has(p.id)) });
     const cabeza = this.txt(12, 8, "", 1.5, AVISO);
     this.txt(12, 24, l.titulo, 2);
-    this.boton(322, 24, 60, "SALIR", () => this.ir({ vista: "mapa" }), false, 34, 1.5);
+    this.boton(322, 24, 60, "SALIR", () => this.ir({ vista: "mapa" }), false, 42, 1.5);
     marco(this, W / 2, 77, "panel_oscuro", 346, 64, 2);
     const tarea = this.txt(18, 53, "", 2, CLARO, 326);
     const decir = this.centro(480, "", 2, GRIS, 340);
@@ -92,17 +94,18 @@ export class Ruta extends Phaser.Scene {
         sonar("pieza");
         const antes = vivos(m);
         m = n; pintar(); tablero.limpiarPuntas();
-        if (!dañadas.size) verNuevo(false);
+        if (!dañadas.size) verNuevo();
         if (!dañadas.size && decir.text.startsWith("¡Puff")) hablar("Ya no hay ningún LED quemado."); // repintó o quitó: el aviso rojo quedaba viejo
         hecho({ t: "montaje", antes, m: vivos(m) });
       },
       aviso: (t) => hablar(t),
+      corto: () => this.anotar(l.id, (r) => { r.cortos = (r.cortos ?? 0) + 1; }),
       medir: () => (tablero.gavetaActual === "medir" && !terminada ? (punto) => medir(punto) : null),
       bloqueado: () => terminada || modal,
       gaveta: (g) => { if (g === "medir") modo = modoDeTarea(l.tareas[actual(l, hechas)]?.texto ?? "") ?? modo; pintarModos(); },
       quemo: (t, repetida) => {
         sonar("quemada"); verPlano(false);
-        if (porAmp) return verNuevo(true); // la quemada que pide la lección: ni cuenta en el informe
+        if (porAmp) { this.anotar(l.id, (r) => { r.quemados++; }); return verNuevo(true); } // la quemada que pide la lección también cuenta en el informe
         hablar(t, MAL); if (!repetida) this.anotar(l.id, (r) => { r.quemados++; }); this.time.delayedCall(0, () => hecho({ t: "quemado" }, true));
       },
     });
@@ -129,32 +132,42 @@ export class Ruta extends Phaser.Scene {
       verPlano(planoAbierto);
     };
     const medir = (punto: string) => {
-      if (invertida) return hablar("Pon la pila al derecho para medir.", AVISO);
       if (modo === "corriente" && dañadas.size) return hablar("Hay un LED quemado: cámbialo antes de medir.", MAL);
+      if (modo === "corriente" && !fusibleOk) return hablar("El fusible del amperímetro está fundido: toca FUSIBLE NUEVO.", MAL);
       const conectado = vivos(m), medido = tablero.abierto ? { ...conectado, piezas: conectado.piezas.filter((p) => tipoDe(p.id) !== "S") } : conectado;
-      const lectura = medirPlaca3(l, codificar(medido), modo, punto);
+      // pila al revés: el motor la ve con los cables cambiados de barra, y las puntas en una barra también cambian
+      const lectura = medirPlaca3(l, codificar(invertida ? pilaAlReves(medido) : medido), modo, invertida ? punto.split("~").map((h) => hoyoAlReves(h as Hoyo)).join("~") : punto);
       if (!lectura) return;
       sonar("clic");
       this.anotar(l.id, (r) => { r.medidas++; });
       hablar(textoLectura({ modo, ...lectura }), "aviso" in lectura ? MAL : "pasa" in lectura && !lectura.pasa ? AVISO : BIEN);
-      if ("amperios" in lectura && lectura.amperios) { hablar(`La corriente pasa por el medidor: ${textoLectura({ modo, amperios: lectura.amperios }).replace("AMPERÍMETRO: ", "")}`, BIEN); tablero.puentear(punto); }
-      else if ("aviso" in lectura && lectura.aviso.includes("puenteas")) {
+      if ("aviso" in lectura && lectura.aviso.includes("fusible")) {
+        fusibleOk = false; sonar("quemada"); this.anotar(l.id, (r) => { r.fusibles = (r.fusibles ?? 0) + 1; });
+        verNuevo(); hablar(`${lectura.aviso} Toca FUSIBLE NUEVO.`, MAL);
+      }
+      let ramas: number | undefined;
+      if ("amperios" in lectura && lectura.amperios) {
+        hablar(`La corriente pasa por el medidor: ${textoLectura({ modo, amperios: lectura.amperios }).replace("AMPERÍMETRO: ", "")}`, BIEN); tablero.puentear(punto);
+        const led = l.dibujo === "paralelo" ? ramaMedida(l, conectado, punto, lectura.amperios) : null;
+        if (led) { ramasV.set(led, lectura.amperios * 1000); ramas = ramasV.size; if (ramas > 1) hablar(textoSuma([...ramasV.values()]), BIEN); }
+      }
+      if ("aviso" in lectura && lectura.aviso.includes("puenteas")) {
         porAmp = true; tablero.puentear(punto); porAmp = false;
         hablar("Sin la resistencia en el camino, el LED se quema.", MAL);
       }
-      if (l.etiquetas && "voltios" in lectura && lectura.voltios > 0.05) for (const p of m.piezas) if (midePieza(conectado, punto, p.id)) tablero.etiquetar(p.id, `${lectura.voltios.toFixed(1).replace(".", ",")} V`);
-      hecho({ t: "medida", m: conectado, modo, punto, lectura }, true);
+      if (l.etiquetas && "voltios" in lectura && Math.abs(lectura.voltios) > 0.05) for (const p of m.piezas) if (midePieza(conectado, punto, p.id)) tablero.etiquetar(p.id, `${Math.abs(lectura.voltios).toFixed(1).replace(".", ",")} V`);
+      hecho({ t: "medida", m: conectado, modo, punto, lectura, ...(ramas && { ramas }) }, true);
     };
 
     const conSwitch = l.opciones.some((o) => tipoDe(o) === "S");
-    this.boton(312, 562, 76, "TABLA", () => { modal = true; tablaColores(this, () => { modal = false; }); }, false, 36);
+    this.boton(312, 562, 76, "TABLA", () => { modal = true; tablaColores(this, () => { modal = false; }); }, false, 42);
     const sw = conSwitch ? this.boton(136, 562, 250, "ABRIR INTERRUPTOR", () => {
       tablero.abierto = !tablero.abierto;
       sw!.l.setText(tablero.abierto ? "CERRAR INTERRUPTOR" : "ABRIR INTERRUPTOR");
       pintar();
       hablar(tablero.abierto ? "Interruptor ABIERTO." : "Interruptor CERRADO.");
       hecho({ t: "interruptor", m: vivos(m), abierto: tablero.abierto }, true);
-    }, false, 36) : null;
+    }, false, 42) : null;
 
     const pila = (paso: 1 | -1) => {
       if (modal) return;
@@ -163,10 +176,10 @@ export class Ruta extends Phaser.Scene {
       sonar("pieza");
       const antes = vivos(m);
       m = { ...m, v }; pintar(); tablero.limpiarPuntas();
-      hablar(`Pila de ${textoVolts(v)}.`);
+      hablar(v > 9 ? `Fuente de ${textoVolts(v)}: no es una pila, es de laboratorio.` : `Pila de ${textoVolts(v)}.`);
       hecho({ t: "montaje", antes, m: vivos(m) }, true);
     };
-    const pilas = l.ajustable ? [this.boton(74, 562, 124, "PILA -", () => pila(-1), false, 36), this.boton(204, 562, 124, "PILA +", () => pila(1), false, 36)] : [];
+    const pilas = l.ajustable ? [this.boton(74, 562, 124, "PILA -", () => pila(-1), false, 42), this.boton(204, 562, 124, "PILA +", () => pila(1), false, 42)] : [];
 
     const voltear = l.voltear ? this.boton(136, 562, 250, "VOLTEAR PILA", () => {
       if (modal) return;
@@ -174,19 +187,24 @@ export class Ruta extends Phaser.Scene {
       const bien = cumple(l, vivos(m));
       hablar(!invertida ? "Pila al derecho." : bien ? "Pila al revés: el diodo corta el paso. No corre ningún punto." : "Pila al revés. Primero arma el circuito que la aguante.", invertida && bien ? BIEN : AVISO);
       hecho({ t: "voltear", m: vivos(m), invertida }, true);
-    }, false, 36) : null;
+    }, false, 42) : null;
     // Tapa los otros botones de esa fila mientras haya un LED quemado por el amperímetro.
-    const nuevo = this.boton(136, 562, 250, "LED NUEVO", () => { dañadas.clear(); verNuevo(false); tablero.limpiarPuntas(); pintar(); hablar("LED nuevo puesto.", BIEN); }, true, 36);
-    const verNuevo = (si: boolean) => { nuevo.ver(si); sw?.ver(!si); voltear?.ver(!si); pilas.forEach((b) => b.ver(!si)); };
+    const nuevo = this.boton(136, 562, 250, "LED NUEVO", () => {
+      const led = dañadas.size > 0;
+      if (led) dañadas.clear(); else fusibleOk = true;
+      verNuevo(); tablero.limpiarPuntas(); pintar(); hablar(led ? "LED nuevo puesto." : "Fusible nuevo puesto.", BIEN);
+    }, true, 42);
+    /** El botón de repuesto sale con un LED quemado o el fusible del amperímetro fundido, y tapa los otros de esa fila. */
+    const verNuevo = (si = dañadas.size > 0 || !fusibleOk) => { nuevo.l.setText(dañadas.size ? "LED NUEVO" : "FUSIBLE NUEVO"); nuevo.ver(si); sw?.ver(!si); voltear?.ver(!si); pilas.forEach((b) => b.ver(!si)); };
     nuevo.ver(false);
 
     const abajo = [
       this.boton(56, 608, 92, "PISTA", () => { veces++; this.anotar(l.id, (r) => { r.pistas++; }); hablar(pista(l, hechas, vivos(m), veces), AVISO); }, false),
-      this.boton(164, 608, 116, "REINICIAR", () => { m = l.inicial === VACIO ? { piezas: [], cables: [] } : { ...l.inicial }; dañadas.clear(); verNuevo(false); invertida = false; tablero.abierto = false; sw?.l.setText("ABRIR INTERRUPTOR"); pintar(); hablar("Placa como al empezar."); }, false),
+      this.boton(164, 608, 116, "REINICIAR", () => { m = l.inicial === VACIO ? { piezas: [], cables: [] } : { ...l.inicial }; dañadas.clear(); fusibleOk = true; ramasV.clear(); verNuevo(false); invertida = false; tablero.abierto = false; sw?.l.setText("ABRIR INTERRUPTOR"); pintar(); hablar("Placa como al empezar."); }, false),
       this.boton(293, 608, 126, "COMPROBAR", () => {
         this.anotar(l.id, (r) => { r.comprobaciones++; });
         verPlano(false);
-        if (dañadas.size) { sonar("rechazo"); return hablar("Hay un LED quemado: quítalo y pon uno nuevo.", MAL); }
+        if (dañadas.size) { sonar("rechazo"); return hablar(l.opciones.includes(PINTABLE) ? "El LED se quemó. Pinta otra resistencia y sale un LED nuevo." : "Hay un LED quemado: quítalo y pon uno nuevo.", MAL); }
         if (invertida) { invertida = false; pintar(); }
         const v = evaluarPlaca3(l, codificar(m));
         const h: Hecho = { t: "comprobar", m: vivos(m), veredicto: v }, falta = v === "correcto" && avanzar(l, hechas, h).size === hechas.size;
@@ -240,7 +258,7 @@ export class Ruta extends Phaser.Scene {
     this.centro(344, "EN TU PROTOBOARD REAL", 2, BIEN);
     marco(this, W / 2, 412, "panel_oscuro", 346, 82, 2);
     this.centro(384, l.real, 2, CLARO, 322);
-    this.centro(478, `Comprobaciones ${r?.comprobaciones ?? 0} · medidas ${r?.medidas ?? 0}\nLED quemados ${r?.quemados ?? 0} · pistas ${r?.pistas ?? 0}`, 1.5, GRIS);
+    this.centro(462, `Comprobaciones ${r?.comprobaciones ?? 0} · medidas ${r?.medidas ?? 0}\nLED quemados ${r?.quemados ?? 0} · cortos ${r?.cortos ?? 0}\nFusibles fundidos ${r?.fusibles ?? 0} · pistas ${r?.pistas ?? 0}`, 1.5, GRIS);
     const ultima = i === LECCIONES.length - 1;
     this.boton(W / 2, 548, 332, ultima ? "VER MI INFORME" : "SIGUIENTE LECCIÓN", () => (ultima ? this.ir({ vista: "informe" }) : this.abrir(i + 1)));
     this.boton(W / 2, 604, 332, "VER LA RUTA", () => this.ir({ vista: "mapa" }), false);
@@ -253,7 +271,8 @@ export class Ruta extends Phaser.Scene {
     marco(this, W / 2, 118, "panel_oscuro", 346, 96, 2);
     this.centro(80, "LO QUE HICISTE", 1.5, GRIS);
     this.centro(98, `Terminadas ${t.hechas}/${LECCIONES.length}`, 2, t.hechas ? BIEN : CLARO);
-    this.centro(122, `LED quemados ${t.quemados}\nPistas pedidas ${t.pistas}`, 2, CLARO);
+    this.centro(122, `LED quemados ${t.quemados} · Cortos ${t.cortos}
+Fusibles fundidos ${t.fusibles} · Pistas ${t.pistas}`, 1.5, CLARO);
     const col = (y: number, a: string, b: string, c: string, d: string, color: number) => { this.txt(16, y, a, 1.5, color, 200); this.txt(210, y, b, 1.5, color).setOrigin(0.5, 0); this.txt(270, y, c, 1.5, color).setOrigin(0.5, 0); this.txt(328, y, d, 1.5, color).setOrigin(0.5, 0); };
     col(174, "LECCIÓN", "COMPR", "MEDID", "PISTA", GRIS);
     LECCIONES.forEach((l, i) => {
@@ -271,8 +290,8 @@ export class Ruta extends Phaser.Scene {
     const borrar = this.boton(W / 2, 566, 332, "BORRAR Y EMPEZAR DE CERO", () => {
       if (!seguro) { seguro = true; return void borrar.l.setText("¿SEGURO? TOCA OTRA VEZ").setTint(MAL); }
       guardarInforme(this.alias, {}, disco()); this.ir({ vista: "informe" });
-    }, false, 40, 1.5);
-    this.boton(W / 2, 614, 332, "VOLVER A LA RUTA", () => this.ir({ vista: "mapa" }), false, 40);
+    }, false, 44, 1.5);
+    this.boton(W / 2, 614, 332, "VOLVER A LA RUTA", () => this.ir({ vista: "mapa" }), false, 44);
   }
 
   /** Dibujo de cabecera: piezas con aspecto real o su esquema. No muestra valores que la pregunta pide deducir. */
@@ -284,7 +303,7 @@ export class Ruta extends Phaser.Scene {
       g.fillStyle(0xf1e8cf).fillRoundedRect(40, y - 50, 280, 100, 8).fillStyle(0xa79a74).fillRect(x - 6, y - 44, 12, 88);
       for (const lado of [60, 200]) for (const f of [-22, 22]) { g.fillStyle(0xe2d6b4).fillRoundedRect(lado - 8, y + f - 14, 116, 28, 6); for (let c = 0; c < 5; c++) g.fillStyle(0x5a5444).fillRect(lado + c * 25 - 5, y + f - 5, 10, 10); }
     } else if (d === "led") ledReal(g, x, y, "rojo", { k: 4, anodoDerecha: true });
-    else if (d === "resistencia") { pilaReal(g, 70, y, 1.3); resistenciaReal(g, x, y - 20, [], 3); ledReal(g, 290, y - 6, "rojo", { k: 3 }); cable(70, y - 40, 70, y - 56, x - 70, y - 56, x - 70, y - 20); }
+    else if (d === "resistencia") { pilaReal(g, 70, y, 1.3); resistenciaReal(g, x, y - 20, bandas(470), 3); ledReal(g, 290, y - 6, "rojo", { k: 3 }); cable(70, y - 40, 70, y - 56, x - 70, y - 56, x - 70, y - 20); }
     else if (d === "multimetro") {
       pilaReal(g, 86, y, 1.4); resistenciaReal(g, x + 14, y - 34, bandas(470), 2.6); ledReal(g, 296, y - 10, "rojo", { k: 3 });
       g.fillStyle(0xd9a21b).fillRoundedRect(x - 46, y + 20, 120, 58, 8).fillStyle(0x203024).fillRect(x - 34, y + 28, 96, 24);

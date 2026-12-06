@@ -97,7 +97,8 @@ export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
       j.t += dt;
       if (z === "justa") j.verde += dt;
       j.calor = Math.max(0, j.calor + (z === "quema" ? dt : -dt));
-      if (j.calor > 1.2) { j.quemada = true; j.corre = false; fx.salta(164, 204); pintaTres(); mesa.probar("quemada"); quemas++; }
+      // Fácil: más margen para sacar o meter la resistencia cuando sube la pila
+      if (j.calor > (ej.nivel === 0 ? 2.5 : 1.2)) { j.quemada = true; j.corre = false; fx.salta(164, 204); pintaTres(); mesa.probar("quemada"); quemas++; }
       else if (j.t >= largo) { j.corre = false; j.hecho = true; pintaTres(); mesa.probar(`ok:${pt.r.map(valor).join()}:${Math.min(100, pct())}`); }
     }
     const falta = Math.ceil(ej.dur - (j.t % ej.dur)), mal = pintadas && malas().includes(true), espera = mesa.espera();

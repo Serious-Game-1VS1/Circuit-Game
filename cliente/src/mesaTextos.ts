@@ -45,16 +45,17 @@ export function pistaMesa(z: Pick<ZonaView, "enunciado" | "inicial" | "volts" | 
 
 /** Botones del multímetro: modo, rótulo, centro x y ancho (la fila mide 360). */
 export const MODOS = [["tension", "VOLTAJE", 51, 92], ["corriente", "AMP", 126, 46], ["ohmios", "Ω", 178, 46], ["continuidad", "CONTINUIDAD", 281, 148]] as const;
-export const ayudaModo = (m: Medida["modo"]) => (m === "corriente" ? "Corriente: quita un cable y toca los dos lados del hueco." : m === "ohmios" ? "Ohmios: quita el cable de la barra + y toca las patas." : m === "continuidad" ? "Continuidad: con el circuito apagado, toca dos agujeros." : "Toca dos agujeros: punta roja y punta negra.");
+export const ayudaModo = (m: Medida["modo"]) => (m === "corriente" ? "Corriente: quita un cable y toca los dos lados del hueco." : m === "ohmios" ? "Ohmios (Ω) dicen cuánto frena una pieza: quita el cable de la barra + y toca las patas." : m === "continuidad" ? "Continuidad: con el circuito apagado, toca dos agujeros." : "Toca dos agujeros: punta roja y punta negra.");
 
 export function textoLectura(l: Pick<Medida, "modo" | "pasa" | "voltios" | "dial" | "amperios" | "ohmios" | "aviso">): string {
   if (l.aviso) return l.aviso;
   const zona = l.dial === "correcto" ? " En su punto." : l.dial === "poco" ? " Corriente: poca." : l.dial === "demasiado" ? " Corriente: demasiada." : "";
   if (l.modo === "corriente") return l.amperios ? `AMPERÍMETRO: ${(Math.round(l.amperios * 10000) / 10).toString().replace(".", ",")} mA.${zona}` : "AMPERÍMETRO: 0 mA. El camino sigue abierto en otro lado.";
-  if (l.modo === "ohmios") return typeof l.ohmios === "number" ? `ÓHMETRO: ${textoOhmios(l.ohmios)}.` : "ÓHMETRO: OL. Ahí no hay camino para el óhmetro.";
-  if (l.modo === "continuidad") return l.pasa ? "CONTINUIDAD: PITA, hay camino." : "CONTINUIDAD: no pita (cortado o con ohmios).";
+  if (l.modo === "ohmios") return typeof l.ohmios === "number" ? `ÓHMETRO: ${textoOhmios(l.ohmios)}.` : "ÓHMETRO: OL quiere decir que no hay camino. Ahí no pasa el óhmetro.";
+  if (l.modo === "continuidad") return l.pasa ? "CONTINUIDAD: PITA, hay camino." : "CONTINUIDAD: no pita (cortado o con resistencia).";
   if (l.voltios === undefined) return "VOLTÍMETRO: sin lectura.";
-  return `VOLTÍMETRO: ${l.voltios.toFixed(2).replace(".", ",")} V.${zona}`;
+  // la zona del dial es de la corriente: pegada a un voltaje mezclaba dos magnitudes
+  return `VOLTÍMETRO: ${l.voltios.toFixed(2).replace(".", ",")} V.${l.voltios < -0.004 ? " Sale negativo: la punta roja está en el lado de menos voltaje." : ""}`;
 }
 
 /** Al acertar: la corriente real que pasa por cada LED de lo que armó el alumno. */

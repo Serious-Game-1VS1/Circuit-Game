@@ -66,7 +66,10 @@ export class Taller extends Phaser.Scene {
     this.clave = ""; this.vista = undefined; this.despacharEn = 0;
     this.add.rectangle(180, 320, 360, 640, PALETA.noche);
     this.abrir();
-    this.events.once("shutdown", () => { this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; });
+    // recargar o cerrar a mitad de partida la pierde: el navegador pregunta antes (en el móvil, un cambio de app no dispara esto)
+    const avisa = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", avisa);
+    this.events.once("shutdown", () => { window.removeEventListener("beforeunload", avisa); this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; });
     this.pintar(this.net.estado);
   }
 

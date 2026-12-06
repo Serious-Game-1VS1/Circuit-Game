@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { pilaAlReves } from "../src/placa3";
+import { hoyoAlReves, pilaAlReves } from "../src/placa3";
 import { codificar, corrientes3, dañoLive, decodificar, medirPlaca3, rama, unir, validarProblema, type Montaje3 } from "../../spike/src/engine/placa3";
-import { actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, leccion, LECCIONES, miliamperios, pista, textoInforme, textoVeredicto, totales, type Hecho, type Informe, type Leccion } from "../src/lab";
+import { actual, anotar, avanzar, cargarInforme, cumple, guardarInforme, leccion, LECCIONES, miliamperios, pista, ramaMedida, textoInforme, textoSuma, textoVeredicto, totales, type Hecho, type Informe, type Leccion } from "../src/lab";
 
 const ROJO = "L:rojo:1", ROJO2 = "L:rojo:2", VERDE = "L:verde:1", D = "D:1N4007:1", SW = "S:int:1", R = (v: number, n = 1) => `R:${v}:${n}`;
 const REF: Record<string, Montaje3> = {
@@ -133,6 +133,34 @@ describe("Ruta Protoboard", () => {
     expect(dañoLive(pilaAlReves(m), 9)).toEqual([]);
   });
 
+  it("voltímetro con signo: puntas cambiadas marcan negativo y el paso se cumple igual", () => {
+    const l = leccion("voltaje")!, m = l.inicial;
+    expect((medirPlaca3(l, codificar(m), "tension", "0,0~1,0") as { voltios: number }).voltios).toBeCloseTo(6.99, 1);
+    expect((medirPlaca3(l, codificar(m), "tension", "1,0~0,0") as { voltios: number }).voltios).toBeCloseTo(-6.99, 1);
+    expect(jugar(l, [medida(l, m, "tension", "1,0~0,0")]).has(0)).toBe(true);
+    expect((medirPlaca3(l, codificar(m), "tension", "-3~+3") as { voltios: number }).voltios).toBeCloseTo(-9, 1);
+  });
+
+  it("reto: con la pila al revés el voltímetro marca -9 V entre las barras y ese paso se cumple", () => {
+    const l = leccion("reto")!, m = REF.reto!, punto = "+3~-3";
+    const lectura = medirPlaca3(l, codificar(pilaAlReves(m)), "tension", punto.split("~").map((h) => hoyoAlReves(h as never)).join("~"))!;
+    expect((lectura as { voltios: number }).voltios).toBeCloseTo(-9, 1);
+    const h: Hecho = { t: "medida", m, modo: "tension", punto, lectura };
+    expect(jugar(l, [comprobar(l, m), { t: "voltear", m, invertida: true }, h]).has(2)).toBe(true);
+    expect(jugar(l, [comprobar(l, m), { t: "voltear", m, invertida: true }, medida(l, m, "tension", punto)]).has(2)).toBe(false); // al derecho marca +9
+  });
+
+  it("paralelo: medir las dos ramas con el amperímetro cumple el paso y la suma se explica", () => {
+    const l = leccion("paralelo")!, m = REF.paralelo!, abierta = { ...m, cables: m.cables.slice(1) };
+    const punto = `${m.cables[0]![0]}~${m.cables[0]![1]}`, amp = (medirPlaca3(l, codificar(abierta), "corriente", punto) as { amperios: number }).amperios;
+    expect(ramaMedida(l, abierta, punto, amp)).toBe(ROJO);
+    expect(ramaMedida(l, abierta, punto, 0.05)).toBeNull();
+    expect(textoSuma([14.9, 14.4])).toMatch(/^14,9 \+ 14,4 da 29,3 mA\./);
+    const h = (ramas: number): Hecho => ({ ...medida(l, abierta, "corriente", punto) as Extract<Hecho, { t: "medida" }>, ramas });
+    expect(jugar(l, [comprobar(l, m), h(1)]).has(1)).toBe(false);
+    expect(jugar(l, [comprobar(l, m), h(2)]).has(1)).toBe(true);
+  });
+
   it("amperímetro como cable: puentear la resistencia quema el LED; en el hueco pasan 14,9 mA", () => {
     const l = leccion("corriente")!, m = l.inicial;
     expect(dañoLive({ ...m, cables: [...m.cables, ["0,1", "1,0"]] }, 9).map((x) => x.id)).toEqual([ROJO]);
@@ -169,6 +197,8 @@ describe("Ruta Protoboard", () => {
     const l = leccion("resistencia")!;
     expect(textoVeredicto(l, rama(["R:2200:9", ROJO], 0), "poco")).toMatch(/3,2 mA/);
     expect(actual(l, new Set([0, 2]))).toBe(1);
+    expect(textoVeredicto(l, rama(["R:480:9", ROJO], 0), "correcto")).toMatch(/480 Ω no es un valor comercial; usa 470 Ω/);
+    expect(textoVeredicto(l, rama(["R:470:9", ROJO], 0), "correcto")).not.toMatch(/comercial/);
   });
 
   it("evidencia: se guarda por alias y repetir una lección terminada no la cambia", () => {
@@ -178,6 +208,10 @@ describe("Ruta Protoboard", () => {
     guardarInforme("Ana", inf, d);
     expect(cargarInforme(" ana ", d)).toEqual(inf);
     expect(totales(inf)).toMatchObject({ hechas: 1, medidas: 2, quemados: 1 });
-    expect(textoInforme("Ana", inf)).toContain("En serie | 0 | 2 | 1 | 0");
+    expect(textoInforme("Ana", inf)).toContain("En serie | 0 | 2 | 1 | 0 | 0 | 0");
+    const con = anotar(anotar({}, "serie", (r) => { r.cortos = 1; r.fusibles = 2; }), "voltaje", (r) => { r.fusibles = 1; });
+    expect(totales(con)).toMatchObject({ cortos: 1, fusibles: 3 });
+    expect(textoInforme("Ana", con)).toContain("cortos: 1 · fusibles fundidos: 3");
+    expect(totales({ serie: { comprobaciones: 0, quemados: 0, medidas: 0, pistas: 0, hecha: true } })).toMatchObject({ cortos: 0, fusibles: 0 }); // informe viejo, sin esos campos
   });
 });
