@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
-import { cambios, habilidad, registrar, type Dominio } from "../src/dominio";
+import { anotarPista, anotarTanteo, cambios, claveDe, claves, habilidad, nombreDe, registrar, resumen, unir, type Dominio } from "../src/dominio";
 import { inicial } from "../src/pantalla";
-import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mejorNave, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
+import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, naveElegida, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
+import { lineasRepaso } from "../src/podio";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const c = (aciertos: number, fallos: number) => ({ aciertos, fallos });
@@ -12,6 +13,29 @@ const pod: PodView = { numero: 1, zonas: [
 const start = (despachados = 0) => ({ t: "start", despachados } as unknown as ServerMsg);
 const fallo = (zona: number) => ({ t: "result", zona, veredicto: "poco" } as unknown as ServerMsg);
 const despachado = { t: "despachado" } as unknown as ServerMsg;
+
+describe("evidencia por concepto", () => {
+  it("registrar un fallo no borra las pistas, y unir las suma", () => {
+    let d = anotarPista({}, "led");
+    d = registrar(d, fallo(0), pod);
+    expect(d.led).toEqual({ aciertos: 0, fallos: 1, pistas: 1 });
+    expect(unir(d, d).led).toEqual({ aciertos: 0, fallos: 2, pistas: 2 });
+    expect(cambios({ led: c(3, 0) }, { led: { ...c(3, 0), pistas: 1 } })).toEqual([]);
+  });
+  it("resumen: repasar primero; con pista o fallo es casi; pod sin tiempo se repasa; sin intentos no es fila", () => {
+    const d: Dominio = { led: c(0, 0), luces: c(2, 0), interruptor: { ...c(1, 0), pistas: 1 }, divisor: c(1, 2) };
+    const r = resumen(d, ["abierto"]);
+    expect(r.filas.map((f) => f.estado)).toEqual(["repasar", "repasar", "casi", "logrado"]);
+    expect(r.filas[0]!.detalle).toBe("1 reparada, 2 fallos");
+    expect(r.filas[1]!.detalle).toBe("0 reparadas, 0 fallos, sin tiempo");
+    expect(r.filas[2]!.detalle).toBe("1 reparada, 0 fallos, 1 pista");
+  });
+  it("el perfil guarda las pistas e ignora los datos viejos de predicción", () => {
+    const disco = new Map<string, string>(), alm = { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => void disco.set(k, v) };
+    guardarPerfil({ ...perfilNuevo("evi"), dominio: { led: { ...c(1, 0), pred: 1, pistas: 2 } as never } }, alm);
+    expect(cargarPerfil("evi", alm).dominio.led).toEqual({ aciertos: 1, fallos: 0, pistas: 2 });
+  });
+});
 
 describe("habilidad", () => {
   it("mínimo 3 intentos para puntuar", () => {
@@ -86,8 +110,15 @@ describe("naves", () => {
   it("la 5 con las 6 insignias; con 5 no", () => {
     const todas = INSIGNIAS.map((i) => i.id);
     expect(navesDesbloqueadas(con(0, todas))).toEqual([1, 5]);
-    expect(mejorNave(con(0, todas))).toBe(5);
+    expect(naveElegida(con(0, todas))).toBe(5);
     expect(navesDesbloqueadas(con(1500, todas.slice(1)))).toEqual([1, 2, 3, 4]);
+  });
+  it("usa la elegida si está abierta; una bloqueada no vale; sin elegir, la mejor", () => {
+    expect(naveElegida(con(800))).toBe(3);
+    expect(naveElegida({ ...con(800), nave: 1 })).toBe(1);
+    expect(naveElegida({ ...con(300), nave: 4 })).toBe(2);
+    guardarPerfil({ ...con(800), nave: 2 }, null);
+    expect(cargarPerfil("a", null).nave).toBe(2);
   });
   it("avisa de la nave nueva al subir de rango", () => {
     expect(aplicarPartida(perfilNuevo("a"), res({ puntos: 300 })).eventos.naves).toEqual(["Burbuja"]);
@@ -103,5 +134,21 @@ describe("falla encadenada", () => {
     d = registrar(d, fallo(0), pod); // fallo en la segunda
     d = registrar(d, despachado, { numero: 1, zonas: [pod.zonas[0]!] }); // la segunda, ya reparada
     expect(d).toEqual({ led: c(2, 1) });
+  });
+});
+
+describe("tanteo", () => {
+  it("cuenta como fallo del concepto y baja el porcentaje", () => {
+    expect(anotarTanteo({ led: { aciertos: 3, fallos: 0 } }, "cabina").led).toEqual({ aciertos: 3, fallos: 1 });
+  });
+});
+
+describe("protocolo 4: familias nuevas y datos viejos", () => {
+  it("voltaje y medir suman en la clave vieja (empuje, linterna): los perfiles guardados siguen leyéndose sin migrar", () => {
+    expect(claveDe("voltaje")).toBe("empuje");
+    expect(claveDe("medir")).toBe("linterna");
+    expect(nombreDe("empuje")).toBeTruthy();
+    expect(claves).not.toContain("voltaje");
+    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "medir", pods: [2] }], [{ circuito: "freno", pod: 5 }])).not.toMatch(/undefined/);
   });
 });

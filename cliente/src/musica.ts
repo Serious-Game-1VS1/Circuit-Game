@@ -31,9 +31,9 @@ export function pasoDe(esc: Escena, paso: number, compas: number): { bajo?: numb
 
 export const escenaDe = (p: Pantalla): Escena => p.fase === "carrera" ? "carrera" : p.fase === "taller" ? "taller" : p.fase === "podio" || p.fase === "fin" ? "podio" : "menu";
 
-/** Tempo más rápido en el taller cuando quedan menos de 2 min (duelo) o en Oleadas con 2 quemadas. */
+/** Tempo más rápido en el taller cuando quedan menos de 2 min (duelo). */
 export const tensa = (p: Pantalla, ahora: number): boolean =>
-  p.fase === "taller" && ((!p.practica && p.terminaEn > 0 && p.terminaEn - ahora < 120000) || (p.oleadas && p.quemadas >= 2));
+  p.fase === "taller" && !p.practica && p.terminaEn > 0 && p.terminaEn - ahora < 120000;
 
 let escena: Escena | undefined, estado: Pantalla | undefined, reloj: ReturnType<typeof setInterval> | undefined;
 let paso = 0, compas = 0, proxima = 0, oculto = false, vigila = false;
@@ -49,7 +49,7 @@ function pistaOn(c: AudioContext): boolean {
   if (!pista) {
     if (!cargaPista) {
       cargaPista = true;
-      fetch(PISTA).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((a) => { pista = a; }).catch(() => { cargaPista = false; pista = undefined; });
+      fetch(PISTA).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((a) => { pista = a; }).catch(() => { pista = undefined; }); // sin reintento: cargaPista sigue en true y el menú usa el bucle 8-bit (antes refetch cada 25 ms)
     }
     return false;
   }

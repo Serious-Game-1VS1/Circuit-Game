@@ -1,0 +1,21 @@
+/* Pod 5 «Pinta y aguanta»: pixel-art, esquinas rectas y sombra dura. Cabe en ~410 px de alto (375×640) sin scroll. */
+.retos .freno{gap:6px}
+.retos .freno .pila{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#202a4f;border:3px solid #05070f;box-shadow:3px 3px #0006;font:700 14px var(--titulo)}
+.retos .freno .pila b{color:var(--aviso);font-size:18px}
+.retos .freno .pila span{color:var(--gris)}
+.retos .freno .puntos{margin-left:auto;display:flex;gap:6px}
+.retos .freno .puntos i{width:16px;height:16px;background:#10162b;border:3px solid #05070f}
+.retos .freno .puntos i.ok{background:var(--bien)}
+.retos .freno svg.escena{border-radius:0;border:3px solid #05070f;flex-shrink:1;min-height:120px}
+.retos .freno .suma{font:700 13px var(--texto);color:var(--claro);min-height:1.35em}
+.retos .freno .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.retos .freno .chip{display:flex}
+.retos .freno .chip button{margin:0;min-height:44px;border-radius:0;background:var(--panel);color:var(--claro);border:3px solid #05070f;font:700 14px var(--texto)}
+.retos .freno .chip button:first-child{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px}
+.retos .freno .chip button:first-child small{font:400 11px var(--texto);color:var(--bien)}
+.retos .freno .chip button:last-child{flex:none;width:34px;padding:0;border-left:0}
+.retos .freno .chip.fuera button:first-child small{color:var(--gris)}
+.retos .freno .chip.sin button:first-child{border-color:var(--aviso)}
+.retos .freno .chip.sin button:first-child small{color:var(--aviso)}
+.retos .freno p[role=status]{min-height:2.7em;font-size:13px}
+.retos .freno #fProbar{border-radius:0;border:3px solid #05070f;box-shadow:3px 3px #0006;flex:none}

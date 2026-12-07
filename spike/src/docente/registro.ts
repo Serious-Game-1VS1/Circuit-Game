@@ -6,13 +6,14 @@ export function partidaDe(a: Arbiter, sala: string, inicioMs: number, finMs: num
   const o = a.outcome!;
   const iso = (ms: number) => new Date(ms).toISOString();
   return {
-    id: `${iso(inicioMs).slice(0, 19).replace(/[-:]/g, "")}-${sala}`,
+    // Revancha: cada partida de la misma sala lleva su ronda, así ningún id se repite aunque coincida el segundo.
+    id: `${iso(inicioMs).slice(0, 19).replace(/[-:]/g, "")}-${sala}${a.ronda ? `-r${a.ronda}` : ""}`,
     sala, sesion: sala || null, nivel: a.nivel, semilla: a.semilla, demo: a.demo,
     inicio: iso(inicioMs), fin: iso(finMs), fase: o.phase as "fin" | "anulada",
     ganador: o.winner, motivo: o.reason,
     jugadores: Object.entries(o.score).map(([est, s]) => {
       const c = o.carrera?.[est as "A" | "B"];
-      return { estacion: est as "A" | "B", alias: s.alias, despachados: s.despachados, quemadas: s.quemadas, repasar: c?.repasar ?? [], podMs: c?.podMs ?? [] };
+      return { estacion: est as "A" | "B", alias: s.alias, despachados: s.despachados, quemadas: s.quemadas, repasar: c?.repasar ?? [], podMs: c?.podMs ?? [], ...(c?.enojados?.length ? { enojados: c.enojados } : {}) };
     }),
   };
 }

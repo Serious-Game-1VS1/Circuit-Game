@@ -29,6 +29,8 @@ export interface Transport {
   publicar?(info: SalaPublica): void;
   /** Cliente fuera de sala: salas abiertas ahora. Rechaza si no hay conexión. */
   listar?(): Promise<SalaInfo[]>;
+  /** Cliente fuera de sala: pide al servidor una sala nueva del nivel dado y devuelve su código (solo el relé local; Photon ya mantiene una libre por nivel). */
+  nuevaSala?(nivel: SalaInfo["nivel"]): Promise<string>;
   /** Suelta la conexión de solo-lobby que abrió `listar` (no toca una sala en curso). */
   soltarLobby?(): void;
   close(): Promise<void>;

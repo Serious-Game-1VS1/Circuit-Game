@@ -4,9 +4,9 @@ import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
 import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
+import { candidatos } from "../../spike/src/engine/ejercicios";
 import { despachable, reloj } from "../src/pantalla";
-import { DIAGNOSTICO } from "../src/progreso";
-import { conPlaca } from "../src/placa";
+import { PROTOCOL_VERSION } from "../../spike/src/protocol";
 import { botonesGaveta, pestanas, reparadas, vistaDeVeredicto } from "../src/vista";
 
 /** Cliente contra el árbitro real en memoria (sin red), con reloj falso. */
@@ -61,6 +61,24 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado).toMatchObject({ fase: "sala", aviso: null, station: "A", alias: "ana" });
   });
 
+  it("protocolo 4: todo hello lleva la versión; en línea, un welcome sin ella (o de otra) bloquea y suelta la sala", async () => {
+    const enviados: unknown[] = [];
+    const espia = new Mem("p9"), send = espia.send.bind(espia);
+    espia.send = (d) => { enviados.push(d); send(d); };
+    const eva = new Net(espia, () => t);
+    await eva.entrar(CODE, "eva");
+    expect(enviados[0]).toEqual({ t: "hello", alias: "eva", version: PROTOCOL_VERSION });
+    expect(eva.estado.fase).toBe("sala");
+    for (const version of [undefined, 3]) {
+      class Viejo extends Mem { override send() { queueMicrotask(() => this.onMessage({ t: "welcome", station: "A", alias: "leo", ...(version && { version }) }, "0")); } }
+      const leo = new Net(new Viejo("p8"), () => t);
+      await leo.entrar(CODE, "leo");
+      await Promise.resolve();
+      expect(leo.estado).toMatchObject({ fase: "entrar", aviso: "Versión distinta: recarga la página" });
+      expect(leo.codigo).toBe("");
+    }
+  });
+
   it("Entrar → Sala → Listo → 3-2-1 → Taller (SCRUM-22)", async () => {
     const fases: string[] = [];
     ana.onCambio = (p) => { if (fases.at(-1) !== p.fase) fases.push(p.fase); };
@@ -100,13 +118,13 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.aviso).toBe(`${vistaDeVeredicto("poco", z.circuito).mensaje} · espera 2 s`);
     expect(beto.estado.rival).toMatchObject({ alias: "ana", estado: "penalizado" });
     ana.probar(z.zona, z.solucion);
-    expect(ana.estado.aviso).toBe("Espera 2 s y vuelve a probar");
+    expect(ana.estado.aviso).toBe("Enfriamiento tras un fallo: espera 2 s para volver a probar esta zona.");
     t += 2000;
     ana.probar(z.zona, mala);
-    expect(ana.estado.aviso).toBe("No cambiaste nada. Cambia una pieza o un cable y prueba.");
+    expect(ana.estado.aviso).toBe("No cambiaste nada desde la última prueba: cambia la pieza antes de volver a probar.");
     ana.probar(z.zona, z.solucion);
     // El pod reparado espera "Despachar": todavía no cuenta ni para mí ni para el rival.
-    expect(ana.estado).toMatchObject({ despachados: 0, aviso: "¡Pod reparado! Pulsa Despachar" });
+    expect(ana.estado).toMatchObject({ despachados: 0, aviso: "¡Pod reparado!" });
     expect(ana.estado.pod?.zonas.every((x) => x.reparada)).toBe(true);
     expect(despachable(ana.estado)).toBe(true);
     t += 4000;
@@ -187,29 +205,7 @@ describe("cliente conectado al árbitro", () => {
       }
       reparar(ana);
     }
-    expect([...vistos].sort()).toEqual(expect.arrayContaining(["fusible", "cadena", "led", "luces"]));
-    expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
-  });
-
-  it("demo de cableado: el cliente lo sabe por el start y cada pod trae solo Cabina y/o Turbina con su placa", async () => {
-    arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, demo: "cableado" });
-    await empezar();
-    expect(ana.estado.demo).toBe(true);
-    for (let i = 0; i < 5 && ana.estado.fase === "taller"; i++) {
-      expect(ana.estado.pod!.zonas.every((z) => conPlaca(z.circuito) && (z.nombre === "cabina" || z.nombre === "turbina"))).toBe(true);
-      reparar(ana);
-    }
-    expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
-  });
-
-  it("demo radar (--demo radar): el cliente lo sabe por el start y los 5 pods son solo Radar con las 4 resistencias", async () => {
-    arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, demo: "radar" });
-    await empezar();
-    expect(ana.estado.demo).toBe(true);
-    for (let i = 0; i < 5 && ana.estado.fase === "taller"; i++) {
-      expect(ana.estado.pod!.zonas.map((z) => [z.nombre, z.opciones.length])).toEqual([["radar", 4]]);
-      reparar(ana);
-    }
+    expect([...vistos].sort()).toEqual(expect.arrayContaining(["perilla", "cadena", "led", "placa3"])); // luces e interruptor: gabinetes de la placa (26-nov)
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
   });
 
@@ -264,8 +260,25 @@ describe("cliente conectado al árbitro", () => {
     expect(await falla("Photon op 226 error 32765: Game full")).toBe("No hay una sala abierta con ese código");
     expect(await falla("Photon op 226 error 32764: Game closed")).toBe("La sala está cerrada. Pide un código nuevo.");
     expect(await falla("Photon op 230 error 32767: Invalid AppId")).toMatch(/configurado.*docente/);
-    expect(await falla("desconectado de Photon")).toBe("No se pudo conectar con el servidor de juego. Revisa tu conexión.");
+    expect(await falla("desconectado de Photon")).toBe("No se pudo conectar. Juega Solitario o reintenta.");
     expect(await falla("conexión cerrada")).toMatch(/No se pudo conectar/);
+  });
+
+  it("rechazo del árbitro (alias en uso): suelta la sala y se puede volver a entrar con otro alias", async () => {
+    // Como Photon: unirse otra vez sin haber cerrado antes falla.
+    class Estricto extends Mem {
+      dentro = false;
+      override async join(code: string) { if (this.dentro) throw new Error("ya está en una sala"); await super.join(code); this.dentro = true; }
+      override async close() { this.dentro = false; await super.close(); }
+    }
+    const m = new Estricto("p3"), carla = new Net(m, () => t);
+    await ana.entrar(CODE, "ana");
+    await carla.entrar(CODE, "ana");
+    expect(carla.estado).toMatchObject({ fase: "entrar", aviso: "Alias en uso" });
+    expect(carla.codigo).toBe("");
+    expect(m.dentro).toBe(false);
+    await carla.entrar(CODE, "carla");
+    expect(carla.estado).toMatchObject({ fase: "sala", aviso: null, station: "B" });
   });
 
   it("SCRUM-43: al perder el transporte avisa, reintenta cada 5 s (60 veces) y al reconectar quita el aviso", async () => {
@@ -319,13 +332,20 @@ describe("cliente conectado al árbitro", () => {
     expect(solo.estado).toMatchObject({ fase: "taller", practica: true, nivel: 2, rival: null, alias: "pepa" });
     const practica = (solo as unknown as { transport: PracticaTransport }).transport;
     for (let i = 0; i < 5; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
+      for (const z of practica.arbiter.pods[i]!.zonas) for (const j of z.ej?.tipo === "freno" ? candidatos(z.ej).slice(0, z.ej.olas.length) : [z.solucion]) solo.probar(z.zona, j); // pod 5: una jugada buena por ola
       await flush();
       solo.despachar();
       await flush();
     }
     expect(solo.estado).toMatchObject({ fase: "entrar", alias: "pepa", practica: false, aviso: "Práctica terminada: ¡buen trabajo!" });
     expect((solo as unknown as { transport: unknown }).transport).not.toBe(practica);
+  });
+
+  it("salir() vuelve al estado inicial aunque transport.close() lance", async () => {
+    const n = new Net(new Mem("p9"), () => t);
+    (n as unknown as { transport: Transport }).transport = { close: async () => { throw new Error("ya cerrado"); } } as unknown as Transport;
+    await expect(n.salir()).resolves.toBeUndefined();
+    expect(n.estado.fase).toBe("entrar");
   });
 
   it("jugar solo: duelo contra el bot (rival, start, 5 pods, no es práctica)", async () => {
@@ -369,7 +389,7 @@ describe("cliente conectado al árbitro", () => {
     const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, nivel: 1 as const, jugadores, max: 2 as const, estado });
     const r = salasAbiertas([s("ZZZ222", 0, "esperando"), s("AAA111", 2, "llena"), s("BBB333", 1, "esperando"), s("CCC444", 1, "jugando"), s("AAA999", 0, "esperando")]);
     expect(r.map((x) => x.codigo)).toEqual(["BBB333", "AAA999", "ZZZ222"]);
-    expect(textoSala(r[0]!)).toBe("BBB333  NIVEL 1  1/2");
+    expect(textoSala(r[0]!)).toBe("BBB333  FÁCIL  1/2");
   });
 
   it("partida rápida: la más llena, empate por código, null si no hay a qué entrar", () => {
@@ -392,85 +412,11 @@ describe("cliente conectado al árbitro", () => {
     expect(t).toBe("Juega CircuitSync conmigo: https://x.azurestaticapps.net/juego/?sala=ABC234");
   });
 
-  it("Tutorial por mecánica: práctica de un solo pod con su id", async () => {
-    const solo = new Net(new Mem("p7"), () => t);
-    await solo.practicar("lola", 1, true, false, "resistencia");
-    await new Promise((r) => setTimeout(r, 0));
-    expect(solo.tutorial).toBe(true);
-    expect(solo.idTutorial).toBe("resistencia");
-    expect(solo.estado.total).toBe(1);
-    await solo.salir();
-    expect(solo.idTutorial).toBeNull();
-  });
-
-  it("Tutorial de un pod: al despachar se queda en el Taller (sin «Práctica terminada») y sigue siendo tutorial", async () => {
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-    const solo = new Net(new Mem("p8"), () => t);
-    await solo.practicar("lola", 1, true, false, "resistencia");
-    await flush();
-    const arb = (solo as unknown as { transport: PracticaTransport }).transport.arbiter;
-    for (const z of arb.pods[0]!.zonas) solo.probar(z.zona, z.solucion);
-    await flush();
-    solo.despachar();
-    await flush();
-    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, despachados: 1, end: undefined });
-    expect(solo.idTutorial).toBe("resistencia");
-    await solo.salir();
-    expect(solo.estado.fase).toBe("entrar");
-  });
-
-  it("Oleadas: pasa de 5 pods sin terminar, y el Escudo se gasta cuando el árbitro lo usa", async () => {
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-    const solo = new Net(new Mem("p6"), () => t);
-    await solo.practicar("lola", 1, false, true);
-    await flush();
-    expect(solo.estado).toMatchObject({ fase: "taller", oleadas: true, total: 0, quemadas: 0 });
-    const practica = (solo as unknown as { transport: PracticaTransport }).transport;
-    for (let i = 0; i < 6; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
-      await flush();
-      solo.despachar();
-      await flush();
-    }
-    expect(solo.estado).toMatchObject({ fase: "taller", despachados: 6, pod: { numero: 7 } });
-    solo.elegirMejora("escudo");
-    solo.elegirMejora("enfriamiento");
-    expect(solo.mejoras).toMatchObject({ escudo: true, enfriamiento: true, doble: false });
-    expect(solo.usadas).toEqual(["escudo", "enfriamiento"]);
-    solo.onMessage({ t: "result", seq: 1, t0: 0, zona: 0, veredicto: "se quema", waitMs: 2000, despachados: 6, pod: solo.estado.pod, escudo: true });
-    expect(solo.mejoras.escudo).toBe(false);
-    expect(solo.mejoras.enfriamiento).toBe(true);
-    expect(solo.estado.quemadas).toBe(0);
-    await solo.practicar("lola", 1); // una práctica nueva empieza sin mejoras
-    expect(solo.mejoras).toMatchObject({ enfriamiento: false, escudo: false });
-    expect(solo.usadas).toEqual([]);
-  });
-
   it("elige el transporte por configuración", () => {
     expect(elegirTransporte({})).toBe("local");
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x" })).toBe("photon");
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x", VITE_TRANSPORT: "local" })).toBe("local");
     expect(() => crearTransporte({ VITE_TRANSPORT: "photon" }, { hostname: "", search: "" })).toThrow(/VITE_PHOTON_APP_ID/);
-  });
-});
-
-describe("falla encadenada: bono Diagnóstico", () => {
-  it("solo si midió después de salir la segunda y la acierta a la primera", () => {
-    const solo = new Net(new Mem("p8"), () => t);
-    const pod = { numero: 7, zonas: [{ zona: 0, nombre: "radar" as const, circuito: "led" as const, volts: 9, opciones: ["100", "470"], reparada: false }] };
-    const res = (veredicto: "correcto" | "poco", hayMas?: true) => solo.onMessage({ t: "result", seq: 1, t0: 0, zona: 0, veredicto, waitMs: 0, despachados: 6, pod, ...(hayMas && { hayMas }) });
-    const medir = () => solo.medir(0, "470", "tension", "pieza");
-
-    medir(); res("correcto", true); res("correcto"); // midió antes de salir la segunda: no cuenta
-    expect(solo.hayMas).toBe(1);
-    expect(solo.diagnosticos).toBe(0);
-    res("correcto", true); medir(); res("correcto"); // midió y acertó a la primera
-    expect(solo.diagnosticos).toBe(1);
-    expect(solo.extra).toBe(DIAGNOSTICO);
-    res("correcto", true); medir(); res("poco"); res("correcto"); // falló antes de acertar
-    res("correcto", true); res("correcto"); // no midió
-    expect(solo.diagnosticos).toBe(1);
-    expect(solo.segunda).toBeUndefined();
   });
 });
 
@@ -485,7 +431,7 @@ describe("listarSalas", () => {
     for (const net of [conLista(async () => { throw new Error("caído"); }), conLista(), conLista(() => new Promise(() => {}))]) {
       const r = await net.listarSalas(20);
       expect(r.salas).toEqual([]);
-      expect(r.motivo).toMatch(/consultar/);
+      expect(r.motivo).toMatch(/No se pudo conectar/);
     }
   });
   it("no abre una segunda consulta mientras hay una en curso, y dejarDeListar suelta el lobby", async () => {
@@ -505,7 +451,7 @@ describe("listarSalas", () => {
     let soltadas = 0, llamadas = 0;
     const tr = { ...new Mem("x"), listar: () => { llamadas++; return new Promise<typeof sala[]>(() => {}); }, soltarLobby: () => { soltadas++; } };
     const net = new Net(tr as unknown as Transport, () => 0);
-    expect((await net.listarSalas(10)).motivo).toMatch(/consultar/);
+    expect((await net.listarSalas(10)).motivo).toMatch(/No se pudo conectar/);
     expect(soltadas).toBe(1);
     void net.listarSalas(10);
     expect(llamadas).toBe(2);
@@ -521,4 +467,43 @@ describe("nivelRapida", () => {
     expect(nivelRapida(null, "1")).toBe(1);
     expect(nivelRapida(null, "3")).toBe(3);
   });
+});
+
+describe("revancha del árbitro (interruptor encendido)", () => {
+  const conInterruptores = () => { arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 1, limitMs: 60_000, revanchaMs: 60_000 }); };
+
+  it("revancha: ambos aceptan y el start nuevo deja la partida a cero", async () => {
+    conInterruptores();
+    await empezar();
+    reparar(ana);
+    ana.podMs.push(1234); ana.dominio = { led: { aciertos: 1, fallos: 0 } } as never;
+    t += 60_000; arb.tick();
+    expect(ana.estado.fase).toBe("carrera");
+    expect(ana.revancha).toMatchObject({ aceptan: [], hasta: t + 60_000 });
+    ana.pedirRevancha();
+    expect(beto.revancha?.aceptan).toEqual(["A"]);
+    ana.pedirRevancha(false);
+    expect(ana.revancha?.aceptan).toEqual([]);
+    ana.pedirRevancha(); beto.pedirRevancha();
+    t += 1000; arb.tick();
+    expect(ana.estado.fase).toBe("cuenta");
+    t += 3000; arb.tick();
+    expect(ana.estado).toMatchObject({ fase: "taller", despachados: 0, end: undefined, quemadas: 0 });
+    expect(ana.revancha).toBeNull();
+    expect([ana.podMs, ana.dominio]).toEqual([[], {}]);
+    expect(reloj(ana.estado, t)).toBe("1:00");
+  });
+
+  it("revancha cerrada con mi sí pendiente: vuelve al menú; sin aceptar, solo se quita", async () => {
+    conInterruptores();
+    await empezar();
+    t += 60_000; arb.tick();
+    ana.pedirRevancha();
+    t += 60_000; arb.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ana.estado).toMatchObject({ fase: "entrar", aviso: "La revancha se cerró" });
+    expect(beto.revancha).toBeNull();
+    expect(beto.estado.fase).not.toBe("entrar");
+  });
+
 });

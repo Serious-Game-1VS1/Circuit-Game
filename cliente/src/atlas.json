@@ -3181,6 +3181,26 @@
    }
   },
   {
+   "nombre": "bateria_12v",
+   "archivo": "herramientas/bateria_12v.png",
+   "ancho": 22,
+   "alto": 32,
+   "origen": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "puntos": {
+    "positivo": {
+     "x": 7,
+     "y": 1
+    },
+    "negativo": {
+     "x": 15,
+     "y": 1
+    }
+   }
+  },
+  {
    "nombre": "bateria_18v",
    "archivo": "herramientas/bateria_18v.png",
    "ancho": 22,

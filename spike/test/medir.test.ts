@@ -4,6 +4,7 @@ import { generar } from "../src/engine/generador.js";
 import { medir, piezaPuesta } from "../src/engine/medir.js";
 import { PIEZAS } from "../src/engine/pods.js";
 import type { ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 describe("multímetro: solo lo que mediría un multímetro real", () => {
   it("tensión en las luces: serie reparte la batería, paralelo la deja entera, puente la hunde", () => {
@@ -64,6 +65,14 @@ describe("multímetro: solo lo que mediría un multímetro real", () => {
     expect(piezaPuesta({ circuito: "luces", volts: 9 }, "serie", "continuidad", "carga1", false)).toBe(false);
   });
 
+  it("continuidad en la carga del calefactor da sus Ω (consumo normal) para calcular I = V/R", () => {
+    for (const circuito of ["fusible", "fusible3"] as const) {
+      const l = medir({ circuito, volts: 9 }, "ninguna", "continuidad", "carga1");
+      expect(l).toMatchObject({ pasa: true });
+      expect((l as { ohmios?: number }).ohmios).toBeGreaterThan(1);
+    }
+  });
+
   it("continuidad del fusible: los 3 (0,5 / 1 / 3 A) pasan siempre; el motor nunca devuelve «cortado»", () => {
     for (const volts of [3.7, 4.5, 9]) {
       for (const f of PIEZAS.fusible) expect(medir({ circuito: "fusible", volts }, f, "continuidad", "pieza")).toMatchObject({ pasa: true });
@@ -88,8 +97,8 @@ describe("árbitro: mensaje medir", () => {
     let t = 0;
     const out: { to: string; m: ServerMsg }[] = [];
     const arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA });
-    arb.handle("p1", { t: "hello", alias: "ana" });
-    arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" });
     arb.handle("p2", { t: "ready" });
     t += 3000;
@@ -116,7 +125,7 @@ describe("árbitro: mensaje medir", () => {
     const { arb, out, z, paso } = setup();
     const ultimoMsg = () => out.at(-1)!.m;
     arb.handle("p1", { t: "medir", seq: 1, t0: 0, zone: z.zona, pieza: z.opciones[0], modo: "continuidad", punto: "pieza" });
-    expect(ultimoMsg()).toEqual({ t: "reject", seq: 1, t0: 0, reason: "Quita la pieza para medir continuidad.", waitMs: 0 });
+    expect(ultimoMsg()).toEqual({ t: "reject", seq: 1, t0: 0, reason: "Quita la pieza para medir continuidad.", waitMs: 0, detalle: "Quita la pieza para medir continuidad." });
     // no cobró: la siguiente medida de la misma zona es inmediata y a coste base (la escala no avanzó)
     arb.handle("p1", { t: "medir", seq: 2, t0: 0, zone: z.zona, pieza: "ninguna", modo: "continuidad", punto: "carga1", fuera: true });
     expect(ultimoMsg()).toMatchObject({ t: "medida", seq: 2, pasa: true });

@@ -1,16 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { MEDIR_COMPETITIVO_MS, RAZON_ABANDONO, RAZON_SALA_OCIOSA, type Arbiter } from "./arbiter/arbiter.js";
-import { borrarVivo, guardarPartida, guardarVivo } from "./docente/almacen.js";
-import { partidaDe, vivoDe } from "./docente/registro.js";
+import { existsSync } from "node:fs";
+import { MEDIR_COMPETITIVO_MS, type Arbiter } from "./arbiter/arbiter.js";
+import { borrarVivo } from "./docente/almacen.js";
+import { iniciarEnvio } from "./docente/enviar.js";
 import { iniciarRetencion } from "./docente/retencion.js";
-import type { Demo, Perfil } from "./engine/generador.js";
+import { docente, vigilar } from "./vigilar.js";
+import type { Perfil } from "./engine/generador.js";
 import { hostRoom, createRoom, pausaReapertura } from "./transport/room.js";
 import { LocalTransport, startLocalRelay } from "./transport/local.js";
 import { PhotonTransport } from "./transport/photon.js";
 import type { Transport } from "./transport/transport.js";
-
-/** Tras el fin la sala sigue abierta este tiempo para reenviar el resultado a quien vuelva; no depende de la ventana de reconexión (5 min), que ocuparía una de las salas. */
-const CIERRE_TRAS_FIN_MS = 30_000;
 
 /**
  * npm run serve: relé local en ws://localhost:8787 + árbitro con una sala (una por proceso).
@@ -20,11 +18,9 @@ const CIERRE_TRAS_FIN_MS = 30_000;
  *
  * En Photon mantiene una sala libre POR NIVEL (1, 2, mixto y 3; MAX_SALAS las limita en total, la del nivel por defecto se abre primero).
  * Opciones (también por variable de entorno): --nivel 1|2|3|mixto (NIVEL, por defecto mixto; en el relé local es el nivel de la sala y en Photon
- * solo el nivel que se abre primero, pues se ofrecen todos los niveles. mixto: pods 1-3 de nivel 1 (LED, LED, Cabina) y
- * pods 4-5 de nivel 2 con cables, interruptor, fusible, LED invertido o circuito abierto, para la demo de 5 min) y --semilla N (SEMILLA,
+ * solo el nivel que se abre primero, pues se ofrecen todos los niveles. Los 5 pods son ejercicios, ver engine/sorteoEjercicios.ts)
+ * y --semilla N (SEMILLA,
  * entero 0..2^32-1, por defecto aleatoria). Ej.: npm run serve -- --nivel 2 --semilla 42.
- * --demo (o DEMO=1): modo demo de cableado (Cabina y Turbina: arrastrar piezas a la placa y unirlas con cables).
- * --demo radar (o DEMO=radar): el demo anterior (5 pods solo con Radar: LED + resistencia).
  * --limite-min N (o LIMITE_MIN=N): duración de la partida en minutos, de 1 a 30 (por defecto 12, el reglamento). Solo para
  * demos: `npm run serve:demo5` la deja en 5. No cambia nada más (reloj del cliente y desempate siguen al árbitro).
  * Para el panel docente (spike/DOCENTE-CONTRATO.md) también escribe, en DOCENTE_DATA, el JSON de cada partida y el
@@ -47,54 +43,16 @@ const limiteTxt = opcion("--limite-min", "LIMITE_MIN");
 const limiteMin = limiteTxt === undefined ? undefined : Number(limiteTxt);
 if (limiteMin !== undefined && !(/^\d+$/.test(limiteTxt!) && limiteMin >= 1 && limiteMin <= 30)) throw new Error(`--limite-min debe ser un número de 1 a 30 (llegó "${limiteTxt}")`);
 const limitMs = limiteMin === undefined ? undefined : limiteMin * 60_000;
-// --demo (o DEMO=1) = demo de cableado; --demo radar (o DEMO=radar) = el demo anterior, solo Radar.
-const demoTxt = process.argv.includes("--demo") ? (opcion("--demo", "DEMO") === "radar" ? "radar" : "1") : process.env.DEMO;
-const demo: Demo = demoTxt === "radar" ? "radar" : demoTxt === "1" ? "cableado" : false;
 // Cada sala Photon usa 3 CCU (árbitro + 2 jugadores); el plan gratuito admite 20 CCU.
 const MAX_SALAS = Number(process.env.MAX_SALAS) || 6;
-const VIVO_MS = 5000;
+// La revancha sigue apagada por defecto.
+const revanchaTxt = process.env.CIRCUITSYNC_REVANCHA_S?.trim();
+const revanchaS = revanchaTxt ? Number(revanchaTxt) : 0;
+if (revanchaTxt && !(/^\d+$/.test(revanchaTxt) && (revanchaS === 0 || (revanchaS >= 10 && revanchaS <= 300)))) throw new Error(`CIRCUITSYNC_REVANCHA_S debe ser 0 o de 10 a 300 segundos (llegó "${revanchaTxt}")`);
+const revanchaMs = revanchaS * 1000;
 
 iniciarRetencion(); // S-11: purga a los 12 meses al arrancar y cada 24 h
-
-/** Escribe para el panel docente sin tumbar el juego si el disco falla. */
-const docente = (que: string, f: () => void) => { try { f(); } catch (e) { console.error(`docente: no se pudo ${que}: ${(e as Error).message}`); } };
-
-/** Vigila la fase; al terminar guarda el CSV y llama a `fin` (con pausa para que salga el mensaje final y se pueda reconectar). */
-function vigilar(code: string, arbiter: Arbiter, fin: () => void): () => void {
-  let last = arbiter.phase;
-  let inicio = 0, vivoAt = 0;
-  const vivo = () => { vivoAt = Date.now(); if (!arbiter.practica) docente("guardar el vivo", () => guardarVivo(vivoDe(arbiter, code, vivoAt))); };
-  const timer = setInterval(() => {
-    if (arbiter.phase === last) {
-      if (last === "jugando" && Date.now() - vivoAt >= VIVO_MS) vivo();
-      return;
-    }
-    last = arbiter.phase;
-    if (last === "jugando") inicio = Date.now();
-    console.log(`[${code}] fase: ${last}`);
-    vivo();
-    if (last === "fin" || last === "anulada") {
-      clearInterval(timer);
-      if (arbiter.outcome?.reason === RAZON_SALA_OCIOSA) { // sala ociosa: sin partida que registrar, solo se libera
-        console.log(`[${code}] sala inactiva liberada`);
-        setTimeout(() => { docente("borrar el vivo", () => borrarVivo(code)); fin(); }, 1000);
-        return;
-      }
-      mkdirSync("bench-out", { recursive: true });
-      // El CSV conserva su formato; nivel y semilla van en el nombre para poder reproducir la partida.
-      const file = `bench-out/intentos-${code}${arbiter.demo ? "-demo" : ""}-nivel${arbiter.nivel}-semilla${arbiter.semilla}.csv`;
-      const csv = arbiter.toCsv();
-      writeFileSync(file, csv);
-      if (!arbiter.practica) docente("guardar la partida", () => guardarPartida(partidaDe(arbiter, code, inicio || Date.now(), Date.now()), csv));
-      const o = arbiter.outcome; // sin alias ni semilla en el log (S-11b)
-      console.log(`[${code}] resultado: ${o ? `${o.phase}, ganador ${o.winner ?? "ninguno"}, motivo: ${o.reason}` : "sin resultado"} · CSV guardado`);
-      // Tras el fin la sala sigue abierta la ventana de reconexión: quien recargue recibe el mismo resultado.
-      // Abandono: el rival ya recibió el resultado; la sala se libera enseguida en vez de esperar la ventana de reconexión.
-      setTimeout(() => { docente("borrar el vivo", () => borrarVivo(code)); fin(); }, arbiter.phase === "fin" && o?.reason !== RAZON_ABANDONO ? CIERRE_TRAS_FIN_MS : 1000);
-    }
-  }, 200);
-  return () => clearInterval(timer);
-}
+iniciarEnvio(); // reenvía al API docente lo pendiente y barre cada minuto (apagado sin DOCENTE_API_URL)
 
 /** Reabre la sala con el mismo código (relé local): el relé tarda un instante en soltar el código al cerrar el anfitrión. */
 async function crearConCodigo(t: Transport, code: string) {
@@ -107,16 +65,20 @@ async function crearConCodigo(t: Transport, code: string) {
 }
 
 async function abrir(t: Transport, alTerminar: () => void, codigo?: string, alCaer?: () => void, nivelSala: Perfil = nivel) {
-  const code = codigo ? await crearConCodigo(t, codigo) : await createRoom(t);
+  let code: string;
+  try { code = codigo ? await crearConCodigo(t, codigo) : await createRoom(t); } catch (e) {
+    try { await t.close(); } catch { /* no tapar el error original */ }
+    throw e;
+  }
   let parar = () => {};
-  const room = hostRoom(t, { nivel: nivelSala, semilla, demo, limitMs, medirMs: MEDIR_COMPETITIVO_MS }, () => {
+  const room = hostRoom(t, { nivel: nivelSala, semilla, limitMs, medirMs: MEDIR_COMPETITIVO_MS, revanchaMs, ejercicios: true }, () => {
     parar();
     console.error(`[${code}] se perdió la conexión del árbitro: sala cerrada`);
     docente("borrar el vivo", () => borrarVivo(code));
     alCaer?.();
   });
   parar = vigilar(code, room.arbiter, () => { room.stop(); void t.close().then(alTerminar); });
-  console.log(`[${code}] nivel: ${room.arbiter.nivel}${demo === "radar" ? " · MODO DEMO (solo Radar)" : demo ? " · MODO DEMO (cableado: Cabina y Turbina)" : ""}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`}`);
+  console.log(`[${code}] nivel: ${room.arbiter.nivel}${limiteMin === undefined ? "" : ` · duración: ${limiteMin} min`} · protoboard${revanchaMs ? ` · revancha ${revanchaS} s` : ""}`);
   return { code, arbiter: room.arbiter };
 }
 
@@ -151,7 +113,14 @@ if (photon) {
   setInterval(() => void asegurarSalaLibre(), 1000);
 } else {
   const PORT = Number(process.env.PORT) || 8787;
-  await startLocalRelay(PORT);
+  let extra = 0; // salas pedidas por clientes (además de la principal)
+  await startLocalRelay(PORT, async (nivelTxt) => {
+    const n: Perfil = nivelTxt === "mixto" ? "mixto" : nivelTxt === "3" ? 3 : nivelTxt === "2" ? 2 : nivelTxt === "1" ? 1 : nivel;
+    if (extra >= MAX_SALAS) throw new Error("Hay demasiadas salas abiertas. Entra a una de la lista.");
+    extra++;
+    let libre = false; const quitar = () => { if (!libre) { libre = true; extra--; } }; // al terminar la partida o caer el árbitro la sala se cierra (sin reabrir)
+    try { return (await abrir(new LocalTransport(`ws://localhost:${PORT}`), quitar, undefined, quitar, n)).code; } catch (e) { extra--; throw e; }
+  });
   // "Volver a jugar": al terminar la partida se reabre la sala con el mismo código, sin reiniciar el relé.
   const sala = async (codigo?: string): Promise<string> => {
     const { code } = await abrir(new LocalTransport(`ws://localhost:${PORT}`), () => void sala(code).catch(() => process.exit(1)), codigo);

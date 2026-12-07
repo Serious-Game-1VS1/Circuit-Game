@@ -1,0 +1,63 @@
+/**
+ * PC con puerto USB y cable que el jugador ARRASTRA (ratón o tacto) hasta el módulo USB del circuito. Enchufado: piloto encendido y 5 V.
+ * Se dibuja dentro de un <svg> del reto (coordenadas de su viewBox). La geometría pura se prueba en test/usb.test.ts.
+ */
+/** Distancia (unidades del viewBox) a la que el enchufe «entra» en el puerto. */
+export const RADIO_ENCHUFE = 34;
+/** Zona táctil mínima del enchufe, en píxeles de pantalla. */
+export const ZONA_PX = 44;
+export interface Punto { x: number; y: number }
+export const encaja = (p: Punto, puerto: Punto, radio = RADIO_ENCHUFE) => Math.hypot(p.x - puerto.x, p.y - puerto.y) <= radio;
+/** Curva del cable desde el puerto de la PC hasta el enchufe (punta abajo en (x, y)). */
+export const rutaCable = (pc: Punto, x: number, y: number) => `M${pc.x},${pc.y} C${pc.x + 60},${pc.y + 10} ${x},${y - 22 - 70} ${x},${y - 22}`;
+/** Radio del área táctil en unidades del viewBox para que mida ZONA_PX en pantalla (`escala` = px por unidad). */
+export const radioTactil = (escala: number) => Math.max(26, ZONA_PX / 2 / (escala || 1));
+
+const T = (x: number, y: number, s: string, c: string, z = 10) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${z}" font-family="monospace" font-weight="700" fill="${c}">${s}</text>`;
+/** La PC (pantalla, teclado y puerto): `pc` es la salida del puerto; el dibujo ocupa ~124×76 hacia arriba y a la izquierda. */
+export const pcSvg = (pc: Punto, on: boolean) => `<g transform="translate(${pc.x - 129} ${pc.y - 76})" shape-rendering="crispEdges"><rect x="22" y="14" width="98" height="56" fill="#2a3150" stroke="#05070f" stroke-width="3"/><rect x="28" y="20" width="86" height="44" fill="#10243a"/>${T(71, 40, "PC", "#6fe0a0", 14)}${T(71, 56, on ? "USB conectado" : "USB · 5 V", "#9fb0e6")}<path d="M10 70H132L124 82H18Z" fill="#6b7280" stroke="#05070f" stroke-width="3"/><rect x="124" y="72" width="10" height="8" fill="#111" stroke="#c0c7d1" stroke-width="1.5"/></g>`;
+/** Módulo USB del circuito: ranura en `puerto` y piloto verde si hay corriente. */
+export const moduloSvg = (puerto: Punto, on: boolean) => `<g transform="translate(${puerto.x} ${puerto.y})" shape-rendering="crispEdges"><rect x="-22" y="-8" width="44" height="30" fill="#233a5c" stroke="#05070f" stroke-width="3"/><rect x="-12" y="-5" width="24" height="8" fill="#05070f"/><rect x="14" y="12" width="6" height="6" fill="${on ? "#5cff8a" : "#3a4660"}"/>${T(-4, 17, "USB", "#9fb0e6", 9)}</g>`;
+const enchufe = (x: number, y: number, r: number, pulso: boolean) => `<g data-usb transform="translate(${x} ${y})"><rect x="-10" y="-22" width="20" height="16" fill="#9aa3b2" stroke="#111" stroke-width="2.5" pointer-events="none"/><rect x="-7" y="-6" width="14" height="6" fill="#e5e7eb" stroke="#111" stroke-width="1.5" pointer-events="none"/>${pulso ? `<circle cx="0" cy="-12" r="${r}" fill="none" stroke="#ffd23f" stroke-width="3" stroke-dasharray="5 3" pointer-events="none"/>` : ""}<circle cx="0" cy="-12" r="${r}" fill="#0000" style="cursor:grab;touch-action:none"/></g>`;
+
+export interface OpcionesUsb {
+  /** Dónde está la ranura del módulo (el enchufe queda con la punta en este punto). */
+  puerto: Punto;
+  /** Salida del puerto de la PC. */
+  pc: Punto;
+  /** Posición del enchufe suelto al empezar. */
+  suelto?: Punto;
+  /** Límites del arrastre (viewBox). */
+  limites?: { x0: number; y0: number; x1: number; y1: number };
+  conectado?: boolean;
+  alConectar(): void;
+  alDesconectar(): void;
+}
+export interface Usb { conectado(): boolean; /** Enchufa o desenchufa por código (p. ej. el LED se quemó) sin llamar a los callbacks. */ poner(c: boolean): void; destruir(): void }
+
+/** Dibuja PC, módulo y cable dentro de `svg` y atiende el arrastre. Al agarrar el enchufe ya conectado se desconecta. */
+export function montarUsb(svg: SVGSVGElement, o: OpcionesUsb): Usb {
+  const g = document.createElementNS("http://www.w3.org/2000/svg", "g"), lim = o.limites ?? { x0: 24, y0: 40, x1: 351, y1: 300 };
+  let on = !!o.conectado, pos: Punto = on ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 };
+  const aSvg = (ev: { clientX: number; clientY: number }) => { const m = svg.getScreenCTM(); const p = m ? new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()) : new DOMPoint(ev.clientX, ev.clientY); return { x: p.x, y: p.y }; };
+  const pinta = () => {
+    const d = rutaCable(o.pc, pos.x, pos.y), r = radioTactil(svg.getScreenCTM()?.a ?? 1);
+    g.innerHTML = `${pcSvg(o.pc, on)}${moduloSvg(o.puerto, on)}<path d="${d}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="8" transform="translate(2 4)" pointer-events="none"/><path d="${d}" fill="none" stroke="#d8dde6" stroke-width="6" stroke-linecap="square" pointer-events="none"/>${enchufe(pos.x, pos.y, r, !on)}${on ? "" : T(o.pc.x + 70, o.pc.y + 40, "Arrastra el cable USB al módulo", "#ffd23f", 10)}`;
+  };
+  const baja = (e: Event) => {
+    const ev = e as PointerEvent;
+    if (!(ev.target as Element).closest("[data-usb]")) return;
+    ev.preventDefault();
+    if (on) { on = false; o.alDesconectar(); }
+    const mv = (m: PointerEvent) => { const p = aSvg(m); pos = { x: Math.max(lim.x0, Math.min(lim.x1, p.x)), y: Math.max(lim.y0, Math.min(lim.y1, p.y)) }; pinta(); };
+    const sube = (u: PointerEvent) => {
+      removeEventListener("pointermove", mv); removeEventListener("pointerup", sube); removeEventListener("pointercancel", sube);
+      if (encaja(aSvg(u), o.puerto)) { on = true; pos = o.puerto; o.alConectar(); }
+      pinta();
+    };
+    addEventListener("pointermove", mv); addEventListener("pointerup", sube); addEventListener("pointercancel", sube); mv(ev);
+  };
+  g.addEventListener("pointerdown", baja);
+  svg.append(g); pinta();
+  return { conectado: () => on, poner(c) { on = c; pos = c ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 }; pinta(); }, destruir: () => g.remove() };
+}

@@ -18,21 +18,21 @@ const montar = (opts: ConstructorParameters<typeof Arbiter>[1] = {}) => {
 };
 
 describe("versión de protocolo (A1)", () => {
-  it("el Welcome lleva PROTOCOL_VERSION (2) al entrar y al reconectar", () => {
+  it("el Welcome lleva PROTOCOL_VERSION (4) al entrar y al reconectar", () => {
     const { arb, de } = montar();
-    arb.handle("p1", { t: "hello", alias: "ana" });
-    expect(PROTOCOL_VERSION).toBe(2);
-    expect(de("p1", "welcome")[0]).toMatchObject({ version: 2 });
-    arb.handle("p1", { t: "hello", alias: "ana" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    expect(PROTOCOL_VERSION).toBe(4);
+    expect(de("p1", "welcome")[0]).toMatchObject({ version: 4 });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(de("p1", "welcome")).toHaveLength(2);
-    expect(de("p1", "welcome")[1]).toMatchObject({ version: 2 });
+    expect(de("p1", "welcome")[1]).toMatchObject({ version: 4 });
   });
 });
 
 describe("sala ociosa (M-3)", () => {
   it("un solo jugador sin pareja caduca a los 120 s y avisa; un Listo reinicia el reloj", () => {
     const { o, arb, de } = montar();
-    arb.handle("p1", { t: "hello", alias: "ana" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     o.t = SALA_OCIOSA_MS - 1; arb.tick();
     expect(arb.phase).toBe("esperando");
     arb.handle("p1", { t: "ready" });
@@ -45,18 +45,27 @@ describe("sala ociosa (M-3)", () => {
     expect(arb.outcome).toMatchObject({ phase: "anulada", reason: "sala inactiva" });
     expect(de("p1", "end")).toHaveLength(1);
   });
+  it("reenviar «ready» no mantiene viva la sala", () => {
+    const { o, arb } = montar();
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    arb.handle("p1", { t: "ready" });
+    o.t = SALA_OCIOSA_MS - 1000; arb.handle("p1", { t: "ready" }); arb.tick();
+    expect(arb.phase).toBe("esperando");
+    o.t = SALA_OCIOSA_MS; arb.tick();
+    expect(arb.phase).toBe("anulada");
+  });
   it("dos jugadores en «listo» sin pulsar Listo también caducan; una sala vacía no", () => {
     const { o, arb } = montar();
     arb.tick(); o.t = 10 * SALA_OCIOSA_MS; arb.tick();
     expect(arb.phase).toBe("esperando");
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     expect(arb.phase).toBe("listo");
     o.t += SALA_OCIOSA_MS; arb.tick();
     expect(arb.phase).toBe("anulada");
   });
   it("una partida en curso nunca caduca por ociosa", () => {
     const { o, arb } = montar();
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     o.t += 3000; arb.tick();
     expect(arb.phase).toBe("jugando");
@@ -68,14 +77,14 @@ describe("sala ociosa (M-3)", () => {
 describe("reconexión tras el fin (M6)", () => {
   it("la ventana de 30 s cuenta desde el fin, no desde la caída", () => {
     const { o, arb, de } = montar({ limitMs: 60_000 });
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     o.t += 3000; arb.tick();
     arb.leave("p2"); // cae al inicio
     o.t += 60_000; arb.tick(); // fin por tiempo, 60 s después de la caída
     expect(arb.phase).toBe("fin");
     o.t += 20_000; // 80 s tras la caída, 20 s tras el fin
-    arb.handle("p9", { t: "hello", alias: "beto" });
+    arb.handle("p9", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     expect(de("p9", "welcome")).toHaveLength(1);
     expect(de("p9", "end")).toHaveLength(1);
   });
@@ -84,7 +93,7 @@ describe("reconexión tras el fin (M6)", () => {
 describe("entrada hostil y límite de tasa (B-1, B-3)", () => {
   const jugando = () => {
     const m = montar();
-    m.arb.handle("p1", { t: "hello", alias: "ana" }); m.arb.handle("p2", { t: "hello", alias: "beto" });
+    m.arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); m.arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     m.arb.handle("p1", { t: "ready" }); m.arb.handle("p2", { t: "ready" });
     m.o.t += 3000; m.arb.tick();
     const z = m.arb.pods[0]!.zonas[0]!;

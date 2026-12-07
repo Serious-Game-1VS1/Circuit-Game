@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Arbiter } from "../arbiter/arbiter.js";
-import type { End } from "../protocol.js";
+import { PROTOCOL_VERSION, type End } from "../protocol.js";
 import { createRoom, hostRoom } from "../transport/room.js";
 import type { Transport } from "../transport/transport.js";
 import { Bot } from "./bot.js";
@@ -42,7 +42,7 @@ export async function simulateDuel(make: () => Transport): Promise<{ arbiter: Ar
     assert.ok(rj.t === "reject" && rj.reason === "faltan zonas por reparar" && ana.despachados === 0);
 
     // Un fallo cuesta tiempo y el rival lo ve como "penalizado" (nunca ve la pieza).
-    const z = ana.pod!.zonas[0]!;
+    const z = await ana.conocer(ana.pod!.zonas[0]!);
     const seq = ana.test(z.zona, Bot.answer(z, (v) => v !== "correcto"));
     const r = await ana.until((m) => m.t === "result" && m.seq === seq);
     assert.ok(r.t === "result" && r.veredicto !== "correcto" && r.waitMs >= 2000);
@@ -54,7 +54,7 @@ export async function simulateDuel(make: () => Transport): Promise<{ arbiter: Ar
     await ana.until((m) => m.t === "rival" && m.estado === "sin-conexion");
     const mark = ana.log.length;
     const beto2 = new Bot(mk());
-    assert.deepEqual(await beto2.enter(code, "beto"), { t: "welcome", station: "B", alias: "beto", version: 2 });
+    assert.deepEqual(await beto2.enter(code, "beto"), { t: "welcome", station: "B", alias: "beto", version: PROTOCOL_VERSION });
     const snap = await beto2.until((m) => m.t === "start");
     assert.ok(snap.t === "start" && snap.despachados === 2 && snap.rival?.alias === "ana");
     await ana.until((m) => m.t === "rival" && m.estado === "reparando" && m.despachados === 2, mark);
@@ -66,9 +66,9 @@ export async function simulateDuel(make: () => Transport): Promise<{ arbiter: Ar
     assert.ok(endA?.t === "end" && endA.winner === "A" && endA.score.A?.despachados === 5 && endA.score.B?.despachados === 2);
 
     const csv = host.arbiter.toCsv();
-    assert.ok(csv.startsWith("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta\r\n"));
-    assert.match(csv, new RegExp(`\r\nA;1;${z.zona};[^;]+;fallo;\\d+;(no|si);1;;1;[a-z]+;[^;]*\r\n`));
-    assert.match(csv, /\r\nA;;;;despacho;\d+;no;5;\d+;1;;\r\n/);
+    assert.ok(csv.startsWith("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia\r\n"));
+    assert.match(csv, new RegExp(`\r\nA;1;${z.zona};[^;]+;fallo;\\d+;(no|si);1;;1;[a-z]+;[^;]*;[a-z0-9]*\r\n`));
+    assert.match(csv, /\r\nA;;;;despacho;\d+;no;5;\d+;1;;;\r\n/);
     // ana: 1 fallo + un acierto por zona de los 5 pods; beto: los pods 1 y 2 tienen una zona cada uno;
     // más una fila "despacho" por pod despachado (cronómetro por pod): 5 de ana y 2 de beto.
     const zonas = host.arbiter.pods.reduce((n, p) => n + p.zonas.length, 0);

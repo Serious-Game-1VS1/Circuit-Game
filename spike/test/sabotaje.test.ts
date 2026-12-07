@@ -2,16 +2,22 @@ import { describe, expect, it } from "vitest";
 import { Arbiter, SABOTAJE_MS } from "../src/arbiter/arbiter.js";
 import { PenaltyTracker } from "../src/arbiter/penalties.js";
 import { generarOleada } from "../src/engine/generador.js";
-import { evaluar } from "../src/engine/pods.js";
+import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg, Sabotaje, TipoSabotaje } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
+
+/** El nivel 1 ya no es siempre LED: se busca (determinista) un pod de 1 zona de LED (con alguna opción que falle sin quemar) para que `probar` lo resuelva igual que antes. */
+function podLed(semilla: number, numero: number) {
+  for (let k = 0; ; k++) { const p = generarOleada(semilla + k, 1, 1 + (numero % 3)); const z = p.zonas[0]!; if (z.circuito === "led" && z.opciones.some((o) => ["poco", "demasiado"].includes(evaluar(z, o)))) return { ...p, numero }; }
+}
 
 /** Duelo con reloj falso. `pods` > 5 alarga la partida para probar los topes sin que acabe antes. */
 function partida(semilla: number, pods = 12) {
   let t = 0;
   const out: { to: string; m: ServerMsg }[] = [];
-  const arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla, pods: Array.from({ length: pods }, (_, i) => generarOleada(semilla, 1, i + 1)) });
-  arb.handle("p1", { t: "hello", alias: "ana" });
-  arb.handle("p2", { t: "hello", alias: "beto" });
+  const arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla, pods: Array.from({ length: pods }, (_, i) => podLed(semilla, i + 1)) });
+  arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+  arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
   arb.handle("p1", { t: "ready" });
   arb.handle("p2", { t: "ready" });
   t += 3000;
@@ -23,7 +29,7 @@ function partida(semilla: number, pods = 12) {
   const probar = (peer: string, mal: boolean) => {
     for (const z of pod(peer).zonas) {
       if (z.reparada) continue;
-      const op = z.opciones.find((p) => (evaluar(z, p) === "correcto") !== mal)!;
+      const op = jugadas(z).find((p) => (evaluar(z, p) === "correcto") !== mal)!;
       arb.handle(peer, { t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: op });
     }
   };
@@ -125,11 +131,11 @@ describe("sabotaje: concesión", () => {
   it("la práctica (sin rival) no sabotea ni informa de pods limpios", () => {
     let t = 0;
     const out: ServerMsg[] = [];
-    const arb = new Arbiter((_, m) => out.push(m), { now: () => t, semilla: 3, practica: true });
-    arb.handle("p1", { t: "hello", alias: "ana" });
+    const arb = new Arbiter((_, m) => out.push(m), { now: () => t, semilla: 3, practica: true, pods: Array.from({ length: 3 }, (_, i) => podLed(3, i + 1)) });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     for (let i = 0; i < 3; i++) {
       const pod = out.flatMap((m) => (m.t === "start" || m.t === "despachado" ? [m.pod] : [])).at(-1)!;
-      for (const z of pod.zonas) arb.handle("p1", { t: "test", seq: 1, t0: 0, zone: z.zona, pieza: z.opciones.find((p) => evaluar(z, p) === "correcto")! });
+      for (const z of pod.zonas) arb.handle("p1", { t: "test", seq: 1, t0: 0, zone: z.zona, pieza: jugadas(z).find((p) => evaluar(z, p) === "correcto")! });
       arb.handle("p1", { t: "despachar", seq: 2, t0: 0 });
       t += 1000;
     }
@@ -179,7 +185,7 @@ describe("sabotaje: enfriamiento largo", () => {
     const g = conTipo("humo");
     g.arb.leave("p2");
     g.avanza(1000);
-    g.arb.handle("p2b", { t: "hello", alias: "beto" });
+    g.arb.handle("p2b", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     const s = g.last("p2b", "start")!;
     expect(s.sabotaje?.tipo).toBe("humo");
     expect(s.sabotaje!.ms).toBeLessThanOrEqual(SABOTAJE_MS.humo);

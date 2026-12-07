@@ -79,7 +79,7 @@ describe("transporte local", () => {
   it("duelo completo de extremo a extremo con reconexión y CSV (SCRUM-21/22/23/89/92)", async () => {
     const { outcome, csv } = await simulateDuel(local);
     expect(outcome).toMatchObject({ winner: "A", reason: "5 pods despachados" });
-    expect(csv.split("\r\n")[0]).toBe("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta");
+    expect(csv.split("\r\n")[0]).toBe("﻿jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta;familia");
   }, 20_000);
 
   it("dos clientes terminan con el mismo estado y se mide RTT", async () => {

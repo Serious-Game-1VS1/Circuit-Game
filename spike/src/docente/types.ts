@@ -15,6 +15,8 @@ export interface JugadorPartida {
   repasar: Repaso[];
   /** Duración de cada pod despachado (ms). */
   podMs: number[];
+  /** Números (1-5) de los pods perdidos por cuenta atrás; ausente si ninguno (y en partidas viejas). */
+  enojados?: number[];
 }
 
 export interface Partida {
@@ -53,6 +55,8 @@ export interface Intento {
   zona_nombre: string;
   /** Solución del pod según el motor; "" en filas despacho. Solo servidor/docente: nunca viaja al cliente. */
   pieza_correcta: string;
+  /** Circuito/familia de la falla de la zona (led, cabina, perilla...); "" en filas despacho y en CSV viejos. */
+  familia?: string;
 }
 
 export interface EstadoVivo {

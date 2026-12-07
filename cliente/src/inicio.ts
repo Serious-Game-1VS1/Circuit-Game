@@ -1,56 +1,65 @@
-﻿/**
+/**
  * Menú de inicio «Hangar de reparación» (escena Entrar): fondo con scroll lento, título, la mejor nave del
  * jugador sobre la bahía, placa de perfil y acciones (duelo, aprender, logros). Solo dibuja: la entrada y la
  * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, textoNivel).
  */
+import { abrirTest } from "./testPantalla";
+import { VERSION, actualizarSiHayNueva } from "./version";
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import type { Nivel } from "../../spike/src/protocol";
 import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
 import type { DificultadBot } from "./contraBot";
-import { anim, FUENTE_TITULO, letras, marco } from "./arte";
-import { alternarSilencio, desbloquear, silenciado, sonar } from "./audio";
-import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, INSIGNIAS, mejorNave, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, tutorialCompletado, tutorialesHechos, ultimoAlias } from "./perfil";
+import { anim, letras, marco } from "./arte";
+import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
+import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
 import type { Pantalla } from "./pantalla";
-import { MECANICAS } from "./tutorial";
-import { COLORES, CUCHILLAS, ORO } from "./colores";
+import { cargarInforme, LECCIONES } from "./lab";
+import { tablaColores } from "./ui";
+import { lanzarIntro } from "./intro";
 import { chasis } from "./podio";
+import { filasNaves } from "./logros";
 import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
 import { panelLogros } from "./recompensas";
 
-const W = 360, D = 1900; // el panel de recompensas/logros va a 2000: queda encima
-const AMBAR = 0xe0a43c, CIAN = 0x7fe0ff, GRIS = 0x9ab0c8, ROJO = 0xff6b6b, VERDE = 0x8fe3a0;
-const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Courier New",monospace;letter-spacing:2px;color:#e8f6ff;background:#10141e;border:3px solid ${"#7fe0ff"};border-radius:0;padding:0 10px;outline:none`;
+const W = 360, D = 1900; // el panel de recompensas/logros va a 2200: queda encima
+const AMBAR = PALETA.ambar, CIAN = PALETA.cian, GRIS = PALETA.niebla, ROJO = PALETA.coral, VERDE = PALETA.salvia;
+const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Courier New",monospace;letter-spacing:2px;color:${CSS.marfil};background:${CSS.noche};border:2px solid ${CSS.niebla};border-radius:8px;padding:0 10px;outline:none`;
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
 export const TEXTO_PRIVACIDAD = [
-  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nDatos que se tratan: tu alias (apodo de hasta 12 caracteres), tu ID de alumno si lo escribes (opcional) y los resultados de tus partidas (código de sala, fecha, pods despachados, errores).\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias.",
-  "2/4 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.). No usamos tus datos para publicidad ni los vendemos.",
-  "3/4 CONSERVACIÓN\n\nTu progreso, insignias y volumen se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados guardados por el servidor se conservan como máximo 12 meses; se eliminan automáticamente al vencer ese plazo y antes si lo pides por correo.",
-  "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias y, si lo usaste, tu ID de alumno.",
+  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nEn los duelos en línea se guardan tu alias (apodo de hasta 12 caracteres) y tus resultados: sala, fecha, pods, errores, piezas elegidas y tiempos. El docente responsable puede verlos.\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias. Si usas el código que te dio tu docente, sabrá que eres tú.",
+  "2/4 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.) y los resultados se guardan en Supabase, una base de datos de un tercero, fuera del Ecuador. No usamos tus datos para publicidad ni los vendemos.",
+  "3/4 CONSERVACIÓN\n\nTu progreso, insignias, volumen y respuestas del test de aprendizaje se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados se conservan como máximo 12 meses. En el servidor del juego se borran solos; en Supabase los borra el responsable al vencer el plazo. Antes, si lo pides por correo.",
+  "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias.",
 ];
 
 export function menu(s: Phaser.Scene, net: Net) {
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  const sono = (fn: () => void) => () => { desbloquear(); sonar("clic"); fn(); };
+  const t0 = Date.now(); // el toque de «TOCA PARA EMPEZAR» de la intro llega aquí: se ignora el primer instante
+  const sono = (fn: () => void) => () => { if (Date.now() - t0 < 450) return; desbloquear(); sonar("clic"); fn(); };
 
   // --- Fondo: cielo y capa lejana de 360x800 recortadas al lienzo de 640; la lejana avanza despacio ---
-  s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4);
-  const lejana = s.add.tileSprite(0, 0, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4);
+  // 20-nov: cielo con degradado continuo (el PNG escalonaba en franjas y traía un sol grande): sin sol, colores más suaves.
+  if (!s.textures.exists("cielo_suave")) {
+    const t = s.textures.createCanvas("cielo_suave", 4, 640)!, c = t.getContext(), g = c.createLinearGradient(0, 0, 0, 640);
+    for (const [f, col] of [[0, "#2a1b4a"], [0.2, "#4a2f66"], [0.34, "#a24b68"], [0.46, "#d9805e"], [0.6, "#e58f58"], [1, "#df8d58"]] as const) g.addColorStop(f, col);
+    c.fillStyle = g; c.fillRect(0, 0, 4, 640); t.refresh();
+  }
+  s.add.image(0, 0, "cielo_suave").setOrigin(0).setDisplaySize(360, 640);
+  const lejana = s.add.tileSprite(0, 24, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4).setAlpha(0.8); // más abajo y más tenue (20-nov)
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
-  // --- Cabecera ---
-  const foco = anim(s, 20, 28, "foco_parpadeo", 2);
-  if (reducido) foco.stop();
-  letras(s, 40, 20, "TALLER LISTO", 2, GRIS);
-  // Silencio: sobre los paneles (D+300), dentro del borde del panel (no sobre su esquina); 32x32 visibles, zona táctil 44x44.
+  // Silencio: 32x32 visibles, zona táctil 44x44.
   const SX = W - 50, SY = 46;
-  const cajaSil = s.add.rectangle(SX, SY, 32, 32, 0x3a4466).setStrokeStyle(2, CIAN).setDepth(D + 300);
-  const iconoSil = s.add.text(SX, SY + 1, "", { fontSize: "22px", color: "#fff" }).setOrigin(0.5).setDepth(D + 301);
-  const pintarSil = () => { iconoSil.setText(silenciado() ? "×" : "♪").setColor(silenciado() ? "#ff6b6b" : "#8fe3a0"); };
-  s.add.zone(SX, SY, 44, 44).setDepth(D + 302).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarSil(); });
-  void cajaSil; pintarSil();
+  // Bajo los paneles (D-): encima de ellos parecía el botón de cerrar.
+  s.add.rectangle(SX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
+  const iconoSil = s.add.graphics().setDepth(D - 2);
+  pintarAltavoz(iconoSil, SX, SY);
+  s.add.zone(SX, SY, 44, 44).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarAltavoz(iconoSil, SX, SY); });
 
   // --- Título y eslogan ---
+  s.add.rectangle(W / 2, 84, 344, 78, PALETA.noche, 0.72).setStrokeStyle(2, PALETA.pizarra); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
   const titulo = letras(s, W / 2, 58, "CIRCUITSYNC", 4, AMBAR).setOrigin(0.5, 0);
   const led = s.add.image(W / 2 + titulo.width / 2 + 16, 74, "led_rojo_encendido").setScale(2);
   const cabecera = s.add.container(0, 0, [titulo, led]);
@@ -71,37 +80,44 @@ export function menu(s: Phaser.Scene, net: Net) {
   if (reducido) { humo.stop(); llama.stop(); }
   else s.tweens.add({ targets: flota, y: 214 - 6, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.InOut" }); // ±3 px
 
-  const bien = letras(s, W / 2, 290, "", 2, 0xdde8f2).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
+  const placaBien = s.add.rectangle(W / 2, 288, 10, 10, PALETA.noche, 0.85).setOrigin(0.5, 0); // sobre las rayas no se leía
+  const bien = letras(s, W / 2, 290, "", 2, PALETA.marfil).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
 
   // --- Placa de perfil (toca para abrir Logros) ---
-  marco(s, W / 2, 386, "panel_oscuro", 328, 118, 2);
-  const rango = letras(s, 34, 341, "", 2, 0xffffff);
+  marco(s, W / 2, 384, "panel_oscuro", 328, 112, 2); // rejilla de 8 px: placa 328-440, JUGAR 448-504, secundarios 512-560, notificación de Chispa 568-620
+  const rango = letras(s, 34, 341, "", 2, PALETA.marfil);
   const xp = letras(s, 326, 341, "", 2, GRIS).setOrigin(1, 0);
-  s.add.rectangle(34, 368, 292, 10, 0x3a4466).setOrigin(0, 0.5);
+  s.add.rectangle(34, 368, 292, 10, PALETA.pizarra).setOrigin(0, 0.5);
   const barra = s.add.rectangle(34, 368, 292, 10, CIAN).setOrigin(0, 0.5);
   s.add.image(45, 392, "icono_estrella").setScale(2);
-  const insignias = letras(s, 62, 384, "", 2, 0xffffff);
+  const insignias = letras(s, 62, 384, "", 2, PALETA.marfil);
   const iconoN2 = s.add.image(45, 418, "icono_pasa").setScale(2);
   const nivel2 = letras(s, 62, 410, "", 2, GRIS);
-  s.add.zone(W / 2, 386, 328, 118).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
+  s.add.zone(W / 2, 384, 328, 112).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
 
   // --- Botones ---
-  const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = 0xffffff) => {
+  const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = primario ? PALETA.noche : PALETA.marfil) => {
     const m = marco(s, x, y, primario ? "boton_primario" : "boton_secundario", w, h, 4);
     const l = letras(s, x, y, t, k, color).setOrigin(0.5);
     const z = s.add.zone(x, y, w, Math.max(h, 44)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil >= 44 px
     return [m, l, z];
   };
-  boton(W / 2, 481, 328, 56, "JUGAR", true, () => abrir(modos));
-  boton(W / 2 - 84, 541, 160, 48, "APRENDER", false, () => abrir(aprender));
-  boton(W / 2 + 84, 541, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
+  boton(W / 2, 476, 328, 56, "JUGAR", true, () => abrir(modos));
+  boton(W / 2 - 84, 536, 160, 48, "APRENDER", false, () => abrir(aprender));
+  boton(W / 2 + 84, 536, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
   // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
-  letras(s, W - 20, 626, "PRIVACIDAD", 1.5, GRIS).setOrigin(1, 0);
-  s.add.zone(W - 56, 634, 90, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
+  const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, PALETA.noche, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, PALETA.pizarra); // placa oscura: sobre el cielo naranja el gris no se leía
+  chip(630, 112); chip(630, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
+  letras(s, W - 14, 623, "PRIVACIDAD", 2, PALETA.marfil).setOrigin(1, 0);
+  s.add.zone(W - 56, 632, 100, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
+  // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
+  letras(s, W - 132, 623, "INTRO", 2, PALETA.marfil).setOrigin(1, 0);
+  s.add.zone(W - 158, 632, 60, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
+  const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, PALETA.noche, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
-  // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el primer pod, el consejo del día y la felicitación ---
-  const chispa = crearChispa(s, 30, 634, 3, "normal", { ancho: 250 });
+  // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
+  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 262, sinCuerpo: true });
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
   const rota = window.setInterval(() => { if (!chispa.cont.active) return; mi++; hablar(); }, 6000);
@@ -110,31 +126,40 @@ export function menu(s: Phaser.Scene, net: Net) {
   // --- Paneles emergentes (se crean ocultos; los campos HTML se esconden con ellos) ---
   const panel = (y: number, h: number, t: string) => {
     const c = s.add.container(0, 0).setDepth(D).setVisible(false);
-    c.add(s.add.rectangle(W / 2, 320, W, 640, 0x0b0e16, 0.88).setInteractive()); // tapa y bloquea lo de abajo
+    c.add(s.add.rectangle(W / 2, 320, W, 640, PALETA.noche, 0.88).setInteractive()); // tapa y bloquea lo de abajo
     c.add(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2));
-    c.add(letras(s, W / 2, y + 16, t, 3, AMBAR, FUENTE_TITULO).setOrigin(0.5, 0));
+    c.add(letras(s, W / 2, y + 16, t, 3, AMBAR).setOrigin(0.5, 0));
     return c;
   };
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
   let abierto: Phaser.GameObjects.Container | null = null;
+  // Versión a la vista y recarga sola si el sitio publicó otra (solo aquí, en el menú y sin paneles abiertos).
+  letras(s, 6, 6, `v ${VERSION}`, 1, PALETA.marfil).setAlpha(0.7);
+  const comprobar = () => { if (!document.hidden) void actualizarSiHayNueva(() => s.scene.isActive() && !abierto); };
+  comprobar();
+  document.addEventListener("visibilitychange", comprobar);
+  s.events.once("shutdown", () => document.removeEventListener("visibilitychange", comprobar));
   const abrir = (c: Phaser.GameObjects.Container | null) => {
+    const antes = abierto;
     abierto?.setVisible(false);
     if (abierto === multi && c !== multi) { consulta++; net.dejarDeListar(); } // fuera de multijugador no queda conexión de lobby abierta
     abierto = c;
     c?.setVisible(true);
     const juego = c === modos || c === solo || c === multi; // el alias se ve en los tres paneles de JUGAR; el código solo en multijugador
     aliasDom.setVisible(juego); codigoDom.setVisible(c === multi);
-    aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 380 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
+    aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 546 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === multi) void consultar();
-    if (!juego) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
+    if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
+    if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
+    if (!c) chispa.cont.setVisible(!aviso.text);
   };
 
   // Duelo: código de sala + alias. Los campos HTML son uno por entrada, sobre el canvas.
   const campoDom = (y: number, nombre: string, extra: string) => {
     const d = s.add.dom(W / 2, y).createFromHTML(`<div style="width:296px"><input name="${nombre}" autocomplete="off" ${extra} style="${CAMPO}"></div>`).setVisible(false);
     const i = d.node.querySelector("input")!; // sin onfocus/onblur en línea: la CSP (script-src 'self') los bloquea
-    i.addEventListener("focus", () => { i.style.borderColor = "#e0a43c"; });
-    i.addEventListener("blur", () => { i.style.borderColor = "#7fe0ff"; });
+    i.addEventListener("focus", () => { i.style.borderColor = CSS.ambar; });
+    i.addEventListener("blur", () => { i.style.borderColor = CSS.niebla; });
     return d;
   };
   const aliasDom = campoDom(104, "alias", `maxlength="12" placeholder="Tu alias" aria-label="Alias"`);
@@ -148,43 +173,52 @@ export function menu(s: Phaser.Scene, net: Net) {
 
   // JUGAR: alias + elegir modo (solitario / multijugador). Cada modo es su panel; el alias es el mismo campo en los tres.
   const modos = panel(16, 360, "JUGAR");
-  const solo = panel(16, 400, "SOLITARIO");
+  const solo = panel(16, 520, "SOLITARIO");
   const multi = panel(16, 480, "MULTIJUGADOR");
   for (const p of [modos, solo, multi]) etiqueta(p, 34, 60, "ALIAS");
   etiqueta(multi, 34, 128, "CÓDIGO DE SALA (6)");
-  modos.add(boton(W / 2, 190, 296, 56, "JUGAR SOLITARIO", true, () => abrir(solo), 2.5));
+  modos.add(boton(W / 2, 190, 296, 56, "JUGAR EN SOLITARIO", true, () => abrir(solo), 2.5));
   modos.add(boton(W / 2, 252, 296, 56, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
   modos.add(boton(W / 2, 312, 296, 32, "CANCELAR", false, () => abrir(null), 2));
-  const entrar = () => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); };
+  const entrar = () => conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
   multi.add(boton(W / 2, 220, 296, 44, "ENTRAR", true, entrar, 2.5));
   for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && abierto === multi) entrar(); });
-  aliasIn.addEventListener("input", () => refrescar());
+  aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
 
   // Partida rápida: entra sola a la sala «esperando» más llena; si se llenó o falló, una segunda consulta y luego el error de siempre.
   let ocupado = false;
   // Filtro de nivel de la lista de salas y de «Partida rápida»: null = todos. Arranca en el nivel de «Jugar solo» (por defecto nivel 1 en un perfil nuevo).
   let filtro: SalaInfo["nivel"] | null = "mixto";
   const FILTROS: (SalaInfo["nivel"] | null)[] = [null, 1, 2, "mixto", 3];
-  const nomNivel = (n: SalaInfo["nivel"]) => (n === 3 ? "EXPERTO" : n === "mixto" ? "MIXTO" : `NIVEL ${n}`);
-  const textoFiltro = () => `SALAS: ${filtro === null ? `TODOS (rap: ${nomNivel(nivelRapida(null, nivBot))})` : nomNivel(filtro)}`;
+  const nomNivel = (n: SalaInfo["nivel"]) => (n === "mixto" ? "PROGRESIVO" : etiquetaNivel(n));
+  const textoFiltro = () => `NIVEL (toca): ${filtro === null ? `TODOS (rap: ${nomNivel(nivelRapida(null, nivBot))})` : nomNivel(filtro)}`;
   const rapida = async () => {
     if (ocupado) return;
     if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
     ocupado = true; recordarAlias(alias()); aviso.setText("");
     try {
       for (let intento = 0; intento < 2; intento++) {
-        const sala = elegirSalaRapida((await net.listarSalas(8000)).salas, nivelRapida(filtro, nivBot));
-        if (!sala) { aviso.setText("Sin sala libre en ese nivel"); return; }
+        const r = await net.listarSalas(8000), nivel = nivelRapida(filtro, nivBot);
+        if (r.motivo) { aviso.setText(r.motivo); return; }
+        const sala = elegirSalaRapida(r.salas, nivel);
+        if (!sala) { aviso.setText((await net.crearSala(nivel, aliasIn.value)) ?? ""); return; } // nadie esperando: crea la suya
         await net.entrar(sala.codigo, aliasIn.value);
         if (net.codigo === sala.codigo) return; // entró; si falló, entrar() ya dejó el aviso legible
       }
     } finally { ocupado = false; }
   };
-  multi.add(boton(W / 2, 268, 296, 40, "PARTIDA RÁPIDA", true, () => void rapida(), 2.5, 0x0c2a14));
+  const crear = async () => {
+    if (ocupado) return;
+    if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
+    ocupado = true; recordarAlias(alias()); aviso.setText("");
+    try { aviso.setText((await net.crearSala(nivelRapida(filtro, nivBot), aliasIn.value)) ?? ""); } finally { ocupado = false; }
+  };
+  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => conNave(() => void rapida()), 1.6, 0x0c2a14));
+  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => conNave(() => void crear()), 1.6));
 
   // Salas abiertas: hasta 3 tarjetas, «MAS» pasa de página; se consultan cada 4 s mientras el duelo está abierto.
   const PAG = 3;
-  const etFiltro = letras(s, 34, 296, "", 2, CIAN);
+  const etFiltro = letras(s, 34, 290, "", 2, CIAN);
   multi.add([etFiltro, s.add.zone(134, 299, 200, 22).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { filtro = FILTROS[(FILTROS.indexOf(filtro) + 1) % FILTROS.length]!; pagina = 0; aviso.setText(""); pintarSalas(); }))]);
   let salas: SalaInfo[] = [], pagina = 0, motivo: string | undefined, consulta = 0, buscando = true; // buscando: hasta la primera respuesta
   const vacio = letras(s, W / 2, 360, "", 2, GRIS).setOrigin(0.5).setMaxWidth(296).setCenterAlign();
@@ -192,7 +226,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const filas = [0, 1, 2].map((k) => {
     const y = 326 + 34 * k;
     const m = marco(s, W / 2, y, "boton_secundario", 296, 32, 4);
-    const l = letras(s, 50, y, "", 2, 0x140f1f).setOrigin(0, 0.5); // oscuro sobre la tarjeta clara
+    const l = s.add.text(50, y, "", { fontFamily: "Consolas, 'Courier New', monospace", fontStyle: "bold", fontSize: "16px", color: CSS.marfil }).setOrigin(0, 0.5); // el código se lee y se copia a mano
     const z = s.add.zone(W / 2, y, 296, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       const sala = salasAbiertas(salas, filtro ?? undefined)[pagina * PAG + k];
       if (!sala) return;
@@ -217,7 +251,7 @@ export function menu(s: Phaser.Scene, net: Net) {
       if (sala) f.l.setText(textoSala(sala));
     });
     mas.setText(ab.length > PAG ? `MÁS ${pagina + 1}/${Math.ceil(ab.length / PAG)}` : "");
-    vacio.setText(buscando ? "Buscando salas…" : motivo ? "Sin conexión a salas" : ab.length ? "" : "No hay salas libres de este nivel. Cambia el nivel o juega solo.");
+    vacio.setText(buscando ? "Buscando salas…" : motivo ? motivo : ab.length ? "" : "No hay salas libres. Cambia de nivel o crea una.");
   }
   const consultar = async () => {
     const mia = ++consulta;
@@ -229,101 +263,116 @@ export function menu(s: Phaser.Scene, net: Net) {
   s.events.once("shutdown", () => { consulta = Infinity; net.dejarDeListar(); });
   pintarSalas();
 
-  // Jugar solo: mismo juego que el duelo (mismos pods y fallas) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
-  const DIFS: [DificultadBot, string][] = [["facil", "FÁCIL"], ["normal", "NORMAL"], ["dificil", "DIFÍCIL"]];
-  const NIVS: [NivelBot, string][] = [["1", "NIVEL 1"], ["2", "NIVEL 2"], ["mixto", "MIXTO"], ["3", "EXPERTO"]];
+  // Jugar solo: mismo juego que el duelo (mismos ejercicios) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
+  const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
+  const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
+  // Una línea por opción (verdad según engine/sorteoEjercicios.ts, RUTA_EJERCICIOS).
+  const DESC_NIV: Record<NivelBot, string> = { "1": "Resistencia dada y circuitos sencillos", "2": "Calcula R con la ley de Ohm; ojo al LED invertido", mixto: "Empieza fácil y sube de dificultad", "3": "Capacitor, colores de resistencia y dos luces" };
+  const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
   let { dif, nivBot } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y nivel 1
   filtro = nivBot === "3" ? 3 : nivBot === "mixto" ? "mixto" : (Number(nivBot) as 1 | 2); pintarSalas();
-  solo.add(letras(s, W / 2, 150, "Duelo contra un bot", 2, CIAN).setOrigin(0.5, 0));
+  solo.add(letras(s, W / 2, 150, "Contra un bot", 2, CIAN).setOrigin(0.5, 0));
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
-    const n = opciones.length, paso = n > 3 ? 80 : 100, ancho = n > 3 ? 76 : 92, x = W / 2 + (k - (n - 1) / 2) * paso;
-    const m = marco(s, x, y, "boton_secundario", ancho, 36, 4);
-    const l = letras(s, x, y, nombre, 1.5, 0x140f1f).setOrigin(0.5);
-    const z = s.add.zone(x, y, ancho, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegir(v)));
+    const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
+    const m = marco(s, x, yk, "boton_secundario", ancho, 36, 4);
+    const l = letras(s, x, yk, nombre, 2, PALETA.marfil).setOrigin(0.5);
+    const z = s.add.zone(x, yk, ancho, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegir(v)));
     solo.add([m, l, z]);
-    return { m, v };
+    return { m, l, v };
   });
-  const cNiv = fila(190, NIVS, (v) => {
+  solo.add(letras(s, W / 2, 184, "NIVEL", 2, PALETA.marfil).setOrigin(0.5));
+  const cNiv = fila(210, NIVS, (v) => {
     aviso.setText(""); nivBot = v; pintarSalas(); try { localStorage.setItem("circuitsync.nivelbot", v); } catch { /* sin disco */ } pintarBot();
   });
-  const cDif = fila(236, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
+  solo.add(letras(s, W / 2, 328, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
+  const cDif = fila(354, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
+  const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
+  const dDif = letras(s, W / 2, 380, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
+    dNiv.setText(DESC_NIV[nivBot]); dDif.setText(DESC_DIF[dif]);
     const nb = String(nivelBotElegido(pf, nivBot));
-    for (const c of cNiv) c.m.setTexture(c.v === nb ? "boton_primario" : "boton_secundario");
-    for (const c of cDif) c.m.setTexture(c.v === dif ? "boton_primario" : "boton_secundario");
+    for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
-  solo.add(letras(s, W / 2, 266, "Mismos pods y fallas que el duelo", 1.5, GRIS).setOrigin(0.5, 0));
-  solo.add(boton(W / 2, 312, 296, 44, "JUGAR SOLO", true, () => { if (alias()) recordarAlias(alias()); void net.jugarSolo(alias() || ultimoAlias(), nivelBotElegido(pf, nivBot), dif); }, 2.5));
-  solo.add(boton(W / 2, 360, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  solo.add([dNiv, dDif]);
+  solo.add(boton(W / 2, 456, 296, 44, "JUGAR SOLO", true, () => {
+    if (alias()) recordarAlias(alias());
+    const quien = alias() || ultimoAlias() || "Aprendiz";
+    conNave(() => void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif), true);
+  }, 2.5));
+  solo.add(boton(W / 2, 506, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;
-  const txtPriv = s.add.text(W / 2, 80, TEXTO_PRIVACIDAD[0]!, { fontFamily: "Courier New, monospace", fontSize: "12px", color: "#dde8f2", wordWrap: { width: 296 }, lineSpacing: 4 }).setOrigin(0.5, 0);
+  const txtPriv = s.add.text(W / 2, 80, TEXTO_PRIVACIDAD[0]!, { fontFamily: "Courier New, monospace", fontSize: "12px", color: CSS.marfil, wordWrap: { width: 296 }, lineSpacing: 4 }).setOrigin(0.5, 0);
   privacidad.add(txtPriv);
   privacidad.add(boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5));
   privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
 
-  // Aprender: MECÁNICAS (tarjetas por mecánica), PRÁCTICA con selector de nivel (en duelo el nivel lo fija el servidor) y VOLVER.
+  // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de nivel y VOLVER.
   let sel: Nivel = 1, pf = cargarPerfil(alias() || "Aprendiz");
   const quien = () => alias() || "Aprendiz";
-  const jugar = () => { recordarAlias(quien()); return quien(); }; // el Taller guarda el ✓ en este mismo perfil
-  const aprender = panel(60, 450, "APRENDER");
-  aprender.add(boton(W / 2, 190, 296, 56, "MECÁNICAS", false, () => abrir(mecs)));
+  const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
+  // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
+  const conTest = import.meta.env.DEV;
+  const aprender = panel(60, conTest ? 530 : 490, "APRENDER");
+  aprender.add(boton(W / 2, 136, 296, 56, "RUTA PROTOBOARD", true, () => { jugar(); s.scene.start("Ruta"); }, 2.5));
 
-  // Mecánicas: 2 columnas x 7 filas (12 tutoriales + la tabla de colores), 50 px de paso.
-  const mecs = panel(40, 480, "MECÁNICAS");
-  const tarjetas = MECANICAS.map((m, k) => {
-    const x = W / 2 + (k % 2 ? 76 : -76), y = 100 + 50 * Math.floor(k / 2);
-    const f = marco(s, x, y, "boton_secundario", 144, 48, 4);
-    const nombre = letras(s, x - 6, y, m.nombre.toUpperCase(), 1.5).setOrigin(0.5);
-    const marca = s.add.image(x + 58, y - 16, "icono_pasa").setScale(1.5);
-    const z = s.add.zone(x, y, 144, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
-      void net.practicar(jugar(), m.nivel, true, false, m.id);
-    }));
-    mecs.add([f, nombre, marca, z]);
-    return { f, marca, m };
-  });
-  // Tabla de colores (referencia del nivel 3): solo desde Aprender, nunca durante una partida.
-  const tabla = panel(30, 580, "TABLA DE COLORES");
-  const paginas: Phaser.GameObjects.GameObject[][] = [[], []];
-  const fila2 = (pag: number, y: number, hex: number, a: string, b: string, c = "") => {
-    const x0 = 36;
-    paginas[pag]!.push(s.add.rectangle(x0 + 16, y, 32, 14, hex).setStrokeStyle(1, 0xf4f7ff), letras(s, x0 + 42, y, a, 2).setOrigin(0, 0.5), letras(s, 196, y, b, 2).setOrigin(0, 0.5), letras(s, 262, y, c, 2).setOrigin(0, 0.5));
-  };
-  const cab = (pag: number, y: number, a: string, b: string, c = "") => paginas[pag]!.push(letras(s, 78, y, a, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 196, y, b, 1.5, GRIS).setOrigin(0, 0.5), letras(s, 262, y, c, 1.5, GRIS).setOrigin(0, 0.5));
-  const MULT = ["x1", "x10", "x100", "x1k", "x10k", "x100k", "x1M", "x10M", "", ""];
-  cab(0, 78, "COLOR", "CIFRA", "BANDA 3");
-  COLORES.forEach((c, k) => fila2(0, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), String(k), MULT[k]));
-  fila2(0, 100 + 26 * 10, ORO.hex, "ORO", "", "+/-5 %");
-  paginas[0]!.push(letras(s, W / 2, 392, "Bandas 1 y 2: cifras\nbanda 3: cuántos ceros\nbanda 4: tolerancia (oro +/-5 %)\nEj.: marrón-negro-rojo = 1 kΩ", 1.5, 0xffffff).setOrigin(0.5, 0).setCenterAlign());
-  cab(1, 78, "CUCHILLA", "AMPERIOS");
-  Object.entries(CUCHILLAS).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([a, c], k) => fila2(1, 100 + 26 * k, c.hex, c.nombre.toUpperCase(), `${a.replace(".", ",")} A`));
-  paginas[1]!.push(letras(s, W / 2, 300, "Vidrio 5x20: chico, hasta 5 A\nVidrio 6,3x32: grande, 10 A o más\nF: rápido (se funde al instante)\nT: lento (aguanta el arranque)\nMarca: letra y amperios, T2 = 2 A\nElige el valor justo sobre el consumo", 1.5, 0xffffff).setOrigin(0.5, 0).setCenterAlign());
-  tabla.add(paginas.flat());
-  let pagTabla = 0;
-  const verTabla = (p: number) => { pagTabla = p; paginas.forEach((l, k) => l.forEach((o) => (o as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.GameObject).setVisible(k === p))); pasar.setText(p ? "RESISTENCIAS" : "FUSIBLES"); };
-  const bp = boton(W / 2, 520, 296, 44, "FUSIBLES", false, () => verTabla(1 - pagTabla), 2.5), pasar = bp[1] as Phaser.GameObjects.BitmapText;
-  tabla.add(bp);
-  tabla.add(boton(W / 2, 568, 296, 36, "VOLVER", false, () => abrir(mecs), 2));
-  { // 12.ª tarjeta: no es un tutorial, abre la tabla de colores (en Aprender, no en las partidas)
-    const k = MECANICAS.length, x = W / 2 + (k % 2 ? 76 : -76), y = 100 + 50 * Math.floor(k / 2), f = marco(s, x, y, "boton_secundario", 144, 48, 4);
-    mecs.add([f, letras(s, x, y, "TABLA COLORES", 1.5).setOrigin(0.5), s.add.zone(x, y, 144, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { verTabla(0); abrir(tabla); }))]);
-  }
-  mecs.add(boton(W / 2, 480, 296, 48, "VOLVER", false, () => abrir(aprender)));
   const fichas = ([1, 2, 3] as Nivel[]).map((n) => {
     const x = W / 2 + (n - 2) * 100;
-    const m = marco(s, x, 276, "boton_secundario", 96, 48, 4);
-    const l = letras(s, x, 280, etiquetaNivel(n), 1.5).setOrigin(0.5);
-    const z = s.add.zone(x, 276, 96, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { if (n !== sel) { sel = n; refrescar(); } }));
+    const m = marco(s, x, 212, "boton_secundario", 96, 48, 4);
+    const l = letras(s, x, 212, etiquetaNivel(n), 2).setOrigin(0.5);
+    const z = s.add.zone(x, 212, 96, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { if (n !== sel) { sel = n; refrescar(); } }));
     aprender.add([m, l, z]);
     return { m, n };
   });
-  const textoSel = letras(s, W / 2, 308, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
-  aprender.add(boton(W / 2, 396, 296, 56, "PRACTICAR", true, () => void net.practicar(jugar(), nivelElegido(pf, sel))));
-  aprender.add(boton(W / 2, 460, 296, 48, "VOLVER", false, () => abrir(null)));
+  // Elegir nave (la usa el hangar de APRENDER y la pantalla previa a la partida): solo valen las desbloqueadas; las otras dicen cómo conseguirlas.
+  const tocarNave = (k: number, info: Phaser.GameObjects.GameObject & { setText(t: string): unknown }) => {
+    if (!navesDesbloqueadas(pf).includes(k + 1)) return void info.setText(filasNaves(pf)[k]!.replace("🔒 ", "")); // «Yunque: Llega a Maestro», el mismo texto corto de Logros
+    guardarPerfil({ ...pf, nave: k + 1 }); refrescar();
+  };
+  // Pantalla previa a toda partida (bot, 1v1, práctica): ELEGIR NAVE, tu nave frente a la del rival.
+  const elegir = panel(24, 580, "ELIGE TU NAVE");
+  let siguiente: (() => void) | null = null, previo: Phaser.GameObjects.Container | null = null, rivalBot = false, soloTu = false;
+  const conNave = (fn: () => void, bot = false, practica = false) => { siguiente = fn; previo = abierto; rivalBot = bot; soloTu = practica; refrescar(); abrir(elegir); };
+  const infoElegir = letras(s, W / 2, 322, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const filasElegir = NAVES.map((n, k) => {
+    const y = 84 + k * 46;
+    const m = marco(s, W / 2, y, "boton_secundario", 296, 42, 4);
+    const dibujo = s.add.image(60, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
+    const nombre = letras(s, 96, y - 10, n.nombre.toUpperCase(), 2, PALETA.marfil);
+    const estado = letras(s, 96, y + 4, "", 1.5, GRIS);
+    const candado = s.add.image(310, y, "icono_candado").setScale(1.5);
+    const z = s.add.zone(W / 2, y, 296, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
+    elegir.add([m, dibujo, nombre, estado, candado, z]);
+    return { m, dibujo, estado, candado };
+  });
+  const vsTu = s.add.image(86, 380, "pod1_cometa_reparado_0").setScale(0.75), vsRival = s.add.image(274, 380, "pod1_cometa_reparado_0").setScale(0.75);
+  const vsTuT = letras(s, 86, 410, "", 1.5, CIAN).setOrigin(0.5, 0), vsRivalT = letras(s, 274, 410, "", 1.5, ROJO).setOrigin(0.5, 0);
+  const vsLetra = letras(s, W / 2, 380, "VS", 3, AMBAR).setOrigin(0.5);
+  elegir.add([infoElegir, vsTu, vsRival, vsLetra, vsTuT, vsRivalT]);
+  elegir.add(boton(W / 2, 500, 296, 48, "EMPEZAR", true, () => { const fn = siguiente; siguiente = null; abrir(previo); fn?.(); }, 2.5));
+  elegir.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
+
+  // Tu nave: solo se eligen las desbloqueadas; las otras llevan candado y al tocarlas dicen cómo conseguirlas.
+  const infoNave = letras(s, W / 2, 368, "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const hangar = NAVES.map((_, k) => {
+    const x = W / 2 + (k - 2) * 59, y = 340;
+    const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
+    const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
+    const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
+    const z = s.add.zone(x, y, 56, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
+    aprender.add([m, dibujo, candado, z]);
+    return { m, dibujo, candado };
+  });
+  aprender.add(infoNave);
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), nivelElegido(pf, sel)), true, true)));
+  aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
+  if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
+  aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
   function refrescar() {
@@ -331,7 +380,9 @@ export function menu(s: Phaser.Scene, net: Net) {
     const r = progresoRango(pf.xp);
     sel = nivelElegido(pf, sel);
     bien.setText(bienvenida(pf));
-    const nuevos = mensajesMenu({ ...pf, tutoriales: tutorialesHechos(pf) }, MECANICAS.length, Math.floor(Date.now() / 864e5));
+    placaBien.setSize(bien.width + 12, bien.height + 4);
+    const informe = cargarInforme(quien(), almacen), hechas = LECCIONES.filter((l) => informe[l.id]?.hecha).map((l) => l.id);
+    const nuevos = mensajesMenu({ ...pf, tutoriales: hechas }, LECCIONES.length, Math.floor(Date.now() / 864e5));
     if (JSON.stringify(nuevos) !== clave) { clave = JSON.stringify(nuevos); msgs = nuevos; mi = 0; hablar(); }
     rango.setText(r.actual.toUpperCase());
     xp.setText(r.siguiente ? `${r.n}/${r.m} XP` : `${pf.xp} XP`);
@@ -339,17 +390,32 @@ export function menu(s: Phaser.Scene, net: Net) {
     insignias.setText(`INSIGNIAS ${pf.insignias.length}/${INSIGNIAS.length}`);
     iconoN2.setTexture("icono_pasa");
     nivel2.setText("TODOS LOS NIVELES ABIERTOS").setTint(VERDE);
-    nave.play(`${chasis(mejorNave(pf))}_reparado`);
+    const mia = naveElegida(pf), abiertas = navesDesbloqueadas(pf);
+    nave.play(`${chasis(mia)}_reparado`);
+    hangar.forEach((h, k) => {
+      const abierta = abiertas.includes(k + 1);
+      h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
+    });
+    infoNave.setText(`Tu nave: ${NAVES[mia - 1]!.nombre}`);
+    const riv = rivalBot ? naveRival("Bot") : 0;
+    filasElegir.forEach((h, k) => {
+      const abierta = abiertas.includes(k + 1);
+      h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
+      h.estado.setText(abierta ? (k + 1 === mia ? "ELEGIDA" : "DISPONIBLE") : NAVES[k]!.condicion.replace("Consigue ","").toUpperCase()).setTint(k + 1 === mia ? PALETA.noche : PALETA.niebla);
+    });
+    if (!infoElegir.text) infoElegir.setText("Toca una nave abierta.");
+    vsTu.setTexture(`${chasis(mia)}_reparado_0`); vsTuT.setText(`TU NAVE\n${NAVES[mia - 1]!.nombre.toUpperCase()}`);
+    vsRival.setTexture(riv ? `${chasis(riv)}_reparado_0` : `${chasis(1)}_reparado_0`).setVisible(!!riv); vsRivalT.setText(riv ? `BOT\n${NAVES[riv - 1]!.nombre.toUpperCase()}` : "RIVAL\nSe sabe en la sala");
+    // Práctica: sin rival, solo tu nave en el centro.
+    const x = soloTu ? W / 2 : 86;
+    vsTu.setX(x); vsTuT.setX(x); vsLetra.setVisible(!soloTu);
+    if (soloTu) { vsRival.setVisible(false); vsRivalT.setText(""); }
     pintarBot();
     for (const f of fichas) {
       f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");
     }
-    textoSel.setText(textoNivel(pf, sel));
-    const sug = MECANICAS.find((m) => !tutorialCompletado(pf, m.id));
-    for (const t of tarjetas) {
-      t.marca.setVisible(tutorialCompletado(pf, t.m.id));
-      t.f.setTexture(t.m === sug ? "boton_primario" : "boton_secundario");
-    }
+    textoSel.setText(`${textoNivel(pf, sel)}
+${DESC_NIV[String(sel) as NivelBot]}`);
     return pf;
   }
   refrescar();
@@ -367,7 +433,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     /** Avisos de la red (errores de entrada o «Práctica terminada…»). */
     pintar(p: Pantalla) {
       aviso.setText(p.aviso ?? "").setTint(p.aviso?.startsWith("Práctica terminada") ? VERDE : ROJO);
-      chispa.cont.setVisible(!(p.aviso && abierto !== modos && abierto !== solo && abierto !== multi && aviso.height > 24)); // un aviso de 2+ líneas no lo tapa el bocadillo
+      placaAviso.setVisible(!!p.aviso).setPosition(W / 2, aviso.y - 4).setSize(aviso.width + 20, aviso.height + 8).setStrokeStyle(2, p.aviso?.startsWith("Práctica terminada") ? VERDE : ROJO); // sigue al texto (en los paneles el aviso sube)
+      chispa.cont.setVisible(!(p.aviso && abierto !== modos && abierto !== solo && abierto !== multi)); // la placa (564-590) pisaría el bocadillo (desde 581)
     },
   };
 }

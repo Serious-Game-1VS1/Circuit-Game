@@ -2,58 +2,42 @@
  * Paneles de recompensa del perfil (SCRUM-166): «Recompensas» al terminar una partida e «Insignias» (lista).
  * Solo formas y texto de Phaser; la lógica está en perfil.ts. Se dibujan encima de la escena (360x640).
  */
+import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
-import { letras, marco } from "./arte";
+import { img, letras, marco } from "./arte";
 import type { Nivel } from "../../spike/src/protocol";
 import { filasHabilidades, filasInsignias, filasNaves, resumenLogros } from "./logros";
 import { progresoRango, type Eventos, type Perfil } from "./perfil";
+import type { Resumen } from "./dominio";
 import { tarjetasRecompensa, type Fantasma } from "./podio";
 
-const W = 360, H = 640, PROFUNDIDAD = 2000;
+const W = 360, H = 640, PROFUNDIDAD = 2200; // sobre el aviso del menú (2100), que tapaba los botones
 
 /** Lo que dejó la última partida, hasta que una escena de fin lo muestre (una sola vez). */
-let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; nivel: Nivel; oleadas?: boolean }; fantasma?: Fantasma } | null = null;
+let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; nivel: Nivel }; fantasma?: Fantasma } | null = null;
 /** `otra` solo en práctica: alias y nivel para arrancar otra práctica sin pasar por Entrar (en duelo hace falta sala). `fantasma`: la carrera contra tu récord que va antes de Recompensas. */
-export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; nivel: Nivel; oleadas?: boolean }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
+export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; nivel: Nivel }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
 export const tomarPendiente = () => { const p = pendiente; pendiente = null; return p; };
 export const hayFantasma = () => !!pendiente?.fantasma;
 /** La carrera se lleva el fantasma; los eventos siguen pendientes para Recompensas. */
 export const tomarFantasma = () => { const g = pendiente?.fantasma; if (pendiente) pendiente.fantasma = undefined; return g; };
 
-function capa(s: Phaser.Scene, titulo: string, otra?: () => void) {
-  const o: Phaser.GameObjects.GameObject[] = [];
-  const poner = <T extends Phaser.GameObjects.GameObject>(g: T) => { o.push(g); (g as unknown as Phaser.GameObjects.Components.Depth).setDepth(PROFUNDIDAD); return g; };
-  const fondo = poner(s.add.rectangle(W / 2, H / 2, W, H, 0x10141e).setInteractive()); // tapa y bloquea lo de abajo
-  const t = (y: number, txt: string, size = 18, color = "#fff") => poner(s.add.text(W / 2, y, txt, { fontSize: `${size}px`, color, align: "center", wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
-  t(40, titulo, 28, "#e0a43c");
-  const cerrar = poner(s.add.text(W / 2, 590, "Continuar", { fontSize: "20px", color: "#fff", backgroundColor: "#3bb273", fixedWidth: W - 32, align: "center", padding: { y: 14 } })
-    .setOrigin(0.5).setInteractive({ useHandCursor: true }));
-  const dom = s.game.domContainer; // los campos HTML van sobre el canvas: se esconden mientras el panel está abierto
-  const antes = dom?.style.display ?? "";
-  if (dom) dom.style.display = "none";
-  const cerrarTodo = () => { sonar("clic"); o.forEach((g) => g.destroy()); if (dom) dom.style.display = antes; };
-  cerrar.on("pointerdown", cerrarTodo);
-  if (otra) poner(s.add.text(W / 2, 536, "Otra partida", { fontSize: "20px", color: "#fff", backgroundColor: "#3a4466", fixedWidth: W - 32, align: "center", padding: { y: 14 } })
-    .setOrigin(0.5).setInteractive({ useHandCursor: true })).on("pointerdown", () => { cerrarTodo(); otra(); });
-  void fondo;
-  return { t, poner };
-}
-
-const AMBAR = 0xe0a43c, VERDE = 0x8fe3a0, GRIS = 0x99aabb;
+const AMBAR = PALETA.ambar, VERDE = PALETA.salvia, GRIS = PALETA.niebla;
 
 /**
  * Recompensas en la fuente pixel y marcos del kit: arriba el resumen (XP, rango, barra), debajo una tarjeta por recompensa
  * que aparece cada ~300 ms (todas a la vez con prefers-reduced-motion) y la insignia nueva destacada en ámbar.
  * Los temporizadores son reales (setTimeout), no del reloj de Phaser, y nunca esconden una tarjeta: solo la desplazan.
  */
-export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, otra?: () => void) {
+export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, otra?: () => void): void {
+  if (ev.resumen) return panelResumen(s, ev.resumen, () => panelRecompensas(s, { ...ev, resumen: undefined }, perfil, otra));
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
   if (s.textures.exists("capa_cielo_movil")) raiz.add(s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4));
-  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, 0x0b0e16, 0.8).setInteractive()); // tapa y bloquea lo de abajo
-  const txt = (x: number, y: number, t: string, k: number, color = 0xffffff, ancho = W - 48) => {
-    const l = letras(s, x, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(ancho).setDropShadow(1, 1, 0x140f1f, 1);
+  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, PALETA.noche, 0.8).setInteractive()); // tapa y bloquea lo de abajo
+  const txt = (x: number, y: number, t: string, k: number, color = PALETA.marfil, ancho = W - 48) => {
+    const l = letras(s, x, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(ancho).setDropShadow(1, 1, PALETA.noche, 1);
     raiz.add(l); return l;
   };
   txt(W / 2, 16, "RECOMPENSAS", 3, AMBAR);
@@ -62,21 +46,23 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   const r = progresoRango(perfil.xp);
   raiz.add(marco(s, W / 2, 112, "panel_oscuro", 328, 124, 2));
   txt(W / 2, 62, `+${ev.xp} XP`, 4, VERDE);
-  txt(W / 2, 104, ev.rango ? `¡NUEVO RANGO: ${r.actual}!` : `RANGO: ${r.actual}`, 2, ev.rango ? AMBAR : 0xffffff);
+  txt(W / 2, 104, ev.rango ? `¡NUEVO RANGO: ${r.actual}!` : `RANGO: ${r.actual}`, 2, ev.rango ? AMBAR : PALETA.marfil);
   const ancho = 296, lleno = r.siguiente ? r.n / r.m : 1;
-  raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, ancho, 12, 0x3a4466).setOrigin(0, 0.5));
-  raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, Math.max(2, ancho * lleno), 12, 0x3bb273).setOrigin(0, 0.5));
+  raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, ancho, 12, PALETA.pizarra).setOrigin(0, 0.5));
+  raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, Math.max(2, ancho * lleno), 12, PALETA.salvia).setOrigin(0, 0.5));
   txt(W / 2, 152, r.siguiente ? `${r.n}/${r.m} XP hacia ${r.siguiente}` : "Rango máximo", 2, GRIS);
 
   // Tarjetas: el revelado solo cambia el alpha, con setTimeout real.
   let vivo = true;
   const timers: number[] = [];
+  let y = 206;
   tarjetasRecompensa(ev).forEach((c, k) => {
-    const y = 206 + k * 68, h = 64;
     const caja = s.add.container(0, 0);
-    caja.add(c.destacada ? marco(s, W / 2, y + h / 2, "boton_primario", 328, h, 4) : marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2));
-    caja.add(letras(s, 36, y + 10, c.titulo, 2, c.destacada ? 0x140f1f : 0xffffff).setMaxWidth(288));
-    if (c.detalle) caja.add(letras(s, 36, y + 32, c.detalle, 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288));
+    const titulo = letras(s, 36, y + 10, c.titulo, 2, c.destacada ? PALETA.noche : PALETA.marfil).setMaxWidth(288);
+    const detalle = c.detalle ? letras(s, 36, y + 32, c.detalle, c.detalle.length > 100 ? 1.25 : c.detalle.length > 60 ? 1.5 : 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288) : null;
+    const h = Math.max(64, detalle ? 32 + detalle.height + 10 : 0); // la tarjeta crece con su texto (la lista de habilidades se salía del marco)
+    caja.add([c.destacada ? marco(s, W / 2, y + h / 2, "boton_primario", 328, h, 4) : marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), titulo, ...(detalle ? [detalle] : [])]);
+    y += h + 4; // shortcut: con 5 tarjetas y una lista larga de habilidades podría rozar los botones (y 582); si pasa, paginar
     raiz.add(caja);
     const mostrar = () => { if (!vivo) return; caja.setAlpha(1); if (c.destacada) sonar("insignia"); };
     if (reducido) mostrar();
@@ -90,26 +76,89 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   const cerrarTodo = () => { vivo = false; timers.forEach(window.clearTimeout); sonar("clic"); raiz.destroy(); if (dom) dom.style.display = antes; };
   const boton = (x: number, w: number, t: string, primario: boolean, fn: () => void) => {
     raiz.add(marco(s, x, 606, primario ? "boton_primario" : "boton_secundario", w, 48));
-    raiz.add(letras(s, x, 606, t, 2.5, primario ? 0x140f1f : 0xffffff).setOrigin(0.5));
+    raiz.add(letras(s, x, 606, t, 2.5, primario ? PALETA.noche : PALETA.marfil).setOrigin(0.5));
     raiz.add(s.add.zone(x, 606, w, 48).setInteractive({ useHandCursor: true }).on("pointerdown", fn));
   };
   if (otra) {
-    boton(W / 2 - 84, 160, "OTRA", false, () => { cerrarTodo(); otra(); });
-    boton(W / 2 + 84, 160, "CONTINUAR", true, cerrarTodo);
+    boton(W / 2 - 84, 160, "OTRA VEZ", true, () => { cerrarTodo(); otra(); }); // misma práctica y nivel, sin pasar por el menú
+    boton(W / 2 + 84, 160, "MENÚ", false, cerrarTodo);
   } else boton(W / 2, 328, "CONTINUAR", true, cerrarTodo);
-  s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); });
+  s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); if (dom) dom.style.display = antes; }); // idem: restaura los campos HTML
 }
 
+const ESTADO = { repasar: ["REPASAR", PALETA.coral], casi: ["CASI", PALETA.ambar], logrado: ["LOGRADO", PALETA.salvia] } as const;
+const FILAS_RESUMEN = 6;
+
+/** Cierre de la práctica: cómo quedó cada concepto (primero lo que hay que repasar). */
+function panelResumen(s: Phaser.Scene, r: Resumen, seguir: () => void) {
+  const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
+  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, PALETA.noche).setInteractive()); // tapa y bloquea lo de abajo
+  const txt = (x: number, y: number, t: string, px: number, color: number = PALETA.marfil, ancho = W - 32) => {
+    const l = letras(s, x, y, t, 2, color).setFontSize(px).setMaxWidth(ancho); raiz.add(l); return l;
+  };
+  txt(W / 2, 16, "LO QUE PRACTICASTE", 20, AMBAR).setOrigin(0.5, 0);
+  let y = 52;
+  for (const f of r.filas.slice(0, FILAS_RESUMEN)) {
+    const [rotulo, color] = ESTADO[f.estado];
+    const marca = txt(28, y + 8, rotulo, 12, color), nombre = txt(28, y + 24, f.nombre, 12, PALETA.marfil, 304);
+    const detalle = txt(28, y + 28 + nombre.height, f.detalle, 12, GRIS, 304);
+    const h = 36 + nombre.height + detalle.height;
+    raiz.addAt(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), raiz.getIndex(marca));
+    y += h + 4;
+  }
+  const sobran = r.filas.length - FILAS_RESUMEN;
+  if (sobran > 0) txt(W / 2, y, `y ${sobran} conceptos más`, 12, GRIS).setOrigin(0.5, 0);
+  if (!r.filas.length) txt(W / 2, 80, "Esta vez no probaste ningún circuito.", 16).setOrigin(0.5, 0).setCenterAlign();
+  const dom = s.game.domContainer, antes = dom?.style.display ?? "";
+  if (dom) dom.style.display = "none";
+  const restaurar = () => { if (dom) dom.style.display = antes; };
+  s.events.once("shutdown", restaurar);
+  raiz.add([marco(s, W / 2, 606, "boton_primario", 328, 48), letras(s, W / 2, 606, "CONTINUAR", 2.5, PALETA.noche).setOrigin(0.5),
+    s.add.zone(W / 2, 606, 328, 48).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); s.events.off("shutdown", restaurar); restaurar(); raiz.destroy(); seguir(); })]);
+}
+
+/**
+ * Logros con la fuente pixel y los marcos del kit (como Recompensas): resumen, 3 pestañas-botón y filas con icono
+ * (✔ = icono_pasa, ★ = icono_estrella, 🔒 = icono_candado: la fuente pixel no trae esos glifos). Los textos salen de logros.ts.
+ */
 export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
-  const { t, poner } = capa(s, "Logros"); // «Continuar» queda fijo en y=590; el contenido termina antes de y≈545
-  t(78, resumenLogros(perfil), 12, "#9ad");
-  const paginas = [["Insignias", filasInsignias(perfil)], ["Habilidades", filasHabilidades(perfil)], ["Naves", filasNaves(perfil)]] as const;
-  const cuerpo = poner(s.add.text(24, 170, "", { fontSize: "14px", color: "#fff", lineSpacing: 8, wordWrap: { width: W - 48 } }));
-  const pestanas = paginas.map(([nombre], k) => poner(s.add.text(24 + k * 108, 112, nombre, { fontSize: "13px", color: "#fff", fixedWidth: 104, align: "center", padding: { y: 12 } }).setInteractive({ useHandCursor: true })
-    .on("pointerdown", () => { sonar("clic"); ver(k); })));
+  const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
+  raiz.add(s.add.rectangle(W / 2, H / 2, W, H, PALETA.noche).setInteractive()); // tapa y bloquea lo de abajo
+  const txt = (x: number, y: number, t: string, k: number, color = PALETA.marfil) => { const l = letras(s, x, y, t, k, color); raiz.add(l); return l; };
+  txt(W / 2, 24, "LOGROS", 3, AMBAR).setOrigin(0.5, 0).setDropShadow(1, 1, PALETA.noche, 1);
+  txt(W / 2, 514, resumenLogros(perfil).replace(/ · /g, "  "), 2, GRIS).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(W - 32); // resumen bajo la lista (arriba pisaba las pestañas)
+  raiz.add(marco(s, W / 2, 315, "panel_oscuro", 336, 386, 2));
+  const paginas = [["INSIGNIAS", filasInsignias(perfil)], ["HABILIDADES", filasHabilidades(perfil)], ["NAVES", filasNaves(perfil)]] as const;
+  const cuerpo = s.add.container(0, 0); raiz.add(cuerpo);
+  const pestanas = paginas.map(([nombre], k) => {
+    const x = 66 + k * 114, fondo = marco(s, x, 84, "boton_secundario", 108, 44), t = letras(s, x, 84, nombre, 2).setOrigin(0.5);
+    raiz.add([fondo, t, s.add.zone(x, 84, 108, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); ver(k); })]);
+    return { fondo, t };
+  });
   const ver = (k: number) => {
-    cuerpo.setText(paginas[k]![1].join("\n"));
-    pestanas.forEach((p, j) => p.setBackgroundColor(j === k ? "#3a4466" : "#1b2132").setColor(j === k ? "#e0a43c" : "#9ab0c8"));
+    cuerpo.removeAll(true);
+    let y = 140;
+    const paso = Math.min(26, Math.floor(368 / paginas[k]![1].length)); // las 19 habilidades caben dentro del marco
+    for (const fila of paginas[k]![1]) {
+      const [linea, extra] = fila.split("\n"), hecho = linea!.startsWith("✔"), candado = linea!.startsWith("🔒"), estrellas = /^[★☆]+/.exec(linea!)?.[0] ?? "";
+      const texto = linea!.replace(/^(✔|🔒|·|[★☆]+)\s*/u, "");
+      const x = estrellas ? 36 + estrellas.length * 16 : 52;
+      if (hecho) cuerpo.add(img(s, 36, y + 8, "icono_pasa", 2).setOrigin(0.5));
+      else if (candado) cuerpo.add(img(s, 36, y + 8, "icono_candado", 2).setOrigin(0.5));
+      else if (estrellas) [...estrellas].forEach((e, i) => cuerpo.add(img(s, 32 + i * 16, y + 8, "icono_estrella", 1.5).setOrigin(0.5).setAlpha(e === "★" ? 1 : 0.25)));
+      else cuerpo.add(letras(s, 36, y + 8, "-", 2, GRIS).setOrigin(0.5));
+      cuerpo.add(letras(s, x, y, texto, 2, hecho || estrellas.includes("★") ? PALETA.marfil : GRIS).setMaxWidth(W - 24 - x));
+      y += paso;
+      if (extra) { cuerpo.add(letras(s, 52, y - 6, extra.trim(), 1.5, PALETA.niebla).setMaxWidth(W - 76)); y += 16; }
+    }
+    pestanas.forEach((p, j) => { p.fondo.setTexture(j === k ? "boton_primario" : "boton_secundario"); p.t.setTint(j === k ? PALETA.noche : PALETA.marfil); });
   };
   ver(0);
+  // Mismo botón que «CONTINUAR» de Recompensas; los campos HTML se esconden mientras el panel está abierto.
+  const dom = s.game.domContainer, antes = dom?.style.display ?? "";
+  if (dom) dom.style.display = "none";
+  const cerrar = () => { sonar("clic"); raiz.destroy(); if (dom) dom.style.display = antes; };
+  raiz.add([marco(s, W / 2, 590, "boton_primario", W - 32, 48), letras(s, W / 2, 590, "CONTINUAR", 2.5, PALETA.noche).setOrigin(0.5),
+    s.add.zone(W / 2, 590, W - 32, 48).setInteractive({ useHandCursor: true }).on("pointerdown", cerrar)]);
+  s.events.once("shutdown", () => { if (dom) dom.style.display = antes; });
 }

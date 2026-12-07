@@ -4,9 +4,10 @@ import { generar, mulberry32, validarZona, type Pod } from "../src/engine/genera
 import { evaluar, piezaValida } from "../src/engine/pods";
 import { medir } from "../src/engine/medir";
 import {
-  ENUNCIADOS, PLANTILLAS, candidatosPlaca3, codificar, decodificar, evaluarMontaje, medirPlaca3, objetivoDe, rama, sortearProblema, unir, validarProblema, type Montaje3,
+  ENUNCIADOS, PLANTILLAS, candidatosPlaca3, codificar, dañoLive, decodificar, evaluarMontaje, medirPlaca3, objetivoDe, rama, sortearProblema, unir, validarProblema, type Montaje3,
 } from "../src/engine/placa3";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const SEMILLAS = 400; // miles más en `npm run validar:sorteos` (placa3 por plantilla)
 const ops = ["R:470:1", "R:100:1", "L:rojo:1", "L:rojo:2", "D:1N4007:1", "S:int:1", "C:100uF:1"];
@@ -107,13 +108,18 @@ describe("placa3: la jugada es un dato no fiable", () => {
 describe("placa3: multímetro entre dos agujeros", () => {
   const z = { volts: 9, plantilla: "led", opciones: ["R:470:1", "L:rojo:1", "C:100uF:1"] };
   const j = codificar(rama(["R:470:1", "L:rojo:1"], 0));
-  it("tensión del LED ≈ 2 V y del riel + al − = la batería; continuidad en la misma tira pasa", () => {
+  it("la continuidad pide el circuito apagado y solo pita casi sin ohmios, sin atravesar R ni LED", () => {
+    const m = rama(["R:470:1", "L:rojo:1"], 0), apagado = codificar({ ...m, cables: m.cables.slice(1) });
+    expect(medirPlaca3(z, j, "continuidad", "0,0~0,3")).toHaveProperty("aviso");
+    const pita = (punto: string) => (medirPlaca3(z, apagado, "continuidad", punto) as { pasa: boolean }).pasa;
+    expect([pita("0,0~0,3"), pita("2,1~-5")]).toEqual([true, true]); // misma tira y a través del cable de regreso
+    expect([pita("0,0~1,0"), pita("1,1~2,1"), pita("0,0~0,7")]).toEqual([false, false, false]); // 470 Ω, LED y canal
+  });
+  it("tensión del LED ≈ 2 V y del riel + al − = la batería", () => {
     const t = medirPlaca3(z, j, "tension", "1,0~2,1") as { voltios: number; dial?: string };
     expect(t.voltios).toBeCloseTo(2, 1);
     expect(t.dial).toBe("correcto");
     expect((medirPlaca3(z, j, "tension", "+3~-5") as { voltios: number }).voltios).toBeGreaterThan(8.9);
-    expect(medirPlaca3(z, j, "continuidad", "0,0~0,3")).toMatchObject({ pasa: true });
-    expect(medirPlaca3(z, j, "continuidad", "0,0~0,7")).toMatchObject({ pasa: false }); // el canal central aísla los dos lados
     expect(medir({ circuito: "placa3", ...z }, j, "tension", "nada")).toBeNull();
   });
   it("circuito incompleto o mal conectado: lectura sin dial (gris)", () => {
@@ -138,7 +144,7 @@ describe("placa3 en el árbitro", () => {
   const nueva = () => {
     const out: ServerMsg[] = [];
     const arb = new Arbiter((_to, m) => out.push(m), { now: () => 0, semilla: 1, practica: true, pods, nivel: 3 });
-    arb.handle("p", { t: "hello", alias: "ana" });
+    arb.handle("p", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     return { arb, out };
   };
   it("envía enunciado, batería y piezas; nunca la solución, las trampas ni la plantilla", () => {
@@ -166,5 +172,47 @@ describe("placa3 en el árbitro", () => {
     const { arb, out } = nueva();
     arb.handle("p", { t: "test", seq: 1, t0: 0, zone: 1, pieza: prob.solucion });
     expect(out.at(-1)).toMatchObject({ t: "result", veredicto: "correcto" });
+  });
+});
+
+describe("placa3: daño en vivo (dañoLive)", () => {
+  const M = (piezas: string, cables: string) => decodificar(`${piezas}|${cables}`, [...ops, "S:int:2", "L:verde:1"])!;
+  const ids = (m: Montaje3, volts = 9, ya = new Set<string>()) => dañoLive(m, volts, ya).map((d) => d.id);
+
+  it("batería + LED sin resistencia: el LED se quema con la corriente que pasa", () => {
+    const m = M("L:rojo:1@0,0", "+0>0,4;1,4>-0");
+    const d = dañoLive(m, 9);
+    expect(d.map((x) => x.id)).toEqual(["L:rojo:1"]);
+    expect(d[0]!.amps).toBeGreaterThan(0.03);
+  });
+  it("con la resistencia en serie enciende y no se quema (9 V / 470 Ω ≈ 15 mA)", () => {
+    expect(ids(M("R:470:1@0,0;L:rojo:1@1,1", "+0>0,4;2,4>-0"))).toEqual([]);
+  });
+  it("resistencia chica (100 Ω a 9 V: 70 mA): también se quema", () => {
+    expect(ids(M("R:100:1@0,0;L:rojo:1@1,1", "+0>0,4;2,4>-0"))).toEqual(["L:rojo:1"]);
+  });
+  it("lazo abierto: no pasa nada hasta que el último cable lo cierra", () => {
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4"))).toEqual([]);
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4;1,4>-0"))).toEqual(["L:rojo:1"]);
+  });
+  it("el interruptor al final cierra el lazo: sin R quema, con R enciende", () => {
+    expect(ids(M("L:rojo:1@0,0;S:int:1@1,1", "+0>0,4"))).toEqual([]); // el interruptor no llega al −
+    expect(ids(M("L:rojo:1@0,0;S:int:1@1,1", "+0>0,4;2,4>-0"))).toEqual(["L:rojo:1"]);
+    expect(ids(M("R:470:1@0,0;L:rojo:1@1,1;S:int:1@2,2", "+0>0,4;3,4>-0"))).toEqual([]);
+  });
+  it("LED al revés no conduce: no se quema", () => {
+    expect(ids(M("L:rojo:1@0,0^", "+0>0,4;1,4>-0"))).toEqual([]);
+  });
+  it("un LED ya quemado abre el circuito y no se cuenta otra vez", () => {
+    const m = M("L:rojo:1@0,0", "+0>0,4;1,4>-0");
+    expect(ids(m, 9, new Set(["L:rojo:1"]))).toEqual([]);
+  });
+  it("reponer: el LED quemado se quita y otro con su resistencia enciende sin quemarse", () => {
+    const ya = new Set(["L:rojo:1"]);
+    expect(ids(M("L:rojo:1@0,0", "+0>0,4;1,4>-0"), 9, ya)).toEqual([]); // sigue abierto mientras no lo quiten
+    expect(ids(M("R:470:1@0,0;L:rojo:2@1,1", "+0>0,4;2,4>-0"), 9, new Set())).toEqual([]); // el nuevo, con R
+  });
+  it("dos LED en paralelo sin R se queman los dos", () => {
+    expect(ids(M("L:rojo:1@0,0;L:verde:1@0,1", "+0>0,4;1,4>-0")).sort()).toEqual(["L:rojo:1", "L:verde:1"].sort());
   });
 });

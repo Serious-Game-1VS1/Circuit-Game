@@ -17,6 +17,7 @@ Los tipos están en `src/docente/types.ts`; el almacén (lectura/escritura) en `
 - **Intento**: una fila del CSV (`partidas/<id>.csv`, la copia exacta del CSV del árbitro; UTF-8 con BOM, separador `;`):
   `jugador;intento;zona;piezas;resultado;tiempo_ms;quemada;pod;tiempo_pod_ms;nivel;zona_nombre;pieza_correcta`.
   Las 3 últimas son nuevas (al final, retrocompatible): `nivel` = nivel real del pod (1/2; en «mixto» el pod 5 es 2; también en filas despacho), `zona_nombre` = radar|cabina|turbina|reactor (`zona` sigue siendo el índice numérico) y `pieza_correcta` = la solución del pod según el motor (en la encadenada, la de la segunda falla). Solo se escribe en CSV/JSON del servidor; nunca va por el protocolo al cliente. En filas despacho `zona_nombre` y `pieza_correcta` van vacías.
+  Mecánica Diagnóstico: `piezas` = `diagnostico=marcar:k` (la pieza que marcó, 1..n desde el +) y `pieza_correcta` = `marcar:k` de la averiada; en «Qué repasar» y la analítica la familia es `diagnostico`. Sin columnas nuevas.
   `jugador` es la estación (A/B), `resultado` es `ok|fallo|despacho`; en las filas «despacho» `intento`, `zona` y `piezas` van vacíos.
 - **EstadoVivo**: `{ sala, fase, restanteMs, jugadores: [{ alias, despachados, estado }], actualizado (ISO) }`.
   `fase`: `esperando|listo|cuenta|jugando|fin|anulada`; `estado`: `reparando|penalizado|sin-conexion`.

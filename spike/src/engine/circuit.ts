@@ -3,13 +3,16 @@
  * compartida por árbitro y cliente. Unidades SI (V, Ω, A).
  *
  * Método: análisis nodal modificado. Cada fuente real (batería con su 0,5 Ω,
- * LED encendido con su caída de 2 V) se estampa como equivalente de Norton, así
+ * LED encendido con la caída de su color) se estampa como equivalente de Norton, así
  * que la matriz solo tiene incógnitas de nodo y no se vuelve singular con
  * cables en paralelo. Nodo 0 = tierra.
  */
 
 export const R_INTERNA = 0.5;
-export const LED_VF = 2;
+export const LED_VF = 2; // el rojo, y el valor de todo LED sin color
+/** Caída directa por color (V). PROVISIONAL: cambia con cada LED; el docente debe confirmarlas. */
+export const LED_VF_COLOR = { rojo: LED_VF, amarillo: 2.1, verde: 2.2, azul: 3.1, blanco: 3.2 } as const;
+export type ColorLed = keyof typeof LED_VF_COLOR;
 export const DIODE_VF = 0.7;
 export const LAMP_OHMS = 90; // foco 9 V / 0,1 A
 export const MOTOR_OHMS = 45;
@@ -24,7 +27,8 @@ const METER_OHMS = 1e7; // voltímetro
 export type Part =
   | { kind: "battery"; a: number; b: number; volts: number }
   | { kind: "resistor"; a: number; b: number; ohms: number }
-  | { kind: "lamp" | "motor" | "led" | "diode" | "wire"; a: number; b: number }
+  | { kind: "lamp" | "motor" | "diode" | "wire"; a: number; b: number }
+  | { kind: "led"; a: number; b: number; color?: ColorLed }
   | { kind: "heater"; a: number; b: number; ohms: number; maxA: number }
   | { kind: "fuse"; a: number; b: number; maxA: number };
 
@@ -42,7 +46,7 @@ export interface Reading {
 /** Cortocircuito: solo el veredicto, sin cifras. */
 export type SolveResult = { short: true } | { short: false; nodes: number[]; parts: Reading[] };
 
-/** Etiqueta del LED rojo (20 mA nominal). */
+/** Etiqueta de un LED de 20 mA nominales (igual para todos los colores). */
 export function ledLabel(amps: number): Label {
   const ma = amps * 1000;
   if (ma < 10) return "poco";
@@ -52,7 +56,7 @@ export function ledLabel(amps: number): Label {
 }
 
 /** LED y diodo comparten lógica (conducen de a hacia b pasada su Vf); solo el LED tiene veredicto. */
-const vfOf = (p: Part) => p.kind === "led" ? LED_VF : p.kind === "diode" ? DIODE_VF : null;
+const vfOf = (p: Part) => p.kind === "led" ? LED_VF_COLOR[p.color ?? "rojo"] : p.kind === "diode" ? DIODE_VF : null;
 
 /** Conductancia y fem (caída a→b en vacío) de cada pieza; null = abierta. */
 function stamp(p: Part, ledOn: boolean, blown: boolean): { g: number; e: number } | null {

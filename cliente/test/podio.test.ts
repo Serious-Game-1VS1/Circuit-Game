@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { End } from "../../spike/src/protocol";
-import { chasis, chasisCarril, contraRecord, decision, mmss, podio } from "../src/podio";
+import { recortar, chasis, chasisCarril, contraRecord, decision, mmss, podio } from "../src/podio";
 import { inicial, reducir } from "../src/pantalla";
 
 const END: End = {
@@ -8,7 +8,7 @@ const END: End = {
   score: { A: { alias: "ana", despachados: 3, quemadas: 1 }, B: { alias: "beto", despachados: 5, quemadas: 0 } },
   carrera: {
     A: { pod: 2, llamas: 1, podMs: [61_000, 95_500, 30_000], repasar: [
-      { zona: "reactor", circuito: "fusible", fallos: 3, quemadas: 1 },
+      { zona: "reactor", circuito: "fusible", fallos: 3, quemadas: 1, pods: [3, 1] },
       { zona: "radar", circuito: "led", fallos: 1, quemadas: 0 },
       { zona: "cabina", circuito: "cabina", fallos: 1, quemadas: 0 },
     ] },
@@ -17,6 +17,11 @@ const END: End = {
 };
 
 describe("carrera final y podio", () => {
+  it("recortar: hasta 2 conceptos y «+N más» si hay más", () => {
+    expect(recortar(["a", "b"])).toEqual(["a", "b"]);
+    expect(recortar(["a", "b", "c", "d", "e"])).toEqual(["a", "b", "+3 más"]);
+  });
+
   it("el End con carrera lleva a la carrera; sin carrera o anulada, a Fin", () => {
     expect(reducir(inicial(), END, 0).fase).toBe("carrera");
     expect(reducir({ ...inicial(), fase: "podio" }, END, 0).fase).toBe("podio");
@@ -25,47 +30,68 @@ describe("carrera final y podio", () => {
   });
 
   it("explica la decisión con los desempates del árbitro", () => {
-    expect(decision(END)).toBe("Ganó beto.\nbeto despachó sus 5 pods primero.");
+    expect(decision(END)).toBe("Ganó beto.\nbeto reparó sus 5 pods primero.");
     const tiempo = { ...END, reason: "tiempo" };
-    expect(decision(tiempo)).toMatch(/despachó más pods/);
+    expect(decision(tiempo)).toMatch(/reparó más pods/);
     expect(decision({ ...tiempo, score: { A: { alias: "ana", despachados: 2, quemadas: 1 }, B: { alias: "beto", despachados: 2, quemadas: 0 } } })).toMatch(/quemó menos/);
     expect(decision({ ...tiempo, winner: null })).toMatch(/^Empate/);
   });
 
-  it("podio: ganador primero, tiempo total, limpios; qué repasar y pod más lento del jugador", () => {
+  it("con pods perdidos no dice «reparó 5 primero»: manda el desempate por pods reparados", () => {
+    // A cierra los 5 primero pero perdió 3 por tiempo; gana B, que reparó 4 y nunca llegó a 5
+    const e: End = { ...END, winner: "B", score: { A: { alias: "ana", despachados: 5, quemadas: 0 }, B: { alias: "beto", despachados: 4, quemadas: 0 } },
+      carrera: { A: { ...END.carrera!.A!, enojados: [1, 2, 3] }, B: END.carrera!.B! } };
+    expect(decision(e, "A")).toBe("Tu rival reparó más pods que tú.");
+    expect(decision(e, "B")).toBe("Reparaste más pods que tu rival.");
+  });
+
+  it("con mi estación: un solo mensaje en segunda persona", () => {
+    expect(decision(END, "B")).toBe("Reparaste tus 5 pods primero.");
+    expect(decision(END, "A")).toBe("Tu rival reparó sus 5 pods primero.");
+    expect(decision(END, "A")).not.toMatch(/beto|Ganó/);
+  });
+
+  it("podio: ganador primero, tiempo total solo de quien despachó los 5 («—» si no), limpios; qué repasar y pod más lento del jugador", () => {
     const p = podio(END, "A");
     expect(p.filas.map((x) => [x.puesto, x.alias, x.tiempo, x.limpios, x.yo])).toEqual([
       ["1.º", "beto", "0:50", 5, false],
-      ["2.º", "ana", "3:06", 1, true],
+      ["2.º", "ana", "—", 1, true],
     ]);
-    // Conceptos sin repetir (Radar y Cabina comparten concepto), de más a menos fallos.
-    expect(p.repasar).toEqual(["Elegir el fusible", "Frenar la corriente del LED"]);
+    // Una sola frase: el circuito más fallado y sus pods en orden.
+    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (pod 1 y 3)\n- Una resistencia mayor frena más la corriente");
+    expect(podio(END, "A", [{ circuito: "luces", pod: 4 }]).repasar).toContain("Sin tiempo (pod 4): practica Luces en paralelo");
     expect(p.podLento).toBe("Tu pod más lento fue el 2 (1:35).");
-    expect(podio(END, "B")).toMatchObject({ repasar: ["Nada: todo salió a la primera."] });
+    expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
 
   it("podio: un fallo de placa/cables nombra su concepto, nunca el del LED", () => {
-    const cables = { luces: "Luces en paralelo", interruptor: "interruptor", fusible: "fusible", invertido: "polaridad", abierto: "circuito abierto" } as const;
+    const cables = { luces: "paralelo", interruptor: "interruptor", fusible: "fusible", invertido: "polaridad", abierto: "circuito abierto" } as const;
     for (const [circuito, texto] of Object.entries(cables)) {
       const end: End = { ...END, carrera: { A: { pod: 4, llamas: 3, podMs: [1, 1, 1, 1], repasar: [{ zona: "cabina", circuito: circuito as keyof typeof cables, fallos: 1, quemadas: 0 }] } } };
       const r = podio(end, "A").repasar;
-      expect(r).toHaveLength(1);
-      expect(r[0]).toContain(texto);
-      expect(r[0]).not.toMatch(/LED$|resistenc/i);
+      expect(r).toContain(texto);
+      expect(r).not.toMatch(/LED$|resistenc/i);
     }
+  });
+
+  it("podio: una resistencia y un pod enojado sin fallos", () => {
+    const led = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [{ zona: "radar" as const, circuito: "led" as const, fallos: 2, quemadas: 0, pods: [2] }] } } };
+    expect(podio(led, "A").repasar).toBe("Una resistencia mayor frena más la corriente: repasa el pod 2");
+    const tarde = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [], enojados: [4] } } };
+    expect(podio(tarde, "A").repasar).toMatch(/Se acabó el tiempo en el pod 4/);
   });
 
   it("podio: nivel 2 nombra su concepto", () => {
     const textos = { combinar: "paralelo", divisor: "divisor", protegido: "en serie" } as const;
     for (const [circuito, texto] of Object.entries(textos)) {
       const end: End = { ...END, carrera: { A: { pod: 4, llamas: 3, podMs: [1, 1, 1, 1], repasar: [{ zona: "radar", circuito: circuito as keyof typeof textos, fallos: 1, quemadas: 0 }] } } };
-      expect(podio(end, "A").repasar).toEqual([expect.stringContaining(texto)]);
+      expect(podio(end, "A").repasar).toContain(texto);
     }
   });
 
   it("podio: sin pods despachados,«qué repasar» manda a practicar", () => {
     const sin = { ...END, carrera: undefined, score: { ...END.score, A: { ...END.score.A!, despachados: 0 } } };
-    expect(podio(sin, "A").repasar).toEqual(["No despachaste ningún pod. Practica en el modo Practicar."]);
+    expect(podio(sin, "A").repasar).toBe("No despachaste ningún pod. Entra en APRENDER y practica.");
   });
 
   it("utilidades", () => {

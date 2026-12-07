@@ -1,17 +1,15 @@
-import type { ClientMsg, Nivel, Result, ServerMsg } from "../../spike/src/protocol";
+import type { ModoMedir, ClientMsg, Nivel, RevanchaEstado, ServerMsg, Station } from "../../spike/src/protocol";
+import type { Circuito } from "../../spike/src/protocol";
 import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
-import { validAlias } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
 import type { Perfil } from "../../spike/src/engine/generador";
 import { registrar, type Dominio } from "./dominio";
-import { COOLDOWN_CORTO, elegir, sinMejoras, type Mejora } from "./mejoras";
 import { PracticaTransport } from "./practica";
 import { ContraBotTransport, type DificultadBot } from "./contraBot";
-import { DIAGNOSTICO } from "./progreso";
 import { ahoraJuego } from "./relojJuego";
-import { mecanica } from "./tutorial";
 import { despachable, inicial, normalizarCodigo, reducir, terminada, validarEntrada, type Pantalla } from "./pantalla";
 
 const REINTENTOS = 60; // 60 × 5 s = 5 min: la ventana de reconexión del árbitro (RECONNECT_MS)
@@ -29,30 +27,25 @@ type LocationLike = { hostname: string; search: string };
 
 export class Net {
   public estado: Pantalla = inicial();
-  /** La práctica en curso es el tutorial (semilla fija): el Taller dibuja la capa guiada. */
-  public tutorial = false;
-  /** Id de la mecánica del tutorial en curso (null si no es tutorial). */
-  public idTutorial: string | null = null;
   /** Aciertos y fallos por concepto de la partida en curso; main.ts los pasa al perfil al terminar. */
   public dominio: Dominio = {};
-  /** Mecánicas de la práctica: mejoras activas, puntos extra del Doble puntos (suman al XP final) y mejor racha de llamas de la partida. */
-  public mejoras = sinMejoras();
-  public extra = 0;
+  /** Mejor racha de pods limpios de la partida. */
   public mejorRacha = 0;
-  /** Oleadas, falla encadenada: segundas fallas reveladas, la que está en curso (¿midió? ¿falló ya?) y diagnósticos premiados (suman DIAGNOSTICO al XP). */
-  public hayMas = 0;
-  public segunda?: { zona: number; medido: boolean; fallo: boolean };
-  public diagnosticos = 0;
-  /** Tiempo de cada pod despachado (ms) y mejoras elegidas en la partida: alimentan la carrera contra tu récord. */
+  /** Tiempo de cada pod despachado (ms): alimenta la carrera contra tu récord. */
   public podMs: number[] = [];
-  public usadas: Mejora[] = [];
+  /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null en línea. */
+  public ultima: { alias: string; nivel: Perfil; dificultad?: DificultadBot } | null = null;
+  /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
+  public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
   private seq = 0;
   private saliendo = false;
   private listando?: Promise<{ salas: SalaInfo[]; motivo?: string }>;
   private sala?: { codigo: string; alias: string };
-  /** Duelo 1v1 en línea (ni práctica, ni tutorial, ni bot): allí el reloj no se puede pausar. */
+  /** Duelo 1v1 en línea (ni práctica ni bot). */
   public get enLinea() { return this.transport === this.duelo; }
+  /** Dificultad del bot si juegas solo (null en línea o en práctica). */
+  public get botDificultad(): DificultadBot | null { return this.transport instanceof ContraBotTransport ? this.transport.dificultad : null; }
   /** Código de la sala del duelo ("" en práctica). */
   public get codigo() { return this.sala?.codigo ?? ""; }
 
@@ -76,22 +69,19 @@ export class Net {
   }
 
   /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al despachar los 5 pods. */
-  public async practicar(alias: string, nivel: Nivel = 1, tutorial = false, oleadas = false, id: string | null = null): Promise<void> {
+  public async practicar(alias: string, nivel: Nivel = 1): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
     }
     await this.salir();
-    this.tutorial = tutorial;
-    const mec = tutorial && id ? mecanica(id) : undefined;
-    this.idTutorial = mec ? id : null;
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
-    this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
-    this.transport = mec ? new PracticaTransport(mec.nivel, mec.semilla, false, mec.pod) : new PracticaTransport(nivel, undefined, oleadas);
+    this.reiniciarPartida();
+    this.transport = new PracticaTransport(nivel);
+    this.ultima = { alias: alias.trim(), nivel };
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
-    this.enviar({ t: "hello", alias: alias.trim() });
+    this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
   }
 
   /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 5 pods, sin `practica`). */
@@ -101,16 +91,38 @@ export class Net {
       return;
     }
     await this.salir();
-    this.tutorial = false; this.idTutorial = null;
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = [];
-    this.hayMas = 0; this.segunda = undefined; this.diagnosticos = 0;
-    this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego }); // reloj pausable: la guía «NUEVO» detiene también al bot
+    this.reiniciarPartida();
+    const podMsUrl = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("podMs")) : 0;
+    this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
+    this.ultima = { alias: alias.trim(), nivel, dificultad };
     this.conectar(this.transport);
     await this.transport.join("");
-    this.enviar({ t: "hello", alias: alias.trim() });
+    this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
+  }
+
+  /** Zonas que quedaron sin reparar en pods perdidos por tiempo (para «Qué repasar»: el árbitro solo cuenta los fallos). */
+  public sinTiempo: { circuito: Circuito; pod: number }[] = [];
+  /** Estado de partida del cliente a cero: partida nueva (práctica, bot, duelo o revancha). */
+  private reiniciarPartida(): void {
+    this.mejorRacha = 0; this.podMs = [];
+    this.dominio = {}; this.sinTiempo = []; this.revancha = null;
+  }
+
+  /** Revancha en línea: acepta (`si`) o se retira; el árbitro responde con «revancha-estado». */
+  public pedirRevancha(si = true): void {
+    this.enviar(si ? { t: "revancha" } : { t: "revancha", si: false });
+  }
+
+  /** «OTRA VEZ»: repite la última partida en solitario (mismo modo, nivel, dificultad y alias) con semilla nueva. */
+  public async otraVez(): Promise<void> {
+    const u = this.ultima;
+    if (!u) return this.salir();
+    if (u.dificultad) return this.jugarSolo(u.alias, u.nivel, u.dificultad);
+    return this.practicar(u.alias, u.nivel as Nivel);
   }
 
   public async entrar(codigo: string, alias: string): Promise<void> {
+    this.ultima = null;
     const aviso = validarEntrada(codigo, alias);
     if (aviso) {
       this.poner({ ...this.estado, aviso });
@@ -118,7 +130,7 @@ export class Net {
     }
 
     const sala = { codigo: normalizarCodigo(codigo), alias: alias.trim() };
-    this.mejoras = sinMejoras(); this.extra = 0; this.mejorRacha = 0; this.podMs = []; this.usadas = []; // nada de una práctica anterior en el duelo
+    this.reiniciarPartida(); // nada de una práctica anterior en el duelo
     try {
       await this.transport.join(sala.codigo);
     } catch (e) {
@@ -127,7 +139,7 @@ export class Net {
     }
 
     this.sala = sala;
-    this.enviar({ t: "hello", alias: sala.alias });
+    this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
   }
 
   /**
@@ -138,13 +150,25 @@ export class Net {
     return (this.listando ??= this.consultarSalas(esperaMs).finally(() => { this.listando = undefined; })); // una sola consulta a la vez
   }
 
+  /** Pide una sala nueva del nivel dado y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
+  public async crearSala(nivel: SalaInfo["nivel"], alias: string): Promise<string | null> {
+    if (!this.duelo.nuevaSala) return "Este servidor no crea salas. Entra a una de la lista o juega Solitario.";
+    let codigo: string;
+    try { codigo = await this.duelo.nuevaSala(nivel); } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      return m && !/conexión cerrada|no se pudo crear/i.test(m) ? m : SIN_CONEXION;
+    }
+    await this.entrar(codigo, alias);
+    return this.codigo === codigo ? null : this.estado.aviso || SIN_CONEXION;
+  }
+
   /** Cierra la conexión de lobby (panel o escena cerrados). */
   public dejarDeListar(): void {
     this.duelo.soltarLobby?.();
   }
 
   private async consultarSalas(esperaMs: number): Promise<{ salas: SalaInfo[]; motivo?: string }> {
-    const sinConexion = { salas: [], motivo: "No se pudo consultar las salas. Revisa tu conexión." };
+    const sinConexion = { salas: [], motivo: SIN_CONEXION };
     if (!this.duelo.listar) return sinConexion;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -169,7 +193,7 @@ export class Net {
       try {
         await this.transport.join(sala.codigo);
         if (this.sala !== sala) return;
-        this.enviar({ t: "hello", alias: sala.alias });
+        this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
         return;
       } catch {
         if (this.sala !== sala) return;
@@ -201,8 +225,8 @@ export class Net {
     const alias = this.estado.alias;
     this.saliendo = false;
     this.sala = undefined;
-    this.tutorial = false; this.idTutorial = null;
-    await this.transport.close();
+    this.revancha = null;
+    try { await this.transport.close(); } catch { /* ya cerrado */ }
     this.transport = this.duelo;
     this.poner({ ...inicial(), alias });
   }
@@ -216,8 +240,7 @@ export class Net {
   }
 
   /** Multímetro: no es «Probar» ni penaliza. Devuelve el seq para reconocer su Medida. */
-  public medir(zone: number, pieza: string, modo: "continuidad" | "tension", punto: string, fuera = false): number {
-    if (this.segunda?.zona === zone) this.segunda.medido = true;
+  public medir(zone: number, pieza: string, modo: ModoMedir, punto: string, fuera = false): number {
     this.enviar({ t: "medir", seq: ++this.seq, t0: this.getTime(), zone, pieza, modo, punto, ...(fuera && { fuera }) });
     return this.seq;
   }
@@ -228,13 +251,6 @@ export class Net {
     this.enviar({ t: "despachar", seq: ++this.seq, t0: this.getTime() });
   }
 
-  /** Elige una mejora; el enfriamiento y el escudo los aplica el árbitro local de la práctica. */
-  public elegirMejora(m: Mejora): void {
-    this.mejoras = elegir(this.mejoras, m);
-    this.usadas = [...this.usadas, m];
-    if (this.transport instanceof PracticaTransport) this.transport.arbiter.ajustar({ enfriamiento: this.mejoras.enfriamiento ? COOLDOWN_CORTO : 1, escudo: this.mejoras.escudo, multimetro: this.mejoras.multimetro });
-  }
-
   public limpiarAviso(): void {
     this.poner({ ...this.estado, aviso: null });
   }
@@ -243,36 +259,36 @@ export class Net {
     if (this.saliendo || !message || typeof message !== "object") return;
     const msgObj = message as Record<string, unknown>;
     if (!("t" in msgObj) || typeof msgObj.t !== "string") return;
+    // 1v1 en línea: un árbitro de otra versión no juzga igual (práctica y bot llevan su árbitro en el bundle).
+    if (msgObj.t === "welcome" && this.transport === this.duelo && msgObj.version !== PROTOCOL_VERSION) return this.onMessage({ t: "full", reason: "versión distinta: recarga la página" });
 
-    if (msgObj.t === "end" && this.idTutorial) return; // el tutorial de un pod termina en el Taller (paso «¡Listo!»), no en el menú
-    if (msgObj.t === "result" && msgObj.escudo) this.mejoras = { ...this.mejoras, escudo: false }; // el árbitro gastó el escudo
-    if (msgObj.t === "result") this.encadenada(message as Result);
+    // Rechazo del árbitro (alias en uso, sala completa…): se suelta la sala. Dentro de ella el siguiente Entrar fallaba (Photon no deja unirse dos veces) y el hueco seguía ocupado.
+    if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; void this.transport.close().catch(() => {}); }
+    if (msgObj.t === "revancha-estado") return this.estadoRevancha(message as RevanchaEstado);
+    if (msgObj.t === "start" && this.revancha) this.reiniciarPartida(); // tras una revancha es una partida nueva
     const estadoActual = this.estado ?? inicial();
     const tiempoActual = typeof this.getTime === "function" ? this.getTime() : Date.now();
     this.dominio = registrar(this.dominio, message as ServerMsg, estadoActual.pod);
+    const m = message as ServerMsg, pod = estadoActual.pod;
+    if (m.t === "despachado" && m.enojado && pod) this.sinTiempo.push(...pod.zonas.filter((z) => !z.reparada).map((z) => ({ circuito: z.circuito, pod: pod.numero })));
     const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual);
-    
+
     this.poner(nuevoEstado);
     // Terminó la práctica (volvió a la entrada): se suelta su árbitro local.
     if (nuevoEstado.fase === "entrar" && !nuevoEstado.practica && this.transport !== this.duelo) {
       void this.transport.close();
       this.transport = this.duelo;
-      this.tutorial = false; this.idTutorial = null;
     }
   }
 
-  /** Falla encadenada: al salir la segunda se empieza a vigilar; acertarla a la primera tras medir da el bono «Diagnóstico». */
-  private encadenada(m: Result): void {
-    if (m.hayMas) {
-      this.hayMas++;
-      this.segunda = { zona: m.zona, medido: false, fallo: false };
-    } else if (this.segunda?.zona === m.zona) {
-      if (m.veredicto !== "correcto") this.segunda.fallo = true;
-      else {
-        if (this.segunda.medido && !this.segunda.fallo) { this.extra += DIAGNOSTICO; this.diagnosticos++; }
-        this.segunda = undefined;
-      }
-    }
+  /** Revancha: guarda quién aceptó; cerrada (0 ms) con mi «sí» pendiente, vuelve al menú. */
+  private estadoRevancha(r: RevanchaEstado): void {
+    if (this.transport !== this.duelo || !terminada(this.estado)) return; // solo tras el End del duelo en línea
+    const acepte = !!this.estado.station && !!this.revancha?.aceptan.includes(this.estado.station);
+    if (r.restanteMs > 0) { this.revancha = { aceptan: [...r.aceptan], hasta: this.getTime() + r.restanteMs }; return this.poner({ ...this.estado }); }
+    this.revancha = null;
+    if (!acepte) return this.poner({ ...this.estado }); // el botón vuelve a «Volver a jugar»
+    void this.salir().then(() => this.poner({ ...this.estado, aviso: "La revancha se cerró" }));
   }
 
   public verPodio(): void {
@@ -291,13 +307,15 @@ export class Net {
   }
 }
 
+export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
+
 /** Qué falló al entrar: sala inexistente o llena (relé: "no existe"; Photon: 32758/32765), App ID o región inválidos (32767/32756) o la conexión. Sin valores de configuración. */
 export function avisoDeJoin(e: unknown): string {
   const m = e instanceof Error ? e.message : "";
   if (/no existe|error 32758|error 32765/i.test(m)) return "No hay una sala abierta con ese código";
   if (/error 32764/i.test(m)) return "La sala está cerrada. Pide un código nuevo.";
   if (/error 32767|error 32756/i.test(m)) return "El servidor de juego no está bien configurado. Avisa al docente.";
-  return "No se pudo conectar con el servidor de juego. Revisa tu conexión.";
+  return SIN_CONEXION;
 }
 
 /** VITE_TRANSPORT=photon|local; por defecto Photon se usa solo cuando hay App ID. */
@@ -338,7 +356,7 @@ export { Net as NetManager };
 export function salasAbiertas(salas: SalaInfo[], nivel?: SalaInfo["nivel"]): SalaInfo[] {
   return salas.filter((s) => s.estado === "esperando" && (nivel === undefined || s.nivel === nivel)).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
 }
-export const textoSala = (s: SalaInfo) => `${s.codigo}  ${s.nivel === 3 ? "EXPERTO" : s.nivel === "mixto" ? "MIXTO" : `NIVEL ${s.nivel}`}  ${s.jugadores}/${s.max}`;
+export const textoSala = (s: SalaInfo) => `${s.codigo}  ${s.nivel === "mixto" ? "PROGRESIVO" : (["FÁCIL", "NORMAL", "EXPERTO"][s.nivel - 1]!)}  ${s.jugadores}/${s.max}`;
 
 /** Partida rápida: la sala «esperando» con más jugadores (empate: código menor). Con `nivel`, solo las de ese nivel. */
 export const elegirSalaRapida = (salas: SalaInfo[], nivel?: SalaInfo["nivel"]): SalaInfo | null => salasAbiertas(salas, nivel)[0] ?? null;

@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { Arbiter, type ArbiterOptions } from "../arbiter/arbiter.js";
-import type { Hello, ServerMsg, Station } from "../protocol.js";
+import { PROTOCOL_VERSION, type Hello, type ServerMsg, type Station } from "../protocol.js";
 import type { Transport } from "./transport.js";
 
 export { validAlias } from "../protocol.js";
@@ -50,6 +50,6 @@ export async function joinAsPlayer(t: Transport, code: string, alias: string, ti
       if (m.t === "welcome") { clearTimeout(timer); resolve(m.station); }
       if (m.t === "full") { clearTimeout(timer); reject(new Error(m.reason)); }
     };
-    t.send({ t: "hello", alias } satisfies Hello);
+    t.send({ t: "hello", alias, version: PROTOCOL_VERSION } satisfies Hello);
   });
 }

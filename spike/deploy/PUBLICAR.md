@@ -4,6 +4,14 @@ Guía para que otras personas jueguen por una URL pública: el árbitro corre en
 
 Marcadores: `<tu-app-id>`, `<IP_VM>`, `<TU_IP>`, `<TOKEN>`. Nunca escribas valores reales en este archivo ni en git.
 
+### Antes de desplegar (comprobación)
+
+- [ ] `git status` sin cambios sin commitear en `cliente/` y `spike/`.
+- [ ] CI verde del commit exacto: `https://api.github.com/repos/<owner>/Circuit-Game/commits/<sha>/check-runs` (API pública; `gh` no está autenticado).
+- [ ] `npm run build` en `cliente/` con `VITE_TRANSPORT=photon`.
+- [ ] `dist/version.json` contiene el commit que se despliega (lo genera el build; commitea antes de compilar: el juego usa ese dato para recargar las pestañas viejas).
+- [ ] Backup en la VM del `dist` y del `spike` actuales antes de instalar.
+
 ## 1. Preparación
 
 | Dato | Dónde | ¿Secreto? |
@@ -328,3 +336,61 @@ Restaurar:
 Solo cliente (SWA `circuitsync-juego`, bundle `index-Jrncl0qg.js`, antes `index-BMxLA_Nj.js`; `dist/version.json` con commit `3fbfc60` y protocolo 2). El árbitro y la VM no se tocaron. Cambios: la guía en solitario se pausa con el reloj de juego (`relojJuego.ts`), aviso para girar el teléfono, acento de «PARTIDA RÁPIDA» con texto oscuro, «3 A» sin cortar en el tutorial del fusible, zonas SÍ/NO del aviso de salir separadas (48×44) y un único texto de la insignia del nivel 1 («Termina el nivel 1»). Mismo procedimiento que v8.
 
 Restaurar: copia del `index.html` y el bundle anterior en el scratchpad de la sesión (`dist-v11-anterior`). Alternativa: reconstruir desde `eedfa1b` y `swa deploy`.
+
+## Despliegue v12 (cliente y árbitro, 6-nov-2026, commit 5e73266)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-55wHrpY3.js`, antes `index-Jrncl0qg.js`; `dist/version.json` con commit `5e73266` y protocolo 2) y árbitro en `arbitro-vm` (`src/` y `deploy/` reemplazados, `instalar.sh` ejecutado desde `/opt/circuitsync/spike/deploy/azure`; servicio `arbitro` activo, log con «sala nueva» por nivel). Cambios: puntas del multímetro y fondo lateral del taller; variedad de mecánicas en el nivel 1 y en el modo mixto (`familias.json`, `generador.ts`, bot). Sin cambios de protocolo (`PROTOCOL_VERSION` sigue en 2). Orden seguido: primero el cliente, luego el árbitro (SSH por 443 sin tocar el NSG).
+
+Restaurar:
+- Árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v12 /opt/circuitsync/spike && sudo systemctl restart arbitro`.
+- Cliente: copia del `dist` anterior en el scratchpad de la sesión (`dist-v12-anterior`). Alternativa: reconstruir desde `573d173` y `swa deploy`.
+
+## Despliegue v13 (cliente y árbitro, 6-nov-2026, commit 44775a5)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-DSmHvZUi.js`, antes `index-55wHrpY3.js`; `dist/version.json` con commit `44775a5` y protocolo 2) y árbitro en `arbitro-vm` (`src/` y `deploy/` reemplazados, `instalar.sh` ejecutado desde `/opt/circuitsync/spike/deploy/azure`; servicio `arbitro` activo, log con «sala nueva» por nivel). Cambios: se corrige el bloqueo del multímetro tras abrir una guía, textos más claros, y el árbitro envía `detalle` (causa del rechazo en español) que el cliente muestra. `detalle` es aditivo y opcional; `PROTOCOL_VERSION` sigue en 2. CI verde. Orden seguido: primero el cliente, luego el árbitro (SSH por 443).
+
+Restaurar:
+- Árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v13b /opt/circuitsync/spike && sudo systemctl restart arbitro` (ya existía un `spike.bak-v13` previo, se dejó intacto).
+- Cliente: copia del `dist` anterior en el scratchpad de la sesión (`dist-v13-anterior`). Alternativa: reconstruir desde `d6d7831` y `swa deploy`.
+
+
+## Despliegue v14 (solo cliente, 6-nov-2026, commit 6996815)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-DeLgbuJu.js`, antes `index-DSmHvZUi.js`; `dist/version.json` con commit `6996815` y protocolo 2). Cambios: tutorial rediseñado con pasos guiados, velo y mano; intro de ~21 s en 6 viñetas que sale en cada carga y se puede ver de nuevo desde el menú (INTRO); botón CHECK más claro, menos carteles y textos más grandes. CI verde.
+
+**Árbitro v14 instalado (6-nov-2026):** el código de `spike/` del commit `6996815` (blindaje ante fallos de disco, Photon y salas ociosas) YA está en `arbitro-vm`. Backup: `/opt/circuitsync/spike.bak-v14` (código v13). `instalar.sh` ejecutado desde `/opt/circuitsync/spike/deploy/azure` (hubo que quitar los CR de los `.sh` subidos desde Windows: `sed -i 's/$//' *.sh`); servicio `arbitro` activo y 4 salas abiertas en Photon. `arbitro.env` y `LIMITE_MIN` sin cambios.
+
+Desde el `.gitattributes` de la raíz los `.sh` y la config de `spike/deploy/azure/` se extraen siempre con LF: ya no hace falta quitar CR a mano (si subes por `scp` desde un checkout antiguo, haz `git checkout` de nuevo).
+
+Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v14 /opt/circuitsync/spike && sudo systemctl restart arbitro`.
+
+Restaurar el cliente: copia del `dist` anterior en el scratchpad de la sesión (`dist-v14-anterior`) o reconstruir desde `0a2a697` y `swa deploy`.
+
+## Despliegue v15 (solo cliente, 9-nov-2026, commit 40f50dd)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-BZh_PDu-.js`, antes `index-DeLgbuJu.js`; `dist/version.json` con commit `40f50dd` y protocolo 2). Cambios: aviso de privacidad sin «ID de alumno»; cancelación del timer de salida del tutorial; `salir()` más robusto al cerrar la sala. CI verde (Cliente y Spike), `tsc` y 411 tests OK. El árbitro sigue en v14 (no cambió; sin tocar la VM).
+
+Restaurar el cliente: copia del `dist` anterior en el scratchpad de la sesión (`dist-v15-anterior`) o reconstruir desde `6996815` y `swa deploy`.
+
+## Despliegue v16 (árbitro, 10-nov-2026, commit aca7bff)
+
+Cliente v16 ya estaba en SWA `circuitsync-juego`. Árbitro instalado en `arbitro-vm` desde `git archive aca7bff spike` (`src/` y `deploy/` reemplazados; `instalar.sh` sin CR, ejecutado desde `/opt/circuitsync/spike/deploy/azure`). Servicio `arbitro` activo, journal sin errores y 4 salas abiertas en Photon (mixto, 1, 2, 3). SSH por 443 funcionó (NSG SSH-443 con la IP del usuario, sin tocarlo). Cambios: niveles renombrados, cadena y fusible aclarados, tutorial de la Placa EXP y podio. Smoke test en navegador con dos pestañas no hecho en esta sesión.
+
+Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v16 /opt/circuitsync/spike && sudo systemctl restart arbitro`.
+
+## Despliegue v17 (cliente y árbitro, 13-nov-2026, commit 20748c3)
+
+Cliente en SWA `circuitsync-juego` (bundle `index-BBkGAdwY.js`, antes `index-CPrGxANT.js`; `dist/version.json` con commit `20748c3` y protocolo 2) y árbitro en `arbitro-vm` (`src/` y `deploy/` reemplazados desde `git archive 20748c3 spike`, `package*.json` y `tsconfig.json` copiados, `instalar.sh` desde `/opt/circuitsync/spike/deploy/azure`). Cambios: mecánica Diagnóstico (3 medidas por zona, en el pod 5 o el 4), medir tarda 1 s, `vigilar.ts`, envío de partidas a Supabase y cliente con ayuda y pestañas. Sin cambios de protocolo (`PROTOCOL_VERSION` sigue en 2). Tests: cliente 460 y spike 317 (1 omitida), `tsc` y lint OK.
+
+Variables nuevas en `/etc/circuitsync/arbitro.env` (valores solo en la VM, no se versionan):
+- `CIRCUITSYNC_DIAGNOSTICO=1`: enciende Diagnóstico (demo).
+- `DOCENTE_API_URL`: RPC `registrar_partida` del proyecto Supabase.
+- `DOCENTE_API_APIKEY`: clave publicable de Supabase.
+- `DOCENTE_API_FORMATO=supabase-p` y `DOCENTE_API_MODO=agregado`.
+- `DOCENTE_SAL`: sal aleatoria de 32 hex generada en la VM.
+
+Siguen apagadas a propósito: `CIRCUITSYNC_MEJORAS_DUELO` y `CIRCUITSYNC_REVANCHA_S` (el cliente las soporta; el árbitro no las ofrece). `LIMITE_MIN` sin cambios. El log de arranque dice «envío al API docente: encendido · formato supabase-p · modo agregado».
+
+Humo en producción: dos clientes por Photon (protocolo, sin navegador) entran a una sala de nivel 2, arranca la partida, Diagnóstico aparece en el pod 5 con 3 medidas de 1000 ms (la 4.ª se rechaza), un jugador abandona, `end` por abandono y el journal registra «envío …: enviado (204)».
+
+Restaurar el árbitro: `sudo rm -rf /opt/circuitsync/spike && sudo mv /opt/circuitsync/spike.bak-v17 /opt/circuitsync/spike && sudo systemctl restart arbitro`. Para apagar solo lo nuevo, borra esas líneas de `arbitro.env` y reinicia. Restaurar el cliente: reconstruir desde `aca7bff` (o `4da8d19`) y `swa deploy`.

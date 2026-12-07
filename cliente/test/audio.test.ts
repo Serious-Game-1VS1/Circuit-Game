@@ -216,7 +216,6 @@ describe("música", () => {
     expect(tensa(taller({ terminaEn: 100_000 }), 0)).toBe(true);
     expect(tensa(taller({ terminaEn: 300_000 }), 0)).toBe(false);
     expect(tensa(taller(), 0)).toBe(false); // sin reloj de partida
-    expect(tensa(taller({ oleadas: true, quemadas: 2 }), 0)).toBe(true);
     expect(tensa(inicial(), 0)).toBe(false);
   });
   it("patrón de 16 pasos en La menor pentatónica con variación cada 4 compases", () => {

@@ -1,24 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import { generar } from "../../spike/src/engine/generador";
-import type { Circuito, ServerMsg } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, type Circuito, type ServerMsg } from "../../spike/src/protocol";
 import { bandas, COLORES, CUCHILLAS, infoFusible, ohmiosDe, textoOhmios } from "../src/colores";
 import { aplicarPartida, cambiarNivel, cargarPerfil, completoNivel2, etiquetaNivel, guardarPerfil, nivelBotElegido, nivelElegido, perfilNuevo, textoNivel, type Resultado } from "../src/perfil";
 import { montajeOpcion, montajePieza } from "../src/sprites";
 import { textoSala } from "../src/net";
-import { esResistencia, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
+import { esResistencia, hayLupa, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 
 describe("código de colores (nivel 3)", () => {
-  it("bandas de los valores del juego y de la serie E12 (cifra, cifra, ceros, oro)", () => {
-    expect(bandas(100)).toEqual(["marrón", "negro", "marrón", "oro"]);
-    expect(bandas(220)).toEqual(["rojo", "rojo", "marrón", "oro"]);
-    expect(bandas(470)).toEqual(["amarillo", "violeta", "marrón", "oro"]);
-    expect(bandas(1000)).toEqual(["marrón", "negro", "rojo", "oro"]);
-    expect(bandas(2200)).toEqual(["rojo", "rojo", "rojo", "oro"]);
-    expect(bandas(330)).toEqual(["naranja", "naranja", "marrón", "oro"]);
-    expect(bandas(10000)).toEqual(["marrón", "negro", "naranja", "oro"]);
+  it("bandas de los valores del juego y de la serie E12 (cifra, cifra, ceros, plata)", () => {
+    expect(bandas(100)).toEqual(["marrón", "negro", "marrón", "plata"]);
+    expect(bandas(220)).toEqual(["rojo", "rojo", "marrón", "plata"]);
+    expect(bandas(470)).toEqual(["amarillo", "violeta", "marrón", "plata"]);
+    expect(bandas(1000)).toEqual(["marrón", "negro", "rojo", "plata"]);
+    expect(bandas(2200)).toEqual(["rojo", "rojo", "rojo", "plata"]);
+    expect(bandas(330)).toEqual(["naranja", "naranja", "marrón", "plata"]);
+    expect(bandas(10000)).toEqual(["marrón", "negro", "naranja", "plata"]);
   });
   it("lectura inversa: ohmiosDe(bandas(x)) == x para toda la serie E12", () => {
     const E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82];
@@ -58,9 +58,14 @@ describe("fusibles por aspecto (nivel 3)", () => {
 });
 
 describe("presentación en la gaveta (ocultarValor)", () => {
-  it("solo se oculta en nivel 3 y solo en resistencias", () => {
-    for (const c of ["led", "cabina", "protegido", "divisor"] as Circuito[]) { expect(esResistencia(c)).toBe(true); expect(ocultaValor(3, c)).toBe(true); expect(ocultaValor(1, c)).toBe(false); expect(ocultaValor(2, c)).toBe(false); expect(ocultaValor(undefined, c)).toBe(false); }
-    for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) expect(ocultaValor(3, c)).toBe(false);
+  it("se oculta en todos los niveles y solo en resistencias; los tutoriales de nivel 1 y 2 sí muestran el valor", () => {
+    for (const c of ["led", "cabina", "protegido", "divisor"] as Circuito[]) {
+      expect(esResistencia(c)).toBe(true);
+      for (const n of [1, 2, 3, undefined]) expect(ocultaValor(n, c)).toBe(true);
+      expect(ocultaValor(1, c, true)).toBe(false); expect(ocultaValor(2, c, true)).toBe(false); expect(ocultaValor(3, c, true)).toBe(true);
+      expect(hayLupa(1, c)).toBe(c !== "divisor"); expect(hayLupa(2, c)).toBe(c !== "divisor"); expect(hayLupa(3, c)).toBe(c !== "divisor"); expect(hayLupa(1, c, true)).toBe(false);
+    }
+    for (const c of ["fusible", "fusible3", "luces", "combinar", "cadena"] as Circuito[]) for (const n of [1, 3]) expect(ocultaValor(n, c)).toBe(false);
   });
   it("sin ocultar se ve el valor; ocultando no hay texto y el dibujo lleva las bandas correctas", () => {
     expect(textoRotulo("470", "led", false)).toBe("470 Ω");
@@ -72,7 +77,7 @@ describe("presentación en la gaveta (ocultarValor)", () => {
       expect(e.bandas).toEqual(bandas(Number(v)));
       expect(montajePieza("led", v, true)?.elementos[0]?.bandas).toEqual(bandas(Number(v)));
     }
-    expect(montajePieza("led", "470", false)).toBeNull(); // niveles 1 y 2 siguen con su sprite
+    expect(montajePieza("led", "470", false)).toBeNull(); // en los tutoriales de nivel 1 y 2 sigue su sprite
   });
 });
 
@@ -110,10 +115,10 @@ describe("perfil: desbloqueo del nivel 3", () => {
     expect(textoNivel(p, 2)).not.toContain("completa");
   });
   it("etiquetas de nivel en menú y lista de salas", () => {
-    expect([1, 2, 3].map((n) => etiquetaNivel(n as 1 | 2 | 3))).toEqual(["NIVEL 1", "NIVEL 2", "EXPERTO"]);
+    expect([1, 2, 3].map((n) => etiquetaNivel(n as 1 | 2 | 3))).toEqual(["FÁCIL", "NORMAL", "EXPERTO"]);
     expect(textoSala({ codigo: "ABC123", nivel: 3, jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  EXPERTO  1/2");
-    expect(textoSala({ codigo: "ABC123", nivel: "mixto", jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  MIXTO  1/2");
-    expect(textoSala({ codigo: "ABC123", nivel: 2, jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  NIVEL 2  1/2");
+    expect(textoSala({ codigo: "ABC123", nivel: "mixto", jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  PROGRESIVO  1/2");
+    expect(textoSala({ codigo: "ABC123", nivel: 2, jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  NORMAL  1/2");
   });
 });
 
@@ -121,7 +126,7 @@ describe("árbitro: nivel 3 de extremo a extremo", () => {
   it("el pod llega con nivel 3, sin soluciones y con el consumo impreso solo en el fusible", () => {
     const msgs: ServerMsg[] = [];
     const arb = new Arbiter((_p, m) => msgs.push(m), { nivel: 3, semilla: 5, practica: true });
-    arb.handle("yo", { t: "hello", alias: "ana" });
+    arb.handle("yo", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     const inicio = msgs.find((m) => m.t === "start");
     expect(inicio?.t === "start" && inicio.nivel).toBe(3);
     const pod = inicio?.t === "start" ? inicio.pod : undefined;

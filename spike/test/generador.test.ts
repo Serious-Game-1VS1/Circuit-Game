@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encadena, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
+import { encadena, fam, generar, generarOleada, mulberry32, podsRival, oleadaDe, presupuesto, sinCadena, validarPartida, validarPodOleada, validarZona, type Pod } from "../src/engine/generador.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { Nivel } from "../src/protocol.js";
 
@@ -29,6 +29,7 @@ describe("generador de pods (RF-06)", () => {
     expect(pods.map((p) => p.numero)).toEqual([1, 2, 3, 4, 5]);
     expect(pods.slice(0, 3).every((p) => p.zonas.length === 1)).toBe(true);
     for (const z of pods.flatMap((p) => p.zonas)) {
+      if (z.circuito === "perilla" || z.circuito === "placa3") { expect(validarZona(z)).toBeNull(); continue; } // la perilla acepta cualquier paso del verde; la placa, cualquier montaje que cumpla
       expect(jugadas(z).filter((o) => evaluar(z, o) === "correcto")).toEqual([z.solucion]);
     }
   });
@@ -51,13 +52,16 @@ describe("generador de pods (RF-06)", () => {
     }
   });
 
-  it("nivel 2 cubre focos en paralelo, interruptor y fusible con sus veredictos", () => {
+  it("nivel 2 cubre focos en paralelo, interruptor y perilla (el fusible queda como variante fuera del sorteo)", () => {
     const zonas = Array.from({ length: 50 }, (_, s) => generar(s, 2)).flat().flatMap((p) => p.zonas);
-    const de = (c: string) => zonas.find((z) => z.circuito === c)!;
-    const v = (c: string) => Object.fromEntries(de(c).opciones.map((o) => [o, evaluar(de(c), o)]));
-    expect(v("luces")).toEqual({ paralelo: "correcto", serie: "poco", puente: "corto" });
-    expect(v("interruptor")).toEqual({ serie: "correcto", paralelo: "corto" });
-    expect(v("fusible")).toEqual({ "0.5": "poco", "1": "correcto", "3": "se quema" });
+    const de = (c: string) => zonas.find((z) => fam(z) === c)!;
+    for (const c of ["luces", "interruptor"]) { expect(de(c).circuito).toBe("placa3"); expect(validarZona(de(c))).toBeNull(); } // Placa libre: gabinetes 1 y 2 (test/gabinetes.test.ts)
+    expect(Object.fromEntries(["0.5", "1", "3"].map((o) => [o, evaluar({ circuito: "fusible", volts: 9 }, o)]))).toEqual({ "0.5": "poco", "1": "correcto", "3": "se quema" });
+    // perilla: más resistencia = menos corriente; a 0 Ω se quema, hay zona verde y al tope de resistencia la luz es poca o justa
+    const p = de("perilla"), e = (o: string) => evaluar(p, o);
+    expect([e("0"), e(p.solucion), e("20")]).toEqual(["se quema", "correcto", expect.stringMatching(/poco|correcto/)]);
+    const orden = ["se quema", "demasiado", "correcto", "poco"], rank = p.opciones.map((o) => orden.indexOf(e(o)));
+    expect(rank).toEqual([...rank].sort((a, b) => a - b));
   });
 
   it("presupuesto: igual para ambos jugadores porque reciben la misma secuencia; pods 1 a 3 acotados", () => {
@@ -118,8 +122,8 @@ describe("generador en modo demo (solo Radar)", () => {
   });
 });
 
-describe("generador en modo demo de cableado (Cabina y Turbina)", () => {
-  it("10 000 sorteos válidos y deterministas: pods 1-3 con una zona, 4-5 con una o dos, ambas mecánicas en la partida", () => {
+describe("generador en modo demo de cableado (Radar, Cabina/Turbina y perilla)", () => {
+  it("10 000 sorteos válidos y deterministas: pod 1 Radar LED, pod 3 perilla, pods 2/4/5 Cabina y Turbina (4-5 con una o dos zonas)", () => {
     const semillas = mulberry32(11);
     const tamanos = new Set<number>();
     for (let i = 0; i < 10_000; i++) {
@@ -128,13 +132,14 @@ describe("generador en modo demo de cableado (Cabina y Turbina)", () => {
       expect(validarPartida(pods, 1, "cableado")).toBeNull();
       if (i < 50) expect(generar(s, 1, "cableado")).toEqual(pods);
       expect(pods.slice(0, 3).every((p) => p.zonas.length === 1)).toBe(true);
+      expect([pods[0]!.zonas[0]!.circuito, pods[2]!.zonas[0]!.circuito]).toEqual(["led", "perilla"]);
       pods.slice(3).forEach((p) => tamanos.add(p.zonas.length));
     }
     expect(tamanos).toEqual(new Set([1, 2]));
   });
 
   it("veredictos del motor: Cabina pide paralelo, Turbina pide serie; la gaveta ofrece todos los montajes", () => {
-    const zonas = Array.from({ length: 30 }, (_, s) => generar(s, 1, "cableado")).flat().flatMap((p) => p.zonas);
+    const zonas = Array.from({ length: 30 }, (_, s) => generar(s, 1, "cableado")).flat().flatMap((p) => p.zonas).filter((z) => z.circuito === "luces" || z.circuito === "interruptor");
     for (const z of zonas) {
       expect(z.solucion).toBe(z.circuito === "luces" ? "paralelo" : "serie");
       expect(z.opciones.length).toBe(z.circuito === "luces" ? 3 : 2);
@@ -143,28 +148,29 @@ describe("generador en modo demo de cableado (Cabina y Turbina)", () => {
 
   it("validarPartida en demo de cableado rechaza el Radar y un pod pequeño con dos zonas", () => {
     const radar = generar(1, 1, "cableado");
-    radar[0]!.zonas[0] = generar(1, 1, "radar")[0]!.zonas[0]!;
-    expect(validarPartida(radar, 1, "cableado")).toMatch(/demo, pod 1/);
+    radar[1]!.zonas[0] = generar(1, 1, "radar")[0]!.zonas[0]!;
+    expect(validarPartida(radar, 1, "cableado")).toMatch(/demo, pod 2/);
     const doble = generar(2, 1, "cableado");
-    const otra = doble.flatMap((p) => p.zonas).find((z) => z.zona !== doble[0]!.zonas[0]!.zona)!;
+    const otra = doble.flatMap((p) => p.zonas).find((z) => z.zona !== doble[0]!.zonas[0]!.zona && z.zona !== 3)!;
     doble[0]!.zonas.push(otra);
     expect(validarPartida(doble, 1, "cableado")).toMatch(/2 zonas/);
   });
 });
 
 // En spike/test/generador.test.ts
-describe("generador en modo demo de cableado (Cabina y Turbina)", () => {
-  it("10 000 sorteos válidos y deterministas: pods 1-3 con una zona, 4-5 con una o dos, ambas mecánicas en la partida", () => {
+describe("generador en modo demo de cableado (Radar, Cabina/Turbina y perilla)", () => {
+  it("10 000 sorteos válidos y deterministas: pod 1 Radar LED, pod 3 perilla, pods 2/4/5 Cabina y Turbina (4-5 con una o dos zonas)", () => {
      // ...
   }, 15000); 
 });
 
 describe("falla encadenada (solo Oleadas)", () => {
   const h = (x: string) => { let a = 5381; for (const c of x) a = (Math.imul(a, 33) ^ c.charCodeAt(0)) >>> 0; return a; };
-  // Huellas (resistencias: 15 V y reparto de la correcta, ver VOLTS_SORTEO; nivel 2 actualizado al añadir LED invertido, circuito abierto, combinar, divisor y protegido y, en el bloque 5, al cambiar invertido/abierto por la cadena y, en la ronda del 30-oct, al fijar la gaveta de la cadena con todos los tipos); tomadas antes de añadir la encadenada: el duelo, la práctica normal y las zonas de Oleadas no deben cambiar.
+  // Huellas (resistencias: 15 V y reparto de la correcta, ver VOLTS_SORTEO; nivel 1 recalculado al sortear 3 mecánicas distintas (led, cabina, cadena, fusible) en los pods 1-3 y luces/interruptor en los 4-5; nivel 2 actualizado al añadir LED invertido, circuito abierto, combinar, divisor y protegido y, en el bloque 5, al cambiar invertido/abierto por la cadena y, en la ronda del 30-oct, al fijar la gaveta de la cadena con todos los tipos); tomadas antes de añadir la encadenada: el duelo, la práctica normal y las zonas de Oleadas no deben cambiar.
+  // 26-nov: recalculadas al pasar luces e interruptor a la Placa libre (gabinetes de placa3).
   const HUELLAS: [Nivel, number, number, number][] = [
-    [1, 1, 1741707192, 4276358291], [1, 7, 887873660, 779038811], [1, 42, 1518233202, 907116463], [1, 20261019, 3272820337, 4008486270],
-    [2, 1, 1508765279, 3493224660], [2, 7, 3665630562, 10662436], [2, 42, 634838147, 377073665], [2, 20261019, 1722553660, 452479173],
+    [1,  1,  62205480,  1091483873], [1,  7,  1795840007,  2791647187], [1,  42,  2360268951,  4045585650], [1,  20261019,  2756220169,  3427845968],
+    [2,  1,  996253649,  3072681314], [2,  7,  4164373158,  542017761], [2,  42,  4133634129,  2808190302], [2,  20261019,  1420501925,  3566499638],
   ];
   it.each(HUELLAS)("nivel %i, semilla %i: mismos pods que antes (partida y zonas de las 18 primeras oleadas)", (nivel, s, partida, oleada) => {
     expect(h(JSON.stringify(generar(s, nivel)))).toBe(partida);
@@ -198,7 +204,8 @@ describe("falla encadenada (solo Oleadas)", () => {
         }
       }
     }
-    expect(vistas).toBeGreaterThan(300);
+    // nivel 1: solo led/cabina se encadenan y ya están solo en los pods 1-3 (sin encadenada hasta la oleada 3, pods 7+), así que no sale ninguna
+    if (nivel === 1) expect(vistas).toBe(0); else expect(vistas).toBeGreaterThan(300);
   });
 });
 
@@ -233,12 +240,29 @@ describe("pods del segundo jugador (podsRival)", () => {
     expect(distintos / total).toBeGreaterThan(0.6);
   });
 
-  it("en el nivel 1 (una familia por zona) cambia la solución o la batería", () => {
+  it("en el nivel 1 cambia la solución o la batería (zonas de led y cabina; cadena y fusible tienen pocas soluciones posibles)", () => {
     let iguales = 0, total = 0;
     for (let s = 0; s < 100; s++) {
       const a = generar(s, 1), b = podsRival(a, s, 1);
-      a.forEach((p, i) => p.zonas.forEach((z, k) => { total++; if (b[i]!.zonas[k]!.solucion === z.solucion && b[i]!.zonas[k]!.volts === z.volts) iguales++; }));
+      a.forEach((p, i) => p.zonas.forEach((z, k) => { if (z.circuito !== "led" && z.circuito !== "cabina") return; total++; if (b[i]!.zonas[k]!.solucion === z.solucion && b[i]!.zonas[k]!.volts === z.volts) iguales++; }));
     }
     expect(iguales / total).toBeLessThan(0.15);
+  });
+});
+
+describe("sin «averigua la pieza dañada»", () => {
+  it("cambia solo las zonas cadena por LED válidas y deja el resto igual", () => {
+    let cambiadas = 0;
+    for (let semilla = 1; semilla <= 40; semilla++) for (const nivel of [1, 2] as const) for (const pod of generar(semilla, nivel)) {
+      const sin = sinCadena(pod, semilla);
+      expect(sin.zonas.some((z) => z.circuito === "cadena")).toBe(false);
+      pod.zonas.forEach((z, k) => {
+        if (z.circuito !== "cadena") return expect(sin.zonas[k]).toBe(z);
+        cambiadas++;
+        expect([sin.zonas[k]!.circuito, sin.zonas[k]!.zona]).toEqual(["led", z.zona]);
+        expect(validarZona(sin.zonas[k]!)).toBeNull();
+      });
+    }
+    expect(cambiadas).toBeGreaterThan(0);
   });
 });

@@ -7,8 +7,9 @@ import { borrarVivo, escribirJsonAtomico, guardarPartida, guardarSesiones, guard
 import { fallosPorZona } from "../src/docente/analitica.js";
 import { partidaDe, vivoDe } from "../src/docente/registro.js";
 import type { Partida } from "../src/docente/types.js";
-import { evaluar } from "../src/engine/pods.js";
+import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "docente-")); process.env.DOCENTE_DATA = dir; });
@@ -66,19 +67,19 @@ describe("árbitro -> Partida y vivo", () => {
   const pod = (peer: string) => out.filter((o) => o.to === peer).flatMap((o) => (o.m.t === "start" || o.m.t === "result" || o.m.t === "despachado" ? [o.m.pod] : [])).at(-1) as PodView;
   const test = (a: Arbiter, peer: string, zone: number, pieza: string) => a.handle(peer, { t: "test", seq: 1, t0: 0, zone, pieza });
   const solve = (a: Arbiter, peer: string) => {
-    for (const z of pod(peer).zonas) test(a, peer, z.zona, z.opciones.find((p) => evaluar(z, p) === "correcto")!);
+    for (const z of pod(peer).zonas) test(a, peer, z.zona, jugadas(z).find((p) => evaluar(z, p) === "correcto")!);
     a.handle(peer, { t: "despachar", seq: 1, t0: 0 });
   };
 
   it("al terminar una partida genera la Partida esperada; el vivo no trae piezas", () => {
     t = 0; out.length = 0;
     const a = mk();
-    a.handle("p1", { t: "hello", alias: "ana" });
-    a.handle("p2", { t: "hello", alias: "beto" });
+    a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    a.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     a.handle("p1", { t: "ready" }); a.handle("p2", { t: "ready" });
     t += 3000; a.tick();
     const z = pod("p1").zonas[0]!;
-    test(a, "p1", z.zona, z.opciones.find((p) => evaluar(z, p) !== "correcto")!);
+    test(a, "p1", z.zona, jugadas(z).find((p) => evaluar(z, p) !== "correcto")!);
     t += 10_000; a.tick();
     expect(vivoDe(a, "S", 0)).toMatchObject({ sala: "S", fase: "jugando", restanteMs: 12 * 60_000 - 10_000, jugadores: [{ alias: "ana", estado: "reparando" }, { alias: "beto", despachados: 0 }] });
     expect(JSON.stringify(vivoDe(a, "S", 0))).not.toMatch(/solucion|semilla|pieza/);
@@ -91,8 +92,8 @@ describe("árbitro -> Partida y vivo", () => {
     expect(p.jugadores[0]!.repasar).toHaveLength(1);
     expect(p.sesion).toBe("ABC234");
     const csv = a.toCsv().trimEnd().split("\r\n");
-    expect(csv[0]).toMatch(/;nivel;zona_nombre;pieza_correcta$/);
-    expect(csv[1]!.split(";").slice(-3)).toEqual(["1", expect.stringMatching(/^(radar|cabina|turbina|reactor)$/), expect.any(String)]);
+    expect(csv[0]).toMatch(/;nivel;zona_nombre;pieza_correcta;familia$/);
+    expect(csv[1]!.split(";").slice(-4)).toEqual(["1", expect.stringMatching(/^(radar|cabina|turbina|reactor)$/), expect.any(String), expect.any(String)]);
     guardarPartida(p, a.toCsv());
     expect(listarPartidas()).toEqual([p]);
     expect(existsSync(rutaCsv(p.id))).toBe(true);
@@ -101,7 +102,7 @@ describe("árbitro -> Partida y vivo", () => {
   it("la práctica no tiene CSV con intentos ni carrera (serve no escribe nada si arbiter.practica)", () => {
     t = 0; out.length = 0;
     const a = mk(true);
-    a.handle("p1", { t: "hello", alias: "ana" });
+    a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(a.practica).toBe(true);
     expect(a.vivo().restanteMs).toBe(0);
     for (let i = 0; i < 5; i++) solve(a, "p1");

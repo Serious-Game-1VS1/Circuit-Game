@@ -1,5 +1,7 @@
 # CircuitSync: cambios pendientes de publicar
 
+> **ACTUALIZACIÓN (14-nov-2026): YA PUBLICADO.** Estos cambios salieron a producción con el despliegue v17 (cliente y árbitro, 13-nov-2026, commit `20748c3`; ver `spike/deploy/PUBLICAR.md`). El documento se conserva como historial de lo que se autorizó; donde dice «todavía no está publicado» o «versión nueva» se refiere al estado anterior a v17. La vista previa local :4173 ya no hace falta para verlos.
+
 Resumen para el dueño del proyecto. Todo lo de abajo está hecho y probado en el equipo de desarrollo, pero **todavía no está publicado**. La versión publicada sigue como estaba. Este documento sirve para decidir si se autoriza el despliegue.
 
 Vista previa local (solo en este equipo): http://localhost:4173 (versión nueva, sin conexión a la sala de producción).

@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <font>
  <info face="CircuitPixel" size="8"/>
- <common lineHeight="9" base="7" scaleW="252" scaleH="8" pages="1"/>
+ <common lineHeight="9" base="7" scaleW="262" scaleH="8" pages="1"/>
  <pages><page id="0" file="fuente_pixel.png"/></pages>
- <chars count="98">
+ <chars count="100">
   <char id="48" x="0" y="0" width="3" height="8" xoffset="0" yoffset="0" xadvance="4" page="0"/>
   <char id="49" x="4" y="0" width="3" height="8" xoffset="0" yoffset="0" xadvance="4" page="0"/>
   <char id="50" x="8" y="0" width="3" height="8" xoffset="0" yoffset="0" xadvance="4" page="0"/>
@@ -102,5 +102,7 @@
   <char id="252" x="242" y="0" width="3" height="8" xoffset="0" yoffset="0" xadvance="4" page="0"/>
   <char id="937" x="246" y="0" width="5" height="8" xoffset="0" yoffset="0" xadvance="6" page="0"/>
   <char id="969" x="246" y="0" width="5" height="8" xoffset="0" yoffset="0" xadvance="6" page="0"/>
+  <char id="57344" x="252" y="0" width="5" height="8" xoffset="0" yoffset="0" xadvance="6" page="0"/>
+  <char id="57345" x="258" y="0" width="3" height="8" xoffset="0" yoffset="0" xadvance="4" page="0"/>
  </chars>
 </font>
