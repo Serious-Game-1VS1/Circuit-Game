@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../src/arbiter/arbiter";
 import { validarZona } from "../src/engine/generador";
-import { calca, candidatosPlaca3, codificar, dañoLive, decodificar, difEsquema, evaluarPlaca3, ENUNCIADOS, medirPlaca3, montajeDe, PILAS, rama, unir, type Montaje3, type Plantilla } from "../src/engine/placa3";
+import { calca, candidatosPlaca3, codificar, dañoLive, decodificar, difEsquema, evaluarPlaca3, ENUNCIADOS, medirPlaca3, montajeDe, PILAS, rama, type Montaje3, type Plantilla } from "../src/engine/placa3";
 import { PINTABLE } from "../src/engine/pintada";
 import { generarProto, PARES_PILA, PARES_PINTAR, PLANOS, RUTAS } from "../src/engine/proto";
 import { PROTOCOL_VERSION, type ServerMsg } from "../src/protocol";
