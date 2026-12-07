@@ -197,8 +197,8 @@ export const CONSEJOS = [
   "Una resistencia más grande frena más la corriente.",
   "Mide con el multímetro antes de cambiar piezas.",
   "Un LED sin resistencia se quema: protégelo.",
-  "Un fusible se funde para salvar el circuito.",
-  "Si el circuito está abierto, la corriente no pasa.",
+  "El capacitor guarda carga y la suelta poco a poco.",
+  "El LED solo brilla con la polaridad correcta; el USB da 5 V.",
 ];
 
 /** Retraso (ms) con que entra la nave `i` de la cola: escalonado de 250 ms al iniciar la partida; después entra de inmediato. */

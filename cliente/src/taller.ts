@@ -120,7 +120,7 @@ export class Taller extends Phaser.Scene {
     c.innerHTML = `${titulo}<small></small>`; c.querySelector("small")!.textContent = detalle;
     c.className = bien ? "cartel bien" : "cartel"; c.hidden = false;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
-    this.time.delayedCall(bien ? EXITO_MS : 1500, () => { if (c.dataset.n === marca) c.hidden = true; });
+    this.time.delayedCall(bien ? EXITO_MS : 1200, () => { if (c.dataset.n === marca) c.hidden = true; });
   }
 
   private mesaDe(z: ZonaView): Mesa {

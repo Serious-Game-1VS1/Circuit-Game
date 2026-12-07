@@ -267,7 +267,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
   const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
   // Una línea por opción (verdad según engine/sorteoEjercicios.ts, RUTA_EJERCICIOS).
-  const DESC_NIV: Record<NivelBot, string> = { "1": "Los 5 pods con ayuda: la resistencia viene dada", "2": "Calcula la resistencia; ojo con el LED al revés", mixto: "Empieza fácil y sube de dificultad", "3": "Capacitor, colores y dos luces" };
+  const DESC_NIV: Record<NivelBot, string> = { "1": "Resistencia dada y circuitos sencillos", "2": "Calcula R con la ley de Ohm; ojo al LED invertido", mixto: "Empieza fácil y sube de dificultad", "3": "Capacitor, colores de resistencia y dos luces" };
   const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
@@ -336,8 +336,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   // Pantalla previa a toda partida (bot, 1v1, práctica): ELEGIR NAVE, tu nave frente a la del rival.
   const elegir = panel(24, 580, "ELIGE TU NAVE");
-  let siguiente: (() => void) | null = null, previo: Phaser.GameObjects.Container | null = null, rivalBot = false;
-  const conNave = (fn: () => void, bot = false) => { siguiente = fn; previo = abierto; rivalBot = bot; refrescar(); abrir(elegir); };
+  let siguiente: (() => void) | null = null, previo: Phaser.GameObjects.Container | null = null, rivalBot = false, soloTu = false;
+  const conNave = (fn: () => void, bot = false, practica = false) => { siguiente = fn; previo = abierto; rivalBot = bot; soloTu = practica; refrescar(); abrir(elegir); };
   const infoElegir = letras(s, W / 2, 322, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   const filasElegir = NAVES.map((n, k) => {
     const y = 84 + k * 46;
@@ -352,7 +352,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const vsTu = s.add.image(86, 380, "pod1_cometa_reparado_0").setScale(0.75), vsRival = s.add.image(274, 380, "pod1_cometa_reparado_0").setScale(0.75);
   const vsTuT = letras(s, 86, 410, "", 1.5, CIAN).setOrigin(0.5, 0), vsRivalT = letras(s, 274, 410, "", 1.5, ROJO).setOrigin(0.5, 0);
-  elegir.add([infoElegir, vsTu, vsRival, letras(s, W / 2, 380, "VS", 3, AMBAR).setOrigin(0.5), vsTuT, vsRivalT]);
+  const vsLetra = letras(s, W / 2, 380, "VS", 3, AMBAR).setOrigin(0.5);
+  elegir.add([infoElegir, vsTu, vsRival, vsLetra, vsTuT, vsRivalT]);
   elegir.add(boton(W / 2, 500, 296, 48, "EMPEZAR", true, () => { const fn = siguiente; siguiente = null; abrir(previo); fn?.(); }, 2.5));
   elegir.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
 
@@ -368,7 +369,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), nivelElegido(pf, sel)), true)));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), nivelElegido(pf, sel)), true, true)));
   aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
@@ -400,11 +401,15 @@ export function menu(s: Phaser.Scene, net: Net) {
     filasElegir.forEach((h, k) => {
       const abierta = abiertas.includes(k + 1);
       h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
-      h.estado.setText(abierta ? (k + 1 === mia ? "ELEGIDA" : "DISPONIBLE") : NAVES[k]!.condicion.toUpperCase()).setTint(k + 1 === mia ? PALETA.noche : PALETA.niebla);
+      h.estado.setText(abierta ? (k + 1 === mia ? "ELEGIDA" : "DISPONIBLE") : NAVES[k]!.condicion.replace("Consigue ","").toUpperCase()).setTint(k + 1 === mia ? PALETA.noche : PALETA.niebla);
     });
     if (!infoElegir.text) infoElegir.setText("Toca una nave abierta.");
     vsTu.setTexture(`${chasis(mia)}_reparado_0`); vsTuT.setText(`TU NAVE\n${NAVES[mia - 1]!.nombre.toUpperCase()}`);
     vsRival.setTexture(riv ? `${chasis(riv)}_reparado_0` : `${chasis(1)}_reparado_0`).setVisible(!!riv); vsRivalT.setText(riv ? `BOT\n${NAVES[riv - 1]!.nombre.toUpperCase()}` : "RIVAL\nSe sabe en la sala");
+    // Práctica: sin rival, solo tu nave en el centro.
+    const x = soloTu ? W / 2 : 86;
+    vsTu.setX(x); vsTuT.setX(x); vsLetra.setVisible(!soloTu);
+    if (soloTu) { vsRival.setVisible(false); vsRivalT.setText(""); }
     pintarBot();
     for (const f of fichas) {
       f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");

@@ -1,6 +1,6 @@
 /* Pod 4 «armar»: PC + USB, protoboard pixel-art, mensaje con PROBAR y la gaveta. Todo debe caber sin scroll a 375×640. */
 .retos .armar{position:relative;gap:5px}
-.retos .armar svg.escena{background:#0b0f1e;border:3px solid #1b2340;border-radius:0;image-rendering:pixelated;shape-rendering:crispEdges;flex:0 1 auto;min-height:0}
+.retos .armar svg.escena{background:#0b0f1e;border:3px solid #1b2340;border-radius:0;image-rendering:pixelated;shape-rendering:crispEdges;flex:1 1 0;min-height:120px}
 .retos .armar svg image{image-rendering:pixelated}
 .retos .armar svg [data-s]{cursor:pointer}
 /* el aviso suelto de montarUsb (texto directo de su <g>): lo dibuja la protoboard en su sitio */
