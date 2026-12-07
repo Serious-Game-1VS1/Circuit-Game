@@ -59,16 +59,16 @@ export const faltan = (t: Tablero) => t.flat().filter((c) => !c.p).length;
 /** Qué le pasa al circuito, sin dar el valor correcto. Vacío si no se ve nada raro. */
 export function diagnostico(t: Tablero, usb: boolean, nivel: number): string {
   const { luces, corto } = lee(t, usb), planas = t.flat();
-  if (corto) return "Hay un cortocircuito: un camino sin nada que frene une + y −.";
-  if (faltan(t)) return "Faltan piezas: el camino necesita una en cada casilla.";
-  if (luces.some((x) => x.casilla.quemada)) return "Hay un LED quemado: cámbialo por uno nuevo.";
-  if (!usb) return "Sin energía: arrastra el cable USB de la PC al módulo.";
+  if (corto) return "Cortocircuito: algo une + y − sin frenar.";
+  if (faltan(t)) return "Faltan piezas: hay casillas vacías.";
+  if (luces.some((x) => x.casilla.quemada)) return "LED quemado: tócalo para quitarlo.";
+  if (!usb) return "Sin energía: el USB no está conectado.";
   const est = luces.map((x) => x.lectura.estado);
-  if (planas.some((c) => c.p === "s" && !c.cerrado)) return "El interruptor está abierto: tócalo para cerrarlo.";
-  if (est.includes("reves")) return "Un LED está al revés: la corriente solo pasa de + a −. Tócalo para girarlo.";
-  if (est.includes("puenteada")) return "Un cable une las dos patas de un LED: la corriente se salta la luz.";
+  if (planas.some((c) => c.p === "s" && !c.cerrado)) return "El interruptor está abierto: tócalo.";
+  if (est.includes("reves")) return "Un LED está al revés: tócalo.";
+  if (est.includes("puenteada")) return "La corriente se salta un LED por un cable.";
   if (est.includes("quema")) return "Pasa demasiada corriente por un LED.";
-  if (est.includes("debil")) return "Un LED casi no brilla: pasa muy poca corriente.";
-  if (nivel === 1 && planas.some((c) => c.p === "w")) return "El interruptor no manda sobre la luz: no lo saltes con un cable.";
-  return "Algo no está bien: revisa pieza por pieza.";
+  if (est.includes("debil")) return "Un LED casi no brilla: poca corriente.";
+  if (nivel === 1 && planas.some((c) => c.p === "w")) return "Un cable se salta el interruptor.";
+  return "Algo falla: revisa pieza por pieza.";
 }

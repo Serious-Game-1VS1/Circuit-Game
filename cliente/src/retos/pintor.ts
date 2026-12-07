@@ -23,7 +23,7 @@ export interface OpcionesPintor {
 
 const CSS = `.pintor{position:absolute;inset:0;z-index:30;background:#16302b;display:flex;flex-direction:column;gap:10px;padding:14px;overflow-y:auto;font:700 13px monospace;color:#f2ecdd;image-rendering:pixelated}
 .pintor .caja{background:#10142a;border:4px solid #2d3866;padding:8px 10px;font-weight:400;line-height:1.4;color:#dfe6ff}
-.pintor svg{width:100%;flex:none;shape-rendering:crispEdges;touch-action:manipulation}.pintor svg [data-b]{cursor:pointer}
+.pintor svg[viewBox]{width:100%;flex:none;shape-rendering:crispEdges;touch-action:manipulation}.pintor svg [data-b]{cursor:pointer}
 .pintor .tabla{display:grid;grid-auto-flow:column;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,44px);gap:4px}
 .pintor .tabla button{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 7px;background:#10142a;border:3px solid #2d3866;color:#f2ecdd;font:inherit;cursor:pointer}
 .pintor .tabla i{flex:none;width:18px;height:18px;border:2px solid #fff6}.pintor .tabla span{margin-left:auto;white-space:nowrap}
@@ -37,7 +37,7 @@ export function abrirPintor(raiz: HTMLElement, o: OpcionesPintor): { cerrar(): v
   el.className = "pintor"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Pintar la resistencia");
   el.innerHTML = `<style>${CSS}</style>${DEFS}<div class="caja"></div><svg viewBox="0 0 328 110" aria-label="Resistencia sin color para pintar"></svg><div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div><div class="fila"><button type="button" data-c>Cancelar</button><button type="button" class="ok" data-p disabled>Ponerla</button></div>`;
   (el.querySelector(".caja") as HTMLElement).textContent = o.texto;
-  const svg = el.querySelector("svg")!, tabla = el.querySelector(".tabla")!, poner = el.querySelector<HTMLButtonElement>("[data-p]")!;
+  const svg = el.querySelector<SVGSVGElement>("svg[viewBox]")!, tabla = el.querySelector(".tabla")!, poner = el.querySelector<HTMLButtonElement>("[data-p]")!;
   const pinta = () => { svg.innerHTML = dibujaResis(e.b, e.sel, ""); tabla.classList.toggle("mult", e.sel === 2); poner.disabled = !completa(e); };
   const cerrar = () => el.remove();
   creaTabla(tabla, (n) => { pintaColor(e, n); pinta(); });
