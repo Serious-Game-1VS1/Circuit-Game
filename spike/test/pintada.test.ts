@@ -5,6 +5,7 @@ import { evaluar, piezaValida } from "../src/engine/pods";
 import { candidatosPlaca3, codificar, decodificar, evaluarMontaje, evaluarPlaca3, objetivoDe, rama, sortearProblema, validarProblema, PLANTILLAS_N3 } from "../src/engine/placa3";
 import { coloresPintados, e12Cercano, esE12, esPintada, idPintada, ohmiosPintados, PINTABLE, valorPintable } from "../src/engine/pintada";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const ops = ["L:rojo:1", "R:470:1", PINTABLE];
 const jugada = (ohms: number) => codificar(rama([idPintada(ohms), "L:rojo:1"], 0));
@@ -80,7 +81,7 @@ describe("pintada en el árbitro", () => {
   const nueva = (pintable: boolean) => {
     const out: ServerMsg[] = [];
     const arb = new Arbiter((_to, m) => out.push(m), { now: () => 0, semilla: 1, practica: true, pods, nivel: 3, pintable });
-    arb.handle("p", { t: "hello", alias: "ana" });
+    arb.handle("p", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     return { arb, out };
   };
   const led = prob.opciones.find((o) => o.startsWith("L:"))!, con = [...prob.opciones, PINTABLE];

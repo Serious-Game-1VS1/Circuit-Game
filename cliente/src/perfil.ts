@@ -107,6 +107,9 @@ export const navesDesbloqueadas = (p: Perfil): number[] => {
 /** La nave que usa el alumno: la que eligió si la tiene abierta; si no, la mejor desbloqueada. */
 export const naveElegida = (p: Perfil) => { const a = navesDesbloqueadas(p); return p.nave && a.includes(p.nave) ? p.nave : Math.max(...a); };
 
+/** Nave (1-5) del rival, derivada de su alias: la misma en ambos clientes sin mensaje de red. */
+export const naveRival = (alias: string) => 1 + [...alias.trim().toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % NAVES.length;
+
 export interface Eventos { /** Solo práctica: lo aprendido por concepto, antes de las recompensas. */ resumen?: Resumen; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; nivel2?: boolean; nivel3?: boolean }
 
 export const perfilNuevo = (alias: string): Perfil => ({ alias, xp: 0, partidas: 0, ganadas: 0, pods: 0, limpios: 0, nivelDesbloqueado: 1, insignias: [], tutoriales: [], dominio: {}, records: {}, oleadas: {}, totales: {} });

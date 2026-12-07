@@ -12,7 +12,7 @@ import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, typ
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
-import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
+import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
 import type { Pantalla } from "./pantalla";
 import { cargarInforme, LECCIONES } from "./lab";
 import { tablaColores } from "./ui";
@@ -180,7 +180,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   modos.add(boton(W / 2, 190, 296, 56, "JUGAR EN SOLITARIO", true, () => abrir(solo), 2.5));
   modos.add(boton(W / 2, 252, 296, 56, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
   modos.add(boton(W / 2, 312, 296, 32, "CANCELAR", false, () => abrir(null), 2));
-  const entrar = () => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); };
+  const entrar = () => conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
   multi.add(boton(W / 2, 220, 296, 44, "ENTRAR", true, entrar, 2.5));
   for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && abierto === multi) entrar(); });
   aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
@@ -213,8 +213,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     ocupado = true; recordarAlias(alias()); aviso.setText("");
     try { aviso.setText((await net.crearSala(nivelRapida(filtro, nivBot), aliasIn.value)) ?? ""); } finally { ocupado = false; }
   };
-  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => void rapida(), 1.6, 0x0c2a14));
-  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => void crear(), 1.6));
+  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => conNave(() => void rapida()), 1.6, 0x0c2a14));
+  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => conNave(() => void crear()), 1.6));
 
   // Salas abiertas: hasta 3 tarjetas, «MAS» pasa de página; se consultan cada 4 s mientras el duelo está abierto.
   const PAG = 3;
@@ -267,7 +267,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
   const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
   // Una línea por opción (verdad según engine/sorteoEjercicios.ts, RUTA_EJERCICIOS).
-  const DESC_NIV: Record<NivelBot, string> = { "1": "Voltaje, resistencias, reparar y armar", "2": "Calcular, interruptor y dos luces", mixto: "Empieza fácil y sube de dificultad", "3": "Fusible, linterna y seguir un plano" };
+  const DESC_NIV: Record<NivelBot, string> = { "1": "Los 5 pods con ayuda: la resistencia viene dada", "2": "Calcula la resistencia; ojo con el LED al revés", mixto: "Empieza fácil y sube de dificultad", "3": "Capacitor, colores y dos luces" };
   const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
@@ -299,7 +299,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   solo.add(boton(W / 2, 456, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
-    void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif);
+    conNave(() => void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif), true);
   }, 2.5));
   solo.add(boton(W / 2, 506, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
@@ -329,6 +329,33 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
+  // Elegir nave (la usa el hangar de APRENDER y la pantalla previa a la partida): solo valen las desbloqueadas; las otras dicen cómo conseguirlas.
+  const tocarNave = (k: number, info: Phaser.GameObjects.GameObject & { setText(t: string): unknown }) => {
+    if (!navesDesbloqueadas(pf).includes(k + 1)) return void info.setText(filasNaves(pf)[k]!.replace("🔒 ", "")); // «Yunque: Llega a Maestro», el mismo texto corto de Logros
+    guardarPerfil({ ...pf, nave: k + 1 }); refrescar();
+  };
+  // Pantalla previa a toda partida (bot, 1v1, práctica): ELEGIR NAVE, tu nave frente a la del rival.
+  const elegir = panel(24, 580, "ELIGE TU NAVE");
+  let siguiente: (() => void) | null = null, previo: Phaser.GameObjects.Container | null = null, rivalBot = false;
+  const conNave = (fn: () => void, bot = false) => { siguiente = fn; previo = abierto; rivalBot = bot; refrescar(); abrir(elegir); };
+  const infoElegir = letras(s, W / 2, 322, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const filasElegir = NAVES.map((n, k) => {
+    const y = 84 + k * 46;
+    const m = marco(s, W / 2, y, "boton_secundario", 296, 42, 4);
+    const dibujo = s.add.image(60, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
+    const nombre = letras(s, 96, y - 10, n.nombre.toUpperCase(), 2, PALETA.marfil);
+    const estado = letras(s, 96, y + 4, "", 1.5, GRIS);
+    const candado = s.add.image(310, y, "icono_candado").setScale(1.5);
+    const z = s.add.zone(W / 2, y, 296, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
+    elegir.add([m, dibujo, nombre, estado, candado, z]);
+    return { m, dibujo, estado, candado };
+  });
+  const vsTu = s.add.image(86, 380, "pod1_cometa_reparado_0").setScale(0.75), vsRival = s.add.image(274, 380, "pod1_cometa_reparado_0").setScale(0.75);
+  const vsTuT = letras(s, 86, 410, "", 1.5, CIAN).setOrigin(0.5, 0), vsRivalT = letras(s, 274, 410, "", 1.5, ROJO).setOrigin(0.5, 0);
+  elegir.add([infoElegir, vsTu, vsRival, letras(s, W / 2, 380, "VS", 3, AMBAR).setOrigin(0.5), vsTuT, vsRivalT]);
+  elegir.add(boton(W / 2, 500, 296, 48, "EMPEZAR", true, () => { const fn = siguiente; siguiente = null; abrir(previo); fn?.(); }, 2.5));
+  elegir.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
+
   // Tu nave: solo se eligen las desbloqueadas; las otras llevan candado y al tocarlas dicen cómo conseguirlas.
   const infoNave = letras(s, W / 2, 368, "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   const hangar = NAVES.map((_, k) => {
@@ -336,15 +363,12 @@ export function menu(s: Phaser.Scene, net: Net) {
     const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
     const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
     const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
-    const z = s.add.zone(x, y, 56, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
-      if (!navesDesbloqueadas(pf).includes(k + 1)) return void infoNave.setText(filasNaves(pf)[k]!.replace("🔒 ", "")); // «Yunque: Llega a Maestro», el mismo texto corto de Logros
-      guardarPerfil({ ...pf, nave: k + 1 }); refrescar();
-    }));
+    const z = s.add.zone(x, y, 56, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
     aprender.add([m, dibujo, candado, z]);
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => void net.practicar(jugar(), nivelElegido(pf, sel))));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), nivelElegido(pf, sel)), true)));
   aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
@@ -372,6 +396,15 @@ export function menu(s: Phaser.Scene, net: Net) {
       h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
     });
     infoNave.setText(`Tu nave: ${NAVES[mia - 1]!.nombre}`);
+    const riv = rivalBot ? naveRival("Bot") : 0;
+    filasElegir.forEach((h, k) => {
+      const abierta = abiertas.includes(k + 1);
+      h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
+      h.estado.setText(abierta ? (k + 1 === mia ? "ELEGIDA" : "DISPONIBLE") : NAVES[k]!.condicion.toUpperCase()).setTint(k + 1 === mia ? PALETA.noche : PALETA.niebla);
+    });
+    if (!infoElegir.text) infoElegir.setText("Toca una nave abierta.");
+    vsTu.setTexture(`${chasis(mia)}_reparado_0`); vsTuT.setText(`TU NAVE\n${NAVES[mia - 1]!.nombre.toUpperCase()}`);
+    vsRival.setTexture(riv ? `${chasis(riv)}_reparado_0` : `${chasis(1)}_reparado_0`).setVisible(!!riv); vsRivalT.setText(riv ? `BOT\n${NAVES[riv - 1]!.nombre.toUpperCase()}` : "RIVAL\nSe sabe en la sala");
     pintarBot();
     for (const f of fichas) {
       f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");

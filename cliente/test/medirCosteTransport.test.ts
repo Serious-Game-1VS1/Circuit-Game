@@ -1,27 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PodView, ServerMsg } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../../spike/src/protocol";
 import { ContraBotTransport } from "../src/contraBot";
 import { PracticaTransport } from "../src/practica";
 
 afterEach(() => vi.useRealTimers());
 
-/** Conecta al jugador a un transporte real con reloj simulado, despacha los pods hasta la linterna (la única que mide el árbitro) y devuelve cómo medir en ella. */
+/** Conecta al jugador a un transporte real con reloj simulado, despacha los pods hasta el pod 2 «medir» (el único que mide el árbitro) y devuelve cómo medir en ella. */
 async function arrancar(tr: ContraBotTransport | PracticaTransport, avanzar: (ms: number) => void) {
   const log: ServerMsg[] = [];
   let pod: PodView | undefined, seq = 0;
   tr.onMessage = (raw) => { const m = raw as ServerMsg; log.push(m); if (m.t === "start" || m.t === "despachado" || m.t === "result") pod = m.pod; };
   await tr.join();
-  tr.send({ t: "hello", alias: "ana" });
+  tr.send({ t: "hello", alias: "ana", version: PROTOCOL_VERSION });
   if (tr instanceof PracticaTransport) tr.send({ t: "ready" });
   for (let i = 0; i < 100 && !pod; i++) { avanzar(100); await Promise.resolve(); }
-  while (pod!.zonas[0]!.circuito !== "linterna") {
+  while (pod!.zonas[0]!.circuito !== "medir") {
     const n = pod!.numero, z = pod!.zonas[0]!;
     tr.send({ t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: tr.arbiter.pods[n - 1]!.zonas[0]!.solucion });
     tr.send({ t: "despachar", seq: ++seq, t0: 0 });
     avanzar(100); await Promise.resolve();
     expect(pod!.numero).toBe(n + 1);
   }
-  const medir = async () => { const z = pod!.zonas[0]!; tr.send({ t: "medir", seq: ++seq, t0: 0, zone: z.zona, pieza: "ninguna", modo: "tension", punto: "0~4" }); await Promise.resolve(); return log.at(-1)!; };
+  const medir = async () => { const z = pod!.zonas[0]!; tr.send({ t: "medir", seq: ++seq, t0: 0, zone: z.zona, pieza: "ninguna", modo: "tension", punto: "0~2" }); await Promise.resolve(); return log.at(-1)!; };
   return { medir };
 }
 

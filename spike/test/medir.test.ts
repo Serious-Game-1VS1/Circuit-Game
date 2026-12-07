@@ -4,6 +4,7 @@ import { generar } from "../src/engine/generador.js";
 import { medir, piezaPuesta } from "../src/engine/medir.js";
 import { PIEZAS } from "../src/engine/pods.js";
 import type { ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 describe("multímetro: solo lo que mediría un multímetro real", () => {
   it("tensión en las luces: serie reparte la batería, paralelo la deja entera, puente la hunde", () => {
@@ -96,8 +97,8 @@ describe("árbitro: mensaje medir", () => {
     let t = 0;
     const out: { to: string; m: ServerMsg }[] = [];
     const arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, semilla: SEMILLA });
-    arb.handle("p1", { t: "hello", alias: "ana" });
-    arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" });
     arb.handle("p2", { t: "ready" });
     t += 3000;

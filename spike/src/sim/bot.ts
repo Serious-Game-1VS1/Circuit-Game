@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { evaluar, jugadas } from "../engine/pods.js";
-import type { ClientMsg, End, PodView, RivalView, ServerMsg, Station, ZonaView } from "../protocol.js";
+import { PROTOCOL_VERSION, type ClientMsg, type End, type PodView, type RivalView, type ServerMsg, type Station, type ZonaView } from "../protocol.js";
 import type { Transport } from "../transport/transport.js";
 
 /**
@@ -30,7 +30,7 @@ export class Bot {
   async enter(code: string, alias: string): Promise<ServerMsg> {
     await this.t.join(code);
     const reply = this.until((m) => m.t === "welcome" || m.t === "full");
-    this.sendMsg({ t: "hello", alias });
+    this.sendMsg({ t: "hello", alias, version: PROTOCOL_VERSION });
     return reply;
   }
 

@@ -4,7 +4,9 @@ import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
 import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
+import { candidatos } from "../../spike/src/engine/ejercicios";
 import { despachable, reloj } from "../src/pantalla";
+import { PROTOCOL_VERSION } from "../../spike/src/protocol";
 import { botonesGaveta, pestanas, reparadas, vistaDeVeredicto } from "../src/vista";
 
 /** Cliente contra el árbitro real en memoria (sin red), con reloj falso. */
@@ -57,6 +59,24 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.aviso).toBe("No hay una sala abierta con ese código");
     await ana.entrar("abc234", "ana");
     expect(ana.estado).toMatchObject({ fase: "sala", aviso: null, station: "A", alias: "ana" });
+  });
+
+  it("protocolo 4: todo hello lleva la versión; en línea, un welcome sin ella (o de otra) bloquea y suelta la sala", async () => {
+    const enviados: unknown[] = [];
+    const espia = new Mem("p9"), send = espia.send.bind(espia);
+    espia.send = (d) => { enviados.push(d); send(d); };
+    const eva = new Net(espia, () => t);
+    await eva.entrar(CODE, "eva");
+    expect(enviados[0]).toEqual({ t: "hello", alias: "eva", version: PROTOCOL_VERSION });
+    expect(eva.estado.fase).toBe("sala");
+    for (const version of [undefined, 3]) {
+      class Viejo extends Mem { override send() { queueMicrotask(() => this.onMessage({ t: "welcome", station: "A", alias: "leo", ...(version && { version }) }, "0")); } }
+      const leo = new Net(new Viejo("p8"), () => t);
+      await leo.entrar(CODE, "leo");
+      await Promise.resolve();
+      expect(leo.estado).toMatchObject({ fase: "entrar", aviso: "Versión distinta: recarga la página" });
+      expect(leo.codigo).toBe("");
+    }
   });
 
   it("Entrar → Sala → Listo → 3-2-1 → Taller (SCRUM-22)", async () => {
@@ -312,7 +332,7 @@ describe("cliente conectado al árbitro", () => {
     expect(solo.estado).toMatchObject({ fase: "taller", practica: true, nivel: 2, rival: null, alias: "pepa" });
     const practica = (solo as unknown as { transport: PracticaTransport }).transport;
     for (let i = 0; i < 5; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
+      for (const z of practica.arbiter.pods[i]!.zonas) for (const j of z.ej?.tipo === "freno" ? candidatos(z.ej).slice(0, z.ej.olas.length) : [z.solucion]) solo.probar(z.zona, j); // pod 5: una jugada buena por ola
       await flush();
       solo.despachar();
       await flush();

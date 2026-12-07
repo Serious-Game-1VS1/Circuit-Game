@@ -1,7 +1,7 @@
 // Copia del kit `arte/` solo lo que usa el cliente: PNG a public/arte/ y un atlas recortado a src/atlas.json.
 // Reproducible: `npm run arte` (Node ≥ 18, sin dependencias). No modifica `arte/`.
 // Para usar más sprites (p. ej. la carrera), añade su patrón a USADOS y vuelve a ejecutarlo.
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,11 +43,15 @@ const sprites = atlas.sprites
 const hay = new Set(sprites.map((s) => s.nombre));
 const animaciones = atlas.animaciones.filter((a) => a.frames.every((f) => hay.has(f)));
 
+// Las fuentes bitmap se mantienen a mano en public/ (tienen glifos que arte/ no): se conservan tal cual.
+const FUENTES = ["ui/fuente_pixel.png", "ui/fuente_pixel.xml", "ui/fuente_titulo.png", "ui/fuente_titulo.xml"];
+const guardadas = FUENTES.filter((f) => existsSync(join(destino, f))).map((f) => [f, readFileSync(join(destino, f))]);
 rmSync(destino, { recursive: true, force: true });
-for (const archivo of [...sprites.map((s) => s.archivo), "ui/fuente_pixel.png", "ui/fuente_pixel.xml"]) {
+for (const [f, datos] of guardadas) { mkdirSync(dirname(join(destino, f)), { recursive: true }); writeFileSync(join(destino, f), datos); }
+for (const archivo of [...sprites.map((s) => s.archivo), ...FUENTES.filter((f) => !guardadas.some(([g]) => g === f) && existsSync(join(arte, f)))]) {
   mkdirSync(dirname(join(destino, archivo)), { recursive: true });
   copyFileSync(join(arte, archivo), join(destino, archivo));
 }
 const meta = { pods: atlas.meta.pods.map(({ id, nombre, orden }) => ({ id, nombre, orden })) };
 writeFileSync(join(cliente, "src", "atlas.json"), JSON.stringify({ sprites, animaciones, meta }, null, 1) + "\n");
-console.log(`arte: ${sprites.length} sprites, ${animaciones.length} animaciones y la fuente pixel → public/arte/, src/atlas.json`);
+console.log(`arte: ${sprites.length} sprites, ${animaciones.length} animaciones y las fuentes → public/arte/, src/atlas.json`);

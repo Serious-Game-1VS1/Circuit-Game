@@ -42,10 +42,14 @@ export const HABILIDAD: Record<string, string> = {
   invertido: "Polaridad del LED", abierto: "Circuito abierto", combinar: "Serie y paralelo", divisor: "Divisor de tensión",
   protegido: "Caída de tensión", cadena: "Continuidad abierta", fusible3: "Fusible por tamaño", placa3: "Conectar protoboard", diagnostico: "Hallar la avería",
   empuje: "Voltaje y multímetro", freno: "Resistencias en serie", reparar: "Reparar la luz", linterna: "Buscar fallas", armar: "Armar en protoboard",
+  voltaje: "Voltaje y multímetro", medir: "Buscar fallas",
 };
 
 // supuesto: concepto (C1..C12 de textos.js) por circuito, según el mapa zona → concepto del handoff.
-export const CONCEPTO: Record<Familia, string> = {
+/** Familias del protocolo 3 que ya no se juegan pero siguen en perfiles (localStorage) y CSV guardados. */
+export type FamiliaVieja = "empuje" | "linterna";
+/** voltaje y medir repiten el concepto de empuje y linterna: claveDe() los junta con su clave vieja (las estrellas guardadas siguen valiendo). */
+export const CONCEPTO: Record<Familia | FamiliaVieja, string> = {
   led: "Frenar la corriente del LED",
   cabina: "Frenar la corriente del LED",
   luces: "Luces en paralelo (un camino cada una)",
@@ -65,6 +69,7 @@ export const CONCEPTO: Record<Familia, string> = {
   reparar: "La resistencia protege y el interruptor controla",
   linterna: "Medir voltajes para hallar la pieza dañada",
   armar: "Armar en la protoboard un camino completo de + a −",
+  voltaje: "Ajustar el voltaje y comprobarlo con el multímetro", medir: "Medir voltajes para hallar la pieza dañada",
 };
 
 /** «Qué repasar» en una frase conceptual por circuito (la del circuito más fallado). */
@@ -77,8 +82,10 @@ export const FRASE: Record<Familia, string> = {
   divisor: "El divisor reparte la tensión entre dos resistencias", protegido: "Cada componente en serie se come parte de la tensión",
   cadena: "Mide continuidad para hallar la pieza abierta", fusible3: "Elige el fusible por tamaño y color",
   placa3: "En la protoboard conecta solo lo que pide el problema", diagnostico: "Mide cada pieza antes de marcar la averiada",
-  empuje: "Más voltaje empuja más corriente: compruébalo con el multímetro", freno: "En serie las resistencias se suman: lee sus colores",
-  reparar: "La luz necesita una resistencia que frene la corriente", linterna: "Donde aparece todo el voltaje, ahí está cortado el camino",
+  freno: "En serie las resistencias se suman: con más voltios mete más resistencia",
+  reparar: "La luz necesita una resistencia que frene la corriente",
+  voltaje: "Más voltios empujan más corriente: la resistencia debe aguantar el máximo",
+  medir: "Donde no hay continuidad (o aparece todo el voltaje), ahí está cortado el camino",
   armar: "La corriente necesita un camino completo de + a −",
 };
 const lista = (n: number[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n.at(-1)}` : String(n[0]));

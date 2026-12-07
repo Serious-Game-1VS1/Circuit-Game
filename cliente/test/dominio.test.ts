@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PodView, ServerMsg } from "../../spike/src/protocol";
-import { anotarPista, anotarTanteo, cambios, habilidad, registrar, resumen, unir, type Dominio } from "../src/dominio";
+import { anotarPista, anotarTanteo, cambios, claveDe, claves, habilidad, nombreDe, registrar, resumen, unir, type Dominio } from "../src/dominio";
 import { inicial } from "../src/pantalla";
 import { aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, naveElegida, navesDesbloqueadas, perfilNuevo, resultadoDe, type Resultado } from "../src/perfil";
+import { lineasRepaso } from "../src/podio";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const c = (aciertos: number, fallos: number) => ({ aciertos, fallos });
@@ -139,5 +140,15 @@ describe("falla encadenada", () => {
 describe("tanteo", () => {
   it("cuenta como fallo del concepto y baja el porcentaje", () => {
     expect(anotarTanteo({ led: { aciertos: 3, fallos: 0 } }, "cabina").led).toEqual({ aciertos: 3, fallos: 1 });
+  });
+});
+
+describe("protocolo 4: familias nuevas y datos viejos", () => {
+  it("voltaje y medir suman en la clave vieja (empuje, linterna): los perfiles guardados siguen leyéndose sin migrar", () => {
+    expect(claveDe("voltaje")).toBe("empuje");
+    expect(claveDe("medir")).toBe("linterna");
+    expect(nombreDe("empuje")).toBeTruthy();
+    expect(claves).not.toContain("voltaje");
+    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "medir", pods: [2] }], [{ circuito: "freno", pod: 5 }])).not.toMatch(/undefined/);
   });
 });

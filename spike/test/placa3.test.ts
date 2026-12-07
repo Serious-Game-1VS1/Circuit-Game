@@ -7,6 +7,7 @@ import {
   ENUNCIADOS, PLANTILLAS, candidatosPlaca3, codificar, dañoLive, decodificar, evaluarMontaje, medirPlaca3, objetivoDe, rama, sortearProblema, unir, validarProblema, type Montaje3,
 } from "../src/engine/placa3";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const SEMILLAS = 400; // miles más en `npm run validar:sorteos` (placa3 por plantilla)
 const ops = ["R:470:1", "R:100:1", "L:rojo:1", "L:rojo:2", "D:1N4007:1", "S:int:1", "C:100uF:1"];
@@ -143,7 +144,7 @@ describe("placa3 en el árbitro", () => {
   const nueva = () => {
     const out: ServerMsg[] = [];
     const arb = new Arbiter((_to, m) => out.push(m), { now: () => 0, semilla: 1, practica: true, pods, nivel: 3 });
-    arb.handle("p", { t: "hello", alias: "ana" });
+    arb.handle("p", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     return { arb, out };
   };
   it("envía enunciado, batería y piezas; nunca la solución, las trampas ni la plantilla", () => {

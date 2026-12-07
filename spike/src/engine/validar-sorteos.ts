@@ -10,6 +10,8 @@ import { PLANTILLAS, sortearProblema, validarProblema } from "./placa3.js";
 import { encadena, esDiag, generar, generarOleada, mulberry32, podsRival, sortearDiagnostico, validarPartida, validarPodOleada, validarZona, type Demo, type Perfil } from "./generador.js";
 import { PRESUPUESTO_MEDIDAS, averiasPosibles, minMedidas, pruebasDiag, ramasDe, sintoma, type Prueba, type ZonaDiag } from "./diagnostico.js";
 import { medir } from "./medir.js";
+import { evaluarEjercicio } from "./ejercicios/index.js";
+import { generarEjercicios } from "./sorteoEjercicios.js";
 
 const args = process.argv.slice(2);
 const soloDemo = args.includes("--demo");
@@ -43,6 +45,28 @@ for (const { nombre, nivel, demo, diag = false } of casos) {
     else if (malos++ < 20) console.error(`${nombre}, semilla ${s}: ${e}`);
   }
   console.log(`${nombre}: ${ok}/${N} sorteos válidos (${((performance.now() - t) / 1000).toFixed(1)} s)`);
+}
+// Partida de ejercicios (protocolo 4): 5 pods, cada solución sale "correcto", determinista; el rival también.
+for (const nivel of soloDemo ? [] : ([1, 2, 3, "mixto"] as const)) {
+  let ok = 0;
+  for (let i = 0; i < N; i++) {
+    const s = Math.floor(semillas() * 2 ** 32);
+    let e: string | null = null;
+    try {
+      for (const rival of [false, true]) {
+        const pods = generarEjercicios(s, nivel, rival);
+        if (pods.length !== 5) e = "no son 5 pods";
+        else if (pods.some((p) => evaluarEjercicio(p.zonas[0]!.ej!, p.zonas[0]!.solucion) !== "correcto")) e = "solución que no es correcta";
+        else if (JSON.stringify(generarEjercicios(s, nivel, rival)) !== JSON.stringify(pods)) e = "no determinista";
+        if (e) break;
+      }
+    } catch (err) {
+      e = String(err);
+    }
+    if (e === null) ok++;
+    else if (malos++ < 20) console.error(`ejercicios nivel ${nivel}, semilla ${s}: ${e}`);
+  }
+  console.log(`ejercicios nivel ${nivel}: ${ok}/${N} partidas válidas`);
 }
 // Oleadas: pods 1 a 18 (oleadas 1 a 6, con la rampa de fallas encadenadas): válidos, deterministas y la encadenada solo donde toca.
 for (const nivel of soloDemo ? [] : ([1, 2] as const)) {

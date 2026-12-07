@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, cambiarNivel, nivelBotElegido, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
+import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, cambiarNivel, nivelBotElegido, naveRival, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const ids = (r: ReturnType<typeof aplicarPartida>) => r.eventos.insignias.map((i) => i.id);
@@ -159,5 +159,11 @@ describe("bienvenida del menú", () => {
     expect(bienvenida(perfilNuevo("ana"))).toBe("Bienvenido al taller.");
     const p = { ...perfilNuevo("ana"), partidas: 2, xp: 180 };
     expect(bienvenida(p)).toBe("Hola, ana. Te faltan 120 XP para Técnico.");
+  });
+});
+
+describe("nave del rival", () => {
+  it("sale del alias: estable y entre 1 y 5", () => {
+    for (const a of ["Bot", "Ana", "x", "Rival 2"]) { const n = naveRival(a); expect(n).toBe(naveRival(` ${a.toUpperCase()} `)); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
   });
 });

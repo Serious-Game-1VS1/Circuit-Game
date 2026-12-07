@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { medirLinterna, visto } from "../engine/ejercicios.js";
+import { leerFreno, medirCadena, sinSeq, visto } from "../engine/ejercicios/index.js";
 import { generarEjercicios } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -156,6 +156,8 @@ interface Seat {
   mejora: MejoraDuelo | null;
   /** Aceptó la revancha. */
   revancha: boolean;
+  /** Pod 5 «freno»: olas ya aguantadas por zona en el pod actual; se vacía al despachar. */
+  olasOk: Map<number, number>;
 }
 
 const asiento = (station: Station, alias: string, peer: string | null, now: () => number): Seat => ({
@@ -163,7 +165,7 @@ const asiento = (station: Station, alias: string, peer: string | null, now: () =
   despachados: 0, repaired: new Set(), lastPieza: new Map(), penalUntil: 0, lastRival: "",
   podInicio: 0, podMs: [], enojados: [], podFallos: 0, llamas: 0, intentoPod: [], intentoZona: [], revelada: false,
   medirLibre: 0, medidas: new Map(), limpios: 0, sabRecibidos: 0, sabPods: new Set(), inmuneHasta: 0, sab: null, recientes: [],
-  oferta: null, mejora: null, revancha: false,
+  oferta: null, mejora: null, revancha: false, olasOk: new Map(),
 });
 
 
@@ -336,7 +338,7 @@ export class Arbiter {
   /** Mensaje de un participante. Los datos de la red no son de confianza: se validan aquí. */
   handle(peer: string, raw: unknown): void {
     const m = raw as Record<string, unknown> | null;
-    if (m?.t === "hello") return this.hello(peer, m.alias);
+    if (m?.t === "hello") return this.hello(peer, m.alias, m.version);
     const s = this.seats.find((x) => x.peer === peer);
     if (!s) return;
     const t = this.now();
@@ -452,7 +454,8 @@ export class Arbiter {
     return { restanteMs, jugadores: this.seats.map((s) => this.rivalView(s)) };
   }
 
-  private hello(peer: string, alias: unknown): void {
+  private hello(peer: string, alias: unknown, version: unknown): void {
+    if (typeof version !== "number" || version < PROTOCOL_VERSION) return this.send(peer, { t: "full", reason: "cliente antiguo: recarga la página" });
     if (!validAlias(alias)) return this.send(peer, { t: "full", reason: "alias de 1 a 12 caracteres" });
     const name = alias.trim();
     const mine = this.seats.find((x) => x.peer === peer);
@@ -558,6 +561,9 @@ export class Arbiter {
     if (s.repaired.has(z.zona)) return reject("zona no válida", "Esa zona ya está reparada.");
     if (pieza === null) return reject("pieza no válida", "Falta indicar la pieza.");
     if (!piezaValida(z, pieza)) return reject("pieza no válida", "Esa pieza no está en la gaveta de esta zona.");
+    // Pod 5: solo se juzga la ola que toca (`olasOk`, desde 0); otra no es intento ni fallo.
+    const olasOk = s.olasOk.get(z.zona) ?? 0;
+    if (z.ej?.tipo === "freno" && leerFreno(sinSeq(pieza))?.ola !== olasOk) return reject("pieza no válida", "Esa no es la ola que toca.");
 
     const check = s.penalties.canTest(z.zona, s.lastPieza.get(z.zona) !== pieza);
     if (!check.ok) return reject(check.reason, detalleCanTest(check.reason, check.waitMs), check.waitMs);
@@ -568,9 +574,12 @@ export class Arbiter {
     let waitMs = 0, escudo = false, hayMas = false;
     if (v === "correcto") {
       // Falla encadenada: acertar la primera no repara la zona; sale la segunda y se vuelve a elegir pieza (sin castigo extra).
-      hayMas = pod.encadenada?.zona === z.zona && !s.revelada;
+      const ola = z.ej?.tipo === "freno" && olasOk + 1 < z.ej.olas.length;
+      hayMas = ola || (pod.encadenada?.zona === z.zona && !s.revelada);
       s.penalties.registerSuccess(z.zona, pieces, !hayMas);
-      if (hayMas) { s.revelada = true; s.lastPieza.delete(z.zona); } else s.repaired.add(z.zona);
+      if (ola) s.olasOk.set(z.zona, olasOk + 1);
+      else if (hayMas) s.revelada = true;
+      if (hayMas) s.lastPieza.delete(z.zona); else s.repaired.add(z.zona);
       if (s.sab?.tipo === "sin-pista") s.sab = null; // «sin pista» se recupera al acertar
     } else if (v === "se quema" || v === "corto") {
       // supuesto: un cortocircuito penaliza igual que una pieza quemada.
@@ -586,8 +595,8 @@ export class Arbiter {
     } else {
       waitMs = s.penalties.registerFailure(z.zona, pieces);
     }
-    // Linterna: tras un cambio errado queda al menos una medida.
-    if (v !== "correcto" && z.ej?.tipo === "linterna") s.medidas.set(z.zona, Math.min(s.medidas.get(z.zona) ?? 0, PRESUPUESTO_MEDIDAS - 1));
+    // Pod 2 «medir»: tras un cambio errado queda al menos una medida.
+    if (v !== "correcto" && z.ej?.tipo === "medir") s.medidas.set(z.zona, Math.min(s.medidas.get(z.zona) ?? 0, PRESUPUESTO_MEDIDAS - 1));
     s.intentoPod.push(s.despachados + 1);
     s.intentoZona.push(z);
     if (v !== "correcto") { s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0; } // ciclo de poderes: este pod no contará, pero no borra los limpios acumulados
@@ -629,17 +638,21 @@ export class Arbiter {
     this.send(s.peer!, { t: "medida", seq, t0, zona: z.zona, modo, punto, medirMs, ...(this.escalaMedir && { proxMs: this.proxMedir(s, z.zona) }), ...(diag && { restantes: PRESUPUESTO_MEDIDAS - n - 1 }), ...lectura });
   }
 
-  /** Multímetro de los ejercicios: solo la linterna guarda un secreto que medir; el resto se calcula en el cliente. */
+  /** Multímetro de los ejercicios: solo el pod 2 «medir» guarda un secreto que medir; el resto se calcula en el cliente. */
   private medirEjercicio(s: Seat, z: ZonaPod, modo: unknown, punto: unknown, seq: number, t0: number, reject: (reason: string, detalle: string) => void): void {
-    const voltios = z.ej?.tipo === "linterna" && modo === "tension" && typeof punto === "string" ? medirLinterna(z.ej, punto) : null;
-    if (voltios === null) return reject("medida no válida", "Ese punto de medida no existe en esta zona.");
+    const ok = z.ej?.tipo === "medir" && (modo === "tension" || modo === "continuidad") && typeof punto === "string";
+    let lectura: ReturnType<typeof medirCadena> = null;
+    try { if (ok) lectura = medirCadena(z.ej as Extract<typeof z.ej, { tipo: "medir" }>, punto as string, modo as "tension" | "continuidad"); } catch { /* punto hostil */ }
+    if (!lectura) return reject("medida no válida", "Ese punto de medida no existe en esta zona.");
     const n = s.medidas.get(z.zona) ?? 0;
     if (n >= PRESUPUESTO_MEDIDAS) return reject("sin medidas", "Ya no quedan medidas: decide qué pieza cambiar.");
     const ahora = this.now(), medirMs = this.baseMedir(s);
     if (ahora < s.medirLibre - MEDIR_TOLERANCIA_MS) return reject("el multímetro sigue midiendo", `El multímetro sigue midiendo: espera ${Math.max(1, Math.ceil((s.medirLibre - ahora) / 1000))} s.`);
     s.medirLibre = ahora + medirMs;
     s.medidas.set(z.zona, n + 1);
-    this.send(s.peer!, { t: "medida", seq, t0, zona: z.zona, modo: "tension", punto: punto as string, medirMs, voltios, restantes: PRESUPUESTO_MEDIDAS - n - 1 });
+    // voltios null = «OL»: viaja como aviso (Medida.voltios no admite null)
+    const vista = "pasa" in lectura ? { pasa: lectura.pasa } : lectura.voltios === null ? { aviso: "OL" } : { voltios: lectura.voltios };
+    this.send(s.peer!, { t: "medida", seq, t0, zona: z.zona, modo: modo as ModoMedir, punto: punto as string, medirMs, ...vista, restantes: PRESUPUESTO_MEDIDAS - n - 1 });
   }
 
   /** "Despachar": el pod cuenta solo si todas sus zonas están reparadas (RF-03). */
@@ -658,6 +671,7 @@ export class Arbiter {
     s.podFallos = 0;
     s.repaired.clear();
     s.medidas.clear();
+    s.olasOk.clear();
     s.revelada = false;
     s.lastPieza.clear();
     s.penalties.newPod();
@@ -767,7 +781,7 @@ export class Arbiter {
         const reparada = s.repaired.has(zona);
         // Diagnóstico: síntoma, medidas que quedan y, solo ya reparada (la marcó bien), qué avería tenía; `muerta` y `real` nunca viajan.
         const diag = esDiag({ circuito }) && { enunciado, ...(rama && { rama }), medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)), ...(reparada && { averia }) };
-        const ejercicio = ej && { reto: visto(ej), ...(ej.tipo === "linterna" && { medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)) }) };
+        const ejercicio = ej && { reto: visto(ej), ...(ej.tipo === "freno" && { progreso: s.olasOk.get(zona) ?? 0 }), ...(ej.tipo === "medir" && { medidasRestantes: Math.max(0, PRESUPUESTO_MEDIDAS - (s.medidas.get(zona) ?? 0)) }) };
         return { zona, nombre, circuito: circuito as Circuito, volts, opciones: [...opciones], reparada, ...ejercicio, ...(led && { led }), ...(inicial && { inicial }), ...(ajustable && { ajustable }), ...(esquema && { esquema }), ...(plantilla && { enunciado: ENUNCIADOS[plantilla as Plantilla] }), ...(r1 && { fija: `R1 ${r1} Ω` }), ...(consumo && { fija: `${arranque ? "Motor" : "Consumo"} ${String(consumo).replace(".", ",")} A` }), ...(cadena && { cadena: [...cadena] }), ...diag };
       }),
     };

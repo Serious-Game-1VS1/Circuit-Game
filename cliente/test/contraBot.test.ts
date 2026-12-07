@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { generar, type Perfil } from "../../spike/src/engine/generador";
 import { evaluar } from "../../spike/src/engine/pods";
-import type { End, PodView, ServerMsg } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, type End, type PodView, type ServerMsg, type ZonaView } from "../../spike/src/protocol";
+import { candidatos, evaluarEjercicio, leerFreno } from "../../spike/src/engine/ejercicios";
 import { ContraBotTransport, COMPLEJIDAD, jugadasBot, veredicto, type DificultadBot } from "../src/contraBot";
 import { ENUNCIADOS, type Plantilla } from "../../spike/src/engine/placa3";
+
+/** Jugada buena leída del árbitro (solo pruebas). Pod 5: la `solucion` es la de la ola 0; cada ola tiene la suya. */
+const solucionDe = (tr: ContraBotTransport, pod: PodView, z: ZonaView) => {
+  const real = tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!;
+  return real.ej?.tipo === "freno" ? candidatos(real.ej).find((p) => leerFreno(p)?.ola === (z.progreso ?? 0) && evaluarEjercicio(real.ej!, p) === "correcto")! : real.solucion;
+};
 
 /** Jugador perfecto (acierta siempre) que actúa cada `cadaMs` en un reloj virtual; devuelve el log y el desenlace. */
 async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
@@ -18,7 +25,7 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
     if (m.t === "result" || m.t === "despachado") { pod = m.pod; proximo = t + cadaMs + (m.t === "result" ? m.waitMs : 0); }
   };
   await tr.join();
-  tr.send({ t: "hello", alias: "ana" });
+  tr.send({ t: "hello", alias: "ana", version: PROTOCOL_VERSION });
   for (let i = 0; i < 20_000 && !log.some((m) => m.t === "end"); i++) {
     t += 100;
     tr.tick();
@@ -26,7 +33,7 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
       proximo = Infinity;
       const z = pod.zonas.find((x) => !x.reparada);
       const base = { seq: ++seq, t0: t };
-      tr.send(z ? { t: "test", ...base, zone: z.zona, pieza: z.cadena || z.circuito === "placa3" || z.reto ? tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!.solucion : z.opciones.find((p) => evaluar(z, p) === "correcto") } : { t: "despachar", ...base });
+      tr.send(z ? { t: "test", ...base, zone: z.zona, pieza: z.cadena || z.circuito === "placa3" || z.reto ? solucionDe(tr, pod, z) : z.opciones.find((p) => evaluar(z, p) === "correcto") } : { t: "despachar", ...base });
     }
     await Promise.resolve();
     espera = i;
@@ -42,7 +49,7 @@ async function soloBot(dif: DificultadBot, semilla: number, nivel: Perfil = 1) {
   let fin: End | undefined;
   tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
   await tr.join();
-  tr.send({ t: "hello", alias: "ana" });
+  tr.send({ t: "hello", alias: "ana", version: PROTOCOL_VERSION });
   const t0 = t;
   for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
   await tr.close();
@@ -137,7 +144,7 @@ describe("ContraBotTransport", () => {
         }
       }
     }
-    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor", "empuje", "freno", "reparar", "linterna", "armar"].includes(c)).sort()); // los ejercicios de la partida se prueban en spike/test/ejercicios.test.ts; // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
+    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor", "voltaje", "freno", "reparar", "medir", "armar"].includes(c)).sort()); // los ejercicios de la partida se prueban en spike/test/ejercicios.test.ts; // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
   }, 30_000); // 240 partidas sorteadas: ronda los 5 s
 
   it("con el coste creciente de medir (M-1) el bot completa 5 pods en menos de 12 min en todo nivel y dificultad (peor caso, 12 semillas)", async () => {
@@ -166,8 +173,32 @@ describe("ContraBotTransport", () => {
         expect(suma / 8, `${nivel} ${dif}`).toBeLessThanOrEqual(tope[dif]);
       }
     }
-    expect([...vistas].sort()).toEqual(["armar", "empuje", "freno", "linterna", "reparar"]);
+    expect([...vistas].sort()).toEqual(["armar", "freno", "medir", "reparar", "voltaje"]);
   }, 120_000);
+
+  it("pod 2: mide la continuidad del interruptor antes de cambiar; pod 5: juega las olas 0, 1 y 2 en orden (3 dificultades)", async () => {
+    for (const dif of ["facil", "normal", "dificil"] as const) {
+      for (let s = 1; s <= 6; s++) {
+        let t = 1_000;
+        const tr = new ContraBotTransport(1, s, dif, { now: () => t, limitMs: 1e9 });
+        const delBot: { t: string; zone?: number; pieza?: string; modo?: string }[] = [];
+        const handle = tr.arbiter.handle.bind(tr.arbiter);
+        tr.arbiter.handle = (peer, raw) => { if (peer === "bot") delBot.push(raw as (typeof delBot)[number]); handle(peer, raw); };
+        let fin: End | undefined;
+        tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
+        await tr.join();
+        tr.send({ t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+        for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
+        await tr.close();
+        expect(fin?.score.B?.despachados, `${dif} ${s}`).toBe(5);
+        const [p2, p5] = [2, 5].map((n) => tr.arbiter.podsB[n - 1]!.zonas[0]!.zona);
+        const enP2 = delBot.filter((m) => m.zone === p2 && (m.t === "medir" || m.t === "test"));
+        expect(enP2[0], `${dif} ${s}`).toMatchObject({ t: "medir", modo: "continuidad" });
+        const olas = delBot.filter((m) => m.t === "test" && m.zone === p5 && m.pieza?.startsWith("w:")).map((m) => leerFreno(m.pieza!)!.ola);
+        expect(olas.filter((o, i) => o !== olas[i - 1]), `${dif} ${s}`).toEqual([0, 1, 2]);
+      }
+    }
+  }, 60_000);
 
   it("fácil se equivoca más que difícil también en nivel 2 y es determinista por semilla", async () => {
     let f = 0, d = 0;

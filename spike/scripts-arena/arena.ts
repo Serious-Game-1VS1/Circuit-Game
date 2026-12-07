@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Arbiter } from "../src/arbiter/arbiter.js";
 import type { Perfil } from "../src/engine/generador.js";
-import type { ClientMsg, End, PodView, ServerMsg, Snapshot, TipoSabotaje, ZonaView } from "../src/protocol.js";
+import { PROTOCOL_VERSION, type ClientMsg, type End, type PodView, type ServerMsg, type Snapshot, type TipoSabotaje, type ZonaView } from "../src/protocol.js";
 import { createRoom, hostRoom } from "../src/transport/room.js";
 import { LocalTransport, startLocalRelay } from "../src/transport/local.js";
 
@@ -352,7 +352,7 @@ async function daemon() {
   const j = new Jugador(id, t, dir);
   j.alias = alias!;
   await t.join(sala.code);
-  t.send({ t: "hello", alias });
+  t.send({ t: "hello", alias, version: PROTOCOL_VERSION });
   await j.hasta(() => j.station !== "?", 5000);
   const http = createServer((req, res) => {
     let body = "";

@@ -1,140 +1,144 @@
-/** Ejercicio «freno»: pintar tres resistencias y aguantar con ellas (meterlas o sacarlas) mientras la pila cambia de voltaje. */
-import { mA, VERDE_MIN, zonaLuz, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
-import { buscador, chispas, chispazo, creaTabla, dibujaResis, franjas, humo, luz, ohmios, pintaFranja, resistencia, valor, voltios, type Bandas, type Mesa, type Vista } from "./dibujo";
+/**
+ * Pod 5 «freno» (rótulo «Pinta y aguanta»): pinta las 3 resistencias del pedido y, en cada una de las tres olas de la pila (4,5 · 9 · 12 V),
+ * elige cuáles van EN SERIE con el LED para dejar la luz justa (10 a 20 mA). Jugada por ola `w:<k>:<mask>:<r1>,<r2>,<r3>`.
+ * No hay aviso verde/rojo al pintar: lo que pintaste es lo que pasa. Lógica pura al principio (se prueba en test/freno.test.ts).
+ */
+import { leerFreno, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
+import { corrienteLed, IBURN } from "../../../spike/src/engine/fisica";
+import { abrirPintor } from "./pintor";
+import { buscador, cargas, chispas, coma, DEFS, humo, luz, ohmios, resistencia, voltios, type Bandas, type Mesa, type Vista } from "./dibujo";
+import "./freno.css";
 
 type Freno = Extract<EjercicioVisto, { tipo: "freno" }>;
-const CX = [64, 164, 264];
-const METAS = ["Mete o saca tus resistencias para que la luz siga en verde aunque la pila cambie.", "Más rápido, cinco cambios y voltajes más altos.", "Sin aviso del siguiente voltaje: mira la pila y reacciona."];
 
-export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa): Vista {
-  raiz.innerHTML = `<section id="pintar">
-    <p class="caja meta">Pinta las tres resistencias del pedido: toca una franja y un color. Sabrás si quedaron bien cuando las uses.</p>
-    <div class="pedido" id="pedido" aria-label="Resistencias del pedido"></div>
-    <svg class="escena" id="resis" viewBox="0 0 328 106" aria-label="Resistencia para pintar"></svg>
-    <div class="tabla" id="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>
-    <button id="listas" disabled>¡A aguantar!</button>
-  </section>
-  <section id="atasco" hidden>
-    <p class="caja meta" id="meta"></p>
-    <svg class="escena" id="tubo" viewBox="0 0 328 244" aria-label="Tubo de cargas con tus tres resistencias, y una luz"></svg>
-    <div class="zonas" id="zonas"><span data-z="poca">Poca</span><span data-z="justa">Justa</span><span data-z="mucha">Demasiada</span></div>
-    <progress id="aguanta" max="${ej.olas.length * ej.dur}" value="0" aria-label="Avance de la ronda"></progress>
-    <p role="status" id="dice"></p>
-    <button id="juega">¡Empezar!</button>
+// ------------------------------------------------------------------ lógica pura
+/** Bit k = la resistencia k va en serie con el LED. */
+export const mascara = (dentro: readonly boolean[]) => dentro.reduce((m, d, k) => m | (d ? 1 << k : 0), 0);
+/** Ohmios en serie según la máscara (las resistencias en serie se suman). */
+export const serieOhm = (rs: readonly number[], mask: number) => rs.reduce((s, r, k) => s + (mask & (1 << k) ? r : 0), 0);
+export const jugadaOla = (ola: number, dentro: readonly boolean[], rs: readonly number[]) => `w:${ola}:${mascara(dentro)}:${rs.join()}`;
+/** «330 + 220 = 550 Ω»; con una sola, «330 Ω»; sin ninguna, «solo cable». */
+export function sumaTexto(rs: readonly number[], mask: number): string {
+  const v = rs.filter((_, k) => mask & (1 << k));
+  return !v.length ? "solo cable" : v.length === 1 ? ohmios(v[0]!) : `${v.join(" + ")} = ${ohmios(serieOhm(rs, mask))}`;
+}
+/** Ley de Ohm con el LED (cae 2 V): «I = (9 − 2) ÷ 550 = 12,7 mA». */
+export const ohmTexto = (v: number, ohm: number) => `I = (${voltios(v)} − 2) ÷ ${ohm} = ${coma(corrienteLed(v, ohm), 1)} mA`;
+/** Margen de R (Ω) que deja 10 a 20 mA con la pila v: de (v−2)÷20 mA a (v−2)÷10 mA. */
+export const rangoR = (v: number): [number, number] => [Math.ceil(((v - 2) / 20) * 1000), Math.floor(((v - 2) / 10) * 1000)];
+/** Lo que se ve en el LED con i mA. */
+export const estadoLuz = (i: number | null, quemado: boolean) => quemado ? "quemada" as const : i === null || i < 0.5 ? "apagada" as const : i < 10 ? "tenue" as const : "encendida" as const;
+
+const CX = [80, 150, 220];
+const RAIL = 44;
+
+/** `progreso` (ZonaView.progreso): olas ya aguantadas; al reconectar se empieza en la que toca. */
+export function freno(raiz: HTMLElement, ej: Freno, mesa: Mesa, progreso = 0): Vista {
+  const n = ej.olas.length;
+  raiz.innerHTML = `<section class="freno">${DEFS}
+    <div class="pila"><b id="fPila"></b><span id="fOla"></span><span class="puntos" id="fPuntos" aria-hidden="true"></span></div>
+    <svg class="escena" id="fEsc" viewBox="0 0 328 142" shape-rendering="crispEdges" aria-label="Pila, tres resistencias en serie y un LED"></svg>
+    <p class="suma" id="fSuma"></p>
+    <div class="chips" id="fChips"></div>
+    <p role="status" id="fDice"></p>
+    <button id="fProbar" type="button"></button>
   </section>`;
-  const $ = buscador(raiz), fx = chispazo(), largo = ej.olas.length * ej.dur;
-  const pt = { r: [0, 1, 2].map((): Bandas => [null, null, null]), q: 0, sel: 0 };
-  const nueva = () => ({ dentro: [true, true, true], corre: false, t: 0, calor: 0, verde: 0, quemada: false, hecho: false });
-  let j = nueva(), avance = 0, quemas = 0, resultado = "";
-  const malas = () => ej.pedido.map((r, k) => valor(pt.r[k]!) !== r);
-  const ver = (id: "pintar" | "atasco") => { $("pintar").hidden = id !== "pintar"; $("atasco").hidden = id !== "atasco"; };
+  const $ = buscador(raiz);
+  const bandas: (Bandas | null)[] = [null, null, null];
+  const rs = [0, 0, 0], dentro = [true, true, true], hecho: boolean[] = ej.olas.map((_, k) => k < progreso);
+  let ola = Math.min(progreso, n - 1), i: number | null = null, quemado = false, esperando = false, msg = "", avance = 0, humoDesde = 0;
+  const pintadas = () => rs.every((r) => r > 0);
+  const v = () => ej.olas[Math.min(ola, n - 1)]!;
+  const cambio = () => { i = null; msg = ""; }; // lo mostrado dejó de ser verdad
 
-  function pintaResis() {
-    $("pedido").querySelectorAll("button").forEach((x, k) => {
-      x.classList.toggle("sel", k === pt.q); x.setAttribute("aria-pressed", String(k === pt.q));
-      x.innerHTML = `${ej.pedido[k]} Ω<svg viewBox="-40 -9 80 18" aria-hidden="true"><path d="M-40 0h80" stroke="#9a9a9a" stroke-width="3"/><rect x="-26" y="-9" width="52" height="18" rx="7" fill="url(#barro)"/>${resistencia(pt.r[k]!, 52, 18)}</svg>`;
-    });
-    $("resis").innerHTML = dibujaResis(pt.r[pt.q]!, pt.sel, `Pinta la de ${ej.pedido[pt.q]} Ω`);
-    $("tabla").classList.toggle("mult", pt.sel === 2);
-    $<HTMLButtonElement>("listas").disabled = pt.r.flat().includes(null);
-  }
-  franjas($<SVGElement>("resis"), (k) => { pt.sel = k; }, pintaResis);
-  [0, 1, 2].forEach((k) => {
-    const b = document.createElement("button"); b.type = "button";
-    b.onclick = () => { pt.q = k; pt.sel = Math.max(0, pt.r[k]!.indexOf(null)); pintaResis(); };
-    $("pedido").append(b);
-  });
-  creaTabla($("tabla"), (n) => {
-    const completa = !pt.r[pt.q]!.includes(null);
+  function pintar(k: number) {
     mesa.sonar("pieza");
-    pt.sel = pintaFranja(pt.r[pt.q]!, pt.sel, n);
-    // al terminar una resistencia, salta a la siguiente que falte
-    const otra = [1, 2].map((k) => (pt.q + k) % 3).find((k) => pt.r[k]!.includes(null));
-    if (!completa && !pt.r[pt.q]!.includes(null) && otra !== undefined) { pt.q = otra; pt.sel = pt.r[otra]!.indexOf(null); }
-    pintaResis();
-  });
-
-  $("tubo").innerHTML = `
-    <rect width="328" height="34" fill="#2a3152"/><text id="vol" x="12" y="23" font-size="18" fill="#ffcf5c"></text><text id="luego" x="316" y="22" text-anchor="end" font-size="13" fill="#a6aec9"></text>
-    <text id="serie" x="164" y="56" text-anchor="middle" font-size="12" fill="#f2ecdd"></text>
-    <rect y="68" width="328" height="88" fill="#27405c"/><path d="M0 68h328M0 156h328" stroke="#4d7196" stroke-width="4"/>
-    <g id="flujo" pointer-events="none"></g><g id="tres" pointer-events="none"></g>
-    ${CX.map((x, k) => `<rect x="${x - 47}" y="71" width="94" height="82" rx="6" fill="transparent" stroke="#6f93ba" stroke-opacity=".5" stroke-dasharray="3 4" data-k="${k}" tabindex="0" role="button"/>`).join("")}
-    <g id="bombillo"></g>
-    <text id="amp" x="316" y="204" text-anchor="end" font-size="20" fill="#6cc8ff"></text><text x="316" y="222" text-anchor="end" font-size="11" fill="#a6aec9">cargas por segundo</text>
-    <text x="12" y="188" font-size="11" fill="#a6aec9">CALOR</text><rect x="12" y="196" width="84" height="12" rx="4" fill="#222a47"/><rect id="calor" x="12" y="196" width="0" height="12" rx="4" fill="#ff7a66"/>`;
-  // dentro = en el camino; fuera = puenteada con un cable. Lo que mide de verdad solo se ve al terminar la ronda.
-  function pintaTres() {
-    const fin = j.quemada || j.hecho;
-    $("tres").innerHTML = CX.map((x, k) => {
-      const d = j.dentro[k], mide = pt.r[k]!.includes(null) ? 0 : valor(pt.r[k]!), mal = mide !== ej.pedido[k];
-      const texto = fin ? `mide ${ohmios(mide)} ${mal ? "✗" : "✓"}` : `${ej.pedido[k]} Ω${d ? "" : " fuera"}`;
-      return `${d ? `<path d="M${x - 44} 112h88" stroke="#b9bcc6" stroke-width="3"/>` : `<path d="M${x - 42} 126h84" stroke="#4fae7e" stroke-width="5" stroke-linecap="round"/>`}<g transform="translate(${x} ${d ? 112 : 92})" opacity="${d ? 1 : 0.45}"><rect x="-31" y="-14" width="62" height="28" rx="11" fill="url(#barro)" stroke="#6d5433"/>${resistencia(pt.r[k]!, 62, 28)}</g><text x="${x}" y="147" text-anchor="middle" font-size="11" fill="${fin ? (mal ? "#ff7a66" : "#6fd39a") : "#f2ecdd"}">${texto}</text>`;
-    }).join("");
-    const puestas = ej.pedido.filter((_, k) => j.dentro[k]);
-    $("serie").textContent = puestas.length ? `En el camino: ${puestas.join(" + ")} Ω` : "En el camino: solo cable";
-    $("tubo").querySelectorAll("[data-k]").forEach((x, k) => x.setAttribute("aria-label", `Resistencia de ${ej.pedido[k]} ohmios, ${j.dentro[k] ? "en el camino" : "fuera"}`));
+    abrirPintor(raiz.closest<HTMLElement>(".retos") ?? raiz, {
+      texto: `Pinta la resistencia de ${ej.pedido[k]} Ω del pedido: cifra, cifra y ceros. Lo que pintes es lo que vale.`,
+      alPoner: (ohm, b) => { rs[k] = ohm; bandas[k] = b; dentro[k] = true; cambio(); chips(); },
+    });
   }
-  const mete = (k: number) => { if (j.quemada || j.hecho) return; j.dentro[k] = !j.dentro[k]; mesa.sonar("pieza"); pintaTres(); };
-  $<SVGElement>("tubo").onpointerdown = (ev) => { const k = (ev.target as SVGElement).dataset.k; if (k === undefined) return; ev.preventDefault(); mete(+k); };
-  $<SVGElement>("tubo").onkeydown = (ev) => { const k = (ev.target as SVGElement).dataset.k; if (ev.key !== "Enter" || k === undefined) return; ev.preventDefault(); mete(+k); };
+  function chips() {
+    const el = $("fChips"); el.innerHTML = "";
+    [0, 1, 2].forEach((k) => {
+      const caja = document.createElement("div"), b = document.createElement("button"), l = document.createElement("button");
+      b.type = l.type = "button"; caja.className = bandas[k] ? (dentro[k] ? "chip" : "chip fuera") : "chip sin";
+      b.innerHTML = `<b>${ej.pedido[k]} Ω</b><small>${bandas[k] ? (dentro[k] ? "en el camino" : "fuera") : "sin pintar"}</small>`;
+      b.setAttribute("aria-label", `Resistencia de ${ej.pedido[k]} ohmios, ${bandas[k] ? (dentro[k] ? "en el camino" : "fuera del camino") : "sin pintar"}`);
+      b.onclick = () => { if (!bandas[k]) return pintar(k); if (quemado) return; dentro[k] = !dentro[k]; mesa.sonar("pieza"); cambio(); chips(); };
+      l.textContent = "✎"; l.setAttribute("aria-label", `Pintar de nuevo la de ${ej.pedido[k]} ohmios`); l.onclick = () => pintar(k);
+      caja.append(b, l); el.append(caja);
+    });
+  }
+  const mask = () => mascara(dentro);
+  $("fEsc").onpointerdown = (ev) => { const k = (ev.target as SVGElement).dataset.k; if (k === undefined) return; ev.preventDefault(); $("fChips").querySelectorAll<HTMLButtonElement>(".chip > button:first-child")[+k]!.click(); };
 
-  $("listas").onclick = () => { j = nueva(); resultado = ""; ver("atasco"); $("meta").textContent = `${METAS[ej.nivel]!} «Justa» es verde (10 a 20 mA): mantenla al menos el ${VERDE_MIN} % del tiempo.`; pintaTres(); };
-  $("juega").onclick = () => {
-    const acabada = j.quemada || j.hecho;
-    if (acabada && malas().includes(true)) { pt.q = malas().indexOf(true); pt.sel = 0; pintaResis(); return ver("pintar"); }
-    if (mesa.espera() > 0) return;
-    const dentro = j.t || j.quemada ? nueva().dentro : j.dentro; // lo que preparó antes de empezar se respeta
-    j = Object.assign(nueva(), { dentro, corre: true }); resultado = ""; fx.apaga(); pintaTres();
+  $("fProbar").onclick = () => {
+    if (quemado) { quemado = false; cambio(); mesa.sonar("pieza"); return; } // LED nuevo
+    if (esperando || mesa.espera() > 0 || !pintadas() || !mask()) return;
+    esperando = true; msg = "";
+    mesa.probar(jugadaOla(ola, dentro, rs));
   };
-  const pct = () => Math.round((j.verde / largo) * 100);
 
-  function paso(dt: number, ahora: number) {
-    const ola = Math.min(ej.olas.length - 1, Math.floor(j.t / ej.dur)), v = ej.olas[ola]!, pintadas = !pt.r.flat().includes(null);
-    const ohm = j.dentro.reduce((s, d, k) => s + (d && pintadas ? valor(pt.r[k]!) : 0), 0);
-    const i = j.quemada || !(j.corre || j.hecho) ? 0 : mA(v, Math.max(ohm, 20)), z = zonaLuz(i);
-    if (j.corre) {
-      j.t += dt;
-      if (z === "justa") j.verde += dt;
-      j.calor = Math.max(0, j.calor + (z === "quema" ? dt : -dt));
-      // Fácil: más margen para sacar o meter la resistencia cuando sube la pila
-      if (j.calor > (ej.nivel === 0 ? 2.5 : 1.2)) { j.quemada = true; j.corre = false; fx.salta(164, 204); pintaTres(); mesa.probar("quemada"); quemas++; }
-      else if (j.t >= largo) { j.corre = false; j.hecho = true; pintaTres(); mesa.probar(`ok:${pt.r.map(valor).join()}:${Math.min(100, pct())}`); }
-    }
-    const falta = Math.ceil(ej.dur - (j.t % ej.dur)), mal = pintadas && malas().includes(true), espera = mesa.espera();
-    $("vol").textContent = `PILA: ${voltios(v)} V`;
-    $("luego").textContent = !j.corre ? "" : !ej.aviso ? "Sin aviso" : ola === ej.olas.length - 1 ? `Última: ${falta} s` : `En ${falta} s: ${voltios(ej.olas[ola + 1]!)} V`;
-    $("luego").setAttribute("fill", j.corre && falta <= 3 ? "#ffcf5c" : "#a6aec9");
-    $("amp").textContent = `${i.toFixed(1).replace(".", ",")} mA`;
-    $("calor").setAttribute("width", String(Math.min(84, (j.calor / 1.2) * 84)));
-    $<HTMLProgressElement>("aguanta").value = j.t;
-    raiz.querySelectorAll<HTMLElement>("#zonas span").forEach((x) => x.classList.toggle("on", i > 0 && x.dataset.z === (z === "quema" ? "mucha" : z)));
-    const texto = resultado || (j.quemada ? (mal ? "¡Se quemó! Mira lo que mide de verdad cada resistencia." : "¡Se quemó! Muy poca resistencia para ese voltaje.") : j.hecho ? "Comprobando la ronda…" : !j.corre ? "Toca una resistencia para sacarla o meterla. Luego empieza." : z === "poca" ? "Poca luz: sobra resistencia." : z === "justa" ? "¡En verde! Atento al próximo cambio." : z === "mucha" ? "Se calienta: falta resistencia." : "¡¡Mete resistencia ya!!");
-    if ($("dice").textContent !== texto) $("dice").textContent = texto;
-    const juega = $<HTMLButtonElement>("juega"), acabada = j.quemada || j.hecho;
-    juega.disabled = j.corre || (espera > 0 && !(acabada && mal));
-    const rotulo = j.corre ? "¡Aguanta!" : acabada && mal ? "Volver a pintar" : espera > 0 ? `Espera ${espera} s` : j.quemada ? "Luz nueva y repetir" : j.hecho ? "Repetir la ronda" : quemas ? "Repetir" : "¡Empezar!";
-    if (juega.textContent !== rotulo) juega.textContent = rotulo;
-    avance += Math.min(i * 9, 420) * dt;
-    $("flujo").innerHTML = Array.from({ length: 33 }, (_, k) => {
-      const x = ((k * 328) / 33 + avance) % 328, dentro = CX.some((c, n) => j.dentro[n] && Math.abs(x - c) < 44);
-      return `<circle cx="${x.toFixed(1)}" cy="${112 + ((k % 3) - 1) * (dentro ? 4 : 15)}" r="3.5" fill="#6cc8ff"/>`;
+  function dibujo(ahora: number) {
+    const total = serieOhm(rs, mask()), est = estadoLuz(i, quemado);
+    const resis = CX.map((x, k) => {
+      const d = dentro[k], b = bandas[k];
+      const cuerpo = `<rect x="-26" y="-11" width="52" height="22" fill="#d9b982" stroke="#6d5433" stroke-width="2"/>${resistencia(b ?? [null, null, null], 52, 22)}`;
+      return `${d ? "" : `<path d="M${x - 36} ${RAIL}H${x + 36}" stroke="#4fae7e" stroke-width="5"/>`}<g transform="translate(${x} ${d ? RAIL : RAIL - 28})" opacity="${d ? 1 : 0.45}">${d ? `<path d="M-36 0h72" stroke="#b9bcc6" stroke-width="3"/>` : ""}${cuerpo}${b ? "" : `<text y="6" text-anchor="middle" font-size="16" fill="#4a3718">?</text>`}</g>
+        <text x="${x}" y="${RAIL + 30}" text-anchor="middle" font-size="12" fill="${d ? "#f2ecdd" : "#a6aec9"}">${ej.pedido[k]} Ω</text>
+        <rect x="${x - 38}" y="6" width="76" height="62" fill="transparent" data-k="${k}"/>`;
     }).join("");
-    $("bombillo").innerHTML = luz(164, 206, j.quemada ? "quemada" : i >= 10 ? "encendida" : i > 0.5 ? "tenue" : "apagada") + (j.quemada ? humo(164, 206, ahora) : z === "mucha" ? chispas(164, 202, 4) : z === "quema" ? chispas(164, 202, 12) : "") + fx.estallido(ahora);
+    const lazo = `M25 48V${RAIL}H286V134H25V112`;
+    $("fEsc").innerHTML = `<path d="${lazo}" fill="none" stroke="#b9bcc6" stroke-width="3"/><path id="fLazo" d="${lazo}" fill="none"/>
+      <rect x="8" y="54" width="34" height="58" fill="#2f9e4f" stroke="#14301c" stroke-width="3"/><rect x="17" y="48" width="16" height="6" fill="#d9d9d9"/>
+      <rect x="9" y="55" width="32" height="10" fill="#d9f2a8"/><text x="25" y="91" text-anchor="middle" font-size="14" fill="#fff">${voltios(v())}V</text><text x="25" y="63" text-anchor="middle" font-size="10" fill="#14301c">+</text>
+      ${resis}
+      ${luz(286, 86, est)}${quemado ? humo(286, 86, ahora - humoDesde) : i !== null && i > 20 && !quemado ? chispas(286, 82, 4) : ""}
+      <text x="164" y="102" text-anchor="middle" font-size="16" fill="#6cc8ff">${i === null ? "" : quemado ? "¡QUEMADO!" : coma(i, 1) + " mA"}</text>
+      <g pointer-events="none">${i === null || quemado ? "" : cargas(document.getElementById("fLazo"), 16, avance)}</g>`;
+    const t = $("fSuma"), texto = !pintadas() ? "Pinta las tres para ver cuánto suman." : `En el camino: ${sumaTexto(rs, mask())}${i !== null && !quemado ? ` · ${ohmTexto(v(), total)}` : ""}`;
+    if (t.textContent !== texto) t.textContent = texto;
   }
-  pintaResis(); pintaTres();
 
+  function estado() {
+    $("fPila").textContent = `PILA ${voltios(v())} V`;
+    $("fOla").textContent = `OLA ${Math.min(ola + 1, n)} DE ${n}`;
+    $("fPuntos").innerHTML = hecho.map((h) => `<i class="${h ? "ok" : ""}"></i>`).join("");
+    const e = mesa.espera(), b = $<HTMLButtonElement>("fProbar");
+    const rot = quemado ? "LED nuevo" : e > 0 ? `Espera ${e} s` : !pintadas() ? "Pinta las 3" : !mask() ? "Mete una resistencia" : esperando ? "Probando…" : "PROBAR";
+    if (b.textContent !== rot) b.textContent = rot;
+    b.disabled = !quemado && (esperando || e > 0 || !pintadas() || !mask());
+    b.hidden = hecho.every(Boolean);
+    const dice = msg || (!pintadas() ? "Toca cada resistencia del pedido y píntala con la tabla de colores." : !mask() ? "Sin ninguna resistencia el LED se quema: deja al menos una en el camino." : "Toca una resistencia para meterla o sacarla del camino y pulsa PROBAR.");
+    if ($("fDice").textContent !== dice) $("fDice").textContent = dice;
+  }
+
+  chips();
   return {
-    cuadro(dt, ahora) { if (!$("atasco").hidden) paso(dt, ahora); },
-    veredicto(v) {
-      $("juega").hidden = v === "correcto"; // ganado: «Repetir la ronda» sobraba bajo el cartel
-      if (v === "correcto") resultado = `¡Aguantaste! En verde el ${pct()} % del tiempo. En serie, las resistencias se suman.`;
-      else if (v === "mal") resultado = "Aguantaste, pero una resistencia no mide lo pedido: vuelve a pintarla.";
-      else if (v === "poco") resultado = `Solo estuvo en verde el ${pct()} % y hace falta el ${VERDE_MIN} %. Repite la ronda.`;
+    cuadro(dt, ahora) {
+      if (i !== null && !quemado) avance += Math.min(i * 9, 420) * dt;
+      dibujo(ahora); estado();
     },
-    pista(n) {
-      return n === 1 ? "Las dos primeras franjas son cifras; la tercera dice cuántos ceros se agregan. Abre la TABLA."
-        : "En serie se suman. Verde: (voltios − 2) ÷ ohmios × 1000 entre 10 y 20 mA; cuando suben los voltios, mete más resistencia.";
+    veredicto(vd, jugada) {
+      esperando = false;
+      const j = leerFreno(jugada);
+      if (!j) return;
+      const total = serieOhm(j.rs, j.mask), tension = ej.olas[j.ola]!;
+      if (vd === "mal") { msg = "Alguna resistencia no vale lo del pedido: repinta con la tabla (✎) y vuelve a probar."; i = null; return; }
+      i = corrienteLed(tension, total);
+      const f = ohmTexto(tension, total);
+      if (vd === "correcto") {
+        hecho[j.ola] = true; ola = Math.min(n - 1, j.ola + 1);
+        msg = hecho.every(Boolean) ? `${f}: ¡justa! Aguantaste las tres olas.` : `${f}: ¡justa! La pila sube a ${voltios(ej.olas[ola]!)} V: cambia tus resistencias.`;
+      } else if (vd === "se quema" || i > IBURN) { quemado = true; humoDesde = performance.now(); msg = `${f}: ¡el LED se quemó! Pasa de ${IBURN} mA. Ponle uno nuevo.`; }
+      else msg = `${f}: ${vd === "poco" ? "poca luz" : "demasiada luz"}. Hace falta entre 10 y 20 mA.`;
+    },
+    pista(k) {
+      const [lo, hi] = rangoR(v());
+      return k === 1 ? "Las dos primeras franjas son cifras; la tercera dice cuántos ceros se agregan. Abre la TABLA."
+        : k === 2 ? "En serie las resistencias se suman: cuenta solo las que están en el camino. I = (V − 2) ÷ R."
+        : `Con la pila de ${voltios(v())} V, el total en el camino debe quedar entre ${lo} y ${hi} Ω. ¿Qué suma te da?`;
     },
   };
 }

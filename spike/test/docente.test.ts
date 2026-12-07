@@ -9,6 +9,7 @@ import { partidaDe, vivoDe } from "../src/docente/registro.js";
 import type { Partida } from "../src/docente/types.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import type { PodView, ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "docente-")); process.env.DOCENTE_DATA = dir; });
@@ -73,8 +74,8 @@ describe("árbitro -> Partida y vivo", () => {
   it("al terminar una partida genera la Partida esperada; el vivo no trae piezas", () => {
     t = 0; out.length = 0;
     const a = mk();
-    a.handle("p1", { t: "hello", alias: "ana" });
-    a.handle("p2", { t: "hello", alias: "beto" });
+    a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    a.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     a.handle("p1", { t: "ready" }); a.handle("p2", { t: "ready" });
     t += 3000; a.tick();
     const z = pod("p1").zonas[0]!;
@@ -101,7 +102,7 @@ describe("árbitro -> Partida y vivo", () => {
   it("la práctica no tiene CSV con intentos ni carrera (serve no escribe nada si arbiter.practica)", () => {
     t = 0; out.length = 0;
     const a = mk(true);
-    a.handle("p1", { t: "hello", alias: "ana" });
+    a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(a.practica).toBe(true);
     expect(a.vivo().restanteMs).toBe(0);
     for (let i = 0; i < 5; i++) solve(a, "p1");

@@ -51,7 +51,7 @@ export interface ZonaPod { zona: number; nombre: ZonaNombre; /** Puede ser "diag
 /** `encadenada` (solo Oleadas): segunda falla escondida en una de las zonas; sale al reparar la primera. */
 export interface Pod { numero: number; zonas: ZonaPod[]; encadenada?: ZonaPod }
 
-import type { Ejercicio } from "./ejercicios.js";
+import type { Ejercicio } from "./ejercicios/index.js";
 import FAMILIAS from "./familias.json";
 
 /**

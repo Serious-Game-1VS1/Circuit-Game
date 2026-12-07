@@ -5,6 +5,7 @@ import { medir } from "../src/engine/medir.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
 import { Arbiter } from "../src/arbiter/arbiter.js";
 import type { ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const inv = { circuito: "invertido", volts: 9 } as const;
 const abi = { circuito: "abierto", volts: 9 } as const;
@@ -99,8 +100,8 @@ describe("nivel 2 de punta a punta en el árbitro: Probar y Despachar de cada fa
       let t = 0;
       const out: ServerMsg[] = [];
       const arb = new Arbiter((to, m) => { if (to === "p1") out.push(m); }, { now: () => t, semilla, nivel: 2 });
-      arb.handle("p1", { t: "hello", alias: "ana" });
-      arb.handle("p2", { t: "hello", alias: "beto" });
+      arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+      arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
       arb.handle("p1", { t: "ready" });
       arb.handle("p2", { t: "ready" });
       t += 3000;

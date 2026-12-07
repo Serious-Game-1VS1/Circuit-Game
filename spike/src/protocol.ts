@@ -39,8 +39,13 @@
  *  LED) y `medidasRestantes` (3 por zona y pod). MedirMsg: pieza "ninguna", modo tensión o continuidad, punto "t1".."tn"; la Medida suma `restantes`; sin medidas,
  *  Reject "sin medidas". TestMsg.pieza = "marcar:k": «correcto» repara la zona (y ZonaView suma `averia`); una sana da «mal» con el enfriamiento normal (nunca quema).
  *
- * Ejercicios (protocolo 3; engine/ejercicios.ts): familias "empuje", "freno", "reparar", "linterna" y "armar". ZonaView suma `reto`; TestMsg.pieza es la jugada
+ * Ejercicios (protocolo 3, histórico: lo reemplaza el protocolo 4): familias "empuje", "freno", "reparar", "linterna" y "armar". ZonaView suma `reto`; TestMsg.pieza es la jugada
  *  en texto. Solo la linterna se mide en el árbitro: MedirMsg pieza "ninguna", modo tensión, punto «a~b» (0..4); 3 medidas, y un cambio errado deja al menos una.
+ *
+ * Protocolo 4 (PROTOCOL_VERSION = 4, el vigente; NO compatible; propuestas/PLAN-PARTIDA-V3.md; engine/ejercicios/): 5 pods en orden fijo, familias "reparar", "medir",
+ *  "voltaje", "armar", "freno" (salen empuje y linterna; sin fusibles en la partida). Jugadas en texto con «#n» al final; árbitro y cliente se despliegan juntos.
+ *  Hello suma `version`: sin ella o < 4 el árbitro responde Full «cliente antiguo: recarga la página». ZonaView suma `progreso` (olas del pod 5);
+ *  Medida.pasa vale también en ejercicios (pod 2, modo continuidad). Verdict no cambia.
  *
  * Despacho explícito (anteproyecto, RF-03). NO compatible con el cliente anterior:
  *  - Reparar la última zona ya no despacha: el Result trae el pod con todas sus zonas `reparada` y
@@ -73,7 +78,7 @@
  *    `restanteMs` va en 0). Al despachar los 5 pods llega un End sin `carrera`. El cliente vuelve a la entrada.
  */
 import type { Label } from "./engine/circuit.js";
-import type { EjercicioVisto, FamiliaEjercicio } from "./engine/ejercicios.js";
+import type { EjercicioVisto, FamiliaEjercicio } from "./engine/ejercicios/index.js";
 
 export type Station = "A" | "B";
 export type Phase = "esperando" | "listo" | "cuenta" | "jugando" | "fin" | "anulada";
@@ -89,7 +94,8 @@ export type Verdict = Label | "corto" | "mal";
 export type TipoSabotaje = "humo" | "enfriamiento" | "sin-pista";
 export interface Sabotaje { t: "sabotaje"; tipo: TipoSabotaje; ms: number; de: Station }
 
-export interface Hello { t: "hello"; alias: string }
+/** `version`: PROTOCOL_VERSION del cliente (protocolo 4); sin ella, cliente antiguo. */
+export interface Hello { t: "hello"; alias: string; version?: number }
 export interface Ready { t: "ready" }
 export interface TestMsg { t: "test"; seq: number; t0: number; zone: number; ohms?: number; pieza?: string }
 export interface Dispatch { t: "despachar"; seq: number; t0: number }
@@ -133,7 +139,9 @@ export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "
   /** Diagnóstico en dos ramas (Averías, etapa 2): primera pieza (1..n) de la rama de abajo; las anteriores van en la de arriba. */
   rama?: number;
   /** Diagnóstico, solo con `reparada`: qué tenía la pieza que marcó bien (abierta, en corto o con otro valor). */
-  averia?: "abierto" | "corto" | "valor" }
+  averia?: "abierto" | "corto" | "valor";
+  /** Pod 5 «freno» (protocolo 4): olas ya aguantadas en esta zona; la zona se repara al completarlas todas. */
+  progreso?: number }
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
 /** `mejora` y `sabotaje` (aditivos): el poder activo del rival y la desventaja que sufre ahora; solo para dibujarlos en su marcador. Ausentes en árbitros viejos o sin poderes. */
 export interface RivalView { alias: string; despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
@@ -145,7 +153,7 @@ export interface RivalView { alias: string; despachados: number; estado: RivalSt
  */
 export const LIMPIOS_POR_PODER = 2;
 /** Versión del protocolo: súbela al cambiar mensajes de forma incompatible. Un árbitro anterior a la v2 no la envía. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export interface Welcome { t: "welcome"; station: Station; alias: string; version?: number }
 export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
@@ -167,7 +175,7 @@ export interface Reject { t: "reject"; seq: number; t0: number; reason: string; 
 export type Tramo = "nada" | "parte" | "toda";
 /** Zona del dial del multímetro: lo que hace la pieza puesta (poco = ámbar, correcto = verde, demasiado = rojo). */
 export type Dial = "poco" | "correcto" | "demasiado";
-export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; /** null = «OL» (modo ohmios). */ ohmios?: number | null; amperios?: number; /** Aparato mal puesto: no hay cifra, solo qué hacer. */ aviso?: string; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial; /** Diagnóstico: medidas que quedan en la zona tras esta. */ restantes?: number }
+export interface Medida { t: "medida"; seq: number; t0: number; zona: number; modo: ModoMedir; punto: string; /** Lo que tarda esta medición (ms): la barra del cliente dura eso. */ medirMs?: number; /** Coste de la próxima medida en esta zona (ms); solo en competitivo. */ proxMs?: number; /** Continuidad: si pasa (también en el pod 2 «medir», protocolo 4). */ pasa?: boolean; tension?: Tramo; fraccion?: number; /** V entre los bornes (2 decimales) y Ω de una resistencia: solo lo que mostraría el aparato. */ voltios?: number; /** null = «OL» (modo ohmios). */ ohmios?: number | null; amperios?: number; /** Aparato mal puesto: no hay cifra, solo qué hacer. */ aviso?: string; /** Zona del dial de la pieza puesta; ausente si la medición no la distingue. */ dial?: Dial; /** Diagnóstico: medidas que quedan en la zona tras esta. */ restantes?: number }
 export interface Rival extends RivalView { t: "rival"; t0?: number }
 export interface Score { alias: string; despachados: number; quemadas: number }
 /** Zona/circuito con fallos del jugador, para «Qué repasar» del podio. */

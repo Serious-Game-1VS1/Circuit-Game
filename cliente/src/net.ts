@@ -4,7 +4,7 @@ import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
-import { validAlias } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
 import type { Perfil } from "../../spike/src/engine/generador";
 import { registrar, type Dominio } from "./dominio";
 import { PracticaTransport } from "./practica";
@@ -81,7 +81,7 @@ export class Net {
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
-    this.enviar({ t: "hello", alias: alias.trim() });
+    this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
   }
 
   /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 5 pods, sin `practica`). */
@@ -97,7 +97,7 @@ export class Net {
     this.ultima = { alias: alias.trim(), nivel, dificultad };
     this.conectar(this.transport);
     await this.transport.join("");
-    this.enviar({ t: "hello", alias: alias.trim() });
+    this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
   }
 
   /** Zonas que quedaron sin reparar en pods perdidos por tiempo (para «Qué repasar»: el árbitro solo cuenta los fallos). */
@@ -139,7 +139,7 @@ export class Net {
     }
 
     this.sala = sala;
-    this.enviar({ t: "hello", alias: sala.alias });
+    this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
   }
 
   /**
@@ -193,7 +193,7 @@ export class Net {
       try {
         await this.transport.join(sala.codigo);
         if (this.sala !== sala) return;
-        this.enviar({ t: "hello", alias: sala.alias });
+        this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
         return;
       } catch {
         if (this.sala !== sala) return;
@@ -259,6 +259,8 @@ export class Net {
     if (this.saliendo || !message || typeof message !== "object") return;
     const msgObj = message as Record<string, unknown>;
     if (!("t" in msgObj) || typeof msgObj.t !== "string") return;
+    // 1v1 en línea: un árbitro de otra versión no juzga igual (práctica y bot llevan su árbitro en el bundle).
+    if (msgObj.t === "welcome" && this.transport === this.duelo && msgObj.version !== PROTOCOL_VERSION) return this.onMessage({ t: "full", reason: "versión distinta: recarga la página" });
 
     // Rechazo del árbitro (alias en uso, sala completa…): se suelta la sala. Dentro de ella el siguiente Entrar fallaba (Photon no deja unirse dos veces) y el hueco seguía ocupado.
     if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; void this.transport.close().catch(() => {}); }

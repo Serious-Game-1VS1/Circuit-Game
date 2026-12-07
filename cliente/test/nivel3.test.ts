@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import { generar } from "../../spike/src/engine/generador";
-import type { Circuito, ServerMsg } from "../../spike/src/protocol";
+import { PROTOCOL_VERSION, type Circuito, type ServerMsg } from "../../spike/src/protocol";
 import { bandas, COLORES, CUCHILLAS, infoFusible, ohmiosDe, textoOhmios } from "../src/colores";
 import { aplicarPartida, cambiarNivel, cargarPerfil, completoNivel2, etiquetaNivel, guardarPerfil, nivelBotElegido, nivelElegido, perfilNuevo, textoNivel, type Resultado } from "../src/perfil";
 import { montajeOpcion, montajePieza } from "../src/sprites";
@@ -126,7 +126,7 @@ describe("árbitro: nivel 3 de extremo a extremo", () => {
   it("el pod llega con nivel 3, sin soluciones y con el consumo impreso solo en el fusible", () => {
     const msgs: ServerMsg[] = [];
     const arb = new Arbiter((_p, m) => msgs.push(m), { nivel: 3, semilla: 5, practica: true });
-    arb.handle("yo", { t: "hello", alias: "ana" });
+    arb.handle("yo", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     const inicio = msgs.find((m) => m.t === "start");
     expect(inicio?.t === "start" && inicio.nivel).toBe(3);
     const pod = inicio?.t === "start" ? inicio.pod : undefined;

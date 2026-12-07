@@ -10,13 +10,15 @@ import type { Net } from "./net";
 import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego } from "./relojJuego";
-import { armar, NIVELES } from "./retos/armar";
+import { armar } from "./retos/armar";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
-import { empuje } from "./retos/empuje";
 import { freno } from "./retos/freno";
-import { linterna } from "./retos/linterna";
+import { logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
+import { medir } from "./retos/medir";
 import { reparar } from "./retos/reparar";
+import { voltaje } from "./retos/voltaje";
+import { cargarPerfil, naveElegida } from "./perfil";
 import "./retos/retos.css";
 import type { EjercicioVisto } from "../../spike/src/engine/ejercicios";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
@@ -26,22 +28,15 @@ const EXITO_MS = 2600;
 /** Si una jugada no recibe respuesta en este tiempo, se vuelve a mandar. */
 const SIN_RESPUESTA_MS = 5000;
 
-const NOMBRE: Record<EjercicioVisto["tipo"], string> = { empuje: "EL EMPUJE", freno: "PINTA Y AGUANTA", reparar: "REPARA LA LUZ", linterna: "LA LINTERNA", armar: "ARMA TU LUZ" };
-const logro = (e: EjercicioVisto) =>
-  e.tipo === "empuje" ? ["El multímetro mide voltios (V, el empuje) y miliamperios (mA, la corriente).", "Otra resistencia pide otro voltaje.", "El fusible justo protege el circuito."][e.nivel]!
-  : e.tipo === "freno" ? "En serie, las resistencias se suman."
-  : e.tipo === "reparar" ? "La resistencia protege y el interruptor controla."
-  : e.tipo === "linterna" ? "Medir primero te dice qué pieza cambiar."
-  : NIVELES[e.nivel]!.logro;
 const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.quemado ? "se quema" : v.mal ? "mal" : v.aguja ?? "mal");
 
 function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vista {
   const e = z.reto!;
   switch (e.tipo) {
-    case "empuje": return empuje(raiz, e, mesa);
-    case "freno": return freno(raiz, e, mesa);
+    case "freno": return freno(raiz, e, mesa, z.progreso ?? 0);
     case "reparar": return reparar(raiz, e, mesa);
-    case "linterna": return linterna(raiz, e, z.medidasRestantes ?? 3, mesa);
+    case "medir": return medir(raiz, e, z.medidasRestantes ?? 3, mesa);
+    case "voltaje": return voltaje(raiz, e, mesa);
     case "armar": return armar(raiz, e, mesa);
   }
 }
@@ -79,15 +74,7 @@ export class Taller extends Phaser.Scene {
   private abrir() {
     const raiz = document.createElement("div");
     raiz.className = "retos";
-    raiz.innerHTML = `${DEFS}
-    <header>
-      <div class="barra"><button id="hudSalir">SALIR</button><button id="hudSon" aria-label="Sonido"></button><b id="hudTitulo"></b><button id="hudPista">PISTA</button><button id="hudTabla">TABLA</button></div>
-      <div class="carril"><span id="hudTu"></span><span id="hudRival"></span></div>
-      <div class="tiempo" id="hudTiempo"><i id="hudBarra"></i></div>
-    </header>
-    <main id="hudCuerpo"></main>
-    <div class="cartel" id="hudCartel" hidden></div>
-    <div class="capa" id="hudCapa" hidden></div>`;
+    raiz.innerHTML = `${DEFS}${MARCO}`;
     aislar(raiz);
     document.body.append(raiz);
     this.raiz = raiz;
@@ -96,13 +83,19 @@ export class Taller extends Phaser.Scene {
     this.$("hudSon").onclick = () => { desbloquear(); alternarSilencio(); altavoz(); };
     this.$("hudSalir").onclick = () => { sonar("clic"); this.salir(); };
     this.$("hudTabla").onclick = () => { sonar("clic"); creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {}); };
+    // la pista vive en el globo de la cabina: no pausa ni tapa el reto
     this.$("hudPista").onclick = () => {
       const z = this.zona;
       if (!z || z.reparada || !this.vista) return;
       sonar("clic");
       if (!this.pistas) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
-      this.modal("PISTA", `<p id="hudTexto"></p>`).querySelector("#hudTexto")!.textContent = this.vista.pista(++this.pistas);
+      this.$("hudTexto").textContent = this.vista.pista(++this.pistas);
+      this.$("hudPista").textContent = "OTRA PISTA ▸";
     };
+    const alias = this.net.estado.alias;
+    const mia = naveElegida(cargarPerfil(alias || "Aprendiz"));
+    this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
+    this.$<HTMLImageElement>("hudNaveTu").src = naveSrc(mia, "carrera_0");
   }
 
   /** Ventana sobre la partida; el botón CERRAR la quita. Devuelve su contenido. */
@@ -134,7 +127,7 @@ export class Taller extends Phaser.Scene {
     return {
       probar: (jugada) => { this.cola = jugada; this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
-      medir: (punto) => { this.midiendo = { seq: this.net.medir(z.zona, "ninguna", "tension", punto), desde: ahoraJuego() }; },
+      medir: (punto, modo) => { this.midiendo = { seq: this.net.medir(z.zona, "ninguna", modo, punto), desde: ahoraJuego() }; },
       sonar: (que) => sonar(que),
     };
   }
@@ -155,6 +148,7 @@ export class Taller extends Phaser.Scene {
     const cuerpo = this.$("hudCuerpo");
     cuerpo.innerHTML = ""; cuerpo.scrollTop = 0;
     this.$("hudCapa").hidden = true;
+    this.$("hudTexto").textContent = `${NOMBRE[e.tipo]}. ¿Atascado? Pide una pista.`; this.$("hudPista").textContent = "PISTA ▸";
     this.vista = crear(cuerpo, z, this.mesaDe(z));
     this.cartel(`POD ${p.pod!.numero} DE ${p.total}`, `${enojado ? "Se acabó el tiempo del pod anterior. " : ""}${NOMBRE[e.tipo]}`);
   }
@@ -187,6 +181,11 @@ export class Taller extends Phaser.Scene {
     poner("hudTitulo", p.practica ? `POD ${p.pod.numero}/${p.total}` : reloj(p, ahora));
     poner("hudTu", `${textoTu(p.despachados, p.total)}${espera > 0 ? ` · espera ${espera} s` : ""}`);
     poner("hudRival", p.practica ? "PRÁCTICA" : p.rival?.estado === "sin-conexion" ? "SIN CONEXIÓN" : textoRival(p.rival, p.total, this.net.botDificultad));
+    moverNave(this.$("hudNaveTu"), p.despachados, p.total);
+    moverNave(this.$("hudNaveRival"), p.rival?.despachados ?? 0, p.total);
+    const nr = this.$<HTMLImageElement>("hudNaveRival"), src = naveSrc(naveRival(p.rival?.alias, !!this.net.botDificultad), "carrera_0");
+    if (!nr.src.endsWith(src)) nr.src = src;
+    this.$("hudNaveRival").parentElement!.parentElement!.hidden = p.practica;
     this.$("hudTiempo").style.visibility = p.podLimite ? "visible" : "hidden";
     const barra = this.$("hudBarra");
     barra.style.width = `${resta * 100}%`; barra.style.background = resta > 0.5 ? "var(--bien)" : resta > 0.2 ? "var(--aviso)" : "var(--mal)";
@@ -199,7 +198,7 @@ export class Taller extends Phaser.Scene {
     if (this.midiendo && p.medida?.seq === this.midiendo.seq && ahora - this.midiendo.desde >= (p.medida.medirMs ?? 0)) {
       this.midiendo = undefined;
       sonar("beep");
-      this.vista!.medida?.(p.medida.voltios ?? 0, p.medida.punto, p.medida.restantes ?? 0);
+      this.vista!.medida?.(p.medida.voltios ?? 0, p.medida.punto, p.medida.restantes ?? 0, p.medida.pasa);
     }
     this.vaciar();
     const abierta = !this.$("hudCapa").hidden;

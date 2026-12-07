@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Arbiter, costeMedir, ESCALA_COSTE_MEDIR, MEDIR_COMPETITIVO_MS, MEDIR_MS } from "../src/arbiter/arbiter";
 import { generarOleada } from "../src/engine/generador";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 /** Pods de la prueba: uno con 2+ zonas (para el reinicio al cambiar de zona; solo salen al final de la partida) y uno de 1 zona. */
 const SEM = 7;
@@ -15,8 +16,8 @@ function partida(medirMs?: number, practica = false) {
   let t = 0;
   const out: ServerMsg[] = [];
   const arb = new Arbiter((to, m) => { if (to === "p1") out.push(m); }, { now: () => t, semilla: SEM, practica, pods: PODS, ...(medirMs && { medirMs }) });
-  arb.handle("p1", { t: "hello", alias: "ana" });
-  if (!practica) { arb.handle("p2", { t: "hello", alias: "beto" }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick(); }
+  arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+  if (!practica) { arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick(); }
   const z = PODS[0]!.zonas[0]!;
   let seq = 0;
   const z2 = PODS[0]!.zonas[1];
@@ -70,13 +71,13 @@ describe("sin escala de medir por zona", () => {
     let t = 0;
     const out: ServerMsg[] = [];
     const arb = new Arbiter((to, m) => { if (to === "p1b") out.push(m); }, { now: () => t, semilla: SEM, pods: PODS, medirMs: MEDIR_COMPETITIVO_MS });
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick();
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick();
     const z = PODS[0]!.zonas[0]!;
     arb.handle("p1", { t: "medir", seq: 1, t0: 0, zone: z.zona, pieza: z.opciones[0], modo: "tension", punto: "pieza" });
     t += 1000;
     arb.handle("p1", { t: "medir", seq: 2, t0: 0, zone: z.zona, pieza: z.opciones[0], modo: "tension", punto: "pieza" });
     arb.leave("p1"); t += 1000;
-    arb.handle("p1b", { t: "hello", alias: "ana" });
+    arb.handle("p1b", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     const start = out.find((m) => m.t === "start");
     expect(start).toBeDefined();
     expect(start).not.toHaveProperty("medirBase");

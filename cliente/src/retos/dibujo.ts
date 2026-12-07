@@ -10,14 +10,15 @@ export interface Mesa {
   probar(jugada: string): void;
   /** Segundos de castigo que quedan. */
   espera(): number;
-  /** Linterna: el árbitro mide «a~b». */
-  medir(punto: string): void;
+  /** Pod 2 «medir»: el árbitro mide «a~b» en tensión o continuidad. */
+  medir(punto: string, modo: "tension" | "continuidad"): void;
   sonar(que: "pieza" | "rechazo"): void;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;
   veredicto(v: Verdict, jugada: string): void;
-  medida?(voltios: number, punto: string, restantes: number): void;
+  /** `pasa`: lectura de continuidad (pod 2). */
+  medida?(voltios: number, punto: string, restantes: number, pasa?: boolean): void;
   /** Pista n (1, 2…), sin dar la respuesta. */
   pista(n: number): string;
 }

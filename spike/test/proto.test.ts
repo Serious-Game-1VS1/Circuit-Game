@@ -4,7 +4,7 @@ import { validarZona } from "../src/engine/generador";
 import { calca, candidatosPlaca3, codificar, dañoLive, decodificar, difEsquema, evaluarPlaca3, ENUNCIADOS, medirPlaca3, montajeDe, PILAS, rama, unir, type Montaje3, type Plantilla } from "../src/engine/placa3";
 import { PINTABLE } from "../src/engine/pintada";
 import { generarProto, PARES_PILA, PARES_PINTAR, PLANOS, RUTAS } from "../src/engine/proto";
-import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION, type ServerMsg } from "../src/protocol";
 
 const NIVELES = [1, 2, 3, "mixto"] as const;
 
@@ -108,7 +108,7 @@ describe("partidas en protoboard", () => {
     const recibidos: ServerMsg[] = [];
     let t = 0;
     const a = new Arbiter((p, m) => { if (p === "a") recibidos.push(m); }, { semilla: 3, nivel: 2, proto: true, mejorasDuelo: true, countdownMs: 0, now: () => t });
-    for (const [p, alias] of [["a", "Ana"], ["b", "Beto"]] as const) { a.handle(p, { t: "hello", alias }); a.handle(p, { t: "ready" }); }
+    for (const [p, alias] of [["a", "Ana"], ["b", "Beto"]] as const) { a.handle(p, { t: "hello", alias, version: PROTOCOL_VERSION }); a.handle(p, { t: "ready" }); }
     t += 100; a.tick();
     const start = recibidos.find((m) => m.t === "start") as Extract<ServerMsg, { t: "start" }>;
     expect(start.pod.zonas[0]).toMatchObject({ circuito: "placa3", enunciado: expect.any(String), inicial: expect.any(String) });

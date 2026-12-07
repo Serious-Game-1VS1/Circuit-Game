@@ -4,6 +4,7 @@ import { generarOleada, type ZonaPod } from "../src/engine/generador";
 import { evaluar, jugadas } from "../src/engine/pods";
 import { QUITA_PIEZA } from "../src/engine/medir";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 /** `detalle` es aditivo: cada rechazo trae la causa concreta y `reason` conserva su literal de siempre. */
 const SEM = 7;
@@ -15,7 +16,7 @@ function partida(zonas: ZonaPod[] = [L1, L2]) {
   let t = 0, seq = 0;
   const out: ServerMsg[] = [];
   const arb = new Arbiter((to, m) => { if (to === "p1") out.push(m); }, { now: () => t, semilla: SEM, practica: true, pods: [{ numero: 1, zonas }] });
-  arb.handle("p1", { t: "hello", alias: "ana" });
+  arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
   const enviar = (m: Record<string, unknown>) => { arb.handle("p1", { t: "x", seq: ++seq, t0: 0, ...m }); return out.at(-1)!; };
   return { arb, out, enviar, avanzar: (ms: number) => { t += ms; } };
 }
@@ -50,7 +51,7 @@ describe("detalle de los rechazos del árbitro", () => {
     const a = new Arbiter(() => {}, { now: () => 0, semilla: SEM, practica: true, pods: [{ numero: 1, zonas: [L1] }] });
     const out: ServerMsg[] = [];
     const b = new Arbiter((_, m) => out.push(m), { now: () => 0, semilla: SEM, pods: [{ numero: 1, zonas: [L1] }] });
-    void a; b.handle("p1", { t: "hello", alias: "ana" });
+    void a; b.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     b.handle("p1", { t: "test", seq: 1, t0: 0, zone: L1.zona, pieza: L1.opciones[0] });
     b.handle("p1", { t: "medir", seq: 2, t0: 0, zone: L1.zona, pieza: L1.opciones[0], modo: "tension", punto: "pieza" });
     const rs = out.filter((m) => m.t === "reject");

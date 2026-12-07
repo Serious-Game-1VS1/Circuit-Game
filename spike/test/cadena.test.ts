@@ -4,6 +4,7 @@ import { generar, validarPartida, validarZona, type ZonaPod } from "../src/engin
 import { medir, piezaPuesta } from "../src/engine/medir.js";
 import { evaluar, jugadas, piezaValida } from "../src/engine/pods.js";
 import type { ServerMsg } from "../src/protocol.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 /** Cadena de 4 piezas a 9 V: cable, LED, resistencia del valor justo (470 Ω) y cable; la 3 (la resistencia) está muerta. */
 const Z: ZonaPod = { zona: 0, nombre: "radar", circuito: "cadena", volts: 9, cadena: ["cable", "led", "r470", "cable"], muerta: 3,
@@ -80,7 +81,7 @@ describe("cadena: la pieza muerta (nivel 2)", () => {
     let t = 0;
     const out: ServerMsg[] = [];
     const arb = new Arbiter((to, m) => { if (to === "p1") out.push(m); }, { now: () => t, semilla, nivel: 2 });
-    for (const [p, a] of [["p1", "ana"], ["p2", "beto"]] as const) arb.handle(p, { t: "hello", alias: a });
+    for (const [p, a] of [["p1", "ana"], ["p2", "beto"]] as const) arb.handle(p, { t: "hello", alias: a, version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     t += 3000; arb.tick();
     const pod = () => out.flatMap((m) => (m.t === "start" || m.t === "result" || m.t === "despachado" ? [m.pod] : [])).at(-1)!;

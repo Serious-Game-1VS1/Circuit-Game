@@ -4,6 +4,7 @@ import { LED_VF_COLOR, solve, type ColorLed } from "../src/engine/circuit";
 import { VOLTS_FUENTE, generar, generarOleada, podsRival, validarPartida, validarZona, type Pod } from "../src/engine/generador";
 import { medir } from "../src/engine/medir";
 import { PIEZAS, evaluar } from "../src/engine/pods";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const verdes = (led: ColorLed) => PIEZAS.perilla.filter((p) => evaluar({ circuito: "perilla", volts: VOLTS_FUENTE, led }, p) === "correcto").map(Number);
 const fuentes = (pods: Pod[]) => pods.flatMap((p) => p.zonas.filter((z) => z.led).map((z) => ({ pod: p.numero, z })));
@@ -54,7 +55,7 @@ describe("perilla de voltaje (fuente variable)", () => {
     for (const fuente of [true, false]) {
       let zona: { led?: string; volts: number } | undefined;
       const a = new Arbiter((_p, m) => { if (m.t === "start") zona = m.pod?.zonas[0]; }, { semilla, nivel: 2, practica: true, diagnostico: false, fuente });
-      a.handle("yo", { t: "hello", alias: "A" });
+      a.handle("yo", { t: "hello", alias: "A", version: PROTOCOL_VERSION });
       expect(Boolean(zona?.led)).toBe(fuente);
     }
   });

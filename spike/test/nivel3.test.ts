@@ -3,6 +3,7 @@ import { Arbiter } from "../src/arbiter/arbiter";
 import { COBERTURA, generar, validarPartida, validarZona } from "../src/engine/generador";
 import { evaluar } from "../src/engine/pods";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 describe("nivel 3 «Experto» (resistencias por colores y fusible por aspecto)", () => {
   it("3 000 semillas: válidas, deterministas, solución única con margen ±5 %, 5 pods, cobertura led/cabina/fusible3/placa3", () => {
@@ -40,13 +41,13 @@ describe("nivel 3 «Experto» (resistencias por colores y fusible por aspecto)",
   it("árbitro: pod con nivel 3, consumo en `fija` solo en fusible3, resistencias con los mismos id en Ω y sin solución", () => {
     const msgs: ServerMsg[] = [];
     const arb = new Arbiter((_p, m) => msgs.push(m), { nivel: 3, semilla: 5, practica: true });
-    arb.handle("yo", { t: "hello", alias: "ana" });
+    arb.handle("yo", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     const inicio = msgs.find((m) => m.t === "start");
     expect(inicio?.t === "start" && inicio.nivel).toBe(3);
     expect(JSON.stringify(msgs)).not.toContain("solucion");
     for (let s = 0; s < 200; s++) {
       const a = new Arbiter((_p, m) => msgs.push(m), { nivel: 3, semilla: s, practica: true });
-      a.handle("yo", { t: "hello", alias: "ana" });
+      a.handle("yo", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
       const st = [...msgs].reverse().find((m) => m.t === "start");
       if (st?.t !== "start") continue;
       for (const z of st.pod.zonas) {
@@ -61,7 +62,7 @@ describe("nivel 3 «Experto» (resistencias por colores y fusible por aspecto)",
     for (let s = 0; s < 200; s++) {
       const msgs: ServerMsg[] = [];
       const arb = new Arbiter((_p, m) => msgs.push(m), { nivel: 3, semilla: s, practica: true });
-      arb.handle("yo", { t: "hello", alias: "ana" });
+      arb.handle("yo", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
       const z = arb.pods[0]!.zonas.find((x) => x.circuito === "fusible3");
       if (!z) continue;
       arb.handle("yo", { t: "test", seq: 1, t0: 0, zone: z.zona, pieza: z.solucion });

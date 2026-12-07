@@ -8,6 +8,7 @@ import { eventoAceptable } from "../src/transport/photon.js";
 import { hostRoom } from "../src/transport/room.js";
 import type { SalaPublica, Transport } from "../src/transport/transport.js";
 import { vigilar } from "../src/vigilar.js";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 /** Pod de 1 zona de LED con alguna opción que falle sin quemar (mismo criterio que sabotaje.test.ts). */
 function podLed(semilla: number, numero: number) {
@@ -33,7 +34,7 @@ function partida(opts: ArbiterOptions = {}, pods = 12) {
   const limpio = (peer: string) => { for (let i = 0; i < 3; i++) probar(peer, false); arb.handle(peer, { t: "despachar", seq: ++seq, t0: 0 }); return last(peer, "despachado")!; };
   const sucio = (peer: string) => { probar(peer, true); t += 10_000; return limpio(peer); };
   const jugar = () => {
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     t += 3000; arb.tick();
   };
@@ -131,7 +132,7 @@ describe("mejoras en duelo: oferta, validación y efectos", () => {
     g.limpio("p1"); g.limpio("p1");
     const o = g.last("p1", "mejora-oferta")!.opciones;
     g.arb.leave("p1");
-    g.arb.handle("p9", { t: "hello", alias: "ana" });
+    g.arb.handle("p9", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(g.last("p9", "start")).toMatchObject({ oferta: o });
   });
 
@@ -211,7 +212,7 @@ describe("revancha en la misma sala", () => {
     g.arb.handle("p1", { t: "revancha" });
     g.avanza(REVANCHA_PAUSA_MS);
     expect(g.arb.phase).toBe("fin"); // falta B (se fue: su aceptación se borró)
-    g.arb.handle("p3", { t: "hello", alias: "beto" });
+    g.arb.handle("p3", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     expect(g.last("p3", "welcome")).toMatchObject({ station: "B" });
     expect(g.last("p3", "end")).toBeDefined();
     expect(g.last("p3", "revancha-estado")).toMatchObject({ aceptan: ["A"] });
@@ -253,7 +254,7 @@ describe("serve: vigilar guarda cada partida y mantiene la sala durante la revan
     const fin = vi.fn();
     vigilar("ABC234", arb, fin, { guardar: (code, a, inicio) => ids.push(partidaDe(a, code, inicio, Date.now()).id), vivo: () => {}, borrarVivo: () => {}, ahora: Date.now });
     const paso = (ms: number) => { for (let i = 0; i < ms / 100; i++) { vi.advanceTimersByTime(100); arb.tick(); } };
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     paso(3000 + 60_000 + 400);
     expect(ids).toHaveLength(1);
@@ -273,7 +274,7 @@ describe("serve: vigilar guarda cada partida y mantiene la sala durante la revan
     const arb = new Arbiter(() => {}, { now: Date.now, semilla: 7, limitMs: 60_000 });
     const fin = vi.fn(), guardar = vi.fn();
     vigilar("ABC234", arb, fin, { guardar, vivo: () => {}, borrarVivo: () => {}, ahora: Date.now });
-    arb.handle("p1", { t: "hello", alias: "ana" }); arb.handle("p2", { t: "hello", alias: "beto" });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION }); arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
     arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" });
     for (let i = 0; i < 640; i++) { vi.advanceTimersByTime(100); arb.tick(); }
     expect(guardar).toHaveBeenCalledTimes(1);
@@ -288,7 +289,7 @@ describe("serve: vigilar guarda cada partida y mantiene la sala durante la revan
     const publicadas: SalaPublica[] = [];
     const t: Transport = { create: async () => {}, join: async () => {}, close: async () => {}, send: () => {}, onMessage: () => {}, publicar: (i) => publicadas.push(i) };
     const room = hostRoom(t, { now: Date.now, limitMs: 60_000, revanchaMs: 60_000 });
-    t.onMessage({ t: "hello", alias: "ana" }, "1"); t.onMessage({ t: "hello", alias: "beto" }, "2");
+    t.onMessage({ t: "hello", alias: "ana", version: PROTOCOL_VERSION }, "1"); t.onMessage({ t: "hello", alias: "beto", version: PROTOCOL_VERSION }, "2");
     t.onMessage({ t: "ready" }, "1"); t.onMessage({ t: "ready" }, "2");
     vi.advanceTimersByTime(3000 + 60_000 + 200);
     expect(room.arbiter.phase).toBe("fin");

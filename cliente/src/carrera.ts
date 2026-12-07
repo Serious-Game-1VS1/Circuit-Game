@@ -4,7 +4,7 @@
  * Sprites del kit (arte/carrera, arte/pods/*_carrera_*, arte/ui/cartel_*). Escala 2 en la carrera.
  */
 import { PALETA, CSS } from "./paleta";
-import { cargarPerfil, naveElegida } from "./perfil";
+import { cargarPerfil, naveElegida, naveRival } from "./perfil";
 import { panelRecompensas, tomarFantasma, tomarPendiente } from "./recompensas";
 import * as Phaser from "phaser";
 import type { Station } from "../../spike/src/protocol";
@@ -122,7 +122,7 @@ export class Carrera extends Phaser.Scene {
     } else {
       const carriles: Station[] = [yo, yo === "A" ? "B" : "A"];
       lanes = carriles.map((s) => {
-        const c = e.carrera?.[s], sc = e.score[s], mia = s === yo && sc ? naveElegida(cargarPerfil(sc.alias)) : 0;
+        const c = e.carrera?.[s], sc = e.score[s], mia = !sc ? 0 : s === yo ? naveElegida(cargarPerfil(sc.alias)) : naveRival(sc.alias);
         return { id: s, ch: chasisCarril(c?.pod ?? 1, mia), llamas: c?.llamas ?? 0, etq: `${s === yo ? "TÚ" : "RIVAL"}: ${sc?.alias ?? "-"}\n${f(TXT.podLuce, { n: c?.pod ?? 1 })}`, color: s === yo ? COLOR_TU : COLOR_RIVAL, gana: e.winner === null || s === e.winner };
       });
       sub = decision(e, yo); ayuda = TXT.carreraAyuda; gane = e.winner === yo;
@@ -228,8 +228,8 @@ export class Podio extends Phaser.Scene {
     const quien = e.winner ?? yo ?? "A";
     this.add.image(W / 2, 290, "podio").setOrigin(0.5, 1).setScale(3);
     // El jugador ve su mejor nave desbloqueada; la del rival sigue el pod que corrió (sprites del kit).
-    const mia = yo && e.score[yo] ? naveElegida(cargarPerfil(e.score[yo]!.alias)) : 0;
-    const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, quien === yo ? mia : 0);
+    const sq = e.score[quien], mia = !sq ? 0 : quien === yo ? naveElegida(cargarPerfil(sq.alias)) : naveRival(sq.alias);
+    const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, mia);
     this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
 
     const { filas, repasar } = podio(e, yo, this.net.sinTiempo);

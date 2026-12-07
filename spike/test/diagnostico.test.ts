@@ -5,6 +5,7 @@ import { DIAGNOSTICO_POR_DEFECTO, diagnosticoPorDefecto, esDiag, generar, genera
 import { PRESUPUESTO_MEDIDAS, averiasPosibles, minMedidas, pruebasDiag, sintoma, type ZonaDiag } from "../src/engine/diagnostico";
 import { medir } from "../src/engine/medir";
 import type { ServerMsg } from "../src/protocol";
+import { PROTOCOL_VERSION } from "../src/protocol";
 
 const huella = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
 /** Huellas de `generar` + `podsRival` y de 12 oleadas tomadas ANTES de añadir Diagnóstico (11-nov-2026): con el interruptor apagado no deben cambiar. */
@@ -87,8 +88,8 @@ function partida(practica: boolean, semilla = 3) {
   let t = 0, seq = 0;
   const out: ServerMsg[] = [];
   const arb = new Arbiter((to, m) => { if (to === "p1") out.push(m); }, { now: () => t, practica, pods, semilla });
-  arb.handle("p1", { t: "hello", alias: "ana" });
-  if (!practica) { arb.handle("p2", { t: "hello", alias: "beto" }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick(); }
+  arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+  if (!practica) { arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION }); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); t += 3000; arb.tick(); }
   const marcar = (k: number, extra = {}) => { arb.handle("p1", { t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: `marcar:${k}`, ...extra }); return out.at(-1)!; };
   const medirEn = (k: number, modo = "tension") => { arb.handle("p1", { t: "medir", seq: ++seq, t0: 0, zone: z.zona, pieza: "ninguna", modo, punto: `t${k}` }); return out.at(-1)!; };
   return { z, arb, out, marcar, medirEn, avanzar: (ms: number) => { t += ms; } };
@@ -155,11 +156,11 @@ describe("Diagnóstico en el árbitro", () => {
     const snap = (m: ServerMsg[]) => m.filter((x) => x.t === "start").at(-1) as Extract<ServerMsg, { t: "start" }>;
     expect(snap(p.out).pod.zonas[0]!.medidasRestantes).toBe(PRESUPUESTO_MEDIDAS); // el de inicio
     p.arb.leave("p1");
-    p.arb.handle("p1", { t: "hello", alias: "ana" });
+    p.arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(snap(p.out).pod.zonas[0]).toMatchObject({ medidasRestantes: PRESUPUESTO_MEDIDAS - 1, reparada: false });
     p.marcar(p.z.muerta!);
     p.arb.leave("p1");
-    p.arb.handle("p1", { t: "hello", alias: "ana" });
+    p.arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(snap(p.out).pod.zonas[0]).toMatchObject({ reparada: true, averia: p.z.averia });
   });
 });
