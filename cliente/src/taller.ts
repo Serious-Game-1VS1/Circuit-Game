@@ -48,6 +48,8 @@ export class Taller extends Phaser.Scene {
   private podDesde = 0;
   private despacharEn = 0;
   private pistas = 0;
+  /** Pistas ya dadas en este pod (la lista del aviso). */
+  private dadas: string[] = [];
   private envios = 0;
   private cola?: string;
   private enVuelo?: { jugada: string; desde: number };
@@ -83,19 +85,29 @@ export class Taller extends Phaser.Scene {
     this.$("hudSon").onclick = () => { desbloquear(); alternarSilencio(); altavoz(); };
     this.$("hudSalir").onclick = () => { sonar("clic"); this.salir(); };
     this.$("hudTabla").onclick = () => { sonar("clic"); creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {}); };
-    // la pista vive en el globo de la cabina: no pausa ni tapa el reto
-    this.$("hudPista").onclick = () => {
-      const z = this.zona;
-      if (!z || z.reparada || !this.vista) return;
-      sonar("clic");
-      if (!this.pistas) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
-      this.$("hudTexto").textContent = this.vista.pista(++this.pistas);
-      this.$("hudPista").textContent = "OTRA PISTA ▸";
-    };
+    // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez da una); no pausa el reto
+    this.$("hudPista").onclick = () => { sonar("clic"); this.avisoPistas(!this.dadas.length); };
     const alias = this.net.estado.alias;
     const mia = naveElegida(cargarPerfil(alias || "Aprendiz"));
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
     this.$<HTMLImageElement>("hudNaveTu").src = naveSrc(mia, "carrera_0");
+  }
+
+  /** Aviso arriba con la lista de pistas dadas; `otra` pide la siguiente. OTRA PISTA añade una, ENTENDIDO lo cierra. */
+  private avisoPistas(otra: boolean) {
+    const z = this.zona, aviso = this.$("hudAviso");
+    if (!z || z.reparada || !this.vista) return;
+    if (otra) {
+      if (!this.pistas) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
+      const t = this.vista.pista(++this.pistas);
+      if (t !== this.dadas.at(-1)) this.dadas.push(t); // las últimas se repiten: no se apilan
+    }
+    aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
+    aviso.querySelector("ol")!.append(...this.dadas.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    aviso.hidden = false;
+    aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
+    aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
+    aviso.scrollTop = aviso.scrollHeight;
   }
 
   /** Ventana sobre la partida; el botón CERRAR la quita. Devuelve su contenido. */
@@ -143,12 +155,12 @@ export class Taller extends Phaser.Scene {
 
   private nuevoPod(p: Pantalla, z: ZonaView) {
     const enojado = !!this.clave && !this.despacharEn, e = z.reto!;
-    this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0;
+    this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0; this.dadas = [];
     this.cola = undefined; this.enVuelo = undefined; this.midiendo = undefined; this.veredictoVisto = p.vistas[z.zona];
     const cuerpo = this.$("hudCuerpo");
     cuerpo.innerHTML = ""; cuerpo.scrollTop = 0;
-    this.$("hudCapa").hidden = true;
-    this.$("hudTexto").textContent = `${NOMBRE[e.tipo]}. ¿Atascado? Pide una pista.`; this.$("hudPista").textContent = "PISTA ▸";
+    this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
+    this.$("hudTexto").textContent = NOMBRE[e.tipo];
     this.vista = crear(cuerpo, z, this.mesaDe(z));
     this.cartel(`POD ${p.pod!.numero} DE ${p.total}`, `${enojado ? "Se acabó el tiempo del pod anterior. " : ""}${NOMBRE[e.tipo]}`);
   }
@@ -167,7 +179,7 @@ export class Taller extends Phaser.Scene {
     }
     if (z.reparada && !this.despacharEn) {
       this.despacharEn = ahoraJuego() + EXITO_MS;
-      this.$("hudCapa").hidden = true;
+      this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
       this.cartel("¡POD REPARADO!", logro(z.reto), true);
     }
     this.pintarVivo(p);
@@ -203,7 +215,7 @@ export class Taller extends Phaser.Scene {
     this.vaciar();
     const abierta = !this.$("hudCapa").hidden;
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
-    if (!abierta) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // PISTA, TABLA y SALIR pausan el reto
+    if (!abierta) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
       this.net.despachar();

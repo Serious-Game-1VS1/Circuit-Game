@@ -53,6 +53,7 @@ export function montarUsb(svg: SVGSVGElement, o: OpcionesUsb): Usb {
     const sube = (u: PointerEvent) => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", sube); removeEventListener("pointercancel", sube);
       if (encaja(aSvg(u), o.puerto)) { on = true; pos = o.puerto; o.alConectar(); }
+      else pos = o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 }; // suelto en cualquier sitio tapaba rótulos (120 Ω, mA): vuelve a su sitio
       pinta();
     };
     addEventListener("pointermove", mv); addEventListener("pointerup", sube); addEventListener("pointercancel", sube); mv(ev);

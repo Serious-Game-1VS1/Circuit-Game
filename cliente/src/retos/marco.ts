@@ -1,4 +1,4 @@
-/** Marco de la partida v3 (boceto BOCETO-CARRERA-v3): cabecera, carrera TÚ/rival, bahía con la nave, globo de pista y el hueco del reto. */
+/** Marco de la partida v3 (boceto BOCETO-CARRERA-v3): cabecera, carrera TÚ/rival, bahía con la nave y el objetivo, aviso de pistas y el hueco del reto. */
 import type { EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 
 export const NOMBRE: Record<EjercicioVisto["tipo"], string> = { reparar: "REPARA LA LUZ", medir: "MIDE Y MARCA", voltaje: "PERILLA Y VOLTAJE", armar: "ARMA TU LUZ", freno: "PINTA Y AGUANTA" };
@@ -19,7 +19,7 @@ export const naveRival = (alias: string | undefined, bot: boolean) => bot || !al
 export const MARCO = `
 <header>
   <div class="barra"><button id="hudSalir">SALIR</button><button id="hudSon" aria-label="Sonido"></button>
-    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><b id="hudTitulo"></b></span><button id="hudTabla" aria-label="Tabla de colores">TABLA</button></div>
+    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><b id="hudTitulo"></b></span><button id="hudPista">💡<br>PISTA</button><button id="hudTabla" aria-label="Tabla de colores">TABLA</button></div>
   <div class="carriles">
     <div class="car"><label id="hudTu"></label><div class="pista"><img id="hudNaveTu" alt=""></div></div>
     <div class="car rival"><label id="hudRival"></label><div class="pista"><img id="hudNaveRival" alt=""></div></div>
@@ -28,8 +28,9 @@ export const MARCO = `
 <div class="bahia">
   <img class="nave" id="hudNave" alt="Tu nave">
   <div class="placa"></div>
-  <div class="globo"><p id="hudTexto"></p><button id="hudPista">PISTA ▸</button></div>
+  <p class="objetivo" id="hudTexto"></p>
 </div>
+<div class="aviso" id="hudAviso" role="status" hidden></div>
 <div class="tiempo" id="hudTiempo"><i id="hudBarra"></i></div>
 <main id="hudCuerpo"></main>
 <div class="cartel" id="hudCartel" hidden></div>
