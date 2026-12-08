@@ -222,7 +222,7 @@ export class Podio extends Phaser.Scene {
     if (e.winner === null) letras(this, W / 2, 40, "EMPATE", 5, PALETA.ambar).setOrigin(0.5).setDropShadow(2, 2, PALETA.noche, 1); // el PNG decía «PARTIDA ANULADA»
     else this.add.image(W / 2, 40, cartel).setScale(3);
     const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined), 48);
-    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 1.25, PALETA.marfil); // a 12 px: sus 2 líneas acaban antes de la antena de la nave del podio
+    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), TXT.regla, 2, PALETA.marfil); // 3 líneas cortas: acaban antes del casco de la nave del podio
     if (e.winner === yo && yo) confeti(this);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).

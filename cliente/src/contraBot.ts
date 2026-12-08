@@ -15,7 +15,7 @@ export type DificultadBot = "facil" | "normal" | "dificil";
  * `error`: prob. de elegir una pieza equivocada y, de esas, `quema`: prob. de que queme. Tras un error nunca repite una pieza ya probada.
  */
 export const PERFILES_BOT: Record<DificultadBot, { lectura: number; min: number; max: number; error: number; quema: number }> = {
-  facil: { lectura: 12000, min: 7000, max: 13000, error: 0.3, quema: 0.3 },
+  facil: { lectura: 24000, min: 12000, max: 22000, error: 0.3, quema: 0.3 }, // 8-dic: ~5 min la partida (antes < 3): un principiante termina sus 3 niveles
   normal: { lectura: 8000, min: 5000, max: 9000, error: 0.15, quema: 0.2 },
   dificil: { lectura: 5000, min: 3200, max: 6000, error: 0.05, quema: 0.1 },
 };

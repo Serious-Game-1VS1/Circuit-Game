@@ -561,6 +561,7 @@ export class Arbiter {
     if (!z) return reject("zona no válida", "Esa zona no existe en este pod.");
     if (s.repaired.has(z.zona)) return reject("zona no válida", "Esa zona ya está reparada.");
     if (pieza === null) return reject("pieza no válida", "Falta indicar la pieza.");
+    if (z.ej && FALLO_VISTO.test(pieza)) return this.falloVisto(s, z, pieza);
     if (!piezaValida(z, pieza)) return reject("pieza no válida", "Esa pieza no está en la gaveta de esta zona.");
 
     const check = s.penalties.canTest(z.zona, s.lastPieza.get(z.zona) !== pieza);
@@ -599,6 +600,17 @@ export class Arbiter {
     if (escudo && this.mejorasDuelo) this.send(s.peer!, { t: "mejora-activa", id: null });
     this.syncRival(s, t0);
     if (this.oleadas && burned(s) >= QUEMADAS_OLEADAS) this.finish(`${QUEMADAS_OLEADAS} piezas quemadas`, s.station);
+  }
+
+  /**
+   * Error que el jugador ya vio en su pantalla (aviso rojo de la mecánica: «x:<motivo>», o «x!<motivo>» si quemó una pieza). Cuenta como un
+   * intento fallido (CSV, «Qué repasar», analítica del docente; el nivel deja de ser limpio) sin enfriamiento ni respuesta: el cliente ya lo mostró.
+   */
+  private falloVisto(s: Seat, z: ZonaPod, pieza: string): void {
+    s.penalties.registerVisto(z.zona, [`${z.circuito}=${pieza.replace(/#\d+$/, "")}`], pieza[1] === "!");
+    s.intentoPod.push(s.despachados + 1);
+    s.intentoZona.push(z);
+    s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0;
   }
 
   /**
@@ -766,7 +778,8 @@ export class Arbiter {
   private rivalView(s: Seat): RivalView {
     const estado = !s.peer ? "sin-conexion" : this.now() < s.penalUntil ? "penalizado" : "reparando";
     const sab = s.sab && this.now() < s.sab.hasta ? s.sab.tipo : undefined;
-    return { alias: s.alias, despachados: s.despachados, estado, ...(s.mejora && { mejora: s.mejora }), ...(sab && { sabotaje: sab }) };
+    // el marcador del rival: los niveles perdidos por tiempo no cuentan
+    return { alias: s.alias, despachados: s.despachados - s.enojados.length, estado, ...(s.mejora && { mejora: s.mejora }), ...(sab && { sabotaje: sab }) };
   }
 
   private snapshot(s: Seat): ServerMsg {
@@ -802,4 +815,6 @@ export class Arbiter {
   }
 }
 
+/** Jugada de un error ya visto en pantalla (ver `falloVisto`). */
+const FALLO_VISTO = /^x[:!][A-Za-z]{1,16}(#\d{1,6})?$/;
 const burned = (s: Seat) => s.penalties.attemptsLog.filter((a) => a.burned).length;

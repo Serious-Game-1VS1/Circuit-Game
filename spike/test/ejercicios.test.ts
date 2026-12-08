@@ -82,6 +82,17 @@ describe("en el árbitro", () => {
     expect(manda({ t: "test", zone: z.zona, pieza: "c:P-Z9" })).toMatchObject({ t: "reject", reason: "pieza no válida" });
     expect(manda({ t: "medir", zone: z.zona, pieza: "ninguna", modo: "tension", punto: "a~b" })).toMatchObject({ t: "reject", reason: "medida no válida" });
   });
+  it("error ya visto en pantalla («x:» / «x!»): cuenta como fallo (y quemada con «!») sin respuesta ni enfriamiento", () => {
+    const { a, msgs, manda } = sala("reparacion");
+    const z = a.pods[0]!.zonas[0]!, antes = msgs.length;
+    manda({ t: "test", zone: z.zona, pieza: "x:brillante#1" });
+    manda({ t: "test", zone: z.zona, pieza: "x!quemado#2" });
+    expect(msgs.length).toBe(antes); // el cliente ya lo mostró: el árbitro no contesta
+    expect(manda({ t: "test", zone: z.zona, pieza: `${z.solucion}#3` })).toMatchObject({ t: "result", veredicto: "correcto" }); // sin espera
+    const log = (a as unknown as { seats: { penalties: { attemptsLog: { pieces: string[]; passed: boolean; burned: boolean }[] } }[] }).seats[0]!.penalties.attemptsLog; // la práctica no hace CSV
+    expect(log.map((x) => [x.pieces[0], x.passed, x.burned])).toEqual([["reparacion=x:brillante", false, false], ["reparacion=x!quemado", false, true], [`reparacion=${z.solucion}#3`, true, false]]);
+    expect(manda({ t: "test", zone: z.zona, pieza: "x:mal!formado" })).toMatchObject({ t: "reject" }); // fuera de la forma: no se anota
+  });
   it("en 1 vs 1 los dos juegan los mismos pods", () => {
     const a = new Arbiter(() => {}, { semilla: 4, mecanica: "voltaje", ejercicios: true });
     expect(a.podsB).toBe(a.pods);

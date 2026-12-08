@@ -17,6 +17,11 @@ export interface Mesa {
   quitarFallo(): void;
   /** Hay un diagnóstico nuevo (`Vista.diagnostico`): el botón PISTA avisa con el punto rojo y al tocarlo lo muestra. */
   pistaNueva(): void;
+  /**
+   * El jugador acaba de ver un aviso rojo de error que no pasó por el árbitro: cuenta 1 fallo (`quema`: además, una pieza quemada).
+   * Lo que cuenta, en todas las mecánicas: cada aviso rojo de error de electrónica o de procedimiento; no los de manejo (portapilas lleno…).
+   */
+  fallo(motivo: string, quema?: boolean): void;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;

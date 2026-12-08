@@ -297,12 +297,14 @@ export function menu(s: Phaser.Scene, net: Net) {
     for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
   solo.add([dNiv, dDif]);
-  solo.add(boton(W / 2, 456, 296, 44, "JUGAR SOLO", true, () => {
+  solo.add(boton(W / 2, 430, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
     conNave(() => void net.jugarSolo(quien, mec, dif), true);
   }, 2.5));
-  solo.add(boton(W / 2, 506, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  // la misma práctica de APRENDER, con el pod elegido arriba: quien entra a jugar también la encuentra
+  solo.add(boton(W / 2, 474, 296, 32, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec), true, true), 2));
+  solo.add(boton(W / 2, 512, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;

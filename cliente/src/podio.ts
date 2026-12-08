@@ -10,7 +10,7 @@ import type { Eventos } from "./perfil";
 
 export const TXT = {
   decidido: "Ganó {alias}.",
-  regla: "Gana quien complete primero los 3 niveles.\nSi nadie, gana quien complete más niveles", // 2 líneas de ≤ 42 letras a escala 2
+  regla: "Gana quien complete primero\nlos 3 niveles. Si nadie lo logra,\ngana quien complete más.", // 3 líneas de ≤ 33 letras (las que caben a escala 2): no llegan a la nave del podio
   decididoEmpate: "Empate: mismos niveles y mismos quemados.",
   porQueAbandono: "{rival} abandonó la partida. ¡Ganas!",
   porQue5: "{alias} completó los 3 niveles primero.",
@@ -27,6 +27,7 @@ export const TXT = {
   repasarTiempo: "Se acabó el tiempo en {pods}: si te atascas, pide PISTA.",
   repasarCero: "No completaste ningún nivel. Entra en APRENDER y practica.",
   repasarFaltan: "Te faltaron {n} de 3 niveles: practica en APRENDER para ir más rápido.",
+  repasarFalta1: "Te faltó 1 de 3 niveles: practica en APRENDER para ir más rápido.",
   podLento: "Tu nivel más lento fue el {n} ({t}).",
   fantasmaTitulo: "Contra tu récord",
   fantasmaAyuda: "Tu tiempo corre contra tu mejor marca. La carrera es solo para celebrar.",
@@ -74,7 +75,7 @@ export const CONCEPTO: Record<Familia | FamiliaVieja, string> = {
   armar: "Armar en la protoboard un camino completo de + a −",
   voltaje: "Ajustar el voltaje y comprobarlo con el multímetro", medir: "Medir voltajes para hallar la pieza dañada",
   compuerta: "Pulsadores en serie (los dos) y en paralelo (cualquiera)",
-  reparacion: "Resistencia, capacitor y transistor protegen el LED",
+  reparacion: "La resistencia protege el LED; el capacitor guarda carga y el transistor conmuta",
   placa: "Conectar en la protoboard solo lo que pide el problema", // mismo concepto que placa3: sus estrellas siguen valiendo
 };
 
@@ -114,6 +115,9 @@ export const mmss = (ms: number) => {
 };
 
 const otra = (s: Station): Station => (s === "A" ? "B" : "A");
+/** Niveles perdidos por tiempo y niveles resueltos de verdad (los perdidos avanzan `despachados` pero no cuentan). */
+const perdidosDe = (e: End, s: Station) => e.carrera?.[s]?.enojados?.length ?? 0;
+export const resueltos = (e: End, s: Station) => (e.score[s]?.despachados ?? 0) - perdidosDe(e, s);
 
 /** Por qué gané o perdí, en segunda persona y sin repetir el cartel (`yo`: mi estación). */
 const TU = {
@@ -127,9 +131,8 @@ export function decision(e: End, yo?: Station): string {
   if (!e.winner || !g) return TXT.decididoEmpate;
   const r = e.score[otra(e.winner)];
   // «cinco» (todos los niveles) solo si el GANADOR cerró los 3 sin perder ninguno; con pods perdidos el árbitro decide por pods reparados y quemadas (arbiter `finish`).
-  const perdidos = (s: Station) => e.carrera?.[s]?.enojados?.length ?? 0, buenos = (s: Station) => (e.score[s]?.despachados ?? 0) - perdidos(s);
-  const cinco = e.reason === `${NIVELES_PARTIDA} pods despachados` && g.despachados >= NIVELES_PARTIDA && !perdidos(e.winner);
-  const caso = e.reason === "abandono" ? "abandono" : cinco ? "cinco" : r && buenos(otra(e.winner)) === buenos(e.winner) ? "quemados" : "mas";
+  const cinco = e.reason === `${NIVELES_PARTIDA} pods despachados` && resueltos(e, e.winner) >= NIVELES_PARTIDA;
+  const caso = e.reason === "abandono" ? "abandono" : cinco ? "cinco" : r && resueltos(e, otra(e.winner)) === resueltos(e, e.winner) ? "quemados" : "mas";
   if (yo) return f(TU[e.winner === yo ? "gano" : "pierdo"][caso], { rival: r?.alias ?? "Tu rival" });
   const porQue = { abandono: TXT.porQueAbandono, cinco: TXT.porQue5, quemados: TXT.porQueQuemados, mas: TXT.porQueMas }[caso];
   return `${f(TXT.decidido, { alias: g.alias })}\n${f(porQue, { alias: g.alias, rival: r?.alias ?? "El rival" })}`;
@@ -138,7 +141,7 @@ export function decision(e: End, yo?: Station): string {
 /** Máximo `max` conceptos (los primeros: el árbitro los manda de más a menos fallados); el resto se resume en «+N más». */
 export const recortar = (l: string[], max = 2) => (l.length > max ? [...l.slice(0, max), `+${l.length - max} más`] : l);
 
-export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; /** Pods que se fueron enojados (tiempo agotado): avanzan el marcador pero no dan puntos ni llama. */ perdidos: number; quemados: number; yo: boolean }
+export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; /** Pods que se fueron enojados (tiempo agotado): no cuentan como resueltos ni dan puntos ni llama. */ perdidos: number; quemados: number; yo: boolean }
 
 /** Filas del podio (ganador primero) y «qué repasar» del jugador `yo`. */
 /** «Qué repasar»: un concepto por línea (fallados primero, luego los que se quedaron sin tiempo), con sus pods. */
@@ -163,17 +166,17 @@ export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod:
       puntos: puntosDe(sc, c),
       puesto: e.winner === null ? TXT.primero : i === 0 ? TXT.primero : TXT.segundo, alias: sc.alias, gana: s === e.winner,
       // Solo tiene sentido el tiempo de quien completó los 3 niveles (el desempate es quién llega primero); si no, «—».
-      tiempo: sc.despachados >= NIVELES_PARTIDA ? mmss(ms) : "—", pods: sc.despachados, limpios: c?.llamas ?? 0, perdidos: c?.enojados?.length ?? 0, quemados: sc.quemadas, yo: s === yo,
+      tiempo: resueltos(e, s) >= NIVELES_PARTIDA ? mmss(ms) : "—", pods: resueltos(e, s), limpios: c?.llamas ?? 0, perdidos: perdidosDe(e, s), quemados: sc.quemadas, yo: s === yo,
     };
   });
   const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
   // Un concepto por línea; zonas distintas con el mismo concepto se juntan.
-  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [], hechos = yo ? e.score[yo]?.despachados : undefined;
+  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [], hechos = yo && e.score[yo] ? resueltos(e, yo) : undefined;
   const repasar = fallados.length || sinTiempo.length
     ? lineasRepaso(fallados, sinTiempo)
     : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los niveles" : "el nivel"} ${lista(enoj)}` }) : hechos === 0 ? TXT.repasarCero
     // Sin fallos pero sin terminar (el rival acabó antes): no es «todo salió a la primera». Si el rival abandonó, no hay nada que repasar.
-    : hechos !== undefined && hechos < NIVELES_PARTIDA && e.reason !== "abandono" ? f(TXT.repasarFaltan, { n: NIVELES_PARTIDA - hechos }) : TXT.repasarNada;
+    : hechos !== undefined && hechos < NIVELES_PARTIDA && e.reason !== "abandono" ? (NIVELES_PARTIDA - hechos === 1 ? TXT.repasarFalta1 : f(TXT.repasarFaltan, { n: NIVELES_PARTIDA - hechos })) : TXT.repasarNada;
   const lento = mio?.podMs.reduce((m, ms, i) => (ms > m.ms ? { n: i + 1, ms } : m), { n: 0, ms: -1 });
   return { filas, repasar, podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null };
 }

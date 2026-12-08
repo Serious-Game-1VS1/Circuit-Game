@@ -283,6 +283,6 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     pista: (n) => L.pistas[Math.min(n, L.pistas.length) - 1]!,
     diagnostico: () => fallo && diagnostico(niv, fallo.req, fallo.luz),
     nombre: L.nom, meta: L.meta, sub: L.sub,
-    logro: () => ({ titulo: "¡COMPUERTA LISTA!", texto: L.logro }),
+    logro: () => ({ titulo: ["¡EN SERIE!", "¡EN PARALELO!", "¡SERIE Y PARALELO!"][niv] ?? "¡COMPUERTA LISTA!", texto: L.logro }), // el logro nombra la idea del nivel
   };
 }

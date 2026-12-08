@@ -10,7 +10,7 @@
 .cp .fila .cand.toca{border-color:var(--aviso);box-shadow:0 0 0 2px var(--aviso),0 0 12px 2px var(--aviso);animation:cp-toca .6s ease-in-out infinite alternate}
 @keyframes cp-toca{to{filter:brightness(1.35)}}
 .cp .fila #probar{flex:1}
-.cp .fila #probar:disabled{color:var(--aviso);font-size:15px}
+.cp .fila #probar:disabled{color:var(--aviso);font-size:15px;background:none;box-shadow:none;border:0;opacity:1} /* durante la prueba es una orden («FIJA A Y B»), no un botón */
 .cp #esc{flex:1 1 0;min-height:0;height:auto}
 .cp #esc image{image-rendering:pixelated}
 .cp #esc .cond{fill:none;stroke:#6d7699;stroke-width:3;stroke-linecap:round}

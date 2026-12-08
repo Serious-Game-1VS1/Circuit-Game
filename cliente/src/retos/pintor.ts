@@ -21,6 +21,8 @@ export interface OpcionesPintor {
   alCancelar?(): void;
   /** Franjas con las que abre (p. ej. lo último que pintó el jugador). */
   bandas?: Bandas;
+  /** Pasos de la cuenta, sin el valor: con ellos sale el botón PISTA, que muestra uno más en cada toque. */
+  pistas?: string[];
 }
 
 const CSS = `.pintor{position:absolute;inset:0;z-index:30;background:#16302b;display:flex;flex-direction:column;gap:10px;padding:14px;overflow-y:auto;font:700 13px monospace;color:#f2ecdd;image-rendering:pixelated}
@@ -38,8 +40,16 @@ export function abrirPintor(raiz: HTMLElement, o: OpcionesPintor): { cerrar(): v
   const e = nuevoPintor(), el = document.createElement("div");
   if (o.bandas) e.b = o.bandas.slice();
   el.className = "pintor"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Pintar la resistencia");
-  el.innerHTML = `<style>${CSS}</style>${DEFS}<div class="caja"></div><svg viewBox="0 0 328 110" aria-label="Resistencia sin color para pintar"></svg><div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div><div class="fila"><button type="button" data-c>Cancelar</button><button type="button" class="ok" data-p disabled>Ponerla</button></div>`;
-  (el.querySelector(".caja") as HTMLElement).textContent = o.texto;
+  el.innerHTML = `<style>${CSS}</style>${DEFS}<div class="caja"></div><svg viewBox="0 0 328 110" aria-label="Resistencia sin color para pintar"></svg><div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div><div class="fila"><button type="button" data-c>Cancelar</button>${o.pistas?.length ? `<button type="button" data-pista>Pista</button>` : ""}<button type="button" class="ok" data-p disabled>Ponerla</button></div>`;
+  const caja = el.querySelector(".caja") as HTMLElement;
+  caja.textContent = o.texto;
+  let dadas = 0;
+  const pista = el.querySelector<HTMLButtonElement>("[data-pista]");
+  if (pista) pista.onclick = () => { // un paso más de la cuenta cada vez; el valor lo saca el jugador
+    dadas = Math.min(dadas + 1, o.pistas!.length);
+    caja.textContent = [o.texto, ...o.pistas!.slice(0, dadas)].join("\n");
+    pista.disabled = dadas >= o.pistas!.length;
+  };
   const svg = el.querySelector<SVGSVGElement>("svg[viewBox]")!, tabla = el.querySelector(".tabla")!, poner = el.querySelector<HTMLButtonElement>("[data-p]")!;
   const pinta = () => { svg.innerHTML = dibujaResis(e.b, e.sel, ""); tabla.classList.toggle("mult", e.sel === 2); poner.disabled = !completa(e); };
   const cerrar = () => el.remove();

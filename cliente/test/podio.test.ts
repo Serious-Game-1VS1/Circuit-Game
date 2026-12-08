@@ -68,6 +68,13 @@ describe("carrera final y podio", () => {
     const e: End = { ...END, carrera: { ...END.carrera!, A: { pod: 2, llamas: 1, podMs: [9_000], repasar: [] } }, score: { ...END.score, A: { alias: "ana", despachados: 1, quemadas: 0 } } };
     expect(podio(e, "A").repasar).toBe("Te faltaron 2 de 3 niveles: practica en APRENDER para ir más rápido.");
     expect(podio({ ...e, winner: "A", reason: "abandono" }, "A").repasar).toBe("Nada: todo salió a la primera.");
+    const uno: End = { ...e, score: { ...END.score, A: { alias: "ana", despachados: 2, quemadas: 0 } } };
+    expect(podio(uno, "A").repasar).toBe("Te faltó 1 de 3 niveles: practica en APRENDER para ir más rápido.");
+  });
+
+  it("podio: un nivel perdido por tiempo no cuenta como resuelto (ni tiempo total)", () => {
+    const e: End = { ...END, score: { ...END.score, B: { alias: "beto", despachados: 3, quemadas: 0 } }, carrera: { ...END.carrera!, B: { ...END.carrera!.B!, enojados: [3] } } };
+    expect(podio(e, "B").filas.find((x) => x.yo)).toMatchObject({ pods: 2, perdidos: 1, tiempo: "—" });
   });
 
   it("podio: un fallo de placa/cables nombra su concepto, nunca el del LED", () => {
@@ -125,10 +132,10 @@ import { TXT, tarjetasRecompensa } from "../src/podio";
 
 describe("tarjetas de recompensas y regla del podio", () => {
   const base = { xp: 80, insignias: [], rango: null, habilidades: [], naves: [] };
-  it("la regla cabe en 2 líneas de 42 letras (escala 2 en 360 px)", () => {
+  it("la regla cabe en 3 líneas de 33 letras (escala 2 en 360 px: así no la tapa la nave del podio)", () => {
     const l = TXT.regla.split("\n");
-    expect(l).toHaveLength(2);
-    expect(Math.max(...l.map((x) => x.length))).toBeLessThanOrEqual(42);
+    expect(l).toHaveLength(3);
+    expect(Math.max(...l.map((x) => x.length))).toBeLessThanOrEqual(33);
   });
   it("sin novedades hay una tarjeta; las insignias van al final y destacadas", () => {
     expect(tarjetasRecompensa(base)).toHaveLength(1);

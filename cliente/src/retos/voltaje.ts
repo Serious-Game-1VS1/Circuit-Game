@@ -259,10 +259,10 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaVoltaje(E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
-    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Medir mA en paralelo funde el fusible.", "fallo"); return true; }
+    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Medir mA en paralelo funde el fusible.", "fallo"); mesa.fallo("fusible", true); return true; }
     E.calor = !E.quemada && sePasa(niv, r) ? E.calor + dt : 0;
-    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = true; E.calor = 0; E.fV = E.fI = null; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); mandar(); return true; } // el árbitro cuenta la quemada
-    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); return true; }
+    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = true; E.calor = 0; E.fV = E.fI = null; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!, "fallo"); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
+    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number) {
@@ -270,7 +270,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     const k = clave(E);
     if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s === "+" || s === "-").length;
-      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; cartel("MIDE POCO", "Una pila empuja al revés y se calienta.", "fallo"); }
+      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; cartel("MIDE POCO", "Una pila empuja al revés y se calienta.", "fallo"); mesa.fallo("reves"); }
     }
     if (niv === 2 && E.modo === "V" && !E.puente && nodo(E, E.sonda.r) === "p" && nodo(E, E.sonda.k) === "g" && Math.abs((r.lect ?? 0) - 3) < 0.4) E.sinCarga = true; // midió la salida sin el módulo
     if (medido(E)) { bienDesde ||= t; if (t - bienDesde > 700) { hecho = true; sonar("correcto"); mandar(); } } else bienDesde = 0;
@@ -306,7 +306,8 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     const g = gesto, p = punto(svg, ev), quieto = dist(p, g.x0, g.y0) < 12; gesto = null;
     if (g.tipo === "sonda") { // la punta se apoya en el punto más cercano (si no lo ocupa la otra); si no, vuelve a su sitio
       const otra = E.sonda[g.c === "r" ? "k" : "r"], [id, d] = Object.entries(SNAPS[niv]!).filter(([i]) => i !== otra).map(([i, q]) => [i, Math.hypot(q[0] - g.x, q[1] - g.y)] as const).sort((a, b) => a[1] - b[1])[0] ?? [];
-      E.sonda[g.c!] = d !== undefined && d < 24 ? id! : null; sonar(E.sonda[g.c!] ? "cable" : "clic");
+      // 32: los puntos del foco (F1 y160, F2 y224) distan 64; con 24 la punta soltada sobre el foco (y 184-200) no enganchaba en ninguno
+      E.sonda[g.c!] = d !== undefined && d < 32 ? id! : null; sonar(E.sonda[g.c!] ? "cable" : "clic");
     }
     if (g.tipo === "pata") { const [dst, d] = (Object.entries(DPOS) as [Destino, [number, number]][]).map(([k, q]) => [k, Math.hypot(q[0] - p.x, q[1] - p.y)] as const).sort((a, b) => a[1] - b[1])[0]!; E.cab[g.pata!] = d < 26 ? dst : null; sonar(E.cab[g.pata!] ? "cable" : "clic"); }
     if (g.tipo === "pila") { if (quieto) { const s = E.slots[g.k!]; if (s === "+" || s === "-") { E.slots[g.k!] = s === "+" ? "-" : "+"; sonar("elegir"); } } else if (p.y > 80 || p.y < 10) { E.slots[g.k!] = null; sonar("clic"); } }
@@ -342,7 +343,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     }
     const roto = t === "fus" ? !E.fusOk : t === "pot" ? E.potQ : E.quemada;
     if (!roto) { sonar("rechazo"); return cartel("NO HACE FALTA", t === "fus" ? "El fusible del multímetro está bien." : t === "pot" ? "El potenciómetro está bien." : `El ${carga.nombre} funciona.`, "fallo"); }
-    if (t === "fus" && (E.sonda.r || E.sonda.k)) { sonar("rechazo"); return cartel("CAMBIAR FUSIBLE", "Saca primero las puntas.", "fallo"); }
+    if (t === "fus" && (E.sonda.r || E.sonda.k)) { sonar("rechazo"); mesa.fallo("puntas"); return cartel("CAMBIAR FUSIBLE", "Saca primero las puntas.", "fallo"); }
     if (t === "fus") E.fusOk = true; else if (t === "pot") { E.potQ = false; E.cab = { A: null, W: null, B: null }; } else { E.quemada = false; E.calor = 0; } // el potenciómetro nuevo llega sin cables
     mesa.sonar("pieza");
   }

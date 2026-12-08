@@ -101,6 +101,11 @@ export class PenaltyTracker {
     this.record(zone, pieces, false, true);
   }
 
+  /** Error que el jugador ya vio en su pantalla: se registra como prueba fallida (y quemada si `burned`) sin enfriamiento ni bloqueo. */
+  registerVisto(zone: number, pieces: string[], burned: boolean): void {
+    this.record(zone, pieces, false, burned);
+  }
+
   /** La tarjeta de pieza quemada sigue visible. */
   burnCardVisible(): boolean {
     return this.now() - this.burnAt < BURN_CARD_MS;

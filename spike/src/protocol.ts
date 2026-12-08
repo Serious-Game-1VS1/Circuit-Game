@@ -151,7 +151,7 @@ export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "
 /** `nivel`: en la partida de una mecánica, 1..3 (nivel del ejercicio + 1). */
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
 /** `mejora` y `sabotaje` (aditivos): el poder activo del rival y la desventaja que sufre ahora; solo para dibujarlos en su marcador. Ausentes en árbitros viejos o sin poderes. */
-export interface RivalView { alias: string; despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
+export interface RivalView { alias: string; /** Niveles resueltos: sin los perdidos por tiempo (enojados). */ despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
 
 /**
  * Ciclo de poderes (práctica, bot y duelo con `mejorasDuelo`): cada LIMPIOS_POR_PODER pods LIMPIOS (despachados sin fallos ni quemadas; acumulados,

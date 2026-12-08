@@ -5,7 +5,7 @@
 import * as Phaser from "phaser";
 import { cargarArte } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar } from "./audio";
-import { anotarPista } from "./dominio";
+import { anotarPista, anotarTanteo } from "./dominio";
 import type { Net } from "./net";
 import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
@@ -51,7 +51,8 @@ export class Taller extends Phaser.Scene {
   /** Pistas ya dadas en este pod (la lista del aviso). */
   private dadas: string[] = [];
   private envios = 0;
-  private cola?: string;
+  /** Jugadas por mandar, en orden (cada PROBAR fallido cuenta: no se pisan). */
+  private cola: string[] = [];
   private enVuelo?: { jugada: string; desde: number };
   private veredictoVisto: unknown;
 
@@ -146,28 +147,34 @@ export class Taller extends Phaser.Scene {
 
   private mesaDe(z: ZonaView): Mesa {
     return {
-      probar: (jugada) => { this.cola = jugada; this.vaciar(); },
+      probar: (jugada) => { this.cola.push(jugada); this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
       sonar: (que) => sonar(que),
       cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
       quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },
       pistaNueva: () => this.$("hudPista").classList.add("nueva"),
+      // sin cola ni espera: el árbitro lo anota sin responder (no hay veredicto que esperar) y aquí se suma al resumen de la partida
+      fallo: (motivo, quema = false) => {
+        if (this.clave !== `${this.net.estado.pod?.numero}-${z.zona}` || z.reparada) return;
+        this.net.dominio = anotarTanteo(this.net.dominio, z.circuito);
+        this.net.probar(z.zona, `x${quema ? "!" : ":"}${motivo}#${++this.envios % 1_000_000}`);
+      },
     };
   }
 
   /** Manda la jugada pendiente cuando no hay espera ni otra sin responder. */
   private vaciar() {
     const z = this.zona, ahora = ahoraJuego();
-    if (this.enVuelo && ahora - this.enVuelo.desde > SIN_RESPUESTA_MS) { this.cola ??= this.enVuelo.jugada; this.enVuelo = undefined; }
-    if (!this.cola || this.enVuelo || !z || z.reparada || this.net.estado.esperaHasta > ahora) return;
-    this.enVuelo = { jugada: this.cola, desde: ahora }; this.cola = undefined;
+    if (this.enVuelo && ahora - this.enVuelo.desde > SIN_RESPUESTA_MS) { this.cola.unshift(this.enVuelo.jugada); this.enVuelo = undefined; }
+    if (!this.cola.length || this.enVuelo || !z || z.reparada || this.net.estado.esperaHasta > ahora) return;
+    this.enVuelo = { jugada: this.cola.shift()!, desde: ahora };
     this.net.probar(z.zona, `${this.enVuelo.jugada}#${++this.envios % 1_000_000}`); // «#n»: la misma jugada puede repetirse
   }
 
   private nuevoPod(p: Pantalla, z: ZonaView) {
     const enojado = !!this.clave && !this.despacharEn, e = z.reto!;
     this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0; this.dadas = [];
-    this.cola = undefined; this.enVuelo = undefined; this.veredictoVisto = p.vistas[z.zona];
+    this.cola = []; this.enVuelo = undefined; this.veredictoVisto = p.vistas[z.zona];
     const cuerpo = this.$("hudCuerpo");
     cuerpo.innerHTML = ""; cuerpo.scrollTop = 0;
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
@@ -191,7 +198,7 @@ export class Taller extends Phaser.Scene {
       this.veredictoVisto = v;
       const jugada = this.enVuelo?.jugada;
       this.enVuelo = undefined;
-      if (jugada !== undefined) this.vista!.veredicto(veredictoDe(v), jugada);
+      if (jugada !== undefined && !this.cola.length) this.vista!.veredicto(veredictoDe(v), jugada); // con otra jugada detrás, este veredicto ya es viejo
     }
     if (z.reparada && !this.despacharEn) {
       const l = this.vista?.logro?.() ?? { titulo: "¡NIVEL SUPERADO!", texto: logro(z.reto) };
@@ -210,9 +217,10 @@ export class Taller extends Phaser.Scene {
     const poner = (id: string, t: string) => { const e = this.$(id); if (e.textContent !== t) e.textContent = t; };
     poner("hudTitulo", p.practica ? `NIVEL ${p.pod.numero}/${p.total}` : reloj(p, ahora));
     this.$("hudTitulo").parentElement!.classList.toggle("sin-reloj", p.practica); // «NIVEL 1/3» es más ancho que el reloj: sin icono cabe TABLA a 360 px
-    poner("hudTu", `${textoTu(p.despachados, p.total)}${espera > 0 ? ` · espera ${espera} s` : ""}`);
+    const hechos = p.despachados - p.enojados; // un nivel perdido por tiempo pasa al siguiente pero no cuenta como resuelto
+    poner("hudTu", `${textoTu(hechos, p.total)}${espera > 0 ? ` · espera ${espera} s` : ""}`);
     poner("hudRival", p.practica ? "PRÁCTICA" : p.rival?.estado === "sin-conexion" ? "SIN CONEXIÓN" : textoRival(p.rival, p.total, this.net.botDificultad));
-    moverNave(this.$("hudNaveTu"), p.despachados, p.total);
+    moverNave(this.$("hudNaveTu"), hechos, p.total);
     moverNave(this.$("hudNaveRival"), p.rival?.despachados ?? 0, p.total);
     const nr = this.$<HTMLImageElement>("hudNaveRival"), src = naveSrc(naveRival(p.rival?.alias, !!this.net.botDificultad), "carrera_0");
     if (!nr.src.endsWith(src)) nr.src = src;

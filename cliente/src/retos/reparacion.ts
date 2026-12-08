@@ -15,7 +15,7 @@ import "./reparacion.css";
 
 type Ej = Extract<EjercicioVisto, { tipo: "reparacion" }>;
 type P2 = [number, number];
-interface Hueco { id: "R1" | "C" | "Q" | "R2"; t: "R" | "C" | "Q"; a?: P2; b?: P2; c?: P2; bb?: P2; e?: P2; txt?: string }
+interface Hueco { id: "R1" | "C" | "Q" | "R2"; t: "R" | "C" | "Q"; a?: P2; b?: P2; c?: P2; bb?: P2; e?: P2; txt?: string; pasos?: string[] }
 interface Nivel { nom: string; sub: string; tray: ("R" | "C" | "Q")[]; huecos: Hueco[]; led: P2; tag: P2; pul?: P2; cables: { d: string; c: string; g: "led" | "cap" | "base" }[]; pistas: string[] }
 /** Lo que hay en cada hueco: R con ohmios y franjas; C y Q con su orientación (`ok` = bien puesto). */
 export interface Piezas { R1?: { ohm: number; b: Bandas }; R2?: { ohm: number; b: Bandas }; C?: { ok: boolean; tocado?: boolean; malo?: boolean }; Q?: { ok: boolean } }
@@ -23,19 +23,24 @@ export interface Piezas { R1?: { ohm: number; b: Bandas }; R2?: { ohm: number; b
 const MAS = 156, MENOS = 290;
 const ROJO = "#ff5a4e", AZUL = "#4aa3ff", AMAR = "#ffcf3d", VERDE = "#4ec96f", LILA = "#c07cff";
 const DATOS = "5 V · LED 2 V 15 mA\n¿Cuántos ohmios?";
+/** PISTA dentro del «¿Cuántos ohmios?»: la cuenta paso a paso, sin el resultado. */
+export const PASOS_LED = ["1. A la resistencia le quedan los voltios que el LED no usa: 5 V − 2 V.", "2. Pasa la corriente a amperios: 15 mA = 0,015 A.",
+  "3. Ohmios = voltios que le quedan ÷ amperios. Haz la división.", "4. Pinta: franjas 1 y 2, las dos primeras cifras; franja 3, cuántos ceros siguen."];
+export const PASOS_BASE = ["1. La base solo necesita una corriente pequeña: 1 o 2 mA (0,001 o 0,002 A).", "2. A su resistencia le quedan unos 4,3 V: la base usa 0,7 V de los 5 V.",
+  "3. Ohmios = 4,3 V ÷ los amperios que elegiste. Con muy pocos ohmios la base se quema; con muchísimos no le llega nada.", "4. Pinta: franjas 1 y 2, las dos primeras cifras; franja 3, cuántos ceros siguen."];
 export const NIV: Nivel[] = [
   { nom: "ENCIENDE EL LED", sub: "Pon la pieza y conecta el USB.", tray: ["R"],
-    huecos: [{ id: "R1", t: "R", a: [130, 224], b: [210, 224], txt: DATOS }],
+    huecos: [{ id: "R1", t: "R", a: [130, 224], b: [210, 224], txt: DATOS, pasos: PASOS_LED }],
     led: [270, 190], tag: [292, 170],
     cables: [{ d: "M130 156V224", c: ROJO, g: "led" }, { d: "M210 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }],
     pistas: ["El LED pide unos 15 mA. Con más, se calienta.", "El USB da 5 V: el LED usa 2 V y la resistencia, el resto.", "Ohmios = voltios ÷ amperios (15 mA = 0,015 A)."] },
   { nom: "QUE SE APAGUE DESPACIO", sub: "Al quitar el USB, el LED debe apagarse poco a poco.", tray: ["R", "C"],
-    huecos: [{ id: "R1", t: "R", a: [140, 224], b: [220, 224], txt: DATOS }, { id: "C", t: "C", a: [96, 190], b: [96, 258] }],
+    huecos: [{ id: "R1", t: "R", a: [140, 224], b: [220, 224], txt: DATOS, pasos: PASOS_LED }, { id: "C", t: "C", a: [96, 190], b: [96, 258] }],
     led: [270, 190], tag: [292, 170],
     cables: [{ d: "M140 156V224", c: ROJO, g: "led" }, { d: "M220 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }, { d: "M96 156V190", c: ROJO, g: "cap" }, { d: "M96 258V290", c: AZUL, g: "cap" }],
     pistas: ["Al quitar el USB, algo tiene que seguir dando corriente al LED.", "El capacitor se carga con el USB y luego se descarga por el LED.", "El capacitor tiene un lado −: va hacia el riel −."] },
   { nom: "LED CON PULSADOR", sub: "El LED solo debe encenderse mientras pulsas.", tray: ["R", "Q"],
-    huecos: [{ id: "R1", t: "R", a: [160, 200], b: [240, 200], txt: DATOS }, { id: "Q", t: "Q", c: [282, 234], bb: [282, 252], e: [282, 270] }, { id: "R2", t: "R", a: [172, 252], b: [252, 252], txt: "Resistencia de la base\n¿Cuántos ohmios?" }],
+    huecos: [{ id: "R1", t: "R", a: [160, 200], b: [240, 200], txt: DATOS, pasos: PASOS_LED }, { id: "Q", t: "Q", c: [282, 234], bb: [282, 252], e: [282, 270] }, { id: "R2", t: "R", a: [172, 252], b: [252, 252], txt: "Resistencia de la base\n¿Cuántos ohmios?", pasos: PASOS_BASE }],
     led: [270, 180], tag: [294, 158], pul: [123, 252],
     cables: [{ d: "M160 156V200", c: ROJO, g: "led" }, { d: "M240 200H258V214", c: AMAR, g: "led" }, { d: "M282 214V234", c: VERDE, g: "led" }, { d: "M282 270V290", c: AZUL, g: "led" },
       { d: "M100 156V252", c: ROJO, g: "base" }, { d: "M146 252H172", c: LILA, g: "base" }, { d: "M252 252H282", c: LILA, g: "base" }],
@@ -118,7 +123,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   const piezas: Piezas = {};
   let pulsado: number | "tecla" | false = false, quemado = { led: false, q: false, cap: false }, fade: { t: number; i0: number; tau: number; bien: boolean } | null = null;
   let ultimo: Diag | null = null, avisado: Diag | null = null, bienDesde = 0, hecho = false, puestas = 0, pico = { led: 0, q: 0 }, lastILed = 0, ahora = performance.now();
-  let capEn = 0, girado: string | null = null, ultimasBandas: Bandas | undefined, usb: Usb, logrado = { iLed: 0, ib: 0 };
+  let capEn = 0, durFade = 0, girado: string | null = null, ultimasBandas: Bandas | undefined, usb: Usb, logrado = { iLed: 0, ib: 0 };
   const tareas: { en: number; f: () => void }[] = [];
   const luego = (f: () => void, ms: number) => tareas.push({ en: ahora + ms, f });
   const activo = () => L.huecos.find((h) => !piezas[h.id]);
@@ -140,7 +145,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   function marca(k: Diag | null) {
     if (!k) return;
     if (ultimo !== k) { ultimo = k; mesa.pistaNueva(); }
-    if (avisado !== k) { avisado = k; mesa.cartel(TITULO[k] ?? "REVISA", DIAG[k]); }
+    if (avisado !== k) { avisado = k; mesa.cartel(TITULO[k] ?? "REVISA", DIAG[k]); if (k !== "quemado" && k !== "qQuemado") mesa.fallo(k, k === "capMal"); } // las quemadas las cuenta quema()
   }
 
   // ------------------------------------------------------------------ dibujo
@@ -199,7 +204,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   const envia = () => mesa.probar(jugada(niv, piezas));
   function quema(que: "led" | "q", i: number) {
     quemado[que] = true; pico[que] = i; sonar("quemada"); navigator.vibrate?.(180);
-    marca(que === "led" ? "quemado" : "qQuemado"); envia(); pinta(); // el árbitro cuenta la quemada
+    marca(que === "led" ? "quemado" : "qQuemado"); mesa.fallo(que === "led" ? "quemado" : "qQuemado", true); pinta(); // el árbitro cuenta el fallo y la quemada
   }
   function vigila(r: ReturnType<typeof calcula>) {
     if (hecho) return;
@@ -220,7 +225,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     luego(() => { delete piezas.C; quemado.cap = false; pinta(); }, 1800);
   }
   function alPoner() {
-    fade = null; avisado = null; capEn = 0;
+    fade = null; avisado = null; capEn = 0; desAvisado = false;
     mesa.quitarFallo(); // al volver a enchufar ya actuó: el aviso viejo no confunde
     sonar("cable"); pinta();
   }
@@ -241,8 +246,9 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   }
 
   // ------------------------------------------------------------------ colocar piezas
-  const pintor = (h: Hueco) => abrirPintor(raiz, { texto: h.txt!, bandas: ultimasBandas, alPoner: (ohm, b) => { ultimasBandas = b.slice(); piezas[h.id as "R1" | "R2"] = { ohm, b }; mesa.sonar("pieza"); pinta(); } });
-  const desenchufa = () => mesa.cartel("DESENCHUFA EL USB", "Las piezas se cambian sin corriente.");
+  const pintor = (h: Hueco) => abrirPintor(raiz, { texto: h.txt!, bandas: ultimasBandas, pistas: h.pasos, alPoner: (ohm, b) => { ultimasBandas = b.slice(); piezas[h.id as "R1" | "R2"] = { ohm, b }; mesa.sonar("pieza"); pinta(); } });
+  let desAvisado = false; // tocar piezas con corriente cuenta 1 fallo por cada vez que se enchufa
+  const desenchufa = () => { mesa.cartel("DESENCHUFA EL USB", "Las piezas se cambian sin corriente."); if (!desAvisado) { desAvisado = true; mesa.fallo("enchufado"); } };
   function colocar(t: "R" | "C" | "Q") {
     const h = activo();
     if (hecho || !h) return;
@@ -335,7 +341,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
       if (usb.conectado()) lastILed = calcula().iLed;
       if (fade) {
         const i = calcula().iLed;
-        if (i < 0.0005) { const f = fade, dur = (t - f.t) / 1000; fade = null; pinta(); if (f.bien && dur > 1 && !hecho) gana(); return; }
+        if (i < 0.0005) { const f = fade, dur = (t - f.t) / 1000; fade = null; pinta(); if (f.bien && dur > 1 && !hecho) { durFade = dur; gana(); } return; }
         pinta();
       } else if (usb.conectado()) vigila(calcula());
     },
@@ -349,7 +355,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     nombre: L.nom, sub: L.sub,
     logro: () => ({ titulo: "¡REPARADO!", ...[ // con las cifras logradas (boceto)
       { texto: `${ohmios(piezas.R1!.ohm)} deja pasar unos ${mA((REP.V - REP.VLED) / piezas.R1!.ohm)} mA: el LED brilla sin quemarse.` },
-      { texto: "El capacitor guardó carga y mantuvo el LED unos segundos.", nota: "En un laboratorio real, este capacitor se alimenta con un cargador USB, no con el puerto de una PC." },
+      { texto: `El capacitor guardó carga y mantuvo el LED ${coma(durFade, 1)} s sin el USB: con más ohmios se apaga más despacio.`, nota: "En un laboratorio real, este capacitor se alimenta con un cargador USB, no con el puerto de una PC." },
       { texto: `${fmA(logrado.ib)} mA en la base controlan ${fmA(logrado.iLed)} mA en el LED.` },
     ][niv]! }),
   };

@@ -94,7 +94,7 @@ export function validarEntrada(codigo: string, alias: string): string | null {
 const BOT: Record<DificultadBot, string> = { facil: "SUAVE", normal: "MEDIO", dificil: "DURO" };
 /** Nombre del rival en el HUD: «BOT SUAVE/MEDIO/DURO» al jugar solo; su alias en línea. */
 export const nombreRival = (_r: RivalView | null, bot: DificultadBot | null = null) => (bot ? `BOT ${BOT[bot]}` : "RIVAL"); // en el HUD el rival no lleva apodo: TÚ vs RIVAL
-/** Marcador del HUD (pods despachados): «TÚ 2/5» y «RIVAL 1/5». */
+/** Marcador del HUD (niveles resueltos; los perdidos por tiempo no cuentan): «TÚ 2/5» y «RIVAL 1/5». */
 export const textoTu = (n: number, total = 5) => `TÚ ${n}/${total}`;
 export const textoRival = (r: RivalView | null, total = 5, bot: DificultadBot | null = null) => `${nombreRival(r, bot)} ${r?.despachados ?? 0}/${total}`;
 
@@ -110,7 +110,7 @@ export function textoRechazo(reason: string, waitMs: number, detalle?: string): 
 export function textoFin(e: End, yo?: Station): { titulo: string; detalle: string } {
   const titulo = e.phase === "anulada" ? "Partida anulada" : e.winner === null ? "Empate" : e.winner === yo ? "¡Ganaste!" : "Perdiste";
   const detalle = (["A", "B"] as const)
-    .flatMap((s) => { const x = e.score[s]; return x ? [`${x.alias}: ${x.despachados} niveles, ${x.quemadas} quemadas`] : []; })
+    .flatMap((s) => { const x = e.score[s]; return x ? [`${x.alias}: ${x.despachados - (e.carrera?.[s]?.enojados?.length ?? 0)} niveles, ${x.quemadas} quemadas`] : []; })
     .join("\n");
   return { titulo, detalle: `${e.reason.replace("pods despachados", "niveles completados")}\n${detalle}` }; // el motivo es texto del árbitro
 }
