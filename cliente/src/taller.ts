@@ -1,5 +1,5 @@
 /**
- * Escena «Taller»: la partida (práctica, bot y 1 vs 1). Cada pod es un ejercicio (cliente/src/retos/) en una capa HTML sobre el lienzo;
+ * Escena «Taller»: la partida (práctica, bot y 1 vs 1): 3 niveles de una mecánica. Cada nivel (un pod del árbitro) es un ejercicio (cliente/src/retos/) en una capa HTML sobre el lienzo;
  * aquí viven el marcador, el reloj, la pista, la tabla, el envío de jugadas al árbitro y el despacho. El árbitro juzga (engine/ejercicios.ts).
  */
 import * as Phaser from "phaser";
@@ -10,34 +10,34 @@ import type { Net } from "./net";
 import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego } from "./relojJuego";
-import { armar } from "./retos/armar";
+import { compuerta } from "./retos/compuerta";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
-import { freno } from "./retos/freno";
 import { logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
-import { medir } from "./retos/medir";
-import { reparar } from "./retos/reparar";
+import { placa } from "./retos/placa";
+import { reparacion } from "./retos/reparacion";
 import { voltaje } from "./retos/voltaje";
 import { cargarPerfil, naveElegida } from "./perfil";
 import "./retos/retos.css";
-import type { EjercicioVisto } from "../../spike/src/engine/ejercicios";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
 
-/** Lo que se ve el circuito funcionando antes de despachar el pod. */
+/** Lo que se ve el circuito funcionando antes de despachar el nivel (la nave avanza un tramo). */
 const EXITO_MS = 2600;
 /** Si una jugada no recibe respuesta en este tiempo, se vuelve a mandar. */
 const SIN_RESPUESTA_MS = 5000;
 
 const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.quemado ? "se quema" : v.mal ? "mal" : v.aguja ?? "mal");
 
-function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vista {
-  const e = z.reto!;
-  switch (e.tipo) {
-    case "freno": return freno(raiz, e, mesa, z.progreso ?? 0);
-    case "reparar": return reparar(raiz, e, mesa);
-    case "medir": return medir(raiz, e, z.medidasRestantes ?? 3, mesa);
-    case "voltaje": return voltaje(raiz, e, mesa);
-    case "armar": return armar(raiz, e, mesa);
+/**
+ * Contrato del protocolo 5: cada retos/<mecanica>.ts exporta `<mecanica>(raiz, z, mesa, escena): Vista` (compuerta, reparacion, voltaje, placa).
+ * `z.reto` es el ejercicio visto (su `tipo` = la mecánica); `escena` es este Taller (la placa monta Tablero3 en él).
+ */
+function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene): Vista {
+  switch (z.reto!.tipo) {
+    case "compuerta": return compuerta(raiz, z, mesa, escena);
+    case "reparacion": return reparacion(raiz, z, mesa, escena);
+    case "voltaje": return voltaje(raiz, z, mesa, escena);
+    case "placa": return placa(raiz, z, mesa, escena);
   }
 }
 
@@ -54,7 +54,6 @@ export class Taller extends Phaser.Scene {
   private cola?: string;
   private enVuelo?: { jugada: string; desde: number };
   private veredictoVisto: unknown;
-  private midiendo?: { seq: number; desde: number };
 
   constructor(private readonly net: Net) { super("Taller"); }
   preload() { cargarArte(this); }
@@ -84,9 +83,14 @@ export class Taller extends Phaser.Scene {
     altavoz();
     this.$("hudSon").onclick = () => { desbloquear(); alternarSilencio(); altavoz(); };
     this.$("hudSalir").onclick = () => { sonar("clic"); this.salir(); };
-    this.$("hudTabla").onclick = () => { sonar("clic"); creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {}); };
-    // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez da una); no pausa el reto
-    this.$("hudPista").onclick = () => { sonar("clic"); this.avisoPistas(!this.dadas.length); };
+    this.$("hudTabla").onclick = () => {
+      sonar("clic");
+      const t = this.vista?.tabla; // la mecánica puede traer su propia tabla (voltaje: cómo medir)
+      if (t) this.modal(t.titulo, t.html);
+      else creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
+    };
+    // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez, o con un diagnóstico nuevo, da una); no pausa el reto
+    this.$("hudPista").onclick = (ev) => { sonar("clic"); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
     const alias = this.net.estado.alias;
     const mia = naveElegida(cargarPerfil(alias || "Aprendiz"));
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
@@ -98,10 +102,12 @@ export class Taller extends Phaser.Scene {
     const z = this.zona, aviso = this.$("hudAviso");
     if (!z || z.reparada || !this.vista) return;
     if (otra) {
-      if (!this.pistas) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
-      const t = this.vista.pista(++this.pistas);
-      if (t !== this.dadas.at(-1)) this.dadas.push(t); // las últimas se repiten: no se apilan
+      if (!this.dadas.length) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
+      const d = this.vista.diagnostico?.(); // primero qué falla ahora; después las pistas del nivel
+      const t = d && !this.dadas.includes(d) ? d : this.vista.pista(++this.pistas);
+      if (!this.dadas.includes(t)) this.dadas.push(t); // las últimas se repiten: no se apilan
     }
+    this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
     aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
     aviso.querySelector("ol")!.append(...this.dadas.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
@@ -127,20 +133,25 @@ export class Taller extends Phaser.Scene {
     capa.querySelector<HTMLButtonElement>("#hudAbandonar")!.onclick = () => void this.net.abandonar();
   }
 
-  private cartel(titulo: string, detalle: string, bien = false) {
-    const c = this.$("hudCartel");
-    c.innerHTML = `${titulo}<small></small>`; c.querySelector("small")!.textContent = detalle;
-    c.className = bien ? "cartel bien" : "cartel"; c.hidden = false;
+  /** "bien" e "info" se van solos; "fallo", o cualquiera con `nota`, queda hasta tocarlo (como en los bocetos) y entonces llama a `alTocar`. */
+  private cartel(titulo: string, detalle: string, tipo: "bien" | "info" | "fallo" = "fallo", nota?: string, alTocar?: () => void) {
+    const c = this.$("hudCartel"), fijo = tipo === "fallo" || !!nota;
+    c.innerHTML = `${titulo}<small></small>${nota ? "<small></small>" : ""}`;
+    [detalle, nota].forEach((t, k) => { if (t) c.querySelectorAll("small")[k]!.textContent = t; });
+    c.className = `cartel ${tipo}${fijo ? " fijo" : ""}`; c.hidden = false;
+    c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
-    this.time.delayedCall(bien ? EXITO_MS : 1200, () => { if (c.dataset.n === marca) c.hidden = true; });
+    if (!fijo) this.time.delayedCall(tipo === "bien" ? EXITO_MS : 2400, () => { if (c.dataset.n === marca) c.hidden = true; });
   }
 
   private mesaDe(z: ZonaView): Mesa {
     return {
       probar: (jugada) => { this.cola = jugada; this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
-      medir: (punto, modo) => { this.midiendo = { seq: this.net.medir(z.zona, "ninguna", modo, punto), desde: ahoraJuego() }; },
       sonar: (que) => sonar(que),
+      cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
+      quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },
+      pistaNueva: () => this.$("hudPista").classList.add("nueva"),
     };
   }
 
@@ -156,13 +167,18 @@ export class Taller extends Phaser.Scene {
   private nuevoPod(p: Pantalla, z: ZonaView) {
     const enojado = !!this.clave && !this.despacharEn, e = z.reto!;
     this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0; this.dadas = [];
-    this.cola = undefined; this.enVuelo = undefined; this.midiendo = undefined; this.veredictoVisto = p.vistas[z.zona];
+    this.cola = undefined; this.enVuelo = undefined; this.veredictoVisto = p.vistas[z.zona];
     const cuerpo = this.$("hudCuerpo");
     cuerpo.innerHTML = ""; cuerpo.scrollTop = 0;
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
-    this.$("hudTexto").textContent = NOMBRE[e.tipo];
-    this.vista = crear(cuerpo, z, this.mesaDe(z));
-    this.cartel(`POD ${p.pod!.numero} DE ${p.total}`, `${enojado ? "Se acabó el tiempo del pod anterior. " : ""}${NOMBRE[e.tipo]}`);
+    this.$("hudPista").classList.remove("nueva");
+    this.vista = crear(cuerpo, z, this.mesaDe(z), this);
+    this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
+    // la META queda siempre a la vista en la bahía
+    const texto = this.$("hudTexto"), nombre = this.vista.nombre ?? NOMBRE[e.tipo];
+    texto.textContent = `NIVEL ${p.pod!.numero} · ${nombre}`;
+    if (this.vista.meta) texto.append(Object.assign(document.createElement("small"), { textContent: this.vista.meta }));
+    this.cartel(`NIVEL ${p.pod!.numero} DE ${p.total}`, `${enojado ? "Se acabó el tiempo del nivel anterior. " : ""}${this.vista.sub ?? nombre}`, "info");
   }
 
   pintar(p: Pantalla) {
@@ -178,9 +194,11 @@ export class Taller extends Phaser.Scene {
       if (jugada !== undefined) this.vista!.veredicto(veredictoDe(v), jugada);
     }
     if (z.reparada && !this.despacharEn) {
-      this.despacharEn = ahoraJuego() + EXITO_MS;
+      const l = this.vista?.logro?.() ?? { titulo: "¡NIVEL SUPERADO!", texto: logro(z.reto) };
+      this.despacharEn = l.nota ? Infinity : ahoraJuego() + EXITO_MS; // con nota, el despacho espera a que la toquen
       this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
-      this.cartel("¡POD REPARADO!", logro(z.reto), true);
+      this.$("hudPista").classList.remove("nueva");
+      this.cartel(l.titulo, l.texto, "bien", l.nota, () => { this.despacharEn = ahoraJuego(); });
     }
     this.pintarVivo(p);
   }
@@ -190,7 +208,8 @@ export class Taller extends Phaser.Scene {
     if (!p.pod) return;
     const ahora = ahoraJuego(), espera = Math.ceil((p.esperaHasta - ahora) / 1000), resta = podRestante(p, ahora);
     const poner = (id: string, t: string) => { const e = this.$(id); if (e.textContent !== t) e.textContent = t; };
-    poner("hudTitulo", p.practica ? `POD ${p.pod.numero}/${p.total}` : reloj(p, ahora));
+    poner("hudTitulo", p.practica ? `NIVEL ${p.pod.numero}/${p.total}` : reloj(p, ahora));
+    this.$("hudTitulo").parentElement!.classList.toggle("sin-reloj", p.practica); // «NIVEL 1/3» es más ancho que el reloj: sin icono cabe TABLA a 360 px
     poner("hudTu", `${textoTu(p.despachados, p.total)}${espera > 0 ? ` · espera ${espera} s` : ""}`);
     poner("hudRival", p.practica ? "PRÁCTICA" : p.rival?.estado === "sin-conexion" ? "SIN CONEXIÓN" : textoRival(p.rival, p.total, this.net.botDificultad));
     moverNave(this.$("hudNaveTu"), p.despachados, p.total);
@@ -207,11 +226,6 @@ export class Taller extends Phaser.Scene {
     const p = this.net.estado, z = this.zona;
     if (!this.raiz || p.fase !== "taller" || !p.pod || !z || `${p.pod.numero}-${z.zona}` !== this.clave) return;
     const ahora = ahoraJuego();
-    if (this.midiendo && p.medida?.seq === this.midiendo.seq && ahora - this.midiendo.desde >= (p.medida.medirMs ?? 0)) {
-      this.midiendo = undefined;
-      sonar("beep");
-      this.vista!.medida?.(p.medida.voltios ?? 0, p.medida.punto, p.medida.restantes ?? 0, p.medida.pasa);
-    }
     this.vaciar();
     const abierta = !this.$("hudCapa").hidden;
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto

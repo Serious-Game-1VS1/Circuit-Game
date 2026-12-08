@@ -1,103 +1,95 @@
-/** Ejercicios de la partida (protocolo 4): sorteo en orden fijo, juez de cada pod y que lo secreto no viaje. */
+/** Partida de una mecánica (protocolo 5): sorteo de 3 niveles, gramática de las jugadas, lo secreto no viaja y el árbitro la juega entera. */
 import { describe, expect, it } from "vitest";
 import { Arbiter } from "../src/arbiter/arbiter";
-import { candidatos, evaluarEjercicio, medirCadena, visto, type Ejercicio } from "../src/engine/ejercicios";
-import { generarEjercicios, RUTA_EJERCICIOS } from "../src/engine/sorteoEjercicios";
+import { candidatos, evaluarEjercicio, MECANICAS, visto, type Ejercicio, type Mecanica } from "../src/engine/ejercicios";
+import { generarPartida } from "../src/engine/sorteoEjercicios";
 import { PROTOCOL_VERSION, type ServerMsg } from "../src/protocol";
 
-const NIVELES = [1, 2, 3, "mixto"] as const;
-const ORDEN = ["reparar", "medir", "voltaje", "armar", "freno"];
-
 describe("sorteo", () => {
-  it("2000 partidas: 5 pods en orden pedagógico, resolubles, deterministas y con el rival distinto", () => {
-    let rivalDistinto = 0;
-    for (const nivel of NIVELES) for (let s = 1; s <= 500; s++) {
-      const pods = generarEjercicios(s, nivel);
-      expect(pods.map((p) => p.zonas[0]!.circuito)).toEqual(ORDEN);
-      expect(RUTA_EJERCICIOS[nivel].map(([t]) => t)).toEqual(ORDEN);
-      for (const rival of [false, true]) for (const p of generarEjercicios(s, nivel, rival)) {
-        const z = p.zonas[0]!;
-        expect(evaluarEjercicio(z.ej!, z.solucion), `${nivel}/${s}/${z.circuito}`).toBe("correcto");
-        expect(candidatos(visto(z.ej!)).some((j) => evaluarEjercicio(z.ej!, j) === "correcto"), `${nivel}/${s}/${z.circuito}`).toBe(true);
+  it("cada mecánica: 3 pods con niveles 0, 1, 2, resolubles con un candidato y deterministas", () => {
+    for (const m of MECANICAS) for (let s = 1; s <= (m === "placa" ? 20 : 200); s++) {
+      const pods = generarPartida(s, m);
+      expect(pods.map((p) => [p.numero, p.zonas[0]!.circuito, p.zonas[0]!.ej!.nivel])).toEqual([[1, m, 0], [2, m, 1], [3, m, 2]]);
+      for (const { zonas: [z] } of pods) {
+        expect(evaluarEjercicio(z!.ej!, `${z!.solucion}#7`), `${m}/${s}`).toBe("correcto");
+        expect(candidatos(visto(z!.ej!))).toContain(z!.solucion);
       }
-      expect(generarEjercicios(s, nivel)).toEqual(pods);
-      // misma dificultad que el rival (mismo nivel por pod), otros valores
-      const riv = generarEjercicios(s, nivel, true);
-      expect(riv.map((p) => (p.zonas[0]!.ej as { nivel: number }).nivel)).toEqual(pods.map((p) => (p.zonas[0]!.ej as { nivel: number }).nivel));
-      if (JSON.stringify(riv) !== JSON.stringify(pods)) rivalDistinto++;
+      expect(generarPartida(s, m)).toEqual(pods);
     }
-    expect(rivalDistinto).toBeGreaterThan(1000);
   });
-  it("los niveles 1-3 usan un nivel de dificultad por pod y el mixto sube", () => {
-    expect(RUTA_EJERCICIOS["1"].map(([, n]) => n)).toEqual([0, 0, 0, 0, 0]);
-    expect(RUTA_EJERCICIOS["3"].map(([, n]) => n)).toEqual([2, 2, 2, 2, 2]);
-    const m = RUTA_EJERCICIOS.mixto.map(([, n]) => n);
-    expect([...m].sort()).toEqual(m);
+  it("la placa no deja viajar la solución ni las trampas; los niveles son luces, motor y proteccion", () => {
+    const pods = generarPartida(3, "placa");
+    expect(pods.map((p) => (p.zonas[0]!.ej as { plantilla: string }).plantilla)).toEqual(["luces", "motor", "proteccion"]);
+    expect(JSON.stringify(pods.map((p) => visto(p.zonas[0]!.ej!)))).not.toMatch(/solucion|trampas/);
   });
 });
 
-describe("juez", () => {
-  it("medir: la falla secreta se acierta y la otra no", () => {
-    const e: Ejercicio = { tipo: "medir", nivel: 1, v: 5, cadena: ["pila", "sw", "r220", "led", "cable"], falla: "interruptor" };
-    expect([evaluarEjercicio(e, "x:sw#2"), evaluarEjercicio(e, "x:cable"), evaluarEjercicio(e, "x:r220")]).toEqual(["correcto", "mal", null]);
-    expect(medirCadena(e, "0~1", "continuidad")).not.toBeNull();
-    expect(medirCadena(e, "0", "tension")).toBeNull();
+describe("gramática", () => {
+  const ej = (tipo: Mecanica, nivel: number) => ({ tipo, nivel }) as Ejercicio;
+  it("compuerta: cables «X-Y» con bornes del nivel, máx. 12", () => {
+    expect(evaluarEjercicio(ej("compuerta", 0), "c:P-A1,A2-B1,B2-N")).toBe("correcto");
+    expect(evaluarEjercicio(ej("compuerta", 0), "c:")).toBe("mal");
+    for (const p of ["c:P-C1", "c:P-P", "c:P-A1-B1", "x:P-A1", `c:${Array(13).fill("P-A1").join()}`]) expect(evaluarEjercicio(ej("compuerta", 0), p), p).toBeNull();
+    expect(evaluarEjercicio(ej("compuerta", 2), "c:P-C1")).toBe("mal");
   });
-  it("voltaje: poca, justa y se quema", () => {
-    const e: Ejercicio = { tipo: "voltaje", nivel: 0, vmax: 12, led: "rojo" };
-    expect(evaluarEjercicio(e, "v:7.5:p:470")).toBe("correcto");
-    expect(evaluarEjercicio(e, "v:3:p:470")).toBe("poco");
-    expect(evaluarEjercicio(e, "v:12:p:100")).toBe("se quema");
-    expect(evaluarEjercicio(e, "v:99:p:1")).toBeNull();
+  it("reparacion: R1 siempre; C solo en el nivel 1; Q y R2 solo en el 2", () => {
+    expect(evaluarEjercicio(ej("reparacion", 0), "r:R1=330")).toBe("correcto");
+    expect(evaluarEjercicio(ej("reparacion", 1), "r:R1=330")).toBe("mal"); // sin capacitor: hueco vacío
+    expect(evaluarEjercicio(ej("reparacion", 2), "r:R1=330;Q=EBC;R2=1000")).toBe("mal");
+    for (const p of ["r:", "r:C=+", "r:R1=330;C=+", "r:R1=330;R1=220", "r:R1=x"]) expect(evaluarEjercicio(ej("reparacion", 0), p), p).toBeNull();
+    for (const p of ["r:R1=330;Q=CCE", "r:R1=330;C=+"]) expect(evaluarEjercicio(ej("reparacion", 2), p), p).toBeNull();
   });
-  it("reparar pide resistencia buena, USB y el interruptor", () => {
-    const e: Ejercicio = { tipo: "reparar", nivel: 0, v: 5, dado: 220 };
-    expect([evaluarEjercicio(e, "p:220:us"), evaluarEjercicio(e, "p:220:u"), evaluarEjercicio(e, "p:0:us"), evaluarEjercicio(e, "basura")]).toEqual(["correcto", "mal", "mal", null]);
+  it("voltaje: v: en el nivel 0, p: en el 1, k: en el 2", () => {
+    expect(["v:6", "v:6.1", "v:9"].map((p) => evaluarEjercicio(ej("voltaje", 0), p))).toEqual(["correcto", "correcto", "se quema"]);
+    expect(["p:0+++", "p:++-+"].map((p) => evaluarEjercicio(ej("voltaje", 1), p))).toEqual(["correcto", "mal"]);
+    for (const [n, p] of [[0, "v:31"], [0, "p:++++"], [1, "p:+++"], [1, "p:+++x"], [2, "k:1001"], [2, "v:3"]] as const) expect(evaluarEjercicio(ej("voltaje", n), p), p).toBeNull();
   });
-  it("armar: acepta un montaje bueno, rechaza el corto y las jugadas mal formadas", () => {
-    const e: Ejercicio = { tipo: "armar", nivel: 0, ramas: 1 };
-    expect(evaluarEjercicio(e, "m:r,+,0,220;l,0,1;w,1,-:u")).toBe("correcto");
-    expect(evaluarEjercicio(e, "m:r,+,0,220;l,0,1;w,1,-")).toBe("mal"); // sin marcar USB
-    expect(evaluarEjercicio(e, "m:w,+,-:u")).toBe("corto");
-    for (const mala of ["v:9", "m:" + "w,0,1;".repeat(20)]) expect(evaluarEjercicio(e, mala), mala).toBeNull();
-  });
-  it("freno: pinta lo pedido y deja la luz justa en la ola", () => {
-    const e: Ejercicio = { tipo: "freno", nivel: 0, pedido: [100, 220, 470], olas: [4.5, 9, 12], dur: 7, aviso: true };
-    const buenas = candidatos(e).slice(0, 3);
-    expect(buenas.map((j) => evaluarEjercicio(e, j))).toEqual(["correcto", "correcto", "correcto"]);
-    expect(evaluarEjercicio(e, "w:0:1:100,220,47")).toBe("mal");
-    expect(evaluarEjercicio(e, "w:9:1:100,220,470")).toBeNull();
+  it("placa: montaje de placa3 y cerrados tras «!» (solo interruptores de la gaveta)", () => {
+    const e = generarPartida(5, "placa")[1]!.zonas[0]!.ej!, sol = generarPartida(5, "placa")[1]!.zonas[0]!.solucion;
+    const montaje = sol.split("!")[0]!;
+    expect(evaluarEjercicio(e, montaje)).not.toBeNull();
+    expect(evaluarEjercicio(e, `${montaje}!`)).not.toBeNull();
+    for (const p of [`${montaje}!R:470:1`, `${montaje}!S:int:9`, "basura!S:int:1"]) expect(evaluarEjercicio(e, p), p).toBeNull();
   });
 });
 
 describe("en el árbitro", () => {
-  function sala(nivel: 1 | 2 | 3, semilla: number) {
+  function sala(mecanica: Mecanica, practica = true) {
     let t = 1000;
     const msgs: ServerMsg[] = [];
-    const a = new Arbiter((p, m) => { if (p === "a") msgs.push(m); }, { semilla, nivel, ejercicios: true, practica: true, countdownMs: 0, now: () => t });
+    const a = new Arbiter((p, m) => { if (p === "a") msgs.push(m); }, { semilla: 11, mecanica, ejercicios: true, practica, countdownMs: 0, now: () => t });
     a.handle("a", { t: "hello", alias: "Ana", version: PROTOCOL_VERSION }); a.handle("a", { t: "ready" }); t += 100; a.tick();
     let seq = 0;
     const manda = (m: Record<string, unknown>) => { t += 20_000; a.handle("a", { seq: ++seq, t0: t, ...m }); return msgs.at(-1)!; };
     return { a, msgs, manda };
   }
-  it("una práctica completa de cada nivel, sin que viajen la solución ni la falla", () => {
-    for (const nivel of [1, 2, 3] as const) {
-      const { a, msgs, manda } = sala(nivel, 11);
-      for (let i = 0; i < 5; i++) {
+  it("una práctica completa de cada mecánica: 3 niveles, Snapshot con la mecánica y sin que viaje la solución", () => {
+    for (const m of MECANICAS) {
+      const { a, msgs, manda } = sala(m);
+      expect(msgs.find((x) => x.t === "start")).toMatchObject({ mecanica: m, total: 3, pod: { nivel: 1 } });
+      for (let i = 0; i < 3; i++) {
         const z = a.pods[i]!.zonas[0]!;
-        // el pod 5 pide las 3 olas; el resto, una jugada
-        const jugadas = z.ej!.tipo === "freno" ? candidatos(visto(z.ej!)).slice(0, 3) : [z.solucion];
-        for (const pieza of jugadas) expect(manda({ t: "test", zone: z.zona, pieza })).toMatchObject({ t: "result", veredicto: "correcto" });
+        expect(manda({ t: "test", zone: z.zona, pieza: `${z.solucion}#1` })).toMatchObject({ t: "result", veredicto: "correcto", pod: { nivel: i + 1 } });
         manda({ t: "despachar" });
       }
-      expect(msgs.some((m) => m.t === "end")).toBe(true);
-      expect(JSON.stringify(msgs)).not.toMatch(/solucion|"falla"/);
+      expect(msgs.at(-1)).toMatchObject({ t: "end", reason: "3 pods despachados" });
+      expect(JSON.stringify(msgs)).not.toMatch(/solucion|trampas/);
     }
   });
-  it("hello sin versión o con una vieja: «cliente antiguo»", () => {
-    for (const hello of [{ t: "hello", alias: "Ana" }, { t: "hello", alias: "Ana", version: 3 }]) {
+  it("jugada mal formada: «pieza no válida»; el multímetro de un ejercicio no se mide en el árbitro", () => {
+    const { a, manda } = sala("compuerta");
+    const z = a.pods[0]!.zonas[0]!;
+    expect(manda({ t: "test", zone: z.zona, pieza: "c:P-Z9" })).toMatchObject({ t: "reject", reason: "pieza no válida" });
+    expect(manda({ t: "medir", zone: z.zona, pieza: "ninguna", modo: "tension", punto: "a~b" })).toMatchObject({ t: "reject", reason: "medida no válida" });
+  });
+  it("en 1 vs 1 los dos juegan los mismos pods", () => {
+    const a = new Arbiter(() => {}, { semilla: 4, mecanica: "voltaje", ejercicios: true });
+    expect(a.podsB).toBe(a.pods);
+  });
+  it("hello sin versión o con una anterior a la 5: «cliente antiguo»", () => {
+    for (const hello of [{ t: "hello", alias: "Ana" }, { t: "hello", alias: "Ana", version: 4 }]) {
       const msgs: ServerMsg[] = [];
-      new Arbiter((_, m) => msgs.push(m), { semilla: 1, nivel: 1, ejercicios: true }).handle("a", hello as never);
+      new Arbiter((_, m) => msgs.push(m), { semilla: 1, ejercicios: true }).handle("a", hello as never);
       expect(msgs[0]).toMatchObject({ t: "full", reason: expect.stringContaining("antiguo") });
     }
   });

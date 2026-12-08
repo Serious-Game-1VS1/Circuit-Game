@@ -11,7 +11,7 @@ import type { Intento, Partida } from "./types.js";
  *
  * Formato PROPUESTO (versión 1), un POST JSON por partida a DOCENTE_API_URL:
  *   { schema: "circuitsync.partida", version: 1, modo: "completo"|"agregado",
- *     partida: { id, sala, sesion, nivel, demo, inicio, fin, fase, ganador, motivo, jugadores[] },
+ *     partida: { id, sala, sesion, nivel, mecanica?, demo, inicio, fin, fase, ganador, motivo, jugadores[] },
  *     intentos: [...] }                       // solo en modo completo
  * - jugadores[]: { estacion, alias?, anonimo?, alumnoId?, despachados, quemadas, repasar[], podMs[] }.
  *   completo: alias (y alumnoId si existe). agregado: ni alias ni alumnoId; `anonimo` = HMAC-SHA256(DOCENTE_SAL, alias) si hay sal.
@@ -86,7 +86,7 @@ export function payloadDe(p: Partida, csv: string, cfg: Pick<ConfigEnvio, "modo"
   return {
     schema: ESQUEMA, version: VERSION, modo: cfg.modo,
     partida: {
-      id: p.id, sala: p.sala, sesion: p.sesion ?? null, nivel: p.nivel, demo: p.demo, inicio: p.inicio, fin: p.fin,
+      id: p.id, sala: p.sala, sesion: p.sesion ?? null, nivel: p.nivel, ...(p.mecanica ? { mecanica: p.mecanica } : {}), demo: p.demo, inicio: p.inicio, fin: p.fin,
       fase: p.fase, ganador: p.ganador, motivo: p.motivo,
       jugadores: p.jugadores.map((j) => ({
         estacion: j.estacion,
@@ -132,7 +132,7 @@ export function cuerpoSupabaseP(x: Payload, sinIntentos = false) {
   const { partida: p } = x;
   const ganador = p.ganador === "A" || p.ganador === "B" ? p.ganador : null;
   return { p: {
-    partida: { id: p.id, sala: p.sala, sesion_codigo: p.sesion ?? null, nivel: ["1", "2", "3"].includes(String(p.nivel)) ? String(p.nivel) : "mixto", demo: p.demo !== false,
+    partida: { id: p.id, sala: p.sala, sesion_codigo: p.sesion ?? null, nivel: ["1", "2", "3"].includes(String(p.nivel)) ? String(p.nivel) : "mixto", ...(p.mecanica ? { mecanica: p.mecanica } : {}), demo: p.demo !== false, // mecanica: clave extra (la función actual la ignora)
       inicio: p.inicio, fin: p.fin, fase: p.fase === "anulada" ? "anulada" : "fin", ganador, motivo: p.motivo ?? "" },
     jugadores: p.jugadores.filter((j) => j.estacion === "A" || j.estacion === "B").map((j) => ({ estacion: j.estacion, alias: j.alias ?? j.anonimo ?? j.estacion, alumno_id: x.modo === "completo" ? j.alumnoId ?? null : null,
       despachados: entero(j.despachados), quemadas: entero(j.quemadas), pod_ms: (j.podMs ?? []).map(entero), abandono: p.motivo === RAZON_ABANDONO && ganador !== null && ganador !== j.estacion,

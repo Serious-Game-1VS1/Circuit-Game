@@ -10,17 +10,30 @@ export interface Mesa {
   probar(jugada: string): void;
   /** Segundos de castigo que quedan. */
   espera(): number;
-  /** Pod 2 «medir»: el árbitro mide «a~b» en tensión o continuidad. */
-  medir(punto: string, modo: "tension" | "continuidad"): void;
   sonar(que: "pieza" | "rechazo"): void;
+  /** Cartel del marco: "bien" e "info" se van solos; "fallo" (por defecto) queda hasta tocarlo y no tapa la META. */
+  cartel(titulo: string, detalle: string, tipo?: "bien" | "info" | "fallo"): void;
+  /** Quita el cartel de fallo que siga a la vista (el jugador ya actuó). */
+  quitarFallo(): void;
+  /** Hay un diagnóstico nuevo (`Vista.diagnostico`): el botón PISTA avisa con el punto rojo y al tocarlo lo muestra. */
+  pistaNueva(): void;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;
   veredicto(v: Verdict, jugada: string): void;
-  /** `pasa`: lectura de continuidad (pod 2). */
-  medida?(voltios: number, punto: string, restantes: number, pasa?: boolean): void;
-  /** Pista n (1, 2…), sin dar la respuesta. */
+  /** Pista n del nivel (1, 2…; las últimas se repiten), sin dar la respuesta. */
   pista(n: number): string;
+  /** Qué falla ahora mismo, sin dar la respuesta: va antes que las pistas del nivel. */
+  diagnostico?(): string | null | undefined;
+  /** Bahía: «NIVEL n · nombre» (por defecto el de la mecánica) y debajo la META, siempre visible. */
+  nombre?: string;
+  meta?: string;
+  /** Detalle del cartel «NIVEL n DE 3» (por defecto el nombre). */
+  sub?: string;
+  /** Cartel de nivel superado, con las cifras logradas (por defecto «¡NIVEL SUPERADO!» y el logro de la mecánica). Con `nota`, queda hasta tocarlo y el despacho espera. */
+  logro?(): { titulo: string; texto: string; nota?: string };
+  /** Lo que abre el botón TABLA en lugar de la tabla de colores. */
+  tabla?: { titulo: string; html: string };
 }
 
 /** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */

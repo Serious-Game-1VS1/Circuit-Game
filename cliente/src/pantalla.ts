@@ -5,6 +5,7 @@
 import type { DificultadBot } from "./contraBot";
 import { PROTOCOL_VERSION, validAlias, type End, type Medida, type Nivel, type PodView, type RivalView, type ServerMsg, type Station } from "../../spike/src/protocol";
 import { vistaDeVeredicto, type Vista } from "./vista";
+import type { Mecanica } from "../../spike/src/engine/ejercicios";
 
 /** "carrera" y "podio": fin normal con carrera final; "fin": partida anulada (o árbitro sin carrera). */
 export type Fase = "entrar" | "sala" | "cuenta" | "taller" | "carrera" | "podio" | "fin";
@@ -22,6 +23,8 @@ export interface Pantalla {
   despachados: number;
   total: number;
   nivel: Nivel;
+  /** Protocolo 5: el pod (mecánica) de la partida; ausente antes del start. Perfil y podio lo usan para récords. */
+  mecanica?: Mecanica;
   /** Práctica en solitario: sin rival ni reloj; al terminar se vuelve a la entrada (SCRUM-151). */
   practica: boolean;
   /** Piezas quemadas de la partida. */
@@ -107,9 +110,9 @@ export function textoRechazo(reason: string, waitMs: number, detalle?: string): 
 export function textoFin(e: End, yo?: Station): { titulo: string; detalle: string } {
   const titulo = e.phase === "anulada" ? "Partida anulada" : e.winner === null ? "Empate" : e.winner === yo ? "¡Ganaste!" : "Perdiste";
   const detalle = (["A", "B"] as const)
-    .flatMap((s) => { const x = e.score[s]; return x ? [`${x.alias}: ${x.despachados} pods, ${x.quemadas} quemadas`] : []; })
+    .flatMap((s) => { const x = e.score[s]; return x ? [`${x.alias}: ${x.despachados} niveles, ${x.quemadas} quemadas`] : []; })
     .join("\n");
-  return { titulo, detalle: `${e.reason}\n${detalle}` };
+  return { titulo, detalle: `${e.reason.replace("pods despachados", "niveles completados")}\n${detalle}` }; // el motivo es texto del árbitro
 }
 
 export const AVISO_ENOJADO = "Se acabó el tiempo: el pod se fue enojado";
@@ -146,7 +149,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     case "lobby": return { ...p, jugadores: m.players, fase: p.fase === "cuenta" ? "sala" : p.fase };
     case "countdown": return { ...p, fase: "cuenta", cuenta: m.n };
     case "start": return {
-      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, practica: m.practica ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, pod: m.pod, rival: m.rival,
+      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, mecanica: m.mecanica, practica: m.practica ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, pod: m.pod, rival: m.rival,
       despachando: false, vistas: {}, terminaEn: ahora + m.restanteMs, end: undefined,
       podLimite: m.podLimiteMs, podHasta: m.podLimiteMs ? ahora + (m.podRestanteMs ?? m.podLimiteMs) : 0, enojados: m.despachados === 0 ? 0 : p.enojados,
     };
@@ -172,7 +175,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     // Medir no toca avisos ni bloqueos: solo guarda la lectura.
     case "medida": return { ...p, medida: m };
     case "rival": return { ...p, rival: { alias: m.alias, despachados: m.despachados, estado: m.estado },
-      aviso: !p.practica && m.despachados >= p.total && p.despachados < p.total ? `${m.alias} terminó sus ${p.total} pods primero: la partida terminó.` : p.aviso };
+      aviso: !p.practica && m.despachados >= p.total && p.despachados < p.total ? `${m.alias} terminó sus ${p.total} niveles primero: la partida terminó.` : p.aviso };
     case "end":
       if (p.practica) return { ...inicial(), alias: p.alias, aviso: "Práctica terminada: ¡buen trabajo!", end: m };
       return { ...p, fase: m.phase === "fin" && m.carrera ? (p.fase === "podio" ? "podio" : "carrera") : "fin", fin: textoFin(m, p.station), end: m };

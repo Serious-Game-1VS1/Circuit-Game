@@ -4,7 +4,6 @@ import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
 import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
-import { candidatos } from "../../spike/src/engine/ejercicios";
 import { despachable, reloj } from "../src/pantalla";
 import { PROTOCOL_VERSION } from "../../spike/src/protocol";
 import { botonesGaveta, pestanas, reparadas, vistaDeVeredicto } from "../src/vista";
@@ -166,7 +165,7 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.fase).toBe("carrera");
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
     expect(beto.estado.fin?.titulo).toBe("Perdiste");
-    expect(beto.estado.fin?.detalle).toContain("ana: 5 pods, 0 quemadas");
+    expect(beto.estado.fin?.detalle).toContain("ana: 5 niveles, 0 quemadas");
     ana.verPodio();
     expect(ana.estado.fase).toBe("podio");
     expect(beto.estado.fase).toBe("carrera");
@@ -335,20 +334,20 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado).toMatchObject({ fase: "entrar", alias: "ana", aviso: null });
   });
 
-  it("práctica: entra sola al Taller sin rival ni sala y al despachar los 5 pods vuelve a Entrar", async () => {
+  it("práctica: entra sola al Taller sin rival ni sala y al completar los 3 niveles vuelve a Entrar", async () => {
     const flush = () => new Promise((r) => setTimeout(r, 0));
     const solo = new Net(new Mem("p5"), () => t);
-    await solo.practicar("  ", 2);
+    await solo.practicar("  ", "voltaje");
     expect(solo.estado.aviso).toMatch(/alias/);
     const fases: string[] = [];
     solo.onCambio = (p) => { if (fases.at(-1) !== p.fase) fases.push(p.fase); };
-    await solo.practicar("pepa", 2);
+    await solo.practicar("pepa", "voltaje");
     await flush();
     expect(fases).not.toContain("sala");
-    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, nivel: 2, rival: null, alias: "pepa" });
+    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, mecanica: "voltaje", total: 3, rival: null, alias: "pepa" });
     const practica = (solo as unknown as { transport: PracticaTransport }).transport;
-    for (let i = 0; i < 5; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) for (const j of z.ej?.tipo === "freno" ? candidatos(z.ej).slice(0, z.ej.olas.length) : [z.solucion]) solo.probar(z.zona, j); // pod 5: una jugada buena por ola
+    for (let i = 0; i < 3; i++) {
+      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
       await flush();
       solo.despachar();
       await flush();
@@ -364,17 +363,18 @@ describe("cliente conectado al árbitro", () => {
     expect(n.estado.fase).toBe("entrar");
   });
 
-  it("jugar solo: duelo contra el bot (rival, start, 5 pods, no es práctica)", async () => {
+  it("jugar solo: duelo contra el bot (rival, start, 3 niveles del pod elegido, no es práctica)", async () => {
     vi.useFakeTimers();
     try {
       const solo = new Net(new Mem("p6"));
       await solo.jugarSolo("  ");
       expect(solo.estado.aviso).toMatch(/alias/);
-      await solo.jugarSolo("pepa", 1, "facil");
+      await solo.jugarSolo("pepa", "placa", "facil");
       await vi.advanceTimersByTimeAsync(5000);
-      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, alias: "pepa" });
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, alias: "pepa", mecanica: "placa" });
       expect(solo.estado.rival).toBeTruthy();
-      expect(solo.estado.total).toBe(5);
+      expect(solo.estado.total).toBe(3);
+      expect(solo.ultima).toEqual({ alias: "pepa", mecanica: "placa", dificultad: "facil" });
       await solo.salir();
     } finally { vi.useRealTimers(); }
   });
@@ -383,7 +383,7 @@ describe("cliente conectado al árbitro", () => {
     vi.useFakeTimers();
     try {
       const solo = new Net(new Mem("p7"));
-      await solo.jugarSolo("pepa", 1, "facil");
+      await solo.jugarSolo("pepa", "compuerta", "facil");
       await vi.advanceTimersByTimeAsync(5000);
       await solo.abandonar();
       expect(solo.estado).toMatchObject({ fase: "entrar", alias: "pepa" });
@@ -402,20 +402,21 @@ describe("cliente conectado al árbitro", () => {
   });
 
   it("salas abiertas: solo «esperando», las más llenas primero; texto de la tarjeta", () => {
-    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, nivel: 1 as const, jugadores, max: 2 as const, estado });
+    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, mecanica: "compuerta" as const, jugadores, max: 2 as const, estado });
     const r = salasAbiertas([s("ZZZ222", 0, "esperando"), s("AAA111", 2, "llena"), s("BBB333", 1, "esperando"), s("CCC444", 1, "jugando"), s("AAA999", 0, "esperando")]);
     expect(r.map((x) => x.codigo)).toEqual(["BBB333", "AAA999", "ZZZ222"]);
-    expect(textoSala(r[0]!)).toBe("BBB333  FÁCIL  1/2");
+    expect(textoSala(r[0]!)).toBe("BBB333  COMPUERTA  1/2");
+    expect(textoSala({ ...r[0]!, mecanica: "reparacion" })).toBe("BBB333  REPARACIÓN  1/2");
   });
 
   it("partida rápida: la más llena, empate por código, null si no hay a qué entrar", () => {
-    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando", nivel: 1 | 2 = 1) => ({ codigo, nivel, jugadores, max: 2 as const, estado });
+    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando", mecanica: "compuerta" | "voltaje" = "compuerta") => ({ codigo, mecanica, jugadores, max: 2 as const, estado });
     expect(elegirSalaRapida([])).toBeNull();
     expect(elegirSalaRapida([s("AAA111", 2, "llena"), s("BBB222", 1, "jugando")])).toBeNull();
-    expect(elegirSalaRapida([s("ZZZ222", 0, "esperando"), s("MMM333", 1, "esperando", 2), s("CCC444", 1, "esperando")])?.codigo).toBe("CCC444");
-    expect(elegirSalaRapida([s("BBB222", 0, "esperando"), s("AAA111", 0, "esperando", 2)])?.codigo).toBe("AAA111");
-    expect(elegirSalaRapida([s("CCC444", 1, "esperando"), s("MMM333", 0, "esperando", 2)], 2)?.codigo).toBe("MMM333");
-    expect(elegirSalaRapida([s("CCC444", 1, "esperando")], "mixto")).toBeNull();
+    expect(elegirSalaRapida([s("ZZZ222", 0, "esperando"), s("MMM333", 1, "esperando", "voltaje"), s("CCC444", 1, "esperando")])?.codigo).toBe("CCC444");
+    expect(elegirSalaRapida([s("BBB222", 0, "esperando"), s("AAA111", 0, "esperando", "voltaje")])?.codigo).toBe("AAA111");
+    expect(elegirSalaRapida([s("CCC444", 1, "esperando"), s("MMM333", 0, "esperando", "voltaje")], "voltaje")?.codigo).toBe("MMM333");
+    expect(elegirSalaRapida([s("CCC444", 1, "esperando")], "placa")).toBeNull();
   });
 
   it("enlace ?sala=: lee y sanea el código; el texto a compartir no lleva alias ni otros parámetros", () => {
@@ -437,7 +438,7 @@ describe("cliente conectado al árbitro", () => {
 });
 
 describe("listarSalas", () => {
-  const sala = { codigo: CODE, nivel: 1, jugadores: 1, max: 2, estado: "esperando" } as const;
+  const sala = { codigo: CODE, mecanica: "compuerta", jugadores: 1, max: 2, estado: "esperando" } as const;
   const conLista = (listar?: () => Promise<typeof sala[]>) => new Net({ ...new Mem("x"), listar } as unknown as Transport, () => 0);
 
   it("devuelve las salas del transporte", async () => {
@@ -474,14 +475,11 @@ describe("listarSalas", () => {
   });
 });
 
-describe("nivelRapida", () => {
-  it("usa el filtro de SALAS; con TODOS el nivel guardado o mixto", async () => {
-    const { nivelRapida } = await import("../src/net");
-    expect(nivelRapida(2, "mixto")).toBe(2);
-    expect(nivelRapida(3)).toBe(3);
-    expect(nivelRapida(null)).toBe("mixto");
-    expect(nivelRapida(null, "1")).toBe(1);
-    expect(nivelRapida(null, "3")).toBe(3);
+describe("mecanicaRapida", () => {
+  it("usa el filtro de SALAS; con TODOS el pod elegido", async () => {
+    const { mecanicaRapida } = await import("../src/net");
+    expect(mecanicaRapida("voltaje", "placa")).toBe("voltaje");
+    expect(mecanicaRapida(null, "placa")).toBe("placa");
   });
 });
 

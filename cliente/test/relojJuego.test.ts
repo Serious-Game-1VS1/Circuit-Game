@@ -22,11 +22,12 @@ describe("reloj de la partida", () => {
 
 describe("preferencias de Jugar solo", () => {
   const alm = (o: Record<string, string>) => ({ getItem: (k: string) => o[k] ?? null });
-  it("perfil nuevo: nivel 1 y bot Fácil", () => {
-    expect(preferenciasSolo(alm({}))).toEqual({ dif: "facil", nivBot: "1" });
-    expect(preferenciasSolo(null)).toEqual({ dif: "facil", nivBot: "1" });
+  it("perfil nuevo: compuerta y bot Fácil", () => {
+    expect(preferenciasSolo(alm({}))).toEqual({ dif: "facil", mec: "compuerta" });
+    expect(preferenciasSolo(null)).toEqual({ dif: "facil", mec: "compuerta" });
   });
-  it("respeta lo guardado", () => {
-    expect(preferenciasSolo(alm({ "circuitsync.dificultad": "dificil", "circuitsync.nivelbot": "mixto" }))).toEqual({ dif: "dificil", nivBot: "mixto" });
+  it("respeta lo guardado; un pod desconocido (o el nivel viejo) vuelve a compuerta", () => {
+    expect(preferenciasSolo(alm({ "circuitsync.dificultad": "dificil", "circuitsync.mecanica": "placa" }))).toEqual({ dif: "dificil", mec: "placa" });
+    expect(preferenciasSolo(alm({ "circuitsync.mecanica": "freno", "circuitsync.nivelbot": "mixto" })).mec).toBe("compuerta");
   });
 });

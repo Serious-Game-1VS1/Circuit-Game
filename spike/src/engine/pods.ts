@@ -54,7 +54,7 @@ export const PIEZAS: Record<Familia, readonly string[]> = {
   // Diagnóstico: la jugada es marcar la pieza averiada (1..n) del circuito ya armado; ver diagnostico.ts
   diagnostico: [1, 2, 3, 4].map(marcar),
   // ejercicios de la partida: la jugada es un texto, no una pieza de gaveta (ejercicios.ts)
-  reparar: [], medir: [], voltaje: [], armar: [], freno: [],
+  compuerta: [], reparacion: [], voltaje: [], placa: [],
 };
 /** Amperios nominales de un fusible: «0.5» (nivel 2) o «5x20T:2» (nivel 3). */
 export const amperios = (pieza: string): number => Number(pieza.split(":").pop());
@@ -153,7 +153,7 @@ export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number):
         ? { parts: [bat, { kind: "wire", a: 1, b: 2 }, { kind: "motor", a: 2, b: 0 }], puntos: { carga1: 2, carga2: 1 } }
         : { parts: [bat, { kind: "motor", a: 1, b: 0 }, { kind: "wire", a: 1, b: 0 }], puntos: { carga1: 1, carga2: 2 } };
     case "placa3": throw new Error("placa3 se arma con placa3.ts");
-    case "reparar": case "medir": case "voltaje": case "armar": case "freno": throw new Error("los ejercicios se juzgan con ejercicios.ts");
+    case "compuerta": case "reparacion": case "voltaje": case "placa": throw new Error("los ejercicios se juzgan con ejercicios.ts");
     case "diagnostico": // circuito fijo con su avería; `pieza` no cambia nada (no se pone ninguna). puntos t1..tn = cada pieza.
       return { parts: partesDiag({ ...z, cadena: z.cadena! }), puntos: Object.fromEntries(z.cadena!.map((_, i) => [`t${i + 1}`, i + 1])) };
     case "fusible":
@@ -171,7 +171,7 @@ export function montar(z: ZonaCircuito, pieza: string, calefactorOhms?: number):
 export function evaluar(z: ZonaCircuito, pieza: string): Verdict {
   if (z.ej) return evaluarEjercicio(z.ej, pieza) ?? "mal";
   switch (z.circuito) {
-    case "reparar": case "medir": case "voltaje": case "armar": case "freno": return "mal"; // sin ejercicio no hay nada que juzgar
+    case "compuerta": case "reparacion": case "voltaje": case "placa": return "mal"; // sin ejercicio no hay nada que juzgar
     case "placa3": return evaluarPlaca3({ ...z, plantilla: plantillaZ(z) }, pieza);
     case "diagnostico": return pieza === marcar(z.muerta ?? 0) ? "correcto" : "mal"; // marcar una sana: fallo normal (enfriamiento), nunca quema
     case "perilla": {

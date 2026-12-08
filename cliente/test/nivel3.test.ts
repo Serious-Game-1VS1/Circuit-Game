@@ -3,7 +3,7 @@ import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import { generar } from "../../spike/src/engine/generador";
 import { PROTOCOL_VERSION, type Circuito, type ServerMsg } from "../../spike/src/protocol";
 import { bandas, COLORES, CUCHILLAS, infoFusible, ohmiosDe, textoOhmios } from "../src/colores";
-import { aplicarPartida, cambiarNivel, cargarPerfil, completoNivel2, etiquetaNivel, guardarPerfil, nivelBotElegido, nivelElegido, perfilNuevo, textoNivel, type Resultado } from "../src/perfil";
+import { aplicarPartida, cargarPerfil, completoNivel2, guardarPerfil, perfilNuevo, type Resultado } from "../src/perfil";
 import { montajeOpcion, montajePieza } from "../src/sprites";
 import { textoSala } from "../src/net";
 import { esResistencia, hayLupa, ocultaValor, textoOpcion, textoRotulo } from "../src/vista";
@@ -102,23 +102,9 @@ describe("perfil: desbloqueo del nivel 3", () => {
     guardarPerfil({ ...perfilNuevo("exp"), nivelDesbloqueado: 3 }, null);
     const p = cargarPerfil("exp", null);
     expect(p.nivelDesbloqueado).toBe(3);
-    expect([nivelBotElegido(p, "1"), nivelBotElegido(p, "2"), nivelBotElegido(p, "mixto"), nivelBotElegido(p, "3")]).toEqual([1, 2, "mixto", 3]);
-    expect(nivelElegido(p, 3)).toBe(3);
-    expect(cambiarNivel(p, 3)).toBe(1);
-    expect(cambiarNivel(p, 2)).toBe(3);
-    expect(textoNivel(p, 3)).toContain("EXPERTO");
   });
-  it("con el perfil en nivel 1, igual se puede elegir 2, mixto y 3", () => {
-    const p = perfilNuevo("a");
-    expect(nivelBotElegido(p, "3")).toBe(3);
-    expect(nivelElegido(p, 3)).toBe(3);
-    expect(textoNivel(p, 2)).not.toContain("completa");
-  });
-  it("etiquetas de nivel en menú y lista de salas", () => {
-    expect([1, 2, 3].map((n) => etiquetaNivel(n as 1 | 2 | 3))).toEqual(["FÁCIL", "NORMAL", "EXPERTO"]);
-    expect(textoSala({ codigo: "ABC123", nivel: 3, jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  EXPERTO  1/2");
-    expect(textoSala({ codigo: "ABC123", nivel: "mixto", jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  PROGRESIVO  1/2");
-    expect(textoSala({ codigo: "ABC123", nivel: 2, jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  NORMAL  1/2");
+  it("la lista de salas muestra el pod (mecánica)", () => {
+    expect(textoSala({ codigo: "ABC123", mecanica: "placa", jugadores: 1, max: 2, estado: "esperando" })).toBe("ABC123  PLACA  1/2");
   });
 });
 

@@ -145,7 +145,7 @@ describe("PhotonTransport: la sala sigue abierta durante la partida", () => {
     await Promise.resolve();
     ultimo().llega(); // Joined
     await c;
-    for (const estado of ["esperando", "llena", "jugando"] as const) t.publicar({ nivel: 1, jugadores: 2, estado });
+    for (const estado of ["esperando", "llena", "jugando"] as const) t.publicar({ mecanica: "compuerta", jugadores: 2, estado });
     expect(h.estado.abierta).toEqual([true, true, true]);
   });
 });

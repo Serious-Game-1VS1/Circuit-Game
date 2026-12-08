@@ -236,7 +236,7 @@ export class Podio extends Phaser.Scene {
     const { filas, repasar } = podio(e, yo, this.net.sinTiempo);
     let yTabla = 298; // una ficha por jugador: TÚ en cian y el rival en magenta
     for (const x of filas) {
-      const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nPods limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
+      const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nNiveles limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
       yTabla += t.height;
     }
 

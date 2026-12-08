@@ -30,7 +30,7 @@ export function hostRoom(t: Transport, opts?: ArbiterOptions, alCaer?: () => voi
   const publicar = () => {
     const jugadores = arbiter.vivo().jugadores.length;
     const estado = arbiter.phase === "esperando" ? "esperando" : arbiter.phase === "listo" || arbiter.phase === "cuenta" ? "llena" : "jugando";
-    const info = { nivel: arbiter.nivel, jugadores, estado } as const;
+    const info = { mecanica: arbiter.mecanica, jugadores, estado } as const;
     const txt = JSON.stringify(info);
     if (txt !== ultima) { ultima = txt; t.publicar?.(info); }
   };

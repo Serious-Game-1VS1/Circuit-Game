@@ -86,7 +86,7 @@ describe("árbitro -> Partida y vivo", () => {
     for (let i = 0; i < 5; i++) { t += 20_000; solve(a, "p1"); }
     expect(a.phase).toBe("fin");
     const p = partidaDe(a, "ABC234", Date.UTC(2026, 9, 1, 10), Date.UTC(2026, 9, 1, 10, 5));
-    expect(p).toMatchObject({ id: "20261001T100000-ABC234", sala: "ABC234", semilla: 7, nivel: 1, demo: false, fase: "fin", ganador: "A", motivo: "5 pods despachados" });
+    expect(p).toMatchObject({ id: "20261001T100000-ABC234", sala: "ABC234", semilla: 7, nivel: 1, mecanica: "compuerta", demo: false, fase: "fin", ganador: "A", motivo: "5 pods despachados" });
     expect(p.jugadores.map((j) => [j.alias, j.despachados])).toEqual([["ana", 5], ["beto", 0]]);
     expect(p.jugadores[0]!.podMs).toHaveLength(5);
     expect(p.jugadores[0]!.repasar).toHaveLength(1);

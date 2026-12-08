@@ -1,0 +1,64 @@
+/* Mecánica «compuerta» (boceto BOCETO-COMPUERTA): todo bajo .cp salvo el cielo del marco, que solo aparece con esta pantalla. */
+.retos:has(.cp){isolation:isolate}
+.retos:has(.cp)::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.8;background-image:radial-gradient(1.5px 1.5px at 23px 41px,#fff 50%,#0000),radial-gradient(1px 1px at 131px 97px,#cfe 50%,#0000),radial-gradient(2px 2px at 77px 163px,#9cf 50%,#0000),radial-gradient(1px 1px at 160px 12px,#fff 50%,#0000);background-size:190px 190px;animation:cp-cielo 40s linear infinite}
+@keyframes cp-cielo{to{background-position:-190px 60px}}
+.cp .fila{display:flex;gap:6px;height:48px}
+.cp .fila button{margin:0;min-height:48px}
+.cp .fila .cand{flex:none;width:58px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--panel);color:var(--claro);border:3px solid var(--c);font:700 18px var(--titulo)}
+.cp .fila .cand img{width:22px;height:22px;image-rendering:pixelated}
+.cp .fila .cand[aria-pressed=true]{background:var(--c);color:var(--noche)}
+.cp .fila .cand.toca{border-color:var(--aviso);box-shadow:0 0 0 2px var(--aviso),0 0 12px 2px var(--aviso);animation:cp-toca .6s ease-in-out infinite alternate}
+@keyframes cp-toca{to{filter:brightness(1.35)}}
+.cp .fila #probar{flex:1}
+.cp .fila #probar:disabled{color:var(--aviso);font-size:15px}
+.cp #esc{flex:1 1 0;min-height:0;height:auto}
+.cp #esc image{image-rendering:pixelated}
+.cp #esc .cond{fill:none;stroke:#6d7699;stroke-width:3;stroke-linecap:round}
+.cp #esc .cable{fill:none;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 2px 0 #000)}
+.cp #esc .toca{fill:none;stroke:#0000;stroke-width:22;cursor:pointer}
+.cp #esc .toca.brilla{stroke:#fff4;animation:cp-pide .7s ease-in-out infinite}
+.cp #esc .corre{fill:none;stroke:#ffe27a;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:5 9;animation:retos-marcha .45s linear infinite;pointer-events:none}
+.cp #esc .tension{fill:none;stroke:#ff9b3d;stroke-width:2;opacity:.75;pointer-events:none}
+.cp #esc .guia{fill:none;stroke:var(--aviso);stroke-width:3;stroke-dasharray:7 7;pointer-events:none}
+.cp #esc .b{fill:#d8dbe6;stroke:#05070f;stroke-width:2}
+.cp #esc .borne.sel .b{fill:var(--aviso)}
+.cp #esc .borne .hit,.cp #esc .pul .hit{fill:#0000}
+.cp #esc .borne:focus-visible .b{stroke:var(--aviso);stroke-width:4}
+.cp #esc .pul .tapa{transition:transform .05s}
+.cp #esc .pul.on .tapa{transform:translateY(3px);filter:brightness(.65)}
+.cp #esc .pul .anillo{fill:none;stroke:#05070f;stroke-width:3}
+.cp #esc .pul.flujo .anillo{stroke:#ffe27a;filter:drop-shadow(0 0 4px #ffe27a)}
+.cp #esc .pul .pide{fill:none;stroke:var(--aviso);stroke-width:3;opacity:0}
+.cp #esc .pul.pide .pide{animation:cp-pide .7s ease-in-out infinite}
+@keyframes cp-pide{50%{opacity:1}}
+.cp #esc .hoja{transition:transform .3s ease-in-out}
+.cp #esc.abierta #hojaI{transform:translateX(-37px)}
+.cp #esc.abierta #hojaD{transform:translateX(37px)}
+.cp #esc #lampara{fill:#3a2030}
+.cp #esc.abierta #lampara{fill:var(--bien)}
+.cp #esc .estrellas{animation:cp-deriva 6s linear infinite}
+@keyframes cp-deriva{to{transform:translateX(-80px)}}
+.cp #esc .astro{opacity:0;transition:opacity .2s}
+.cp #esc .astro.ve{opacity:1}
+.cp #esc .astro .cuerpo{transition:transform .25s}
+.cp #esc .astro.ve .cuerpo{animation:cp-salta .6s ease-in-out infinite alternate}
+@keyframes cp-salta{to{transform:translateY(-2px)}}
+.cp #esc.choca .astro.ve .cuerpo{animation:cp-choca .12s 8 alternate}
+@keyframes cp-choca{to{transform:translateX(5px) rotate(8deg)}}
+.cp #esc #alarma{fill:#ff3b2f;opacity:0;pointer-events:none}
+.cp #esc.alarma #alarma{animation:cp-alarma .25s 7 alternate}
+@keyframes cp-alarma{to{opacity:.5}}
+.cp #esc #caja{transform-box:fill-box;transform-origin:center;transition:transform .9s ease-in,opacity .9s ease-in}
+.cp #esc.succion #caja{transform:translate(120px,-30px) rotate(320deg) scale(.2);opacity:0}
+.cp #esc #nopasa{opacity:0}
+.cp #esc.alarma #nopasa,.cp #esc.choca #nopasa{opacity:1}
+.cp #esc .humo{opacity:0;transition:opacity .3s,transform .6s;transform-box:fill-box;transform-origin:center}
+.cp #esc.humea .humo{opacity:.85}
+.cp #esc.choca.humea .humo{transform:scale(2.2)}
+.cp #esc #debe{opacity:0;transition:opacity .2s}
+.cp #esc.probando #debe{opacity:1}
+.cp #esc .pip{fill:#2d3866;stroke:#05070f}
+.cp #esc .pip.ok{fill:var(--bien)}
+.cp #esc .quitar rect{fill:#14182bee;stroke:var(--aviso);stroke-width:2}
+.cp #esc .quitar text{fill:var(--aviso);font-size:12px;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.cp #esc .corre,.cp #esc .estrellas,.retos:has(.cp)::before{animation:none}}

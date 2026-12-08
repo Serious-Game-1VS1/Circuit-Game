@@ -1,13 +1,13 @@
 /** Marco de la partida v3 (boceto BOCETO-CARRERA-v3): cabecera, carrera TÚ/rival, bahía con la nave y el objetivo, aviso de pistas y el hueco del reto. */
 import type { EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 
-export const NOMBRE: Record<EjercicioVisto["tipo"], string> = { reparar: "REPARA LA LUZ", medir: "MIDE Y MARCA", voltaje: "PERILLA Y VOLTAJE", armar: "ARMA TU LUZ", freno: "PINTA Y AGUANTA" };
+export const NOMBRE: Record<EjercicioVisto["tipo"], string> = { compuerta: "COMPUERTA", reparacion: "REPARACIÓN", voltaje: "VOLTAJE", placa: "PLACA" };
+/** Logro por defecto si la pantalla no trae el suyo (`Vista.logro`). */
 export const logro = (e: EjercicioVisto): string => ({
-  reparar: "La resistencia protege el LED y el interruptor lo controla.",
-  medir: "Medir primero te dice qué pieza cambiar: la abierta se queda con toda la tensión.",
-  voltaje: "Más voltaje pide más resistencia: I = (V − 2) ÷ R.",
-  armar: "Las cargas van de + a − pasando por la resistencia y la luz.",
-  freno: "En serie, las resistencias se suman.",
+  compuerta: "En serie hacen falta todos los pulsadores; en paralelo basta uno.",
+  reparacion: "La resistencia protege el LED: I = (V − 2) ÷ R.",
+  voltaje: "Cada carga pide su voltaje: el multímetro lo comprueba.",
+  placa: "Las cargas van de + a − pasando por la resistencia y la luz.",
 })[e.tipo];
 
 const NAVES = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "pod5_raya"];
@@ -36,5 +36,5 @@ export const MARCO = `
 <div class="cartel" id="hudCartel" hidden></div>
 <div class="capa" id="hudCapa" hidden></div>`;
 
-/** Mueve una nave por su carril: 0 pods = salida, `total` = pegada a la meta (la meta mide 14 px a la derecha). */
+/** Mueve una nave por su carril: un tramo por nivel; `total` = pegada a la meta (la meta mide 14 px a la derecha). */
 export const moverNave = (img: HTMLElement, n: number, total: number) => { img.style.left = `calc(${Math.min(1, n / Math.max(1, total)) * 100}% - ${Math.min(1, n / Math.max(1, total)) * 44}px)`; };

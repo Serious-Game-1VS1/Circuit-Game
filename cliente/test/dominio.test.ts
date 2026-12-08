@@ -143,12 +143,13 @@ describe("tanteo", () => {
   });
 });
 
-describe("protocolo 4: familias nuevas y datos viejos", () => {
-  it("voltaje y medir suman en la clave vieja (empuje, linterna): los perfiles guardados siguen leyéndose sin migrar", () => {
+describe("protocolo 5: mecánicas y datos viejos", () => {
+  it("voltaje suma en la clave vieja (empuje) y placa en la de placa3: los perfiles guardados siguen leyéndose sin migrar", () => {
     expect(claveDe("voltaje")).toBe("empuje");
-    expect(claveDe("medir")).toBe("linterna");
-    expect(nombreDe("empuje")).toBeTruthy();
+    expect(claveDe("placa")).toBe("placa3");
+    expect([claveDe("compuerta"), claveDe("reparacion")]).toEqual(["compuerta", "reparacion"]);
+    expect(nombreDe("linterna")).toBeTruthy(); // familias del protocolo 4 ya borradas siguen con nombre
     expect(claves).not.toContain("voltaje");
-    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "medir", pods: [2] }], [{ circuito: "freno", pod: 5 }])).not.toMatch(/undefined/);
+    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "compuerta", pods: [2] }], [{ circuito: "reparacion", pod: 1 }, { circuito: "placa", pod: 2 }])).not.toMatch(/undefined/);
   });
 });

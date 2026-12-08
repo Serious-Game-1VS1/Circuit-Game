@@ -62,7 +62,7 @@ class Entrar extends Base {
     const ruta = DEPURAR && new URLSearchParams(location.search).get("ruta");
     if (ruta && !rutaAbierta) { rutaAbierta = true; return void this.scene.start("Ruta", { vista: "practica", i: Number(ruta) - 1 }); } // atajo de desarrollo
     const g = tomarPendiente(); // práctica recién terminada
-    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel))); } // «OTRA VEZ»: misma práctica y nivel, semilla nueva
+    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.mecanica))); } // «OTRA VEZ»: misma práctica y pod, semilla nueva
   }
   pintar(p: Pantalla) { this.ui?.pintar(p); }
 }
@@ -192,13 +192,13 @@ net.onCambio = (p) => {
     const firma = anterior.practica ? undefined : firmaEnd(p.end!, net.codigo);
     if (!firma || previo.ultimoEnd !== firma) { // el árbitro reenvía el End al reentrar con el mismo código y alias
       const aplicado = aplicarPartida(previo, { ...r, dominio: net.dominio }, firma);
-      // Práctica de 5 pods: tu tiempo total corre contra tu mejor marca antes de Recompensas.
-      const total = anterior.practica && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(aplicado.perfil, anterior.nivel, net.podMs.reduce((a, b) => a + b, 0)) : null;
+      // Práctica completa (3 niveles): tu tiempo total corre contra tu mejor marca antes de Recompensas.
+      const total = anterior.practica && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(aplicado.perfil, anterior.mecanica ?? "compuerta", net.podMs.reduce((a, b) => a + b, 0)) : null;
       const perfil = total?.perfil ?? aplicado.perfil;
       guardarPerfil(perfil);
       const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: naveElegida(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: "" };
       const eventos = { ...aplicado.eventos, ...(anterior.practica && { resumen: resumen(net.dominio, net.sinTiempo.map((x) => x.circuito)) }) };
-      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel } : undefined, fantasma ?? undefined);
+      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, mecanica: anterior.mecanica ?? "compuerta" } : undefined, fantasma ?? undefined);
     }
   }
   anterior = p;

@@ -1,8 +1,7 @@
 import { Arbiter, MEDIR_COMPETITIVO_MS } from "../../spike/src/arbiter/arbiter";
 import { evaluar } from "../../spike/src/engine/pods";
 import { candidatosPlaca3, codificar, plantillaDe } from "../../spike/src/engine/placa3";
-import { candidatos, evaluarEjercicio, leerFreno, sinSeq, type EjercicioVisto } from "../../spike/src/engine/ejercicios";
-import type { Perfil } from "../../spike/src/engine/generador";
+import { candidatos, evaluarEjercicio, type Ejercicio, type EjercicioVisto, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { PROTOCOL_VERSION, type Familia, type PodView, type ServerMsg, type ZonaView } from "../../spike/src/protocol";
 import { esResistencia } from "./vista";
 import { DIAGNOSTICO_CLIENTE } from "./config";
@@ -29,16 +28,16 @@ export const PERFILES_BOT: Record<DificultadBot, { lectura: number; min: number;
  */
 export const COMPLEJIDAD: Record<Familia, number> = {
   led: 1, cabina: 1, invertido: 1, abierto: 1, fusible: 1.2, perilla: 1.2, combinar: 1.25, divisor: 1.3, protegido: 1.3, interruptor: 1.4, luces: 1.5, cadena: 1.4, fusible3: 1.5, placa3: 2, diagnostico: 1.4,
-  // ejercicios: armar en la protoboard es lo más lento de leer; el pod 5 ya paga 3 olas (una jugada por ola)
-  reparar: 2, medir: 1.5, voltaje: 2, armar: 2.5, freno: 2,
+  // protocolo 5: las 4 mecánicas (la placa como placa3)
+  compuerta: 2, reparacion: 2, voltaje: 2, placa: 2,
 };
 const esDiag = (z: ZonaView) => (z.circuito as Familia) === "diagnostico";
 /** Complejidad de una zona: en nivel 3 las resistencias se leen por colores (más lentas y con más errores). */
 export const complejidad = (z: ZonaView, nivel?: number) => COMPLEJIDAD[z.circuito] * (nivel === 3 && esResistencia(z.circuito) ? 1.3 : 1);
 /** `muerta`: en la cadena, el hueco (1..n) que el bot localizó midiendo continuidad; sin él no se puede evaluar. */
-/** Pod 2: la falla no viaja; `falla` es la jugada que el bot dedujo midiendo (sin ella nada es «correcto»). */
-const veredictoEj = (e: EjercicioVisto, p: string, falla?: string) => (e.tipo === "medir" ? (falla !== undefined && sinSeq(p) === falla ? "correcto" : "mal") : evaluarEjercicio(e, p) ?? "mal");
-export const veredicto = (z: ZonaView, p: string, muerta?: number, falla?: string) => z.reto ? veredictoEj(z.reto, p, falla) : evaluar({ circuito: z.circuito, volts: z.volts, led: z.led, r1: Number(/R1 (\d+)/.exec(z.fija ?? "")?.[1]) || undefined, ...consumoDe(z), cadena: z.cadena, muerta, plantilla: plantillaDe(z.enunciado), opciones: z.opciones, ajustable: z.ajustable, esquema: z.esquema }, p);
+// shortcut: el juez de la placa no lee solucion/trampas (lo que no viaja); si T4 los usa, hay que juzgar sin ellos.
+const veredictoEj = (e: EjercicioVisto, p: string) => evaluarEjercicio(e as Ejercicio, p) ?? "mal";
+export const veredicto = (z: ZonaView, p: string, muerta?: number) => z.reto ? veredictoEj(z.reto, p) : evaluar({ circuito: z.circuito, volts: z.volts, led: z.led, r1: Number(/R1 (\d+)/.exec(z.fija ?? "")?.[1]) || undefined, ...consumoDe(z), cadena: z.cadena, muerta, plantilla: plantillaDe(z.enunciado), opciones: z.opciones, ajustable: z.ajustable, esquema: z.esquema }, p);
 /** Jugadas que considera el bot: las opciones o, en la placa experta, montajes armados con las piezas visibles (placa3.ts, candidatosPlaca3). */
 export const jugadasBot = (z: ZonaView): string[] => z.reto ? candidatos(z.reto) : (z.circuito === "placa3" ? candidatosPlaca3(plantillaDe(z.enunciado), z.opciones, z.ajustable ? z.inicial : undefined).map(codificar) : z.opciones);
 
@@ -81,12 +80,11 @@ export class ContraBotTransport implements Transport {
   private probadas = new Map<number, Set<string>>(); // piezas ya probadas por zona en este pod
   private muertas = new Map<number, number>(); // cadena: hueco que el bot localizó con continuidad, por zona
   private medidos = new Map<number, number>(); // cadena: cuántos huecos lleva medidos, por zona
-  private fallas = new Map<number, string>(); // pod 2: jugada que delató la continuidad del interruptor, por zona
   private proximo = Infinity; // cuándo actúa el bot; Infinity = esperando algo
   private freno = 0; // desventaja recibida: el bot no actúa antes de esta hora
   private fin = false;
 
-  constructor(nivel: Perfil = 1, semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
+  constructor(mecanica: Mecanica = "compuerta", semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
     opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number } = {}) {
     this.now = opts.now ?? Date.now;
     this.autoListo = opts.autoListo ?? true;
@@ -95,7 +93,7 @@ export class ContraBotTransport implements Transport {
     this.rnd = mulberry32(semilla ^ 0x9e3779b9);
     this.arbiter = new Arbiter(
       (peer, msg) => (peer === "bot" ? this.delBot(msg) : queueMicrotask(() => this.onMessage(msg, "arbitro"))),
-      { nivel, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, ejercicios: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
+      { mecanica, semilla, medirMs: MEDIR_COMPETITIVO_MS, now: this.now, ejercicios: true, azar: mulberry32(semilla ^ 0x85ebca6b), ...(opts.limitMs && { limitMs: opts.limitMs }), ...(opts.podLimitMs !== undefined && { podLimitMs: opts.podLimitMs }), ...(opts.countdownMs !== undefined && { countdownMs: opts.countdownMs }) },
     );
   }
 
@@ -129,18 +127,13 @@ export class ContraBotTransport implements Transport {
   }
 
   private nuevoPod(pod: PodView): void {
-    this.factor = 0.8 + this.rnd() * 0.45; this.probadas.clear(); this.muertas.clear(); this.medidos.clear(); this.fallas.clear();
+    this.factor = 0.8 + this.rnd() * 0.45; this.probadas.clear(); this.muertas.clear(); this.medidos.clear();
     this.complejo = pod.zonas.reduce((a, z) => a + complejidad(z, pod.nivel), 0) / Math.max(1, pod.zonas.length);
   }
 
   private delBot(m: ServerMsg): void {
     if (m.t === "start" || m.t === "despachado") { this.nuevoPod(m.pod); this.pod = m.pod; this.proximo = this.espera(0, this.perfil.lectura * this.complejo); }
     else if (m.t === "result") { if (m.hayMas) this.probadas.delete(m.zona); this.pod = m.pod; this.proximo = this.espera(m.waitMs); }    else if (m.t === "medida") { // cadena: «no pasa» = pieza muerta; si las demás pasan, es la última sin medir
-      if (this.pod?.zonas.find((x) => x.zona === m.zona)?.reto?.tipo === "medir") { // pod 2: el interruptor sin continuidad es la falla; si pasa, es el cable
-        if (m.pasa !== undefined) this.fallas.set(m.zona, m.pasa ? "x:cable" : "x:sw");
-        this.proximo = this.now() + (m.medirMs ?? 0) + this.rnd() * 1500 * this.factor;
-        return;
-      }
       const k = Number(m.punto.slice(1)), z = this.pod?.zonas.find((x) => x.zona === m.zona), tipo = z?.cadena?.[k - 1] ?? "";
       // Diagnóstico (como spike/src/sim/bot.ts): también delata a la resistencia el óhmetro que no lee su rótulo (en corto 0 Ω, o ×10 / ÷10)
       const rotulo = z && esDiag(z) && tipo.startsWith("r") ? Number(tipo.slice(1)) : undefined;
@@ -157,9 +150,6 @@ export class ContraBotTransport implements Transport {
     const base = { seq: ++this.seq, t0: this.now() };
     if (!z) return this.arbiter.handle("bot", { t: "despachar", ...base });
     let jugadas = jugadasBot(z);
-    if (z.reto?.tipo === "medir" && !this.fallas.has(z.zona)) // medir antes de cambiar nada: continuidad entre las patas del interruptor
-      return this.arbiter.handle("bot", { t: "medir", ...base, zone: z.zona, pieza: "ninguna", modo: "continuidad", punto: "sw.a~sw.b" });
-    if (z.reto?.tipo === "freno") jugadas = jugadas.filter((p) => leerFreno(p)?.ola === (z.progreso ?? 0)); // solo se juzga la ola que toca
     if (z.circuito === "cadena" || esDiag(z)) { // diagnosticar antes de reparar (o marcar): mide cada pieza con continuidad (sin penalizar), como un jugador
       const n = z.cadena!.length, m = this.muertas.get(z.zona), hechos = this.medidos.get(z.zona) ?? 0;
       const ini = z.rama ? z.rama - 1 : 0; // dos ramas: la de arriba está sana; solo se mide la de abajo (hay 3 medidas)
@@ -169,7 +159,7 @@ export class ContraBotTransport implements Transport {
       if (z.circuito === "cadena") jugadas = z.opciones.map((o) => `${k}:${o}`); // Diagnóstico: las jugadas son «marcar:1..n»
     }
     const muerta = this.muertas.get(z.zona);
-    const v = new Map(jugadas.map((p) => [p, veredicto(z, p, muerta, this.fallas.get(z.zona))]));
+    const v = new Map(jugadas.map((p) => [p, veredicto(z, p, muerta)]));
     const mal = jugadas.filter((p) => v.get(p) !== "correcto");
     const quema = mal.filter((p) => v.get(p) === "se quema" || v.get(p) === "corto");
     const bien = jugadas.filter((p) => v.get(p) === "correcto");

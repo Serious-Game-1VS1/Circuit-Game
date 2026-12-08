@@ -1,11 +1,12 @@
-import type { ModoMedir, ClientMsg, Nivel, RevanchaEstado, ServerMsg, Station } from "../../spike/src/protocol";
+import type { ModoMedir, ClientMsg, RevanchaEstado, ServerMsg, Station } from "../../spike/src/protocol";
 import type { Circuito } from "../../spike/src/protocol";
 import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
 import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
-import type { Perfil } from "../../spike/src/engine/generador";
+import type { Mecanica } from "../../spike/src/engine/ejercicios";
+import { NOMBRE_MECANICA } from "./perfil";
 import { registrar, type Dominio } from "./dominio";
 import { PracticaTransport } from "./practica";
 import { ContraBotTransport, type DificultadBot } from "./contraBot";
@@ -34,7 +35,7 @@ export class Net {
   /** Tiempo de cada pod despachado (ms): alimenta la carrera contra tu récord. */
   public podMs: number[] = [];
   /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null en línea. */
-  public ultima: { alias: string; nivel: Perfil; dificultad?: DificultadBot } | null = null;
+  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot } | null = null;
   /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
   public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
@@ -68,24 +69,24 @@ export class Net {
     };
   }
 
-  /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al despachar los 5 pods. */
-  public async practicar(alias: string, nivel: Nivel = 1): Promise<void> {
+  /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al completar los 3 niveles del pod. */
+  public async practicar(alias: string, mecanica: Mecanica = "compuerta"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
     }
     await this.salir();
     this.reiniciarPartida();
-    this.transport = new PracticaTransport(nivel);
-    this.ultima = { alias: alias.trim(), nivel };
+    this.transport = new PracticaTransport(mecanica);
+    this.ultima = { alias: alias.trim(), mecanica };
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
     this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
   }
 
-  /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 5 pods, sin `practica`). */
-  public async jugarSolo(alias: string, nivel: Perfil = 1, dificultad: DificultadBot = "normal"): Promise<void> {
+  /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 3 niveles, sin `practica`). */
+  public async jugarSolo(alias: string, mecanica: Mecanica = "compuerta", dificultad: DificultadBot = "normal"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
@@ -93,8 +94,8 @@ export class Net {
     await this.salir();
     this.reiniciarPartida();
     const podMsUrl = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("podMs")) : 0;
-    this.transport = new ContraBotTransport(nivel, undefined, dificultad, { now: ahoraJuego, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
-    this.ultima = { alias: alias.trim(), nivel, dificultad };
+    this.transport = new ContraBotTransport(mecanica, undefined, dificultad, { now: ahoraJuego, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
+    this.ultima = { alias: alias.trim(), mecanica, dificultad };
     this.conectar(this.transport);
     await this.transport.join("");
     this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
@@ -113,12 +114,12 @@ export class Net {
     this.enviar(si ? { t: "revancha" } : { t: "revancha", si: false });
   }
 
-  /** «OTRA VEZ»: repite la última partida en solitario (mismo modo, nivel, dificultad y alias) con semilla nueva. */
+  /** «OTRA VEZ»: repite la última partida en solitario (mismo modo, pod, dificultad y alias) con semilla nueva. */
   public async otraVez(): Promise<void> {
     const u = this.ultima;
     if (!u) return this.salir();
-    if (u.dificultad) return this.jugarSolo(u.alias, u.nivel, u.dificultad);
-    return this.practicar(u.alias, u.nivel as Nivel);
+    if (u.dificultad) return this.jugarSolo(u.alias, u.mecanica, u.dificultad);
+    return this.practicar(u.alias, u.mecanica);
   }
 
   public async entrar(codigo: string, alias: string): Promise<void> {
@@ -158,11 +159,11 @@ export class Net {
     return (this.listando ??= this.consultarSalas(esperaMs).finally(() => { this.listando = undefined; })); // una sola consulta a la vez
   }
 
-  /** Pide una sala nueva del nivel dado y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
-  public async crearSala(nivel: SalaInfo["nivel"], alias: string): Promise<string | null> {
+  /** Pide una sala nueva de esa mecánica y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
+  public async crearSala(mecanica: Mecanica, alias: string): Promise<string | null> {
     if (!this.duelo.nuevaSala) return "Este servidor no crea salas. Entra a una de la lista o juega Solitario.";
     let codigo: string;
-    try { codigo = await this.duelo.nuevaSala(nivel); } catch (e) {
+    try { codigo = await this.duelo.nuevaSala(mecanica); } catch (e) {
       const m = e instanceof Error ? e.message : "";
       return m && !/conexión cerrada|no se pudo crear/i.test(m) ? m : SIN_CONEXION;
     }
@@ -363,18 +364,17 @@ export const relayLocal = (location: LocationLike): LocalTransport =>
   );
 
 export { Net as NetManager };
-/** Solo las salas a las que se puede entrar (de `nivel`, si se da), las más llenas primero (luego por código). */
-export function salasAbiertas(salas: SalaInfo[], nivel?: SalaInfo["nivel"]): SalaInfo[] {
-  return salas.filter((s) => s.estado === "esperando" && (nivel === undefined || s.nivel === nivel)).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
+/** Solo las salas a las que se puede entrar (de `mecanica`, si se da), las más llenas primero (luego por código). */
+export function salasAbiertas(salas: SalaInfo[], mecanica?: Mecanica): SalaInfo[] {
+  return salas.filter((s) => s.estado === "esperando" && (mecanica === undefined || s.mecanica === mecanica)).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
 }
-export const textoSala = (s: SalaInfo) => `${s.codigo}  ${s.nivel === "mixto" ? "PROGRESIVO" : (["FÁCIL", "NORMAL", "EXPERTO"][s.nivel - 1]!)}  ${s.jugadores}/${s.max}`;
+export const textoSala = (s: SalaInfo) => `${s.codigo}  ${NOMBRE_MECANICA[s.mecanica]}  ${s.jugadores}/${s.max}`;
 
-/** Partida rápida: la sala «esperando» con más jugadores (empate: código menor). Con `nivel`, solo las de ese nivel. */
-export const elegirSalaRapida = (salas: SalaInfo[], nivel?: SalaInfo["nivel"]): SalaInfo | null => salasAbiertas(salas, nivel)[0] ?? null;
+/** Partida rápida: la sala «esperando» con más jugadores (empate: código menor). Con `mecanica`, solo las de ese pod. */
+export const elegirSalaRapida = (salas: SalaInfo[], mecanica?: Mecanica): SalaInfo | null => salasAbiertas(salas, mecanica)[0] ?? null;
 
-/** Nivel que usa «Partida rápida»: el filtro de SALAS; con TODOS (null), el nivel guardado de «Jugar solo» (por defecto mixto). */
-export const nivelRapida = (filtro: SalaInfo["nivel"] | null, guardado: string = "mixto"): SalaInfo["nivel"] =>
-  filtro ?? (guardado === "1" ? 1 : guardado === "2" ? 2 : guardado === "3" ? 3 : "mixto");
+/** Pod que usa «Partida rápida» y «Crear sala»: el filtro de SALAS; con TODOS (null), el pod elegido para jugar solo. */
+export const mecanicaRapida = (filtro: Mecanica | null, elegida: Mecanica): Mecanica => filtro ?? elegida;
 
 /** Solo A-Z0-9, mayúsculas, máximo 6. */
 export const sanearCodigo = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);

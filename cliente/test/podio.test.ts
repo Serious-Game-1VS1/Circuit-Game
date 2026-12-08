@@ -4,15 +4,15 @@ import { recortar, chasis, chasisCarril, contraRecord, decision, mmss, podio } f
 import { inicial, reducir } from "../src/pantalla";
 
 const END: End = {
-  t: "end", phase: "fin", winner: "B", reason: "5 pods despachados",
-  score: { A: { alias: "ana", despachados: 3, quemadas: 1 }, B: { alias: "beto", despachados: 5, quemadas: 0 } },
+  t: "end", phase: "fin", winner: "B", reason: "3 pods despachados",
+  score: { A: { alias: "ana", despachados: 2, quemadas: 1 }, B: { alias: "beto", despachados: 3, quemadas: 0 } },
   carrera: {
-    A: { pod: 2, llamas: 1, podMs: [61_000, 95_500, 30_000], repasar: [
+    A: { pod: 2, llamas: 1, podMs: [61_000, 95_500], repasar: [
       { zona: "reactor", circuito: "fusible", fallos: 3, quemadas: 1, pods: [3, 1] },
       { zona: "radar", circuito: "led", fallos: 1, quemadas: 0 },
       { zona: "cabina", circuito: "cabina", fallos: 1, quemadas: 0 },
     ] },
-    B: { pod: 5, llamas: 5, podMs: [10_000, 10_000, 10_000, 10_000, 10_000], repasar: [] },
+    B: { pod: 3, llamas: 3, podMs: [10_000, 10_000, 10_000], repasar: [] },
   },
 };
 
@@ -30,43 +30,43 @@ describe("carrera final y podio", () => {
   });
 
   it("explica la decisión con los desempates del árbitro", () => {
-    expect(decision(END)).toBe("Ganó beto.\nbeto reparó sus 5 pods primero.");
+    expect(decision(END)).toBe("Ganó beto.\nbeto completó los 3 niveles primero.");
     const tiempo = { ...END, reason: "tiempo" };
-    expect(decision(tiempo)).toMatch(/reparó más pods/);
+    expect(decision(tiempo)).toMatch(/completó más niveles/);
     expect(decision({ ...tiempo, score: { A: { alias: "ana", despachados: 2, quemadas: 1 }, B: { alias: "beto", despachados: 2, quemadas: 0 } } })).toMatch(/quemó menos/);
     expect(decision({ ...tiempo, winner: null })).toMatch(/^Empate/);
   });
 
-  it("con pods perdidos no dice «reparó 5 primero»: manda el desempate por pods reparados", () => {
-    // A cierra los 5 primero pero perdió 3 por tiempo; gana B, que reparó 4 y nunca llegó a 5
-    const e: End = { ...END, winner: "B", score: { A: { alias: "ana", despachados: 5, quemadas: 0 }, B: { alias: "beto", despachados: 4, quemadas: 0 } },
-      carrera: { A: { ...END.carrera!.A!, enojados: [1, 2, 3] }, B: END.carrera!.B! } };
-    expect(decision(e, "A")).toBe("Tu rival reparó más pods que tú.");
-    expect(decision(e, "B")).toBe("Reparaste más pods que tu rival.");
+  it("con niveles perdidos no dice «completó los 3 primero»: manda el desempate por niveles completados", () => {
+    // A cierra los 3 primero pero perdió 2 por tiempo; gana B, que completó 2 y nunca llegó a 3
+    const e: End = { ...END, winner: "B", score: { A: { alias: "ana", despachados: 3, quemadas: 0 }, B: { alias: "beto", despachados: 2, quemadas: 0 } },
+      carrera: { A: { ...END.carrera!.A!, enojados: [1, 2] }, B: END.carrera!.B! } };
+    expect(decision(e, "A")).toBe("Tu rival completó más niveles que tú.");
+    expect(decision(e, "B")).toBe("Completaste más niveles que tu rival.");
   });
 
   it("con mi estación: un solo mensaje en segunda persona", () => {
-    expect(decision(END, "B")).toBe("Reparaste tus 5 pods primero.");
-    expect(decision(END, "A")).toBe("Tu rival reparó sus 5 pods primero.");
+    expect(decision(END, "B")).toBe("Completaste los 3 niveles primero.");
+    expect(decision(END, "A")).toBe("Tu rival completó los 3 niveles primero.");
     expect(decision(END, "A")).not.toMatch(/beto|Ganó/);
   });
 
-  it("podio: ganador primero, tiempo total solo de quien despachó los 5 («—» si no), limpios; qué repasar y pod más lento del jugador", () => {
+  it("podio: ganador primero, tiempo total solo de quien completó los 3 niveles («—» si no), limpios; qué repasar y pod más lento del jugador", () => {
     const p = podio(END, "A");
     expect(p.filas.map((x) => [x.puesto, x.alias, x.tiempo, x.limpios, x.yo])).toEqual([
-      ["1.º", "beto", "0:50", 5, false],
+      ["1.º", "beto", "0:30", 3, false],
       ["2.º", "ana", "—", 1, true],
     ]);
     // Una sola frase: el circuito más fallado y sus pods en orden.
-    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (pod 1 y 3)\n- Una resistencia mayor frena más la corriente");
-    expect(podio(END, "A", [{ circuito: "luces", pod: 4 }]).repasar).toContain("Sin tiempo (pod 4): practica Luces en paralelo");
-    expect(p.podLento).toBe("Tu pod más lento fue el 2 (1:35).");
+    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (nivel 1 y 3)\n- Una resistencia mayor frena más la corriente");
+    expect(podio(END, "A", [{ circuito: "luces", pod: 4 }]).repasar).toContain("Sin tiempo (nivel 4): practica Luces en paralelo");
+    expect(p.podLento).toBe("Tu nivel más lento fue el 2 (1:35).");
     expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
 
   it("podio: perder sin fallos con pods sin terminar no dice «Nada»; con abandono del rival, sí", () => {
     const e: End = { ...END, carrera: { ...END.carrera!, A: { pod: 2, llamas: 1, podMs: [9_000], repasar: [] } }, score: { ...END.score, A: { alias: "ana", despachados: 1, quemadas: 0 } } };
-    expect(podio(e, "A").repasar).toBe("Te faltaron 4 de 5 pods: practica en APRENDER para ir más rápido.");
+    expect(podio(e, "A").repasar).toBe("Te faltaron 2 de 3 niveles: practica en APRENDER para ir más rápido.");
     expect(podio({ ...e, winner: "A", reason: "abandono" }, "A").repasar).toBe("Nada: todo salió a la primera.");
   });
 
@@ -82,9 +82,9 @@ describe("carrera final y podio", () => {
 
   it("podio: una resistencia y un pod enojado sin fallos", () => {
     const led = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [{ zona: "radar" as const, circuito: "led" as const, fallos: 2, quemadas: 0, pods: [2] }] } } };
-    expect(podio(led, "A").repasar).toBe("Una resistencia mayor frena más la corriente: repasa el pod 2");
+    expect(podio(led, "A").repasar).toBe("Una resistencia mayor frena más la corriente: repasa el nivel 2");
     const tarde = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [], enojados: [4] } } };
-    expect(podio(tarde, "A").repasar).toMatch(/Se acabó el tiempo en el pod 4/);
+    expect(podio(tarde, "A").repasar).toMatch(/Se acabó el tiempo en el nivel 4/);
   });
 
   it("podio: nivel 2 nombra su concepto", () => {
@@ -97,7 +97,7 @@ describe("carrera final y podio", () => {
 
   it("podio: sin pods despachados,«qué repasar» manda a practicar", () => {
     const sin = { ...END, carrera: undefined, score: { ...END.score, A: { ...END.score.A!, despachados: 0 } } };
-    expect(podio(sin, "A").repasar).toBe("No despachaste ningún pod. Entra en APRENDER y practica.");
+    expect(podio(sin, "A").repasar).toBe("No completaste ningún nivel. Entra en APRENDER y practica.");
   });
 
   it("utilidades", () => {
@@ -133,7 +133,7 @@ describe("tarjetas de recompensas y regla del podio", () => {
   it("sin novedades hay una tarjeta; las insignias van al final y destacadas", () => {
     expect(tarjetasRecompensa(base)).toHaveLength(1);
     const t = tarjetasRecompensa({ ...base, naves: ["Raya"], nivel2: true, insignias: [{ id: "a", nombre: "A", descripcion: "x", cumple: () => true }] });
-    expect(t.map((x) => !!x.destacada)).toEqual([false, false, true]);
+    expect(t.map((x) => !!x.destacada)).toEqual([false, true]); // nivel2 ya no da tarjeta: lo cuenta la insignia «Pod completo»
   });
   it("nunca pasa de 5 tarjetas y resume las insignias de más", () => {
     const ins = Array.from({ length: 7 }, (_, i) => ({ id: `i${i}`, nombre: `I${i}`, descripcion: "d", cumple: () => true }));

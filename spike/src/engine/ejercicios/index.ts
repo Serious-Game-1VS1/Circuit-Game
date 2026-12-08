@@ -1,52 +1,52 @@
 /**
- * Ejercicios de la partida (protocolo 4): un pod por mecánica, en orden fijo. Todo puro: el árbitro juzga con esto y el cliente
- * (cliente/src/retos/) dibuja con las mismas cuentas. `evaluarEjercicio` devuelve null si la jugada no tiene la forma esperada (dato de red).
- * El sorteo de la partida está en sorteoEjercicios.ts.
+ * Ejercicios de la partida (protocolo 5): una partida = UNA mecánica con sus 3 niveles (0, 1, 2) seguidos. Todo puro: el árbitro juzga con
+ * esto y el cliente (cliente/src/retos/) dibuja con las mismas cuentas. `evaluarEjercicio` devuelve null si la jugada no tiene la forma
+ * esperada (dato de red). El sorteo de la partida está en sorteoEjercicios.ts (`generarPartida`).
+ *
+ * Contrato de cada módulo <m>.ts: `Ej<M>` { tipo, nivel, … }, `leer<M>(e, p)` → jugada o null, `evaluar<M>(e, jugada)` → Veredicto o null,
+ * `candidatos<M>(visto)` (incluye la solución), `sortear<M>(rnd, nivel)`. Jugadas: compuerta `c:…`, reparacion `r:…`, voltaje `v:`/`p:`/`k:`,
+ * placa `<codificar(m)>!<cerrados>`; siempre con «#n» final opcional, que `evaluarEjercicio` quita (`sinSeq`) antes de llamar al módulo.
  */
-import { candidatosArmar, evaluarArmar, type EjArmar } from "./armar.js";
 import { sinSeq, type Veredicto } from "./comun.js";
-import { candidatosFreno, evaluarFreno, type EjFreno } from "./freno.js";
-import { candidatosMedir, evaluarMedir, type EjMedir, type EjMedirVisto } from "./medir.js";
-import { candidatosReparar, evaluarReparar, type EjReparar } from "./reparar.js";
+import { candidatosCompuerta, evaluarCompuerta, type EjCompuerta } from "./compuerta.js";
+import { candidatosPlaca, evaluarPlaca, vistoPlaca, type EjPlaca, type EjPlacaVisto } from "./placa.js";
+import { candidatosReparacion, evaluarReparacion, type EjReparacion } from "./reparacion.js";
 import { candidatosVoltaje, evaluarVoltaje, type EjVoltaje } from "./voltaje.js";
 
 export * from "./comun.js";
-export * from "./reparar.js";
-export * from "./medir.js";
+export * from "./compuerta.js";
+export * from "./reparacion.js";
 export * from "./voltaje.js";
-export * from "./armar.js";
-export * from "./freno.js";
+export * from "./placa.js";
 
-/** «freno» es el id interno del pod 5 (rótulo «Pinta y aguanta»). */
-export type FamiliaEjercicio = "reparar" | "medir" | "voltaje" | "armar" | "freno";
-export type Ejercicio = EjReparar | EjMedir | EjVoltaje | EjArmar | EjFreno;
-/** Lo que viaja al cliente: lo secreto (la falla del pod 2) no viaja. */
-export type EjercicioVisto = EjReparar | EjMedirVisto | EjVoltaje | EjArmar | EjFreno;
+export type Mecanica = "compuerta" | "reparacion" | "voltaje" | "placa";
+export const MECANICAS: readonly Mecanica[] = ["compuerta", "reparacion", "voltaje", "placa"];
+export const esMecanica = (x: unknown): x is Mecanica => MECANICAS.includes(x as Mecanica);
+/** Niveles por partida (pods 1..3 = niveles 0..2 del ejercicio). */
+export const NIVELES_PARTIDA = 3;
 
-export const visto = (e: Ejercicio): EjercicioVisto => {
-  if (e.tipo !== "medir") return e;
-  const { falla: _, ...resto } = e;
-  return { ...resto, cadena: [...e.cadena] };
-};
+export type Ejercicio = EjCompuerta | EjReparacion | EjVoltaje | EjPlaca;
+/** Lo que viaja al cliente: la solución y las trampas de la placa no viajan. */
+export type EjercicioVisto = EjCompuerta | EjReparacion | EjVoltaje | EjPlacaVisto;
+
+export const visto = (e: Ejercicio): EjercicioVisto => (e.tipo === "placa" ? vistoPlaca(e) : e);
 
 export function evaluarEjercicio(e: Ejercicio, jugada: string): Veredicto | null {
   const p = sinSeq(jugada);
   switch (e.tipo) {
-    case "reparar": return evaluarReparar(e, p);
-    case "medir": return evaluarMedir(e, p);
+    case "compuerta": return evaluarCompuerta(e, p);
+    case "reparacion": return evaluarReparacion(e, p);
     case "voltaje": return evaluarVoltaje(e, p);
-    case "armar": return evaluarArmar(e, p);
-    case "freno": return evaluarFreno(e, p);
+    case "placa": return evaluarPlaca(e, p);
   }
 }
 
-/** Jugadas que se pueden intentar solo con lo que se ve (bot y pruebas). */
+/** Jugadas que se pueden intentar solo con lo que se ve (bot y pruebas); incluyen la solución. */
 export function candidatos(e: EjercicioVisto): string[] {
   switch (e.tipo) {
-    case "reparar": return candidatosReparar(e);
-    case "medir": return candidatosMedir(e);
+    case "compuerta": return candidatosCompuerta(e);
+    case "reparacion": return candidatosReparacion(e);
     case "voltaje": return candidatosVoltaje(e);
-    case "armar": return candidatosArmar(e);
-    case "freno": return candidatosFreno(e);
+    case "placa": return candidatosPlaca(e);
   }
 }

@@ -6,7 +6,7 @@ import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
 import { img, letras, marco } from "./arte";
-import type { Nivel } from "../../spike/src/protocol";
+import type { Mecanica } from "../../spike/src/engine/ejercicios";
 import { filasHabilidades, filasInsignias, filasNaves, resumenLogros } from "./logros";
 import { progresoRango, type Eventos, type Perfil } from "./perfil";
 import type { Resumen } from "./dominio";
@@ -15,9 +15,9 @@ import { tarjetasRecompensa, type Fantasma } from "./podio";
 const W = 360, H = 640, PROFUNDIDAD = 2200; // sobre el aviso del menú (2100), que tapaba los botones
 
 /** Lo que dejó la última partida, hasta que una escena de fin lo muestre (una sola vez). */
-let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; nivel: Nivel }; fantasma?: Fantasma } | null = null;
-/** `otra` solo en práctica: alias y nivel para arrancar otra práctica sin pasar por Entrar (en duelo hace falta sala). `fantasma`: la carrera contra tu récord que va antes de Recompensas. */
-export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; nivel: Nivel }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
+let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; mecanica: Mecanica }; fantasma?: Fantasma } | null = null;
+/** `otra` solo en práctica: alias y pod para arrancar otra práctica sin pasar por Entrar (en duelo hace falta sala). `fantasma`: la carrera contra tu récord que va antes de Recompensas. */
+export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; mecanica: Mecanica }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
 export const tomarPendiente = () => { const p = pendiente; pendiente = null; return p; };
 export const hayFantasma = () => !!pendiente?.fantasma;
 /** La carrera se lleva el fantasma; los eventos siguen pendientes para Recompensas. */
@@ -80,7 +80,7 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
     raiz.add(s.add.zone(x, 606, w, 48).setInteractive({ useHandCursor: true }).on("pointerdown", fn));
   };
   if (otra) {
-    boton(W / 2 - 84, 160, "OTRA VEZ", true, () => { cerrarTodo(); otra(); }); // misma práctica y nivel, sin pasar por el menú
+    boton(W / 2 - 84, 160, "OTRA VEZ", true, () => { cerrarTodo(); otra(); }); // misma práctica y pod, sin pasar por el menú
     boton(W / 2 + 84, 160, "MENÚ", false, cerrarTodo);
   } else boton(W / 2, 328, "CONTINUAR", true, cerrarTodo);
   s.events.once("shutdown", () => { vivo = false; timers.forEach(window.clearTimeout); if (dom) dom.style.display = antes; }); // idem: restaura los campos HTML

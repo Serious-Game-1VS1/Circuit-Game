@@ -1,18 +1,18 @@
 /**
  * Menú de inicio «Hangar de reparación» (escena Entrar): fondo con scroll lento, título, la mejor nave del
  * jugador sobre la bahía, placa de perfil y acciones (duelo, aprender, logros). Solo dibuja: la entrada y la
- * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, textoNivel).
+ * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, NOMBRE_MECANICA).
  */
 import { abrirTest } from "./testPantalla";
 import { VERSION, actualizarSiHayNueva } from "./version";
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
-import type { Nivel } from "../../spike/src/protocol";
-import { elegirSalaRapida, nivelRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
+import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
+import { elegirSalaRapida, mecanicaRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
-import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
+import { bienvenida, cargarPerfil, DESC_MECANICA, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, NOMBRE_MECANICA, preferenciasSolo, progresoRango, recordarAlias, ultimoAlias } from "./perfil";
 import { validarEntrada, type Pantalla } from "./pantalla";
 import { cargarInforme, LECCIONES } from "./lab";
 import { tablaColores } from "./ui";
@@ -191,21 +191,20 @@ export function menu(s: Phaser.Scene, net: Net) {
 
   // Partida rápida: entra sola a la sala «esperando» más llena; si se llenó o falló, una segunda consulta y luego el error de siempre.
   let ocupado = false;
-  // Filtro de nivel de la lista de salas y de «Partida rápida»: null = todos. Arranca en el nivel de «Jugar solo» (por defecto nivel 1 en un perfil nuevo).
-  let filtro: SalaInfo["nivel"] | null = "mixto";
-  const FILTROS: (SalaInfo["nivel"] | null)[] = [null, 1, 2, "mixto", 3];
-  const nomNivel = (n: SalaInfo["nivel"]) => (n === "mixto" ? "PROGRESIVO" : etiquetaNivel(n));
-  const textoFiltro = () => `NIVEL (toca): ${filtro === null ? `TODOS (rap: ${nomNivel(nivelRapida(null, nivBot))})` : nomNivel(filtro)}`;
+  // Filtro de pod (mecánica) de la lista de salas, «Partida rápida» y «Crear sala»: null = todos. Arranca en el pod elegido (por defecto compuerta).
+  let filtro: Mecanica | null = "compuerta"; // no null aquí: textoFiltro lee `mec`, que se declara más abajo
+  const FILTROS: (Mecanica | null)[] = [null, ...MECANICAS];
+  const textoFiltro = () => `POD (toca): ${filtro === null ? `TODOS (rap: ${NOMBRE_MECANICA[mec]})` : NOMBRE_MECANICA[filtro]}`;
   const rapida = async () => {
     if (ocupado) return;
     if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
     ocupado = true; recordarAlias(alias()); aviso.setText("");
     try {
       for (let intento = 0; intento < 2; intento++) {
-        const r = await net.listarSalas(8000), nivel = nivelRapida(filtro, nivBot);
+        const r = await net.listarSalas(8000), pod = mecanicaRapida(filtro, mec);
         if (r.motivo) { aviso.setText(r.motivo); return; }
-        const sala = elegirSalaRapida(r.salas, nivel);
-        if (!sala) { aviso.setText((await net.crearSala(nivel, aliasIn.value)) ?? ""); return; } // nadie esperando: crea la suya
+        const sala = elegirSalaRapida(r.salas, pod);
+        if (!sala) { aviso.setText((await net.crearSala(pod, aliasIn.value)) ?? ""); return; } // nadie esperando: crea la suya
         await net.entrar(sala.codigo, aliasIn.value);
         if (net.codigo === sala.codigo) return; // entró; si falló, entrar() ya dejó el aviso legible
       }
@@ -215,7 +214,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (ocupado) return;
     if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
     ocupado = true; recordarAlias(alias()); aviso.setText("");
-    try { aviso.setText((await net.crearSala(nivelRapida(filtro, nivBot), aliasIn.value)) ?? ""); } finally { ocupado = false; }
+    try { aviso.setText((await net.crearSala(mecanicaRapida(filtro, mec), aliasIn.value)) ?? ""); } finally { ocupado = false; }
   };
   multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => conNave(() => void rapida()), 1.6, 0x0c2a14));
   multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => conNave(() => void crear()), 1.6));
@@ -255,7 +254,7 @@ export function menu(s: Phaser.Scene, net: Net) {
       if (sala) f.l.setText(textoSala(sala));
     });
     mas.setText(ab.length > PAG ? `MÁS ${pagina + 1}/${Math.ceil(ab.length / PAG)}` : "");
-    vacio.setText(buscando ? "Buscando salas…" : motivo ? motivo : ab.length ? "" : "No hay salas libres. Cambia de nivel o crea una.");
+    vacio.setText(buscando ? "Buscando salas…" : motivo ? motivo : ab.length ? "" : "No hay salas libres. Cambia de pod o crea una.");
   }
   const consultar = async () => {
     const mia = ++consulta;
@@ -267,16 +266,14 @@ export function menu(s: Phaser.Scene, net: Net) {
   s.events.once("shutdown", () => { consulta = Infinity; net.dejarDeListar(); });
   pintarSalas();
 
-  // Jugar solo: mismo juego que el duelo (mismos ejercicios) contra un bot; el jugador elige nivel y dificultad, ambos recordados.
+  // Jugar solo: mismo juego que el duelo (un pod con sus 3 niveles) contra un bot; el jugador elige pod y dificultad, ambos recordados.
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
-  const NIVS: [NivelBot, string][] = [["1", "FÁCIL"], ["2", "NORMAL"], ["mixto", "PROGRESIVO"], ["3", "EXPERTO"]];
-  // Una línea por opción (verdad según engine/sorteoEjercicios.ts, RUTA_EJERCICIOS).
-  const DESC_NIV: Record<NivelBot, string> = { "1": "Resistencia dada y circuitos sencillos", "2": "Calcula R con la ley de Ohm; ojo al LED invertido", mixto: "Empieza fácil y sube de dificultad", "3": "Capacitor, colores de resistencia y dos luces" };
+  const MECS = MECANICAS.map((m) => [m, NOMBRE_MECANICA[m]] as [Mecanica, string]);
   const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let almacen: Storage | null = null;
   try { almacen = localStorage; } catch { /* sin disco */ }
-  let { dif, nivBot } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y nivel 1
-  filtro = nivBot === "3" ? 3 : nivBot === "mixto" ? "mixto" : (Number(nivBot) as 1 | 2); pintarSalas();
+  let { dif, mec } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y compuerta
+  filtro = mec; pintarSalas();
   solo.add(letras(s, W / 2, 150, "Contra un bot", 2, CIAN).setOrigin(0.5, 0));
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
     const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
@@ -286,24 +283,24 @@ export function menu(s: Phaser.Scene, net: Net) {
     solo.add([m, l, z]);
     return { m, l, v };
   });
-  solo.add(letras(s, W / 2, 184, "NIVEL", 2, PALETA.marfil).setOrigin(0.5));
-  const cNiv = fila(210, NIVS, (v) => {
-    aviso.setText(""); nivBot = v; pintarSalas(); try { localStorage.setItem("circuitsync.nivelbot", v); } catch { /* sin disco */ } pintarBot();
-  });
+  solo.add(letras(s, W / 2, 184, "POD", 2, PALETA.marfil).setOrigin(0.5));
+  // El pod elegido vale para jugar solo, practicar y crear sala (uno solo, recordado).
+  const elegirMec = (v: Mecanica) => { aviso.setText(""); mec = v; filtro = v; pagina = 0; try { localStorage.setItem("circuitsync.mecanica", v); } catch { /* sin disco */ } refrescar(); pintarSalas(); };
+  const cNiv = fila(210, MECS, elegirMec);
   solo.add(letras(s, W / 2, 328, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
   const cDif = fila(354, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
   const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const dDif = letras(s, W / 2, 380, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
-    dNiv.setText(DESC_NIV[nivBot]); dDif.setText(DESC_DIF[dif]);
-    const nb = String(nivelBotElegido(pf, nivBot));
+    dNiv.setText(DESC_MECANICA[mec]); dDif.setText(DESC_DIF[dif]);
+    const nb = mec;
     for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
   solo.add([dNiv, dDif]);
   solo.add(boton(W / 2, 456, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
-    conNave(() => void net.jugarSolo(quien, nivelBotElegido(pf, nivBot), dif), true);
+    conNave(() => void net.jugarSolo(quien, mec, dif), true);
   }, 2.5));
   solo.add(boton(W / 2, 506, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
@@ -314,8 +311,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   privacidad.add(boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5));
   privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
 
-  // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de nivel y VOLVER.
-  let sel: Nivel = 1, pf = cargarPerfil(alias() || "Aprendiz");
+  // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de pod y VOLVER.
+  let pf = cargarPerfil(alias() || "Aprendiz");
   const quien = () => alias() || "Aprendiz";
   const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
   // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
@@ -323,14 +320,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   const aprender = panel(60, conTest ? 530 : 490, "APRENDER");
   aprender.add(boton(W / 2, 136, 296, 56, "RUTA PROTOBOARD", true, () => { jugar(); s.scene.start("Ruta"); }, 2.5));
 
-  const fichas = ([1, 2, 3] as Nivel[]).map((n) => {
-    const x = W / 2 + (n - 2) * 100;
-    const m = marco(s, x, 212, "boton_secundario", 96, 48, 4);
-    const l = letras(s, x, 212, etiquetaNivel(n), 2).setOrigin(0.5);
-    const z = s.add.zone(x, 212, 96, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { if (n !== sel) { sel = n; refrescar(); } }));
-    aprender.add([m, l, z]);
-    return { m, n };
-  });
+  // Selector de pod de la práctica: el mismo «POD (toca)» del filtro de salas; tocar pasa al siguiente.
+  const fichaPod = letras(s, W / 2, 212, "", 2).setOrigin(0.5);
+  aprender.add([marco(s, W / 2, 212, "boton_secundario", 296, 48, 4), fichaPod,
+    s.add.zone(W / 2, 212, 296, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => elegirMec(MECANICAS[(MECANICAS.indexOf(mec) + 1) % MECANICAS.length]!)))]);
   const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
   // Elegir nave (la usa el hangar de APRENDER y la pantalla previa a la partida): solo valen las desbloqueadas; las otras dicen cómo conseguirlas.
@@ -373,16 +366,15 @@ export function menu(s: Phaser.Scene, net: Net) {
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), nivelElegido(pf, sel)), true, true)));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec), true, true)));
   aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
 
-  // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y nivel de práctica.
+  // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y pod de práctica.
   function refrescar() {
     pf = cargarPerfil(quien());
     const r = progresoRango(pf.xp);
-    sel = nivelElegido(pf, sel);
     bien.setText(bienvenida(pf));
     placaBien.setSize(bien.width + 12, bien.height + 4);
     const informe = cargarInforme(quien(), almacen), hechas = LECCIONES.filter((l) => informe[l.id]?.hecha).map((l) => l.id);
@@ -415,11 +407,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     vsTu.setX(x); vsTuT.setX(x); vsLetra.setVisible(!soloTu);
     if (soloTu) { vsRival.setVisible(false); vsRivalT.setText(""); }
     pintarBot();
-    for (const f of fichas) {
-      f.m.setTexture(f.n === sel ? "boton_primario" : "boton_secundario");
-    }
-    textoSel.setText(`${textoNivel(pf, sel)}
-${DESC_NIV[String(sel) as NivelBot]}`);
+    fichaPod.setText(`POD (toca): ${NOMBRE_MECANICA[mec]}`);
+    textoSel.setText(`Práctica: 3 niveles\n${DESC_MECANICA[mec]}`);
     return pf;
   }
   refrescar();

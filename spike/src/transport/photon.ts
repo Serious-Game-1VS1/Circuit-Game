@@ -1,5 +1,5 @@
 import Photon from "photon-realtime";
-import { nivelDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
+import { mecanicaDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
 
 const LBC = Photon.LoadBalancing.LoadBalancingClient;
 const EVENT = 1;
@@ -127,8 +127,8 @@ export class PhotonTransport implements Transport {
   async create(code: string) {
     this.ocupado = true;
     await this.connect();
-    // Visible en el lobby solo con nivel/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
-    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: { nivel: 1, jug: 0, est: "esperando" }, propsListedInLobby: ["nivel", "jug", "est"] }));
+    // Visible en el lobby solo con mecánica/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
+    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: { mec: "compuerta", jug: 0, est: "esperando" }, propsListedInLobby: ["mec", "jug", "est"] }));
   }
 
   /**
@@ -136,10 +136,10 @@ export class PhotonTransport implements Transport {
    * y entonces nadie que se cayó puede reconectarse. No entra nadie ajeno: la sala llena (árbitro + 2) no admite más, el lobby solo ofrece las «esperando» y,
    * si alguien con el código ocupa un hueco libre, el árbitro lo rechaza («sala completa»).
    */
-  publicar({ nivel, jugadores, estado }: SalaPublica) {
+  publicar({ mecanica, jugadores, estado }: SalaPublica) {
     if (!this.inRoom) return;
     const sala = this.lbc?.myRoom();
-    sala?.setCustomProperties({ nivel, jug: jugadores, est: estado });
+    sala?.setCustomProperties({ mec: mecanica, jug: jugadores, est: estado });
     sala?.setIsOpen(true);
   }
 
@@ -152,7 +152,7 @@ export class PhotonTransport implements Transport {
       const est = r.getCustomPropertyOrElse("est", "esperando");
       return {
         codigo: r.name,
-        nivel: nivelDeSala(r.getCustomPropertyOrElse("nivel", 1)),
+        mecanica: mecanicaDeSala(r.getCustomPropertyOrElse("mec", "compuerta")),
         jugadores: Math.min(2, Math.max(0, Number(r.getCustomPropertyOrElse("jug", 0)) || 0)),
         max: 2 as const,
         estado: est === "llena" || est === "jugando" ? est : "esperando",

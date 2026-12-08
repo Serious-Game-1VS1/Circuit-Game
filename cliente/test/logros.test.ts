@@ -15,7 +15,7 @@ describe("logros", () => {
   });
   it("resumen y filas", () => {
     expect(resumenLogros(p)).toBe(`Insignias 1/${INSIGNIAS.length} · Habilidades 0/${claves.length} · Naves 1/${NAVES.length}`);
-    expect(filasInsignias(p)[0]).toBe("✔ Primer pod");
+    expect(filasInsignias(p)[0]).toBe("✔ Primer nivel");
     expect(filasInsignias(p)[1]).toMatch(/^· Sin quemadas\n/);
     expect(filasHabilidades(p)[0]).toMatch(/^☆☆☆ .* \(1\/3\)$/);
     expect(filasHabilidades(p)[1]).not.toMatch(/intentos|\(/);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, cambiarNivel, nivelBotElegido, naveRival, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
+import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mecanicaElegida, naveRival, NOMBRE_MECANICA, perfilNuevo, registrarTotal, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const ids = (r: ReturnType<typeof aplicarPartida>) => r.eventos.insignias.map((i) => i.id);
@@ -48,12 +48,19 @@ describe("aplicarPartida", () => {
     guardarPerfil(aplicarPartida(perfilNuevo("desb"), res({ pods: 5 })).perfil, null);
     expect(cargarPerfil("desb", null).nivelDesbloqueado).toBe(2);
   });
-  it("selector de nivel: todos los niveles abiertos desde el inicio", () => {
-    const p = perfilNuevo("a");
-    expect(textoNivel(p, 1)).not.toContain("bloqueado");
-    expect([1, 2, 3].map((n) => nivelElegido(p, n as 1 | 2 | 3))).toEqual([1, 2, 3]);
-    expect([cambiarNivel(p, 1), cambiarNivel(p, 2), cambiarNivel(p, 3)]).toEqual([2, 3, 1]);
-    expect(["1", "2", "mixto", "3"].map((n) => nivelBotElegido(p, n as "1"))).toEqual([1, 2, "mixto", 3]);
+  it("selector de pod: el guardado si es una mecánica; si no, compuerta", () => {
+    expect(mecanicaElegida({ getItem: () => "voltaje" })).toBe("voltaje");
+    expect([null, "mixto", "freno"].map((v) => mecanicaElegida({ getItem: () => v }))).toEqual(["compuerta", "compuerta", "compuerta"]);
+    expect(mecanicaElegida({ getItem: () => { throw new Error("sin disco"); } })).toBe("compuerta");
+    expect(Object.values(NOMBRE_MECANICA)).toEqual(["COMPUERTA", "REPARACIÓN", "VOLTAJE", "PLACA"]);
+  });
+  it("mejor tiempo total por mecánica: cada pod lleva su marca", () => {
+    const a = registrarTotal(perfilNuevo("a"), "voltaje", 90_000);
+    expect(a.previo).toBeUndefined();
+    const b = registrarTotal(a.perfil, "voltaje", 80_000), c = registrarTotal(b.perfil, "placa", 120_000);
+    expect(b.previo).toBe(90_000);
+    expect(c.perfil.totales).toEqual({ voltaje: 80_000, placa: 120_000 });
+    expect(registrarTotal(c.perfil, "voltaje", 99_000).perfil.totales.voltaje).toBe(80_000);
   });
 });
 
