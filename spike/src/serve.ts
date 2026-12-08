@@ -8,7 +8,7 @@ import { esMecanica, MECANICAS, type Mecanica } from "./engine/ejercicios/index.
 import { hostRoom, createRoom, pausaReapertura } from "./transport/room.js";
 import { LocalTransport, startLocalRelay } from "./transport/local.js";
 import { PhotonTransport } from "./transport/photon.js";
-import type { Transport } from "./transport/transport.js";
+import type { SalaPublica, Transport } from "./transport/transport.js";
 
 /**
  * npm run serve: relé local en ws://localhost:8787 + árbitro con una sala (una por proceso).
@@ -55,9 +55,9 @@ iniciarRetencion(); // S-11: purga a los 12 meses al arrancar y cada 24 h
 iniciarEnvio(); // reenvía al API docente lo pendiente y barre cada minuto (apagado sin DOCENTE_API_URL)
 
 /** Reabre la sala con el mismo código (relé local): el relé tarda un instante en soltar el código al cerrar el anfitrión. */
-async function crearConCodigo(t: Transport, code: string) {
+async function crearConCodigo(t: Transport, code: string, info: SalaPublica) {
   for (let i = 0; ; i++) {
-    try { await t.create(code); return code; } catch (e) {
+    try { await t.create(code, info); return code; } catch (e) {
       if (i >= 10) throw e;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -66,7 +66,8 @@ async function crearConCodigo(t: Transport, code: string) {
 
 async function abrir(t: Transport, alTerminar: () => void, codigo?: string, alCaer?: () => void, mecanicaSala: Mecanica = mecanica) {
   let code: string;
-  try { code = codigo ? await crearConCodigo(t, codigo) : await createRoom(t); } catch (e) {
+  const info: SalaPublica = { mecanica: mecanicaSala, jugadores: 0, estado: "esperando" }; // el lobby la lista con su pod desde que nace
+  try { code = codigo ? await crearConCodigo(t, codigo, info) : await createRoom(t, info); } catch (e) {
     try { await t.close(); } catch { /* no tapar el error original */ }
     throw e;
   }

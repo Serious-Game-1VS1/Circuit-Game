@@ -16,8 +16,8 @@ export type SalaPublica = Pick<SalaInfo, "mecanica" | "jugadores" | "estado">;
  * La sala la crea el árbitro y es su anfitrión; los clientes solo pueden entrar a una sala existente.
  */
 export interface Transport {
-  /** Crea la sala con ese código; falla si ya existe (así no hay códigos duplicados). */
-  create(code: string): Promise<void>;
+  /** Crea la sala con ese código; falla si ya existe (así no hay códigos duplicados). `info`: lo que la lista muestra desde el primer instante. */
+  create(code: string, info?: SalaPublica): Promise<void>;
   /** Entra a una sala existente; falla si no existe. */
   join(code: string): Promise<void>;
   /** Envía a un participante; sin `to`, al anfitrión de la sala (el árbitro). */
@@ -27,8 +27,8 @@ export interface Transport {
   onLeave?: (peer: PeerId) => void;
   /** Se perdió la conexión estando en la sala (no se llama tras close()); el cliente la usa para reconectar. */
   onClose?: () => void;
-  /** Anfitrión: publica mecánica, jugadores y estado de la sala para la lista (se llama al cambiar). */
-  publicar?(info: SalaPublica): void;
+  /** Anfitrión: publica mecánica, jugadores y estado de la sala para la lista (se llama al cambiar). false = no se pudo enviar (hay que reintentar). */
+  publicar?(info: SalaPublica): boolean;
   /** Cliente fuera de sala: salas abiertas ahora. Rechaza si no hay conexión. */
   listar?(): Promise<SalaInfo[]>;
   /** Cliente fuera de sala: pide al servidor una sala nueva de esa mecánica y devuelve su código (solo el relé local; Photon ya mantiene una libre por mecánica). */

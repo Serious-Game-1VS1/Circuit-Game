@@ -13,7 +13,7 @@ export class LocalTransport implements Transport {
 
   constructor(private readonly url: string) {}
 
-  create(code: string) { return this.open(code, "create"); }
+  async create(code: string, info?: SalaPublica) { await this.open(code, "create"); if (info) this.publicar(info); }
   join(code: string) { return this.open(code, "join"); }
 
   private open(code: string, op: "create" | "join"): Promise<void> {
@@ -38,7 +38,9 @@ export class LocalTransport implements Transport {
   }
 
   publicar(info: SalaPublica) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ info }));
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ info }));
+    return true;
   }
 
   /** Consulta puntual al relé (conexión aparte, no toca la sala en la que esté este transporte). */

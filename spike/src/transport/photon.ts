@@ -33,6 +33,9 @@ function cerrar(lbc: InstanceType<typeof LBC>) {
   };
 }
 
+/** Propiedades de la sala que ve el lobby (propsListedInLobby). */
+const props = ({ mecanica, jugadores, estado }: SalaPublica) => ({ mec: mecanica, jug: jugadores, est: estado });
+
 /**
  * S-03: el anfitrión (árbitro) acepta eventos de cualquiera, pero un cliente solo los del anfitrión de la sala.
  * Photon entrega `actorNr` verdadero (lo pone el servidor); el contenido JSON, en cambio, lo escribe el remitente.
@@ -124,11 +127,11 @@ export class PhotonTransport implements Transport {
     cerrar(lbc);
   }
 
-  async create(code: string) {
+  async create(code: string, info: SalaPublica = { mecanica: "compuerta", jugadores: 0, estado: "esperando" }) {
     this.ocupado = true;
     await this.connect();
     // Visible en el lobby solo con mecánica/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
-    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: { mec: "compuerta", jug: 0, est: "esperando" }, propsListedInLobby: ["mec", "jug", "est"] }));
+    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: props(info), propsListedInLobby: ["mec", "jug", "est"] }));
   }
 
   /**
@@ -136,11 +139,12 @@ export class PhotonTransport implements Transport {
    * y entonces nadie que se cayó puede reconectarse. No entra nadie ajeno: la sala llena (árbitro + 2) no admite más, el lobby solo ofrece las «esperando» y,
    * si alguien con el código ocupa un hueco libre, el árbitro lo rechaza («sala completa»).
    */
-  publicar({ mecanica, jugadores, estado }: SalaPublica) {
-    if (!this.inRoom) return;
-    const sala = this.lbc?.myRoom();
-    sala?.setCustomProperties({ mec: mecanica, jug: jugadores, est: estado });
-    sala?.setIsOpen(true);
+  publicar(info: SalaPublica) {
+    const sala = this.inRoom ? this.lbc?.myRoom() : undefined;
+    if (!sala) return false;
+    sala.setCustomProperties(props(info));
+    sala.setIsOpen(true);
+    return true;
   }
 
   /** Salas del lobby con espacio o en juego; solo desde fuera de una sala (en sala el SDK ya no está en el lobby). */

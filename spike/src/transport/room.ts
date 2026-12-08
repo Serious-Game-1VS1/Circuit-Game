@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { Arbiter, type ArbiterOptions } from "../arbiter/arbiter.js";
 import { PROTOCOL_VERSION, type Hello, type ServerMsg, type Station } from "../protocol.js";
-import type { Transport } from "./transport.js";
+import type { SalaPublica, Transport } from "./transport.js";
 
 export { validAlias } from "../protocol.js";
 export type { ServerMsg } from "../protocol.js";
@@ -10,11 +10,11 @@ export type { ServerMsg } from "../protocol.js";
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const newCode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 
-/** Crea una sala con un código nuevo; si el código ya existe (create falla), prueba con otro. */
-export async function createRoom(t: Transport, tries = 5): Promise<string> {
+/** Crea una sala con un código nuevo (con `info` ya visible en la lista); si el código ya existe (create falla), prueba con otro. */
+export async function createRoom(t: Transport, info?: SalaPublica, tries = 5): Promise<string> {
   for (let i = 0; ; i++) {
     const code = newCode();
-    try { await t.create(code); return code; } catch (e) { if (i + 1 >= tries) throw e; }
+    try { await t.create(code, info); return code; } catch (e) { if (i + 1 >= tries) throw e; }
   }
 }
 
@@ -32,7 +32,7 @@ export function hostRoom(t: Transport, opts?: ArbiterOptions, alCaer?: () => voi
     const estado = arbiter.phase === "esperando" ? "esperando" : arbiter.phase === "listo" || arbiter.phase === "cuenta" ? "llena" : "jugando";
     const info = { mecanica: arbiter.mecanica, jugadores, estado } as const;
     const txt = JSON.stringify(info);
-    if (txt !== ultima) { ultima = txt; t.publicar?.(info); }
+    if (txt !== ultima && t.publicar?.(info) !== false) ultima = txt; // si no salió, se reintenta en el próximo tick
   };
   const timer = setInterval(() => { arbiter.tick(); publicar(); }, 100);
   timer.unref();

@@ -287,7 +287,7 @@ describe("serve: vigilar guarda cada partida y mantiene la sala durante la revan
   it("durante la ventana de revancha la sala se publica como «jugando» (no ocupa el hueco de sala libre)", () => {
     vi.useFakeTimers({ now: 0 });
     const publicadas: SalaPublica[] = [];
-    const t: Transport = { create: async () => {}, join: async () => {}, close: async () => {}, send: () => {}, onMessage: () => {}, publicar: (i) => publicadas.push(i) };
+    const t: Transport = { create: async () => {}, join: async () => {}, close: async () => {}, send: () => {}, onMessage: () => {}, publicar: (i) => publicadas.push(i) > 0 };
     const room = hostRoom(t, { now: Date.now, limitMs: 60_000, revanchaMs: 60_000 });
     t.onMessage({ t: "hello", alias: "ana", version: PROTOCOL_VERSION }, "1"); t.onMessage({ t: "hello", alias: "beto", version: PROTOCOL_VERSION }, "2");
     t.onMessage({ t: "ready" }, "1"); t.onMessage({ t: "ready" }, "2");

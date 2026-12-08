@@ -145,6 +145,24 @@ describe("lista de salas (relé local)", () => {
     await arb.close();
     await vi.waitFor(async () => expect(await mia()).toBeUndefined());
   });
+
+  it("la sala aparece con su mecánica desde que se crea, antes de que el árbitro publique", async () => {
+    const arb = local();
+    const code = await createRoom(arb, { mecanica: "placa", jugadores: 0, estado: "esperando" });
+    await vi.waitFor(async () => expect((await local().listar!()).find((s) => s.codigo === code)?.mecanica).toBe("placa"));
+    await arb.close();
+  });
+
+  it("si publicar no sale, hostRoom lo reintenta en vez de darlo por publicado", async () => {
+    const enviados: unknown[] = [];
+    let listo = false;
+    const t = { create: async () => {}, join: async () => {}, send() {}, onMessage() {}, close: async () => {}, publicar: (i: unknown) => { if (listo) enviados.push(i); return listo; } } satisfies Transport;
+    const room = hostRoom(t, { mecanica: "reparacion" });
+    await new Promise((r) => setTimeout(r, 250));
+    listo = true;
+    await vi.waitFor(() => expect(enviados).toEqual([{ mecanica: "reparacion", jugadores: 0, estado: "esperando" }]));
+    room.stop();
+  });
 });
 
 
