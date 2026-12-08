@@ -17,7 +17,7 @@ const T = (x: number, y: number, s: string, c: string, z = 10) => `<text x="${x}
 /** La PC (pantalla, teclado y puerto): `pc` es la salida del puerto; el dibujo ocupa ~124×76 hacia arriba y a la izquierda. */
 export const pcSvg = (pc: Punto, on: boolean) => `<g transform="translate(${pc.x - 129} ${pc.y - 76})" shape-rendering="crispEdges"><rect x="22" y="14" width="98" height="56" fill="#2a3150" stroke="#05070f" stroke-width="3"/><rect x="28" y="20" width="86" height="44" fill="#10243a"/>${T(71, 40, "PC", "#6fe0a0", 14)}${T(71, 56, on ? "USB conectado" : "USB · 5 V", "#9fb0e6")}<path d="M10 70H132L124 82H18Z" fill="#6b7280" stroke="#05070f" stroke-width="3"/><rect x="124" y="72" width="10" height="8" fill="#111" stroke="#c0c7d1" stroke-width="1.5"/></g>`;
 /** Módulo USB del circuito: ranura en `puerto` y piloto verde si hay corriente. */
-export const moduloSvg = (puerto: Punto, on: boolean) => `<g transform="translate(${puerto.x} ${puerto.y})" shape-rendering="crispEdges"><rect x="-22" y="-8" width="44" height="30" fill="#233a5c" stroke="#05070f" stroke-width="3"/><rect x="-12" y="-5" width="24" height="8" fill="#05070f"/><rect x="14" y="12" width="6" height="6" fill="${on ? "#5cff8a" : "#3a4660"}"/>${T(-4, 17, "USB", "#9fb0e6", 10)}</g>`;
+export const moduloSvg = (puerto: Punto, on: boolean) => `<g transform="translate(${puerto.x} ${puerto.y})" shape-rendering="crispEdges"><rect x="-22" y="-8" width="44" height="30" fill="#233a5c" stroke="#05070f" stroke-width="3"/><rect x="-12" y="-5" width="24" height="8" fill="#05070f"/><rect x="14" y="12" width="6" height="6" fill="${on ? "#5cff8a" : "#3a4660"}"/>${T(-4, 17, "USB", "#9fb0e6", 9)}</g>`;
 const enchufe = (x: number, y: number, r: number, pulso: boolean) => `<g data-usb transform="translate(${x} ${y})"><rect x="-10" y="-22" width="20" height="16" fill="#9aa3b2" stroke="#111" stroke-width="2.5" pointer-events="none"/><rect x="-7" y="-6" width="14" height="6" fill="#e5e7eb" stroke="#111" stroke-width="1.5" pointer-events="none"/>${pulso ? `<circle cx="0" cy="-12" r="${r}" fill="none" stroke="#ffd23f" stroke-width="3" stroke-dasharray="5 3" pointer-events="none"/>` : ""}<circle cx="0" cy="-12" r="${r}" fill="#0000" style="cursor:grab;touch-action:none"/></g>`;
 
 export interface OpcionesUsb {
@@ -42,7 +42,7 @@ export function montarUsb(svg: SVGSVGElement, o: OpcionesUsb): Usb {
   const aSvg = (ev: { clientX: number; clientY: number }) => { const m = svg.getScreenCTM(); const p = m ? new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()) : new DOMPoint(ev.clientX, ev.clientY); return { x: p.x, y: p.y }; };
   const pinta = () => {
     const d = rutaCable(o.pc, pos.x, pos.y), r = radioTactil(svg.getScreenCTM()?.a ?? 1);
-    g.innerHTML = `${pcSvg(o.pc, on)}${moduloSvg(o.puerto, on)}<path d="${d}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="8" transform="translate(2 4)" pointer-events="none"/><path d="${d}" fill="none" stroke="#d8dde6" stroke-width="6" stroke-linecap="square" pointer-events="none"/>${enchufe(pos.x, pos.y, r, !on)}`;
+    g.innerHTML = `${pcSvg(o.pc, on)}${moduloSvg(o.puerto, on)}<path d="${d}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="8" transform="translate(2 4)" pointer-events="none"/><path d="${d}" fill="none" stroke="#d8dde6" stroke-width="6" stroke-linecap="square" pointer-events="none"/>${enchufe(pos.x, pos.y, r, !on)}${on ? "" : T(o.pc.x + 70, o.pc.y + 40, "Arrastra el cable USB al módulo", "#ffd23f", 10)}`;
   };
   const baja = (e: Event) => {
     const ev = e as PointerEvent;

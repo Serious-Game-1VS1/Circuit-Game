@@ -79,4 +79,4 @@ No se encontró (búsqueda parcial): mano animada, modo diodo, escalas manuales,
 
 ## Estado
 
-Los cinco pods ya rediseñados en local, sin commit. Falta probar en un teléfono real y en un 1v1 en línea.
+El rediseño de pantalla y de gestos propuesto arriba se probó en los cinco pods y el 7-dic se descartó: se mantiene el diseño anterior (nave con globo de pistas, gabinetes, pixel-art y una mecánica distinta por pod). No aplicar las secciones de proporción de pantalla ni de gesto único.

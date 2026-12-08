@@ -190,6 +190,22 @@ describe("cliente conectado al árbitro", () => {
     expect(vuelta.estado.fase).toBe("podio");
   });
 
+  it("recargar a mitad del duelo vuelve a la sala guardada en sessionStorage; al salir se olvida", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    try {
+      await empezar(); // los dos comparten el almacén falso: queda la sala de beto, el último en entrar
+      arb.leave("p2"); // la recarga cierra la conexión vieja
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      expect(vuelta.estado).toMatchObject({ fase: "taller", station: "B", alias: "beto" });
+      await vuelta.salir();
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala();
+      expect(otra.estado.fase).toBe("entrar");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("nivel 2: pods de 1 a 4 zonas con todos los circuitos; pestañas, gaveta e indicador por zona", async () => {
     arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, nivel: 2 });
     await empezar();

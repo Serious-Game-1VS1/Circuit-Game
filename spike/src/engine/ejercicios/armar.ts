@@ -4,7 +4,7 @@
  * Nodos de la protoboard: "+", "-" (líneas) y 0..8 (columnas).
  */
 import { corrienteLed, IBURN, V_USB } from "../fisica.js";
-import { sinSeq, type Rnd, type Veredicto } from "./comun.js";
+import { sinSeq, zonaLuz, type Rnd, type Veredicto } from "./comun.js";
 
 /** nivel 0-2. */
 export interface EjArmar { tipo: "armar"; nivel: number; ramas: 1 | 2; ledAlReves?: boolean }
@@ -13,7 +13,7 @@ export type Nodo = "+" | "-" | number;
 /** En la luz, `a` es la pata larga. */
 export interface Parte { t: "w" | "r" | "l" | "s"; a: { n: Nodo }; b: { n: Nodo }; o?: number; cerrado?: boolean; quemada?: boolean }
 export interface Tramo<P extends Parte> { p: P; de: P["a"]; a: P["a"]; derecho: boolean }
-export interface Lectura<P extends Parte> { estado: "corto" | "sinLuz" | "quemada" | "puenteada" | "reves" | "abierto" | "quema" | "debil" | "encendida"; camino?: Tramo<P>[] }
+export interface Lectura<P extends Parte> { estado: "corto" | "sinLuz" | "quemada" | "puenteada" | "reves" | "abierto" | "quema" | "debil" | "fuerte" | "encendida"; camino?: Tramo<P>[] }
 
 export function unidos(partes: readonly Parte[], desde: Nodo): Set<Nodo> {
   const s = new Set<Nodo>([desde]);
@@ -43,7 +43,8 @@ export function evalua<P extends Parte>(partes: readonly P[], led: P | undefined
   if (!derecho.length) return { estado: conLuz.length ? "reves" : "abierto" };
   const ohmDe = (c: Tramo<P>[]) => c.reduce((s, x) => s + (x.p.t === "r" ? x.p.o ?? 470 : 0), 0);
   const camino = derecho.reduce((x, y) => (ohmDe(y) < ohmDe(x) ? y : x)), i = corrienteLed(v, Math.max(ohmDe(camino), 20));
-  return { estado: i > IBURN ? "quema" : i < 5 ? "debil" : "encendida", camino };
+  const z = zonaLuz(i); // misma zona que la pista y el juez: 10-20 mA
+  return { estado: i > IBURN ? "quema" : z === "poca" ? "debil" : z === "mucha" ? "fuerte" : "encendida", camino };
 }
 
 /** ¿Alguna resistencia está en el camino de dos luces? Entonces se reparten su corriente y dependen una de otra. */

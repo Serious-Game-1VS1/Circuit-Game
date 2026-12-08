@@ -6,38 +6,38 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos *{box-sizing:border-box;margin:0}
 .retos [hidden]{display:none!important}
 .retos header,.retos main,.retos .bahia,.retos .tiempo{width:100%;max-width:420px;flex:none}
-.retos header{display:flex;flex-direction:column}
+.retos header,.retos main{padding:0 12px}
+.retos header{padding-top:6px;display:flex;flex-direction:column;gap:3px}
 .retos .barra{display:flex;align-items:center;gap:6px}
-.retos .barra button{flex:none;min-height:48px;min-width:48px;margin:0;padding:0 9px;font-size:14px;background:var(--panel);color:var(--claro);border:1px solid #4a5580}
+.retos .barra button{flex:none;min-height:44px;margin:0;padding:0 9px;font-size:14px;background:var(--panel);color:var(--claro);border:1px solid #4a5580}
 .retos .reloj{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
 .retos .reloj img{width:22px;height:22px;image-rendering:pixelated}
 .retos .reloj b{font:700 20px var(--titulo);color:var(--aviso);white-space:nowrap}
-.retos .carriles{display:flex;flex-direction:column}
-.retos .car{display:flex;align-items:center;gap:6px;height:9px;font:700 9px/9px var(--texto);color:#6cc8ff;white-space:nowrap}
+.retos .carriles{display:flex;flex-direction:column;gap:4px;padding-bottom:5px}
+.retos .car{display:flex;align-items:center;gap:6px;height:21px;font:700 11px var(--texto);color:#6cc8ff;white-space:nowrap}
 .retos .car.rival{color:#e78bd0}
 .retos .car label{width:112px;flex:none;overflow:hidden;text-overflow:ellipsis}
-.retos .car .pista{position:relative;flex:1;height:9px;margin-right:14px;background:repeating-linear-gradient(90deg,#1a2240 0 10px,#151c36 10px 20px)}
-.retos .car .pista::after{content:"";position:absolute;right:-14px;top:0;width:12px;height:9px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/6px 6px}
-.retos .car img{position:absolute;left:0;top:0;width:44px;height:9px;object-fit:contain;image-rendering:pixelated;transition:left 1s linear}
-.retos .bahia{position:relative;height:56px;background:url(/arte/taller/fondo_taller_ancho.png) center/100% 100%;border-top:2px solid #000;border-bottom:2px solid #000;image-rendering:pixelated}
-.retos .bahia .nave{position:absolute;right:4px;bottom:8px;width:66px;image-rendering:pixelated}
-.retos .globo{position:absolute;left:6px;top:0;width:calc(100% - 82px);min-height:52px;display:flex;align-items:center;gap:6px;padding:0 0 0 6px;background:#f4f1e6;color:#10142a;border:2px solid #10142a;font:12px/1.2 var(--texto);z-index:3}
-.retos .globo p{flex:1}
-.retos .globo button{flex:none;width:76px;min-height:48px;margin:0;font:700 12px var(--titulo);background:#10142a;color:var(--aviso);border-radius:0;outline:3px solid #36d1e8;outline-offset:-3px;animation:retos-foco 1.1s infinite}
+.retos .car .pista{position:relative;flex:1;height:21px;margin-right:14px;background:repeating-linear-gradient(90deg,#1a2240 0 10px,#151c36 10px 20px);border-top:2px solid #2d3866;border-bottom:2px solid #05070f}
+.retos .car .pista::after{content:"";position:absolute;right:-14px;top:-2px;width:12px;height:21px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/6px 6px}
+.retos .car img{position:absolute;left:0;top:0;width:44px;height:21px;image-rendering:pixelated;transition:left 1s linear}
+.retos .bahia{position:relative;height:150px;background:url(/arte/taller/fondo_taller_ancho.png) center/100% 100%;border-top:3px solid #000;border-bottom:3px solid #000;image-rendering:pixelated}
+.retos .bahia .placa{position:absolute;left:0;right:0;bottom:0;height:40px;background:url(/arte/taller/bahia_0.png) center/100% 100%;image-rendering:pixelated}
+.retos .bahia .nave{position:absolute;right:6px;bottom:26px;width:150px;image-rendering:pixelated}
+.retos .globo{position:absolute;left:12px;top:6px;width:min(240px,64%);background:#f4f1e6;color:#10142a;border:3px solid #10142a;padding:6px 10px 8px;font:13px/1.3 var(--texto);z-index:3;box-shadow:3px 3px #0006}
+.retos .globo p{min-height:2.6em}
+.retos .globo button{width:100%;min-height:40px;margin:4px 0 0;font:700 12px var(--titulo);background:#10142a;color:var(--aviso);border-radius:0;outline:3px solid #36d1e8;outline-offset:1px;animation:retos-foco 1.1s infinite}
 @keyframes retos-foco{50%{outline-color:var(--aviso)}}
 .retos .tiempo{height:4px;background:var(--panel)}
 .retos .tiempo i{display:block;height:100%;background:var(--bien)}
-.retos main{position:relative;flex:1;min-height:0;overflow:hidden;padding:4px 4px 6px}
-.retos section{position:relative;display:flex;flex-direction:column;gap:5px;height:100%}
+.retos main{flex:1;min-height:0;overflow:hidden;padding-top:8px;padding-bottom:12px}
+.retos section{display:flex;flex-direction:column;gap:7px;height:100%}
 .retos section>*{flex-shrink:0}
 .retos h1,.retos h2{font-family:var(--titulo);text-wrap:balance;letter-spacing:.02em;font-size:20px;color:var(--aviso)}
 .retos .caja{background:var(--panel);border-radius:10px;padding:8px 12px}
 .retos .meta{border-left:4px solid var(--aviso)}
-.retos section>svg.escena{flex:1 1 0;min-height:120px}
-.retos svg.escena{width:100%;display:block;background:#0b0f1e;border:2px solid #1b2340;image-rendering:pixelated;shape-rendering:crispEdges;touch-action:none;user-select:none;-webkit-user-select:none}
-.retos svg.escena image{image-rendering:pixelated}
-.retos svg.escena [data-s]{cursor:pointer}
-.retos svg text{font-family:var(--texto);font-weight:700;shape-rendering:auto}
+.retos section>svg.escena{flex:1 1 0;min-height:150px}
+.retos svg.escena{width:100%;display:block;border-radius:10px;background:#0e1120;touch-action:none;user-select:none;-webkit-user-select:none}
+.retos svg text{font-family:var(--texto);font-weight:700}
 .retos svg [tabindex]{cursor:pointer;outline:none}
 .retos svg [tabindex]:focus-visible{stroke:var(--aviso);stroke-width:3}
 .retos .hueco{animation:retos-marcha 1s linear infinite}
@@ -54,16 +54,21 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos button{font:700 18px var(--titulo);min-height:48px;border:0;border-radius:10px;background:var(--bien);color:var(--noche);cursor:pointer;margin-top:auto}
 .retos button:disabled{background:var(--panel);color:var(--gris);cursor:default}
 .retos button:focus-visible{outline:3px solid var(--aviso);outline-offset:2px}
-/* estado + PROBAR, y la bandeja de piezas siempre a la vista */
-.retos .fila{display:flex;gap:6px;align-items:stretch}
-.retos .fila p[role=status]{flex:1;min-width:0;min-height:0;height:48px;overflow:hidden;display:flex;align-items:center;font-size:13px;line-height:1.2;padding:0 7px;background:#10142a;border:3px solid #2d3866;color:#dfe6ff}
-.retos .fila button{flex:none;width:96px;margin:0;padding:0 2px;border-radius:0;border:3px solid #05070f;box-shadow:inset 0 3px #ffffff30,inset 0 -4px #0005;font-size:15px}
-.retos .bandeja{height:76px;display:flex;gap:4px;padding:4px;background:#0e1120;border:2px solid #5a4428;border-radius:10px;overflow:hidden}
-.retos .bandeja button{flex:1;min-width:0;margin:0;min-height:0;background:linear-gradient(#2d3659,#1d2440);color:var(--claro);font:700 12px/1.15 var(--texto);padding:2px 0;border:2px solid #4a5580;touch-action:none;cursor:grab}
+.retos .bandeja{height:84px;display:flex;gap:6px;padding:6px 6px 8px;background:#0e1120;border:2px solid #5a4428;border-bottom:0;border-radius:10px 10px 0 0;overflow:hidden}
+.retos .bandeja p{align-self:center;margin:auto;text-align:center;color:var(--gris);font-size:14px}
+.retos .bandeja button{flex:1;min-width:0;margin:0;min-height:0;background:linear-gradient(#2d3659,#1d2440);color:var(--claro);font:700 12px/1.15 var(--texto);padding:2px;border:2px solid #4a5580;touch-action:none;cursor:grab;animation:retos-sube .22s ease-out}
 .retos .bandeja button small{display:block;color:var(--gris);font-weight:400;font-size:11px}
 .retos .bandeja button.sel{border-color:var(--aviso);background:#3a4470}
-.retos .bandeja svg{display:block;width:100%;height:42px;pointer-events:none;image-rendering:pixelated}
+.retos .bandeja svg{display:block;width:100%;height:32px;pointer-events:none}
+.retos .frentes{display:flex;gap:4px;padding:5px;background:#5a4428;border-radius:0 0 10px 10px}
+.retos .frentes button{flex:1;margin:0;min-height:42px;padding:3px 1px;background:linear-gradient(#c79e68,#91704a);color:#1d1408;font:700 12px var(--texto);border:1px solid #3d2c15;border-radius:6px;touch-action:none}
+.retos .frentes button::before{content:"";display:block;width:34px;height:5px;margin:0 auto 4px;border-radius:3px;background:#f1ead8}
+.retos .frentes button[aria-expanded=true]{background:linear-gradient(#f0d09c,#c79e68);transform:translateY(-3px)}
+@keyframes retos-sube{from{transform:translateY(44px);opacity:0}}
 .retos .gaveta.frio{opacity:.35;pointer-events:none}
+.retos .gaveta.chica .bandeja{height:60px}
+.retos .gaveta.chica .bandeja svg{height:20px}
+.retos .gaveta.chica small{display:none}
 .retos .entra{animation:retos-entra .25s ease-out}
 @keyframes retos-entra{from{transform:translateX(45%);opacity:0}}
 .retos .pedido{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -78,11 +83,7 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .tabla.mult b{opacity:.45;font-weight:400}
 .retos .tabla.mult em{opacity:1;font-weight:700}
 .retos .plano{width:100%;max-height:74px;display:block;border-radius:10px;background:#f3efe2}
-/* la pieza arrastrada va entera por encima del dedo (SOBRE_EL_DEDO en dibujo.ts) */
-.retos .fantasma{position:fixed;z-index:30;width:96px;pointer-events:none;transform:translate(-50%,-150%);opacity:.9}
-/* franjas del pintor con al menos 44 px de ancho */
-.retos .pintor{padding:10px 8px;overflow-x:hidden}
-.retos .pintor svg[viewBox]{width:110%;margin-left:-5%}
+.retos .fantasma{position:fixed;z-index:30;width:90px;pointer-events:none;transform:translate(-50%,-80%);opacity:.9}
 .retos .cartel{position:absolute;left:50%;top:96px;transform:translateX(-50%);width:min(300px,92%);padding:6px 10px;text-align:center;background:#14182bf2;border:3px solid var(--aviso);border-radius:12px;font:700 16px var(--titulo);color:var(--aviso);pointer-events:none;z-index:25}
 .retos .cartel small{display:block;margin-top:2px;font:400 12px var(--texto);color:var(--claro)}
 .retos .cartel.bien{border-color:var(--bien);color:var(--bien);}
@@ -92,5 +93,6 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .capa button{margin:0}
 .retos .capa button.otro{background:var(--panel);color:var(--claro)}
 @media (max-width:359px){.retos .tabla button{font-size:12px;gap:4px;padding:0 4px}.retos .tabla i{width:13px;height:13px}.retos .tabla em{font-size:11px;min-width:40px}.retos .barra button{padding:0 6px;font-size:12px}}
-@media (max-height:600px){.retos .bandeja{height:62px}.retos .bandeja svg{height:30px}.retos .bandeja small{display:none}.retos .tabla{grid-template-rows:repeat(5,29px)}.retos button{min-height:44px}}
-@media (prefers-reduced-motion:reduce){.retos .hueco,.retos .entra,.retos .globo button{animation:none}}
+@media (max-height:700px){.retos .bahia{height:124px}.retos .bahia .nave{width:120px;bottom:22px}.retos .globo{padding:4px 8px 6px;font-size:12px}.retos .globo p{min-height:2.4em}}
+@media (max-height:600px){.retos section{gap:5px}.retos section>svg.escena{min-height:128px}.retos .bandeja{height:62px}.retos .gaveta.chica .bandeja{height:48px}.retos .bandeja svg{height:22px}.retos .bandeja small{display:none}.retos .frentes button{min-height:38px}.retos .tabla{grid-template-rows:repeat(5,29px)}.retos button{min-height:44px}.retos .barra button{min-height:32px}}
+@media (prefers-reduced-motion:reduce){.retos .hueco,.retos .bandeja button,.retos .entra,.retos .globo button{animation:none}}

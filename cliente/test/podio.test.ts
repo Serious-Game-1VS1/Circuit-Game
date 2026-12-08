@@ -64,6 +64,12 @@ describe("carrera final y podio", () => {
     expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
 
+  it("podio: perder sin fallos con pods sin terminar no dice «Nada»; con abandono del rival, sí", () => {
+    const e: End = { ...END, carrera: { ...END.carrera!, A: { pod: 2, llamas: 1, podMs: [9_000], repasar: [] } }, score: { ...END.score, A: { alias: "ana", despachados: 1, quemadas: 0 } } };
+    expect(podio(e, "A").repasar).toBe("Te faltaron 4 de 5 pods: practica en APRENDER para ir más rápido.");
+    expect(podio({ ...e, winner: "A", reason: "abandono" }, "A").repasar).toBe("Nada: todo salió a la primera.");
+  });
+
   it("podio: un fallo de placa/cables nombra su concepto, nunca el del LED", () => {
     const cables = { luces: "paralelo", interruptor: "interruptor", fusible: "fusible", invertido: "polaridad", abierto: "circuito abierto" } as const;
     for (const [circuito, texto] of Object.entries(cables)) {

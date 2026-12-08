@@ -24,7 +24,8 @@ export function evaluarReparar(e: EjReparar, jugada: string): Veredicto | null {
   // sin USB, sin cerrar, LED o capacitor al revés o sin R puesta: no pasa corriente útil
   if (!j.u || !j.s || j.i || j.k || j.ohm === 0) return "mal";
   const z = zonaLuz(mA(e.v, j.ohm));
-  return ETIQUETA_LUZ[z];
+  // con valor dado se pide pintar ESE valor: otro seguro no vale (los inseguros conservan su veredicto físico)
+  return z === "justa" && !reparaBien(e, j.ohm) ? "mal" : ETIQUETA_LUZ[z];
 }
 
 const OHMS = [0, 47, 100, 150, 180, 220, 270, 330, 470, 1000];

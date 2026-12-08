@@ -12,6 +12,8 @@ export interface JugadaFreno { ola: number; mask: number; rs: [number, number, n
 const OLAS = [4.5, 9, 12];
 const SERIE = [180, 220, 270, 330, 390, 470, 560, 680]; // valores comerciales que se pueden pintar con la tabla de colores
 const DUR = [14, 11, 9];
+/** Máximo de combinaciones buenas por ola según el nivel: menos maneras = más difícil (nivel 1: 296 tríos de 512; nivel 2: 132). */
+const MANERAS = [7, 4, 3];
 
 export function leerFreno(p: string): JugadaFreno | null {
   const m = /^w:([0-2]):([1-7]):(\d{1,6}),(\d{1,6}),(\d{1,6})$/.exec(p.replace(/#\d{1,6}$/, ""));
@@ -45,8 +47,8 @@ export function sortearFreno(rnd: Rnd, nivel: number): EjFreno {
   const pick = () => SERIE[Math.floor(rnd() * SERIE.length)]!;
   for (let t = 0; t < 300; t++) {
     const pedido = [pick(), pick(), pick()], ms = OLAS.map((v) => justas(pedido, v));
-    // nivel 0: basta que cada ola tenga solución; luego, que no toda ola se resuelva igual y ninguna tenga más de 2 maneras
-    if (ms.every((x) => x.length && (nivel === 0 || x.length <= 2)) && (nivel === 0 || new Set(ms.map((x) => x[0])).size > 1)) return { ...base, pedido };
+    // nivel 0: basta que cada ola tenga solución; luego, que no toda ola se resuelva igual y ninguna tenga más de MANERAS[nivel] (con 2 no sale ningún trío)
+    if (ms.every((x) => x.length && x.length <= (MANERAS[nivel] ?? 3)) && (nivel === 0 || new Set(ms.map((x) => x[0])).size > 1)) return { ...base, pedido };
   }
   return { ...base, pedido: [180, 330, 220] }; // resoluble: 180 | 330+220 | 330+220
 }

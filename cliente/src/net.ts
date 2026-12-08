@@ -139,7 +139,15 @@ export class Net {
     }
 
     this.sala = sala;
+    try { sessionStorage.setItem(SALA_GUARDADA, JSON.stringify(sala)); } catch { /* sin sessionStorage (pruebas): no se reentra al recargar */ }
     this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
+  }
+
+  /** Tras recargar la página a mitad de un duelo: vuelve a la sala guardada (el árbitro repone la partida con el mismo alias). */
+  public async volverASala(): Promise<void> {
+    let s: { codigo?: unknown; alias?: unknown } | null = null;
+    try { s = JSON.parse(sessionStorage.getItem(SALA_GUARDADA) ?? "null"); sessionStorage.removeItem(SALA_GUARDADA); } catch { return; }
+    if (typeof s?.codigo === "string" && typeof s.alias === "string") await this.entrar(s.codigo, s.alias);
   }
 
   /**
@@ -225,6 +233,7 @@ export class Net {
     const alias = this.estado.alias;
     this.saliendo = false;
     this.sala = undefined;
+    try { sessionStorage.removeItem(SALA_GUARDADA); } catch { /* sin sessionStorage */ }
     this.revancha = null;
     try { await this.transport.close(); } catch { /* ya cerrado */ }
     this.transport = this.duelo;
@@ -263,7 +272,7 @@ export class Net {
     if (msgObj.t === "welcome" && this.transport === this.duelo && msgObj.version !== PROTOCOL_VERSION) return this.onMessage({ t: "full", reason: "versión distinta: recarga la página" });
 
     // Rechazo del árbitro (alias en uso, sala completa…): se suelta la sala. Dentro de ella el siguiente Entrar fallaba (Photon no deja unirse dos veces) y el hueco seguía ocupado.
-    if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; void this.transport.close().catch(() => {}); }
+    if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; try { sessionStorage.removeItem(SALA_GUARDADA); } catch { /* sin sessionStorage */ } void this.transport.close().catch(() => {}); }
     if (msgObj.t === "revancha-estado") return this.estadoRevancha(message as RevanchaEstado);
     if (msgObj.t === "start" && this.revancha) this.reiniciarPartida(); // tras una revancha es una partida nueva
     const estadoActual = this.estado ?? inicial();
@@ -308,6 +317,8 @@ export class Net {
 }
 
 export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
+/** Clave de sessionStorage con la sala del duelo en curso (código y alias), para volver a ella al recargar. */
+const SALA_GUARDADA = "circuitsync.sala";
 
 /** Qué falló al entrar: sala inexistente o llena (relé: "no existe"; Photon: 32758/32765), App ID o región inválidos (32767/32756) o la conexión. Sin valores de configuración. */
 export function avisoDeJoin(e: unknown): string {

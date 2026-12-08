@@ -13,7 +13,7 @@ import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
 import { type NivelBot, bienvenida, cargarPerfil, etiquetaNivel, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, nivelBotElegido, nivelElegido, preferenciasSolo, progresoRango, recordarAlias, textoNivel, ultimoAlias } from "./perfil";
-import type { Pantalla } from "./pantalla";
+import { validarEntrada, type Pantalla } from "./pantalla";
 import { cargarInforme, LECCIONES } from "./lab";
 import { tablaColores } from "./ui";
 import { lanzarIntro } from "./intro";
@@ -33,6 +33,9 @@ export const TEXTO_PRIVACIDAD = [
   "3/4 CONSERVACIÓN\n\nTu progreso, insignias, volumen y respuestas del test de aprendizaje se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados se conservan como máximo 12 meses. En el servidor del juego se borran solos; en Supabase los borra el responsable al vencer el plazo. Antes, si lo pides por correo.",
   "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias.",
 ];
+
+/** «VOLVER A JUGAR» del podio en línea sin revancha: el menú se abre directamente en MULTIJUGADOR. */
+export const volverAJugar = { multi: false };
 
 export function menu(s: Phaser.Scene, net: Net) {
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -180,7 +183,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   modos.add(boton(W / 2, 190, 296, 56, "JUGAR EN SOLITARIO", true, () => abrir(solo), 2.5));
   modos.add(boton(W / 2, 252, 296, 56, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
   modos.add(boton(W / 2, 312, 296, 32, "CANCELAR", false, () => abrir(null), 2));
-  const entrar = () => conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
+  // Código o alias inválidos: el aviso sale ya (net.entrar solo lo pone), sin pasar por elegir nave.
+  const entrar = () => validarEntrada(codigoIn.value, aliasIn.value) ? void net.entrar(codigoIn.value, aliasIn.value) : conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
   multi.add(boton(W / 2, 220, 296, 44, "ENTRAR", true, entrar, 2.5));
   for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && abierto === multi) entrar(); });
   aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
@@ -239,7 +243,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const mas = letras(s, W - 34, 296, "", 2, CIAN).setOrigin(1, 0);
   multi.add(mas);
-  multi.add(boton(W / 2, 466, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  multi.add(boton(W / 2, 474, 296, 32, "VOLVER", false, () => abrir(modos), 2)); // 474: el aviso de 2 líneas (desde 414) no lo tapa
   multi.add(s.add.zone(W - 60, 304, 60, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { pagina++; pintarSalas(); })));
   function pintarSalas() {
     etFiltro.setText(textoFiltro());
@@ -426,7 +430,8 @@ ${DESC_NIV[String(sel) as NivelBot]}`);
     codigoIn.value = compartida;
     abrir(multi);
     s.time.addEvent({ delay: 200, repeat: 9, callback: () => { if (document.activeElement !== aliasIn) aliasIn.focus(); } }); // el campo HTML aparece en el primer fotograma visible
-  }
+  } else if (volverAJugar.multi) abrir(multi);
+  volverAJugar.multi = false;
 
   return {
     refrescar,

@@ -1,4 +1,12 @@
-/* Pod 1 «reparar»: pixel-art (esquinas rectas). Lo común (marco, estado con PROBAR y bandeja) vive en retos.css. */
-.retos .rep svg text{font-family:ui-monospace,"Courier New",monospace}
-/* con capacitor van 7 piezas: rótulos en una línea */
-.retos .rep .bandeja button{white-space:nowrap;font-size:11px;letter-spacing:-.03em}
+/* Pod 1 «reparar»: pixel-art (esquinas rectas, sin degradados en las piezas). Solo reglas con .rep. */
+.retos .rep svg.escena{border-radius:0;border:3px solid #05070f;background:#16302b;shape-rendering:crispEdges}
+.retos .rep svg image{image-rendering:pixelated}
+.retos .rep svg text{shape-rendering:auto;font-family:ui-monospace,"Courier New",monospace}
+.retos .rep p[role=status]{min-height:2.5em;font-size:13px;line-height:1.25}
+.retos .rep .bandeja,.retos .rep .frentes,.retos .rep .bandeja button,.retos .rep .frentes button{border-radius:0}
+.retos .rep .frentes{gap:3px;padding:4px}
+.retos .rep .frentes button{font-size:10px;letter-spacing:-.02em}
+.retos .rep .bandeja svg{image-rendering:pixelated}
+.retos .rep #probar{border-radius:0;border:3px solid #05070f;box-shadow:inset 0 3px #fff3,inset 0 -5px #0005;text-transform:uppercase;min-height:48px;letter-spacing:.04em}
+.retos .rep #probar:disabled{box-shadow:none}
+@media (min-height:760px){.retos .rep .gaveta.chica .bandeja{height:84px}.retos .rep .gaveta.chica .bandeja svg{height:32px}}

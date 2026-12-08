@@ -14,6 +14,7 @@ import { medallaDe, sonar } from "./audio";
 import { ponerMusica, turbinaOff, turbinaOn } from "./musica";
 import { COLOR_RIVAL, COLOR_TU } from "./colores";
 import { ahoraJuego } from "./relojJuego";
+import { volverAJugar } from "./inicio";
 import { chasisCarril, CHASIS, contraRecord, decision, f, mmss, podio, TXT } from "./podio";
 
 const W = 360, H = 640;
@@ -206,8 +207,8 @@ export class Carrera extends Phaser.Scene {
 }
 
 export class Podio extends Phaser.Scene {
-  /** Rótulo del botón principal y franja de la revancha (TÚ cian, RIVAL magenta). */
-  private rev?: { boton: ReturnType<typeof texto>; tu: ReturnType<typeof texto>; centro: ReturnType<typeof texto>; rival: ReturnType<typeof texto> };
+  /** Rótulo del botón principal y franja de la revancha. */
+  private rev?: { boton: ReturnType<typeof texto>; centro: ReturnType<typeof texto> };
   constructor(private readonly net: Net) { super("Podio"); }
 
   preload() { cargar(this); }
@@ -241,7 +242,9 @@ export class Podio extends Phaser.Scene {
 
     const caja = this.add.rectangle(W / 2, 498, W - 24, 124, PALETA.noche, 0.85).setStrokeStyle(2, PALETA.ambar);
     texto(this, W / 2, caja.y - 54, TXT.repasar, 2, PALETA.ambar);
-    texto2(this, W / 2, caja.y - 30, repasar, 80);
+    // texto2 no baja de escala 2 (MIN_K): si no cabe en la caja se quitan líneas del final para no pisar los botones.
+    const lineas = repasar.split("\n"), rep = texto2(this, W / 2, caja.y - 30, repasar, 80);
+    while (rep.height > 80 && lineas.length > 1) { lineas.pop(); rep.setText([...lineas, "…"].join("\n")); }
 
     // Contra el bot, «OTRA VEZ» repite la partida (mismo nivel, dificultad y alias; semilla nueva) sin pasar por el menú.
     // En línea, con «revancha-estado» del árbitro: «REVANCHA» acepta (o «CANCELAR» se retira) y te quedas en la sala;
@@ -250,6 +253,7 @@ export class Podio extends Phaser.Scene {
       const r = this.net.revancha;
       if (this.net.ultima?.dificultad) return void this.net.otraVez();
       if (r && yo) return this.net.pedirRevancha(!r.aceptan.includes(yo));
+      volverAJugar.multi = true; // «VOLVER A JUGAR» (sin revancha, p. ej. el rival abandonó): a MULTIJUGADOR, no al menú
       void this.net.salir();
     };
     const botones: [string, string, number, () => void][] = [["boton_primario", "", W / 2 - 84, otra], ["boton_secundario", "MENÚ", W / 2 + 84, () => void this.net.salir()]];
@@ -258,7 +262,7 @@ export class Podio extends Phaser.Scene {
       toque(this, x, 604, 160, 52, fn);
       return texto(this, x, 604 - 8, t, 2, PALETA.noche).setDropShadow(0, 0, 0, 0);
     });
-    this.rev = { boton: etiquetas[0]!, tu: texto(this, 54, 562, "", 1.5, COLOR_TU), centro: texto(this, W / 2, 562, "", 1.5), rival: texto(this, W - 54, 562, "", 1.5, COLOR_RIVAL) };
+    this.rev = { boton: etiquetas[0]!, centro: texto(this, W / 2, 562, "", 1.5) };
     this.pintar();
     const g = tomarPendiente();
     if (g) panelRecompensas(this, g.eventos, g.perfil);
@@ -272,10 +276,9 @@ export class Podio extends Phaser.Scene {
     const t = this.net.ultima?.dificultad ? "OTRA VEZ" : !this.net.enLinea ? "OTRA VEZ" : !r ? "VOLVER\nA JUGAR" : acepte ? "CANCELAR" : "REVANCHA";
     if (v.boton.text !== t) v.boton.setText(t).setY(604 - t.split("\n").length * 8);
     const s = r ? Math.max(0, Math.ceil((r.hasta - ahoraJuego()) / 1000)) : 0, sinConexion = this.net.estado.rival?.estado === "sin-conexion";
-    const centro = !r ? "" : `${acepte ? "Esperando al rival…" : sinConexion ? "Rival sin conexión" : "¿Revancha?"} (${s} s)`;
+    // Una sola frase centrada: «TÚ: SÍ» y «RIVAL: NO» a los lados se encimaban con ella (el botón ya dice si aceptaste).
+    const centro = !r ? "" : `${acepte ? "Esperando al rival…" : sinConexion ? "Rival sin conexión" : suyo ? "Tu rival quiere revancha" : "¿Revancha?"} (${s} s)`;
     if (v.centro.text !== centro) v.centro.setText(centro);
-    v.tu.setText(r ? `TÚ: ${acepte ? "SÍ" : "NO"}` : "");
-    v.rival.setText(r ? `RIVAL: ${suyo ? "SÍ" : "NO"}` : "");
   }
 
   update() { this.pintar(); }

@@ -58,6 +58,7 @@ class Entrar extends Base {
   create() {
     this.ui = menu(this, net);
     this.pintar(net.estado);
+    void net.volverASala(); // recarga a mitad de un duelo: vuelve a tu sitio (aquí, con el arte ya cargado)
     const ruta = DEPURAR && new URLSearchParams(location.search).get("ruta");
     if (ruta && !rutaAbierta) { rutaAbierta = true; return void this.scene.start("Ruta", { vista: "practica", i: Number(ruta) - 1 }); } // atajo de desarrollo
     const g = tomarPendiente(); // práctica recién terminada
@@ -108,7 +109,7 @@ class Sala extends Base {
     this.fondoListo = marco(this, W / 2, 520, "boton_primario", W - 32, 52);
     this.listo = boton(this, W / 2, 520, "Listo", W - 32, "rgba(0,0,0,0)", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive(); this.pintarListo(false); });
     this.pintarListo(true);
-    letras(this, W / 2, 436, "Los dos reciben los mismos retos\ncon valores distintos. Gana quien termine.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign();
+    letras(this, W / 2, 436, "Los dos reciben los mismos retos\ncon valores distintos. Gana quien termine.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(328); // sin ancho máximo la 2.ª línea se salía por los dos lados
     this.version = this.add.text(W / 2, 550, "", { fontFamily: FUENTE_UI, fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
     marco(this, W / 2, 594, "boton_secundario", W - 32, 52);
     boton(this, W / 2, 594, "Salir", W - 32, "rgba(0,0,0,0)", () => void net.salir());

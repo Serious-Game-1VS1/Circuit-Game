@@ -44,3 +44,12 @@ describe("física compartida", () => {
     expect(avanza(nuevoCapacitor(470), e, 5).c.hinchado).toBe(false); // bien puesto: nunca
   });
 });
+
+describe("estadoLed y el juez usan los mismos cortes", () => {
+  it("de 0 a 40 mA la pantalla dice lo mismo que zonaLuz (5 V y 330 Ω = 9,1 mA: tenue / poca)", async () => {
+    const { zonaLuz } = await import("../src/engine/ejercicios/comun");
+    const vista = { apagado: "poca", tenue: "poca", encendido: "justa", brillante: "mucha", quemado: "quema" } as const;
+    for (let m = 0; m <= 40; m += 0.05) expect(vista[estadoLed(m)], String(m)).toBe(zonaLuz(m));
+    expect(estadoLed(corrienteLed(5, 330))).toBe("tenue");
+  });
+});

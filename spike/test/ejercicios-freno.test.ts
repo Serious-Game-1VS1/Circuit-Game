@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidatosFreno, evaluarFreno, leerFreno, sortearFreno } from "../src/engine/ejercicios/freno.js";
+import { candidatosFreno, evaluarFreno, leerFreno, sortearFreno, type EjFreno } from "../src/engine/ejercicios/freno.js";
 
 const rng = (s: number) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 
@@ -34,4 +34,23 @@ describe("freno (pod 5, por olas)", () => {
     expect(evaluarFreno(e, w(0, 2))).toBe("poco"); // 2,5/330 = 7,6 mA
     expect(evaluarFreno(e, w(0, 1, "1800,330,220"))).toBe("mal"); // pintó otra cosa
   });
+});
+
+describe("freno: niveles 1 y 2 con variedad real", () => {
+  const justas = (e: EjFreno, v: number) => [1, 2, 3, 4, 5, 6, 7].filter((m) => evaluarFreno({ ...e, olas: [v] }, `w:0:${m}:${e.pedido.join()}`) === "correcto").length;
+  for (const [nivel, max] of [[1, 4], [2, 3]] as const) {
+    it(`nivel ${nivel}: casi nunca el respaldo, muchos tríos distintos y como mucho ${max} maneras por ola`, () => {
+      const vistos = new Set<string>();
+      let respaldo = 0;
+      for (let s = 0; s < 2000; s++) {
+        const e = sortearFreno(rng(s), nivel);
+        vistos.add(e.pedido.join());
+        if (e.pedido.join() === "180,330,220") respaldo++;
+        for (const v of e.olas) expect(justas(e, v)).toBeGreaterThan(0);
+        for (const v of e.olas) expect(justas(e, v)).toBeLessThanOrEqual(max);
+      }
+      expect(respaldo).toBeLessThan(40); // el trío del respaldo también sale por sorteo (~1 de 132)
+      expect(vistos.size).toBeGreaterThan(50);
+    });
+  }
 });

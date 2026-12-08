@@ -1,11 +1,15 @@
 /** Pod 2 «Mide y marca»: nombres de puntos, jugada y lecturas de la vista. */
 import { describe, expect, it } from "vitest";
 import { medirCadena, type EjMedir } from "../../spike/src/engine/ejercicios/medir";
-import { firmada, jugadaDe, jugadaValida, lectura, letra, poner, puntoMedida } from "../src/retos/medir";
+import { firmada, jugadaDe, jugadaValida, lectura, letra, pilaFuera, poner, puntoMedida } from "../src/retos/medir";
 
 const e: EjMedir = { tipo: "medir", nivel: 1, v: 9, cadena: ["pila", "sw", "r220", "led", "cable"], falla: "interruptor" };
 
 describe("medir (vista)", () => {
+  it("continuidad se mide con la pila desconectada; voltios con la pila puesta", () => {
+    expect(pilaFuera("continuidad")).toBe(true);
+    expect(pilaFuera("tension")).toBe(false);
+  });
   it("los puntos y la jugada tienen la forma que entiende el árbitro", () => {
     expect(puntoMedida(0, 1)).toBe("0~1");
     expect(letra(2)).toBe("C");

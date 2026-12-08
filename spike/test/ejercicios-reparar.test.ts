@@ -29,4 +29,10 @@ describe("reparar", () => {
       expect(candidatosReparar(x).some((j) => evaluarReparar(x, j) === "correcto")).toBe(true);
     }
   });
+  it("valor dado: exige ese valor; los inseguros conservan su veredicto", () => {
+    const d: EjReparar = { tipo: "reparar", nivel: 0, v: 5, dado: 270 };
+    expect(evaluarReparar(d, "p:220:us")).toBe("mal");
+    expect(evaluarReparar(d, "p:270:us")).toBe("correcto");
+    expect(evaluarReparar(d, "p:47:us")).toBe("se quema");
+  });
 });

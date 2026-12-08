@@ -29,7 +29,7 @@ describe("armar (pod 4)", () => {
     expect(evaluarArmar(e, "m:w,+,-:u")).toBe("corto");
     expect(evaluarArmar(e, "m:l,+,0;w,0,-:u")).toBe("se quema"); // 5 V sin resistencia: 150 mA
     expect(evaluarArmar(e, textoPartes([p("r", "+", 0, { o: 4700 }), p("l", 0, 1), p("w", 1, "-")]) + ":u")).toBe("mal"); // débil
-    expect(evalua([p("r", "+", 0, { o: 470 }), p("l", 0, 1), p("w", 1, "-")]).estado).toBe("encendida"); // 5 V por defecto
+    expect(evalua([p("r", "+", 0, { o: 220 }), p("l", 0, 1), p("w", 1, "-")]).estado).toBe("encendida"); // 5 V por defecto (470 Ω da 6,4 mA: débil)
     expect(evalua([p("r", "+", 0, { o: 100 }), p("l", 0, 1), p("w", 1, "-")], undefined, 9).estado).toBe("quema");
   });
   it("ramas 2: cada rama su R; compartir R o faltar una es mal", () => {
@@ -42,5 +42,14 @@ describe("armar (pod 4)", () => {
     const e = sortearArmar(rng(1), 1);
     expect(evaluarArmar(e, "m:r,+,0,220;l,0,1;s,1,-,0:u")).toBe("mal");
     expect(leerArmar(e, "m:r,+,0,220;l,0,1;s,1,-,1:u")?.usb).toBe(true);
+  });
+});
+
+describe("armar: zona de luz 10-20 mA (zonaLuz)", () => {
+  const una = (ohm: number) => evalua([p("r", "+", 0, { o: ohm }), p("l", 0, 1), p("w", 1, "-")]).estado;
+  it("7 mA es débil, 13,6 mA encendida, 25 mA brilla de más y 33 mA quema", () => {
+    expect([430, 220, 120, 90].map(una)).toEqual(["debil", "encendida", "fuerte", "quema"]);
+    expect(evaluarArmar(sortearArmar(rng(1), 0), "m:r,+,0,120;l,0,1;w,1,-:u")).toBe("mal");
+    expect(evaluarArmar(sortearArmar(rng(1), 0), "m:r,+,0,330;l,0,1;w,1,-:u")).toBe("mal");
   });
 });

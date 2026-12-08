@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluarFreno, sortearFreno } from "../../spike/src/engine/ejercicios";
-import { jugadaOla, mascara, ohmTexto, rangoR, serieOhm, sumaTexto } from "../src/retos/freno";
+import { jugadaOla, lecturaVigente, mascara, ohmTexto, rangoR, serieOhm, sumaTexto } from "../src/retos/freno";
 
 describe("pod 5: lógica pura de la vista", () => {
   it("las resistencias en serie se suman y la máscara usa el bit 0 para la primera", () => {
@@ -20,5 +20,9 @@ describe("pod 5: lógica pura de la vista", () => {
     expect(j).toBe(`w:1:5:${e.pedido.join()}`);
     expect(["correcto", "poco", "demasiado", "se quema"]).toContain(evaluarFreno(e, j));
     expect(evaluarFreno(e, jugadaOla(1, dentro, [e.pedido[0]! + 10, e.pedido[1]!, e.pedido[2]!]))).toBe("mal");
+  });
+  it("la lectura de una ola no vale cuando la pila sube de voltaje", () => {
+    expect(lecturaVigente([4.5, 9, 12], 0, 1)).toBe(false);
+    expect(lecturaVigente([4.5, 9, 12], 2, 2)).toBe(true); // última ola: sigue la misma pila
   });
 });

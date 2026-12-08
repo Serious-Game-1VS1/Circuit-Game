@@ -1,6 +1,6 @@
 /**
- * Piezas comunes de las pantallas de la partida: dibujo SVG, resistencias y tabla de colores, y la bandeja de piezas
- * (siempre abierta; la pieza se toca o se arrastra). Lo que decide si algo está bien vive en engine/ejercicios.ts.
+ * Piezas comunes de las pantallas de la partida: dibujo SVG, resistencias y tabla de colores, y el gavetero (los cajones se abren
+ * deslizando hacia arriba o tocando; la pieza se toca o se arrastra). Lo que decide si algo está bien vive en engine/ejercicios.ts.
  */
 import type { Verdict } from "../../../spike/src/protocol";
 
@@ -117,62 +117,43 @@ export function creaTabla(el: Element, alColor: (n: number) => void) {
 /** Pinta la franja elegida y devuelve la siguiente vacía (o la que sigue, si ya están todas). */
 export function pintaFranja(banda: Bandas, sel: number, n: number) { banda[sel] = n; return [1, 2].map((k) => (sel + k) % 3).find((k) => banda[k] === null) ?? (sel + 1) % 3; }
 
-// ------------------------------------------------------------------ bandeja de piezas y dibujo a todo el alto
+// ------------------------------------------------------------------ gavetero
 export interface Pieza { id: string; nombre: string; detalle: string; dibujo: string; aria?: string }
+export interface Cajon { nombre: string; piezas: Pieza[] }
 
-export function arrastrable(p: Pieza, elegir: (p: Pieza) => void, soltar: (p: Pieza, ev: PointerEvent) => void) {
+function arrastrable(p: Pieza, elegir: (p: Pieza) => void, soltar: (p: Pieza, ev: PointerEvent) => void) {
   const b = document.createElement("button"); b.type = "button"; b.dataset.t = p.id;
   b.innerHTML = `<svg viewBox="-40 -24 80 48" aria-hidden="true">${p.dibujo}</svg>${p.nombre}<small>${p.detalle}</small>`;
   if (p.aria) b.setAttribute("aria-label", p.aria);
   let inicio: [number, number] | null = null, sombra: SVGElement | null = null, arrastrado = false;
+  const marca = () => b.parentElement?.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
   b.onpointerdown = (ev) => { inicio = [ev.clientX, ev.clientY]; arrastrado = false; b.setPointerCapture(ev.pointerId); };
   b.onpointermove = (ev) => {
     if (!inicio || (!sombra && Math.hypot(ev.clientX - inicio[0], ev.clientY - inicio[1]) < 8)) return;
     if (!sombra) { sombra = b.querySelector("svg")!.cloneNode(true) as SVGElement; sombra.setAttribute("class", "fantasma"); b.closest(".retos")!.append(sombra); arrastrado = true; }
     sombra.style.left = `${ev.clientX}px`; sombra.style.top = `${ev.clientY}px`;
   };
-  b.onpointerup = (ev) => { inicio = null; if (!sombra) return; sombra.remove(); sombra = null; soltar(p, ev); };
+  b.onpointerup = (ev) => { inicio = null; if (!sombra) return; sombra.remove(); sombra = null; marca(); soltar(p, ev); };
   b.onpointercancel = () => { inicio = null; sombra?.remove(); sombra = null; };
-  b.onclick = () => { if (arrastrado) { arrastrado = false; return; } elegir(p); };
+  b.onclick = () => { if (arrastrado) { arrastrado = false; return; } marca(); elegir(p); };
   return b;
 }
-/** Cuánto sube el centro de la pieza arrastrada sobre el dedo (px); es lo que dice `.fantasma` en retos.css. */
-const SOBRE_EL_DEDO = 58;
-/**
- * Bandeja siempre a la vista: la pieza se arrastra hasta un sitio (`data-s`), o se toca y luego se toca el sitio. Tocarla nunca la coloca.
- * `alElegir`: la tocada (null si se tocó otra vez). `alSoltar`: el `data-s` donde cayó, si cayó en alguno.
- */
-export function bandeja(el: Element, piezas: Pieza[], alElegir: (p: Pieza | null) => void, alSoltar: (p: Pieza, sitio: string | undefined) => void) {
-  el.innerHTML = `<div class="bandeja" role="group" aria-label="Piezas: arrastra, o toca la pieza y luego su sitio"></div>`;
-  let elegida: Pieza | null = null;
-  const botones: HTMLButtonElement[] = [];
-  const marca = (p: Pieza | null) => {
-    elegida = p;
-    botones.forEach((b) => { b.classList.toggle("sel", b.dataset.t === p?.id); b.setAttribute("aria-pressed", String(b.dataset.t === p?.id)); });
-  };
-  botones.push(...piezas.map((p) => arrastrable(p,
-    () => { marca(elegida === p ? null : p); alElegir(elegida); },
-    (_, e) => {
-      marca(null);
-      // se apunta con la pieza que se ve (encima del dedo); si ahí no hay sitio, con el dedo
-      const bajo = (y: number) => (document.elementsFromPoint(e.clientX, y).map((n) => n.closest("[data-s]")).find(Boolean) as SVGElement | undefined)?.dataset.s;
-      alSoltar(p, bajo(e.clientY - SOBRE_EL_DEDO) ?? bajo(e.clientY));
-    })));
-  el.firstElementChild!.append(...botones);
-  marca(null);
-  return { elegida: () => elegida, limpiar: () => marca(null) };
-}
-/** viewBox `ancho`×alto, con el alto según el hueco que quede (entre `min` y `max`): sin franjas muertas ni scroll. */
-export function estirar(svg: SVGSVGElement, ancho: number, min: number, max: number, alto: (h: number) => void) {
-  const ajusta = () => {
-    if (!svg.isConnected) return obs.disconnect(); // el observador avisa al cambiar de pod, con el dibujo ya quitado
-    const r = svg.getBoundingClientRect(), h = r.width ? Math.round(Math.min(max, Math.max(min, (ancho * r.height) / r.width))) : max;
-    svg.setAttribute("viewBox", `0 0 ${ancho} ${h}`);
-    alto(h);
-  };
-  const obs = new ResizeObserver(ajusta);
-  obs.observe(svg);
-  ajusta();
+export function gavetero(el: Element, cajones: Cajon[], elegir: (p: Pieza) => void, soltar: (p: Pieza, ev: PointerEvent) => void) {
+  el.innerHTML = `<div class="bandeja"></div><div class="frentes">${cajones.map((c) => `<button type="button" aria-expanded="false">${c.nombre}</button>`).join("")}</div>`;
+  const bandeja = el.firstElementChild!, frentes = [...el.querySelectorAll<HTMLButtonElement>(".frentes button")];
+  function abre(k: number) {
+    frentes.forEach((f, n) => f.setAttribute("aria-expanded", String(n === k)));
+    bandeja.innerHTML = k < 0 ? "<p>Desliza un cajón hacia arriba y coge la pieza.</p>" : "";
+    if (k >= 0) bandeja.append(...cajones[k]!.piezas.map((p) => arrastrable(p, elegir, soltar)));
+  }
+  frentes.forEach((f, k) => {
+    let y0: number | null = null, deslizado = false;
+    f.onpointerdown = (ev) => { y0 = ev.clientY; deslizado = false; f.setPointerCapture(ev.pointerId); };
+    f.onpointermove = (ev) => { if (y0 === null || Math.abs(y0 - ev.clientY) < 18) return; deslizado = true; abre(y0 > ev.clientY ? k : -1); y0 = null; };
+    f.onpointerup = f.onpointercancel = () => { y0 = null; };
+    f.onclick = () => { if (deslizado) { deslizado = false; return; } abre(f.getAttribute("aria-expanded") === "true" ? -1 : k); };
+  });
+  abre(-1);
 }
 
 /** Dentro de la pantalla `raiz`, por id. */

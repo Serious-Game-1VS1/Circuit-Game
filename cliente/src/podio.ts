@@ -25,6 +25,7 @@ export const TXT = {
   repasarNada: "Nada: todo salió a la primera.",
   repasarTiempo: "Se acabó el tiempo en {pods}: si te atascas, pide PISTA.",
   repasarCero: "No despachaste ningún pod. Entra en APRENDER y practica.",
+  repasarFaltan: "Te faltaron {n} de 5 pods: practica en APRENDER para ir más rápido.",
   podLento: "Tu pod más lento fue el {n} ({t}).",
   fantasmaTitulo: "Contra tu récord",
   fantasmaAyuda: "Tu tiempo corre contra tu mejor marca. La carrera es solo para celebrar.",
@@ -163,10 +164,12 @@ export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod:
   });
   const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
   // Un concepto por línea; zonas distintas con el mismo concepto se juntan.
-  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [];
+  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [], hechos = yo ? e.score[yo]?.despachados : undefined;
   const repasar = fallados.length || sinTiempo.length
     ? lineasRepaso(fallados, sinTiempo)
-    : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los pods" : "el pod"} ${lista(enoj)}` }) : yo && e.score[yo]?.despachados === 0 ? TXT.repasarCero : TXT.repasarNada;
+    : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los pods" : "el pod"} ${lista(enoj)}` }) : hechos === 0 ? TXT.repasarCero
+    // Sin fallos pero sin terminar (el rival acabó antes): no es «todo salió a la primera». Si el rival abandonó, no hay nada que repasar.
+    : hechos !== undefined && hechos < 5 && e.reason !== "abandono" ? f(TXT.repasarFaltan, { n: 5 - hechos }) : TXT.repasarNada;
   const lento = mio?.podMs.reduce((m, ms, i) => (ms > m.ms ? { n: i + 1, ms } : m), { n: 0, ms: -1 });
   return { filas, repasar, podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null };
 }

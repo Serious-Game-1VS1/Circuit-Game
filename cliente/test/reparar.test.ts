@@ -79,4 +79,10 @@ describe("textos", () => {
   it("el veredicto de corriente no nombra ohmios", () => {
     for (const v of ["poco", "demasiado", "se quema", "correcto"] as const) expect(textoVeredicto(v, "p:100:us")).not.toMatch(/\d+ ?Ω/);
   });
+  it("valor dado: otra R segura es «mal» y lo dice sin dar el valor", () => {
+    const e = { tipo: "reparar" as const, nivel: 0, v: 5, dado: 270 };
+    expect(evaluarReparar(e, "p:220:us")).toBe("mal");
+    expect(evaluarReparar(e, "p:270:us")).toBe("correcto");
+    expect(textoVeredicto("mal", "p:220:us")).toBe("Esa no es la resistencia que pide la placa.");
+  });
 });
