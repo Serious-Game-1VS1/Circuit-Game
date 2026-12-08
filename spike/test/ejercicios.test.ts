@@ -17,9 +17,10 @@ describe("sorteo", () => {
       expect(generarPartida(s, m)).toEqual(pods);
     }
   });
-  it("la placa no deja viajar la solución ni las trampas; los niveles son luces, motor y proteccion", () => {
+  it("la placa no deja viajar la solución ni las trampas; los niveles son los de la nave (Luces, Apagón, Arranque + tormenta)", () => {
     const pods = generarPartida(3, "placa");
-    expect(pods.map((p) => (p.zonas[0]!.ej as { plantilla: string }).plantilla)).toEqual(["luces", "motor", "proteccion"]);
+    expect(pods.map((p) => (p.zonas[0]!.ej as { plantilla: string }).plantilla)).toEqual(["nave1", "nave2", "nave3"]);
+    expect(generarPartida(99, "placa")).toEqual(pods); // fija: igual para los dos rivales y cualquier semilla
     expect(JSON.stringify(pods.map((p) => visto(p.zonas[0]!.ej!)))).not.toMatch(/solucion|trampas/);
   });
 });

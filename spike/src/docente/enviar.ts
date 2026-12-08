@@ -112,7 +112,9 @@ const ZONAS_VALIDAS = ["radar", "cabina", "turbina", "reactor"];
 // shortcut: lista provisional (familias previas a perilla/diagnóstico según familias.json); reemplazar por el contenido real de la tabla `familias`
 // (o fijar DOCENTE_FAMILIAS=a,b,c). Si falta una, esos intentos se omiten (la partida sí se registra); un CHECK/FK desconocido más aún tumba el POST con intentos
 // y enviarUno reintenta sin ellos.
-export const FAMILIAS_VALIDAS = ["led", "cabina", "luces", "interruptor", "fusible", "perilla", "invertido", "abierto", "cadena", "combinar", "divisor", "protegido", "fusible3", "placa3", "diagnostico"];
+export const FAMILIAS_VALIDAS = ["led", "cabina", "luces", "interruptor", "fusible", "perilla", "invertido", "abierto", "cadena", "combinar", "divisor", "protegido", "fusible3", "placa3", "diagnostico",
+  // protocolo 5: el árbitro manda circuito = mecánica como familia
+  "compuerta", "reparacion", "voltaje", "placa"];
 const entero = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
 
 export function intentosSupabase(x: Payload, familias = process.env.DOCENTE_FAMILIAS?.split(",").map((s) => s.trim()).filter(Boolean) ?? FAMILIAS_VALIDAS) {

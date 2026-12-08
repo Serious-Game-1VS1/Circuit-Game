@@ -1,6 +1,6 @@
 /**
  * Sorteo de la partida (protocolo 5): UNA mecánica con sus 3 niveles seguidos (pod 1 = nivel 0, pod 2 = nivel 1, pod 3 = nivel 2).
- * El rival juega los mismos pods (`podsB = pods` en el árbitro). Sin variación de valores, como los bocetos: solo la placa usa el azar.
+ * El rival juega los mismos pods (`podsB = pods` en el árbitro). Sin variación de valores, como los bocetos (la placa también es fija: la nave).
  */
 import { candidatos, evaluarEjercicio, NIVELES_PARTIDA, visto, type Ejercicio, type Mecanica } from "./ejercicios/index.js";
 import { sortearCompuerta } from "./ejercicios/compuerta.js";

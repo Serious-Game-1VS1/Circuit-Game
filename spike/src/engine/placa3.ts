@@ -21,6 +21,8 @@ import type { Verdict } from "../protocol.js";
 import { esPintada, idPintada, PINTABLE } from "./pintada.js";
 
 export const FILAS = 4, COLUMNAS = 10, MITAD = 5, RIEL = 8;
+/** Filas de la placa de la nave (8-dic): tres zonas, una por nivel (3, 5 y 3 filas). Sus jugadas se decodifican con `filas` = FILAS_NAVE. */
+export const FILAS_NAVE = 11;
 export const LED_INVERSA_MAX = 5;
 export type Hoyo = string;
 export interface Puesta { id: string; f: number; c: number; g: boolean }
@@ -37,21 +39,24 @@ export const VALORES_R = [100, 150, 220, 330, 470, 560, 680, 1000, 1500, 2200] a
 export const CATALOGO: readonly string[] = [
   ...VALORES_R.flatMap((v) => [1, 2].map((n) => `R:${v}:${n}`)),
   "L:rojo:1", "L:rojo:2", "L:verde:1", "L:amarillo:1", "D:1N4007:1", "S:int:1", "S:pul:1", "C:100uF:1",
-  "F:foco:1", "F:foco:2", "M:motor:1", "U:0.5:1", "U:0.1:1",
+  "F:foco:1", "F:foco:2", "M:motor:1", "U:0.5:1", "U:0.1:1", "C:4700uF:1",
 ];
 export const tipoDe = (id: string) => id[0] as "R" | "L" | "D" | "S" | "C" | "F" | "M" | "U";
 export const valorDe = (id: string) => id.split(":")[1]!;
-export const polar = (id: string) => tipoDe(id) === "L" || tipoDe(id) === "D";
+/** LED, diodo y capacitor electrolítico: tienen sentido (pata + arriba salvo girada). */
+export const polar = (id: string) => "LDC".includes(tipoDe(id));
 
-const RE_HOYO = /^(?:([0-3]),([0-9])|([+-])([0-7]))$/;
-export const esHoyo = (h: unknown): h is Hoyo => typeof h === "string" && RE_HOYO.test(h);
+const RE_HOYO = /^(?:(0|[1-9]\d?),([0-9])|([+-])(0|[1-9]\d?))$/;
+/** Agujero de una placa de `filas` filas (FILAS la clásica, FILAS_NAVE la de la nave). */
+export const esHoyo = (h: unknown, filas = FILAS): h is Hoyo =>
+  typeof h === "string" && RE_HOYO.test(h) && (/^[+-]/.test(h) ? Number(h.slice(1)) < 2 * filas : Number(h.split(",")[0]) < filas);
 /** Nodo eléctrico de un agujero: «+», «-» o la tira «fI» / «fD». */
 export function nodoDe(h: Hoyo): string {
   const m = RE_HOYO.exec(h)!;
   return m[3] ? m[3] : `${m[1]}${Number(m[2]) < MITAD ? "I" : "D"}`;
 }
-/** Índice de nodo para el motor: − = 0 (tierra), + = 1, tiras 2..9. */
-const indice = (n: string) => (n === "-" ? 0 : n === "+" ? 1 : 2 + Number(n[0]) * 2 + (n[1] === "D" ? 1 : 0));
+/** Índice de nodo para el motor: − = 0 (tierra), + = 1, tiras 2.. (dos por fila). */
+const indice = (n: string) => (n === "-" ? 0 : n === "+" ? 1 : 2 + Number(n.slice(0, -1)) * 2 + (n.endsWith("D") ? 1 : 0));
 export const patas = (p: Puesta): [Hoyo, Hoyo] => {
   const arriba = `${p.f},${p.c}`, abajo = `${p.f + 1},${p.c}`;
   return p.g ? [abajo, arriba] : [arriba, abajo];
@@ -60,10 +65,10 @@ export const patas = (p: Puesta): [Hoyo, Hoyo] => {
 export const codificar = (m: Montaje3) =>
   `${m.piezas.map((p) => `${p.id}@${p.f},${p.c}${p.g ? "^" : ""}`).join(";")}|${m.cables.map(([a, b]) => `${a}>${b}`).join(";")}${m.v ? `|${m.v}` : ""}`;
 
-const RE_PIEZA = /^([RLDSCFMU]:[\w.]+:\d)@([0-2]),([0-9])(\^?)$/;
+const RE_PIEZA = /^([RLDSCFMU]:[\w.]+:\d)@(0|[1-9]\d?),([0-9])(\^?)$/;
 const MAX_JUGADA = 2000, MAX_CABLES = 24;
-/** Jugada del cliente → montaje; null si no es válida (formato, piezas fuera de la gaveta, repetidas, agujeros ocupados dos veces). */
-export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 | null {
+/** Jugada del cliente → montaje; null si no es válida (formato, piezas fuera de la gaveta, repetidas, agujeros ocupados dos veces, fuera de las `filas`). */
+export function decodificar(s: unknown, opciones: readonly string[], filas = FILAS): Montaje3 | null {
   if (typeof s !== "string" || s.length > MAX_JUGADA) return null;
   const partes = s.split("|");
   const v = partes.length === 3 ? PILAS.find((p) => String(p) === partes[2]) : undefined;
@@ -74,14 +79,14 @@ export function decodificar(s: unknown, opciones: readonly string[]): Montaje3 |
     const m = RE_PIEZA.exec(t);
     // además de la gaveta, vale UNA resistencia pintada («R:470:9», ver pintada.ts) si la gaveta trae el comodín
     const pintada = opciones.includes(PINTABLE) && esPintada(m?.[1] ?? "") && !piezas.some((p) => esPintada(p.id));
-    if (!m || !(opciones.includes(m[1]!) || pintada) || piezas.some((p) => p.id === m[1])) return null;
+    if (!m || Number(m[2]) > filas - 2 || !(opciones.includes(m[1]!) || pintada) || piezas.some((p) => p.id === m[1])) return null;
     const p = { id: m[1]!, f: Number(m[2]), c: Number(m[3]), g: m[4] === "^" };
     if (!patas(p).every(ocupar)) return null;
     piezas.push(p);
   }
   for (const t of partes[1] ? partes[1].split(";") : []) {
     const [a, b, ...resto] = t.split(">");
-    if (resto.length || !esHoyo(a) || !esHoyo(b) || a === b || !ocupar(a) || !ocupar(b) || cables.length >= MAX_CABLES) return null;
+    if (resto.length || !esHoyo(a, filas) || !esHoyo(b, filas) || a === b || !ocupar(a) || !ocupar(b) || cables.length >= MAX_CABLES) return null;
     cables.push([a, b]);
   }
   return { piezas, cables, ...(v && { v }) };
@@ -223,7 +228,13 @@ export function evaluarMontaje(m: Montaje3, volts: number, obj: Objetivo): Verdi
 
 // ---------------------------------------------------------------- Problemas-plantilla
 
-export type Plantilla = "led" | "interruptor" | "dosR" | "serie2" | "paralelo2" | "protegido" | "soloRojo" | "luces" | "motor" | "proteccion";
+/** «Que la nave no se apague» (8-dic, boceto): un solo circuito que crece por niveles y la tormenta final (ver al final del archivo). */
+export const NAVE = ["nave1", "nave2", "nave3", "tormenta"] as const;
+export type PlantillaNave = (typeof NAVE)[number];
+export const esNave = (p: string | undefined): p is PlantillaNave => (NAVE as readonly string[]).includes(p ?? "");
+/** Filas de la placa de un problema: las de la nave o las de la clásica. */
+export const filasDe = (p: string | undefined) => (esNave(p) ? FILAS_NAVE : FILAS);
+export type Plantilla = "led" | "interruptor" | "dosR" | "serie2" | "paralelo2" | "protegido" | "soloRojo" | "luces" | "motor" | "proteccion" | PlantillaNave;
 /** Enunciados (lo único del problema que viaja, junto a batería y piezas). Orden = dificultad creciente. */
 export const ENUNCIADOS: Record<Plantilla, string> = {
   led: "Enciende el LED sin quemarlo",
@@ -236,14 +247,19 @@ export const ENUNCIADOS: Record<Plantilla, string> = {
   luces: "Enciende los dos focos: si uno falla, el otro sigue",
   motor: "El interruptor mueve el motor y un LED avisa que hay tensión", // sin «;»: la fuente pixel no lo tiene
   proteccion: "Motor con interruptor y LED de aviso, todo tras el fusible",
+  nave1: "Enciende los dos focos de la cabina con el interruptor",
+  nave2: "Agrega un LED de emergencia que aguante un apagón",
+  nave3: "Agrega el motor para despegar",
+  tormenta: "Llega la tormenta: tu placa recibe los tres incidentes",
 };
-export const PLANTILLAS = Object.keys(ENUNCIADOS) as Plantilla[];
+/** Problemas sorteables (los de la nave son fijos: `problemaNave`). */
+export const PLANTILLAS = (Object.keys(ENUNCIADOS) as Plantilla[]).filter((p) => !esNave(p));
 /** Gabinetes de la Placa libre (26-nov), por etapa: 1 y 2 en nivel 2 (antes «Placa» e «Interruptor»), 3 en nivel 3 con los problemas de la placa experta. */
 export const GABINETES = ["luces", "motor", "proteccion"] as const satisfies readonly Plantilla[];
 /** Problemas del nivel 3: los de la placa experta y el gabinete 3. */
 export const PLANTILLAS_N3: readonly Plantilla[] = PLANTILLAS.filter((p) => p !== "luces" && p !== "motor");
 export const plantillaDe = (enunciado: string | undefined): Plantilla | undefined =>
-  PLANTILLAS.find((p) => ENUNCIADOS[p] === enunciado);
+  (Object.keys(ENUNCIADOS) as Plantilla[]).find((p) => ENUNCIADOS[p] === enunciado);
 
 /** Objetivo a partir de la plantilla y de la gaveta (los LED que trae): lo mismo que entiende un jugador al leer el enunciado. */
 export function objetivoDe(p: Plantilla, opciones: readonly string[]): Objetivo {
@@ -258,6 +274,7 @@ export function objetivoDe(p: Plantilla, opciones: readonly string[]): Objetivo 
     case "paralelo2": return { leds, independientes: true };
     case "protegido": return { leds, inversa: true };
     case "soloRojo": return { leds, apaga: leds.filter((o) => valorDe(o) === "rojo") };
+    default: return { leds }; // la nave se juzga con revisarNave
   }
 }
 
@@ -419,6 +436,7 @@ function intentar(rnd: Rnd, p: Plantilla): Problema | null {
       trampas = [comun, unir(rama([R(r), L1], 0), rama([S, R(r, 2), LV], 1)), unir(rama([S, R(mala), L1], 0), rama([R(r, 2), LV], 1)), unir(rama([C, R(r), L1], 0), rama([R(r, 2), LV], 1))];
       break;
     }
+    default: return null; // la nave: problemaNave
   }
   opciones = shuffle(rnd, opciones);
   trampas = trampas.filter((t) => t.piezas.every((x) => opciones.includes(x.id))); // la trampa del capacitor solo si salió de sobrante
@@ -428,6 +446,7 @@ function intentar(rnd: Rnd, p: Plantilla): Problema | null {
 }
 
 export function sortearProblema(rnd: Rnd, p: Plantilla = pick(rnd, PLANTILLAS_N3)): Problema {
+  if (esNave(p)) return problemaNave(p);
   for (let i = 0; i < 200; i++) { const x = intentar(rnd, p); if (x) return x; }
   throw new Error(`sin problema válido para placa3/${p}`);
 }
@@ -437,6 +456,7 @@ export function validarProblema(z: { volts: number; ajustable?: boolean; opcione
   const p = z.plantilla as Plantilla | undefined;
   if (!p || !(p in ENUNCIADOS)) return "plantilla desconocida";
   if (new Set(z.opciones).size !== z.opciones.length || !z.opciones.every((o) => CATALOGO.includes(o) || o === PINTABLE)) return "piezas repetidas o fuera de catálogo";
+  if (esNave(p)) return validarNave(p, z);
   const obj = objetivoDe(p, z.opciones), ref = decodificar(z.solucion, z.opciones);
   if (!ref || !sirve(ref, voltsDe(z, ref), obj)) return `placa3/${p} ${z.volts} V: la referencia no cumple`;
   if (z.esquema && !calca(ref, z.esquema, voltsDe(z, ref))) return `placa3/${p}: la referencia no es el plano`;
@@ -449,8 +469,9 @@ export function validarProblema(z: { volts: number; ajustable?: boolean; opcione
 
 /** Veredicto de una jugada (lo que hace el árbitro con TestMsg.pieza). Jugada no decodificable = «mal». */
 export function evaluarPlaca3(z: { volts: number; ajustable?: boolean; plantilla?: string; opciones?: readonly string[]; esquema?: string }, jugada: string): Verdict {
-  const p = z.plantilla as Plantilla | undefined, m = decodificar(jugada, z.opciones ?? []);
+  const p = z.plantilla as Plantilla | undefined, m = decodificar(jugada, z.opciones ?? [], filasDe(p));
   if (!p || !m) return "mal";
+  if (esNave(p)) return evaluarNave(p, m, z.volts);
   const v = evaluarMontaje(m, voltsDe(z, m), objetivoDe(p, z.opciones ?? []));
   // con plano no basta con que funcione: tiene que ser ese circuito
   return v === "correcto" && z.esquema && !calca(m, z.esquema, voltsDe(z, m)) ? "mal" : v;
@@ -595,8 +616,8 @@ function ohmetro(parts: Part[], a: number, b: number, que = "Ω"): { aviso: stri
  * corto y quemado = demasiado) cuando el circuito cumple la forma del problema; «mal conectado» = sin dial (gris). null = punto no válido.
  */
 export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?: string; opciones?: readonly string[]; esquema?: string }, jugada: string, modo: ModoPlaca, punto: string): LecturaPlaca | null {
-  const m = decodificar(jugada, z.opciones ?? []), [ha, hb, ...resto] = punto.split("~");
-  if (!m || resto.length || !esHoyo(ha) || !esHoyo(hb)) return null;
+  const filas = filasDe(z.plantilla), m = decodificar(jugada, z.opciones ?? [], filas), [ha, hb, ...resto] = punto.split("~");
+  if (!m || resto.length || !esHoyo(ha, filas) || !esHoyo(hb, filas)) return null;
   const v = evaluarPlaca3(z, jugada), dial = v === "mal" ? undefined : v === "correcto" || v === "poco" ? v : "demasiado";
   const volts = voltsDe(z, m), n = red(m, volts), a = indice(nodoDe(ha)), b = indice(nodoDe(hb));
   if (modo === "corriente") return amperimetro(n.parts, a, b);
@@ -611,4 +632,279 @@ export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?:
   const volt = (r.nodes[a] ?? 0) - (r.nodes[b] ?? 0), fr = Math.min(1, Math.abs(volt) / volts), sin = Math.abs(r.parts[0]!.amps) < 1e-4;
   // con signo, como el multímetro: punta roja en el lado de menos voltaje marca negativo («|| 0» evita «-0»)
   return { tension: fr < 0.05 ? "nada" : fr > 0.6 && sin ? "toda" : "parte", fraccion: Math.round(fr * 10) / 10, voltios: Math.round(Math.sign(volt) * Math.min(Math.abs(volt), volts) * 100) / 100 || 0, ...(dial && { dial }) };
+}
+
+// ---------------------------------------------------------------- «Que la nave no se apague» (8-dic, boceto)
+/*
+ * Un solo circuito que no se borra entre niveles:
+ *  1 Luces: dos focos y el interruptor. Incidente: se funde un foco; si están en serie, la cabina queda a oscuras.
+ *  2 Apagón: LED de emergencia con su resistencia. Incidente: se corta la pila; el capacitor lo sostiene unos segundos y el diodo
+ *    impide que los focos le vacíen la carga.
+ *  3 Arranque: motor. Incidente: el motor hace corto; el fusible en su propio camino lo aísla sin apagar lo demás.
+ *  Tormenta: los tres seguidos, sin tocar la placa.
+ * Cifras de laboratorio a 9 V: focos 90 Ω (9 V / 0,1 A), motor 45 Ω (0,2 A), LED rojo 2 V con 470 Ω (13 mA tras el 1N4007, que cae 0,7 V),
+ * todo encendido 0,41 A (el fusible de 0,5 A aguanta). Sin pila, el LED vive del capacitor de 4700 µF: 470 Ω × 4700 µF = 2,2 s de constante,
+ * de 13 mA a 2 mA en unos 4 s. Sin diodo, los focos (45 Ω en paralelo, 0,2 s de constante) vacían el capacitor en unos 0,3 s.
+ */
+export const CAP_ID = "C:4700uF:1", CAP_F = 4700e-6;
+/** Corriente desde la que el LED de emergencia se ve encendido, y segundos que debe aguantar tras el corte. */
+export const LED_VISIBLE_A = 0.002, AGUANTE_S = 3;
+/** Paso del transitorio (s). El capacitor entra como fuente `vc` con dt/C en serie (Euler implícito: estable con cualquier carga). */
+export const DT_NAVE = 0.1;
+/** Segundos de nave normal antes de cada incidente (se ve cómo estaba). */
+export const ANTES_S = 0.6;
+
+export interface EstadoNave {
+  /** Foco fundido (queda abierto). */
+  fundido?: string;
+  /** Corte de energía: la pila desaparece. */
+  sinPila?: boolean;
+  /** El motor hace corto: es un cable. */
+  motorCorto?: boolean;
+  /** Fusibles ya fundidos. */
+  fusibles?: string[];
+  /** Interruptores abiertos (los demás, cerrados). */
+  abiertos?: string[];
+  /** Tensión del capacitor (pata + menos pata −). Sin ella el capacitor es circuito abierto (CC estacionaria). */
+  vc?: number;
+}
+/** Corrientes (A, con signo de la primera pata a la otra; ver corrientes3) en un instante. `quemados`: fusibles que se funden ahora.
+ * `icap`: corriente que entrega el capacitor; `vcap`: tensión entre sus patas (+ menos −; negativa = al revés). */
+export interface FotoNave { corto: boolean; piezas: Record<string, number>; cables: number[]; quemados: string[]; icap: number; vcap: number }
+
+export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNave {
+  const parts: Part[] = e.sinPila ? [] : [{ kind: "battery", a: 1, b: 0, volts }];
+  const de = new Map<string, number>();
+  let cap: { i: number; a: number; b: number } | undefined, libre = 2 + 2 * FILAS_NAVE; // nodo interno del capacitor
+  for (const p of m.piezas) {
+    const [a, b] = patas(p).map((h) => indice(nodoDe(h))) as [number, number], t = tipoDe(p.id), poner = (x: Part) => { de.set(p.id, parts.length); parts.push(x); };
+    if (t === "R") poner({ kind: "resistor", a, b, ohms: Number(valorDe(p.id)) });
+    else if (t === "F") { if (p.id !== e.fundido) poner({ kind: "lamp", a, b }); }
+    else if (t === "M") poner(e.motorCorto ? { kind: "wire", a, b } : { kind: "motor", a, b });
+    else if (t === "U") { if (!e.fusibles?.includes(p.id)) poner({ kind: "fuse", a, b, maxA: Number(valorDe(p.id)) }); }
+    else if (t === "L" || t === "D") poner(t === "L" ? { kind: "led", a, b, color: valorDe(p.id) as ColorLed } : { kind: "diode", a, b });
+    else if (t === "S") { if (!e.abiertos?.includes(p.id)) poner({ kind: "wire", a, b }); }
+    else if (t === "C") {
+      if (!cap) cap = { i: -1, a, b };
+      if (e.vc !== undefined && cap.i < 0) { const x = libre++; cap.i = parts.length; poner({ kind: "battery", a, b: x, volts: Math.max(e.vc, 1e-3) }); parts.push({ kind: "resistor", a: x, b, ohms: DT_NAVE / CAP_F - R_INTERNA }); }
+    }
+  }
+  const cab = m.cables.map(([x, y]) => parts.push({ kind: "wire", a: indice(nodoDe(x)), b: indice(nodoDe(y)) }) - 1);
+  const r = solve(parts);
+  if (r.short) return { corto: true, piezas: Object.fromEntries(m.piezas.map((p) => [p.id, 0])), cables: cab.map(() => 0), quemados: [], icap: 0, vcap: e.vc ?? 0 };
+  const piezas: Record<string, number> = {}, quemados: string[] = [];
+  for (const p of m.piezas) {
+    const i = de.get(p.id), x = i === undefined ? undefined : r.parts[i]!;
+    piezas[p.id] = !x ? 0 : tipoDe(p.id) === "C" ? -x.amps : x.amps; // capacitor: lo que entrega sale por su pata + (corriente de − a +)
+    if (x?.blown) quemados.push(p.id);
+  }
+  const icap = cap && cap.i >= 0 ? r.parts[cap.i]!.amps : 0, vcap = e.vc ?? (cap ? (r.nodes[cap.a] ?? 0) - (r.nodes[cap.b] ?? 0) : 0);
+  return { corto: false, piezas, cables: cab.map((k) => r.parts[k]!.amps), quemados, icap, vcap };
+}
+
+export interface CuadroNave extends FotoNave { t: number; e: EstadoNave }
+/** Incidente en el tiempo: cada tramo del guion rige hasta `hasta` (s). El capacitor arranca cargado como en CC (si está al revés, se daña y no
+ * guarda nada) y luego se integra; un fusible fundido sigue fundido. */
+export function simularNave(m: Montaje3, volts: number, guion: { hasta: number; e: EstadoNave }[]): CuadroNave[] {
+  const f0 = fotoNave(m, volts, guion[0]?.e);
+  let vc = m.piezas.some((p) => tipoDe(p.id) === "C") && !f0.corto && f0.vcap > -1 ? Math.max(0, f0.vcap) : undefined;
+  const fundidos = new Set<string>(), out: CuadroNave[] = [];
+  let k = 0;
+  for (const g of guion) for (; k * DT_NAVE < g.hasta - 1e-9; k++) {
+    const e: EstadoNave = { ...g.e, fusibles: [...fundidos], ...(vc !== undefined && { vc }) }, f = fotoNave(m, volts, e);
+    for (const q of f.quemados) fundidos.add(q);
+    out.push({ ...f, t: Math.round(k * DT_NAVE * 10) / 10, e });
+    if (vc !== undefined && !f.corto) vc = Math.max(0, vc - (f.icap * DT_NAVE) / CAP_F);
+  }
+  return out;
+}
+
+/** Qué falla. Con la nave normal: corto, LED quemado / con mucha / con poca / sin corriente, focos que no dan toda su luz, interruptor que
+ * no apaga la cabina, capacitor al revés, motor parado. En el incidente: focos en serie, sin capacitor, capacitor que no alimenta al LED,
+ * carga que se escapa a otras cargas, sin fusible, fusible fuera del camino del corto, fusible que apaga todo, algo sin energía en la tormenta. */
+export type FallaNave = "corto" | "ledQuema" | "ledMucho" | "ledPoco" | "led" | "focos" | "interruptor" | "capReves" | "motor"
+  | "serie" | "sinCapacitor" | "capSuelto" | "fuga" | "sinFusible" | "fusibleLejos" | "fusibleTodo" | "tormenta";
+export interface RevisionNave {
+  falla: FallaNave | null;
+  /** Incidente para animar (vacío si la nave ya falla sin incidente). */
+  cuadros: CuadroNave[];
+  /** Cargas que se quedaron sin energía en el incidente. */
+  apagadas: string[];
+  /** Tormenta: qué apagó cada golpe (la pista dice cuál falló). */
+  golpes?: { foco: string[]; apagon: string[]; corto: string[] };
+}
+export const NIVEL_NAVE: Record<PlantillaNave, 1 | 2 | 3> = { nave1: 1, nave2: 2, nave3: 3, tormenta: 3 };
+const ids = (m: Montaje3, t: string) => m.piezas.filter((p) => tipoDe(p.id) === t).map((p) => p.id);
+const mA = (f: FotoNave, id: string) => Math.abs(f.piezas[id] ?? 0) * 1000;
+/** Encendido: LED ≥ 2 mA, foco ≥ 10 mA (dos en serie lucen, a media luz: lo que los delata es el foco fundido), motor ≥ 90 % (despega). */
+export const luce = (f: FotoNave, id: string, volts: number) => (tipoDe(id) === "L" ? mA(f, id) >= LED_VISIBLE_A * 1000 : tipoDe(id) === "F" ? mA(f, id) >= 10 : mA(f, id) >= 900 * pleno("M", volts));
+
+/** La nave sin incidentes, con los interruptores cerrados (y abiertos, para ver que el interruptor apaga la cabina). */
+export function normalNave(p: PlantillaNave, m: Montaje3, volts: number): FallaNave | null {
+  const n = NIVEL_NAVE[p], f = fotoNave(m, volts), L = ids(m, "L"), F = ids(m, "F"), S = ids(m, "S"), M = ids(m, "M");
+  if (f.corto) return "corto";
+  if (L.some((id) => mA(f, id) > 30)) return "ledQuema";
+  if (F.length < 2 || F.some((id) => !luce(f, id, volts))) return "focos";
+  const ab = fotoNave(m, volts, { abiertos: S });
+  if (!S.length || ab.corto || F.some((id) => mA(ab, id) >= 10)) return "interruptor";
+  if (n >= 2) {
+    if (ids(m, "C").length && f.vcap < -1) return "capReves";
+    if (!L.length || L.some((id) => mA(f, id) < 0.5)) return "led";
+    if (L.some((id) => mA(f, id) > 20)) return "ledMucho";
+    if (L.some((id) => mA(f, id) < 10)) return "ledPoco";
+  }
+  if (n >= 3 && (!M.length || M.some((id) => !luce(f, id, volts)))) return "motor";
+  return null;
+}
+
+function incidenteFoco(m: Montaje3, volts: number): RevisionNave {
+  const F = ids(m, "F"), sim = (x: string) => simularNave(m, volts, [{ hasta: ANTES_S, e: {} }, { hasta: ANTES_S + 1.6, e: { fundido: x } }]);
+  for (const x of F) { // se prueba fundir cada foco; se anima el que deja la cabina a oscuras
+    const cuadros = sim(x), apagadas = F.filter((o) => o !== x && !luce(cuadros.at(-1)!, o, volts));
+    if (apagadas.length) return { falla: "serie", cuadros, apagadas };
+  }
+  return { falla: null, cuadros: sim(F[0]!), apagadas: [] };
+}
+
+function incidenteApagon(m: Montaje3, volts: number): RevisionNave {
+  const cuadros = simularNave(m, volts, [{ hasta: ANTES_S, e: {} }, { hasta: ANTES_S + AGUANTE_S + 1.5, e: { sinPila: true } }]);
+  const critico = cuadros.filter((c) => c.t >= ANTES_S && c.t <= ANTES_S + AGUANTE_S + 1e-9), apagadas = ids(m, "L").filter((id) => critico.some((c) => !luce(c, id, volts)));
+  if (!apagadas.length) return { falla: null, cuadros, apagadas };
+  const escapa = m.piezas.some((p) => "FM".includes(tipoDe(p.id)) && mA(critico[0]!, p.id) >= 1); // justo tras el corte, otra carga se lleva la energía
+  return { falla: !ids(m, "C").length ? "sinCapacitor" : escapa ? "fuga" : "capSuelto", cuadros, apagadas };
+}
+
+function incidenteCorto(m: Montaje3, volts: number): RevisionNave {
+  const cuadros = simularNave(m, volts, [{ hasta: ANTES_S, e: {} }, { hasta: ANTES_S + 3, e: { motorCorto: true } }]);
+  const fin = fotoNave(m, volts, { motorCorto: true }); // el corto ya sin la carga del capacitor
+  cuadros.push({ ...fin, t: ANTES_S + 3, e: { motorCorto: true, fusibles: fin.quemados } });
+  const cargas = [...ids(m, "F"), ...ids(m, "L")];
+  if (fin.corto) return { falla: ids(m, "U").length ? "fusibleLejos" : "sinFusible", cuadros, apagadas: cargas };
+  const apagadas = cargas.filter((id) => !luce(fin, id, volts));
+  return { falla: apagadas.length ? "fusibleTodo" : null, cuadros, apagadas };
+}
+
+/** Los tres incidentes seguidos: se funde un foco, se corta la energía 3,5 s y vuelve, y el motor hace corto. */
+export function tormentaNave(m: Montaje3, volts: number): RevisionNave {
+  const F = ids(m, "F"), L = ids(m, "L"), x = F[0]!, t1 = ANTES_S, t2 = t1 + 1.6, t3 = t2 + AGUANTE_S + 0.5, t4 = t3 + 1.2, t5 = t4 + 2.4;
+  const cuadros = simularNave(m, volts, [{ hasta: t1, e: {} }, { hasta: t2, e: { fundido: x } }, { hasta: t3, e: { fundido: x, sinPila: true } }, { hasta: t4, e: { fundido: x } }, { hasta: t5, e: { fundido: x, motorCorto: true } }]);
+  const fin = fotoNave(m, volts, { fundido: x, motorCorto: true });
+  cuadros.push({ ...fin, t: t5, e: { fundido: x, motorCorto: true, fusibles: fin.quemados } });
+  const fase = (a: number, b: number) => cuadros.filter((c) => c.t >= a - 1e-9 && c.t < b - 1e-9);
+  const otros = F.filter((o) => o !== x), golpes = { foco: new Set<string>(), apagon: new Set<string>(), corto: new Set<string>() };
+  for (const c of fase(t1, t2)) for (const o of otros) if (!luce(c, o, volts)) golpes.foco.add(o);
+  for (const c of fase(t2, t2 + AGUANTE_S + 1e-6)) for (const l of L) if (!luce(c, l, volts)) golpes.apagon.add(l);
+  for (const id of [...otros, ...L]) if (fin.corto || !luce(fin, id, volts)) golpes.corto.add(id);
+  const apagadas = new Set([...golpes.foco, ...golpes.apagon, ...golpes.corto]);
+  return { falla: apagadas.size ? "tormenta" : null, cuadros, apagadas: [...apagadas], golpes: { foco: [...golpes.foco], apagon: [...golpes.apagon], corto: [...golpes.corto] } };
+}
+
+/** Lo que pasa con este montaje en el nivel: primero la nave normal y, si funciona, su incidente. Lo usan el cliente (animación y pista) y el árbitro. */
+export function revisarNave(p: PlantillaNave, m: Montaje3, volts: number): RevisionNave {
+  const falla = normalNave(p, m, volts);
+  if (falla) return { falla, cuadros: [], apagadas: [] };
+  return p === "nave1" ? incidenteFoco(m, volts) : p === "nave2" ? incidenteApagon(m, volts) : p === "nave3" ? incidenteCorto(m, volts) : tormentaNave(m, volts);
+}
+export function evaluarNave(p: PlantillaNave, m: Montaje3, volts: number): Verdict {
+  const f = revisarNave(p, m, volts).falla;
+  return !f ? "correcto" : f === "corto" ? "corto" : f === "ledQuema" ? "se quema" : f === "ledMucho" ? "demasiado" : f === "ledPoco" ? "poco" : "mal";
+}
+
+// ---------------------------------------------------------------- Zonas (8-dic v2)
+/*
+ * Una zona por nivel: luces (filas 0-2), emergencia (3-7) y motor (8-10). Cada pieza vive en la zona de su nivel y cada cable une puntos de
+ * una misma zona. Las zonas 2 y 3 reciben el + por su ENTRADA: un cable fijo del + a la tira de arriba a la izquierda y un PUENTE (cable corto
+ * vertical) hasta la tira de abajo; esa tira de entrada y el + de esas filas no se usan para nada más. El diodo (zona 2) y el fusible (zona 3) se
+ * ponen en lugar del puente: así protegen toda su zona sin mover nada de lo ya armado (en el laboratorio: cambiar un puente por la pieza).
+ */
+export const ZONAS = [
+  { nombre: "LUCES", f0: 0, f1: 3, tipos: "FS" },
+  { nombre: "EMERGENCIA", f0: 3, f1: 8, tipos: "RLCD" },
+  { nombre: "MOTOR", f0: 8, f1: 11, tipos: "MU" },
+] as const;
+export const zonaFila = (f: number) => ZONAS.findIndex((z) => f >= z.f0 && f < z.f1);
+export const zonaHoyo = (h: Hoyo) => zonaFila(/^[+-]/.test(h) ? Math.floor(Number(h.slice(1)) / 2) : Number(h.split(",")[0]));
+export const zonaTipo = (id: string) => ZONAS.findIndex((z) => (z.tipos as string).includes(tipoDe(id)));
+/** Zonas abiertas en cada nivel (las de niveles futuros se ven apagadas). */
+export const ZONAS_NAVE: Record<PlantillaNave, number> = { nave1: 1, nave2: 2, nave3: 3, tormenta: 3 };
+export const ENTRADA: Record<1 | 2, { cable: [Hoyo, Hoyo]; puente: [Hoyo, Hoyo]; pieza: "D" | "U"; f: number; c: number }> = {
+  1: { cable: ["+6", "3,0"], puente: ["3,1", "4,1"], pieza: "D", f: 3, c: 1 },
+  2: { cable: ["+16", "8,0"], puente: ["8,1", "9,1"], pieza: "U", f: 8, c: 1 },
+};
+/** Agujeros que el estudiante no usa: el + de las zonas 2 y 3, su tira de entrada y los del puente (los ocupan los cables fijos o su pieza). */
+export const reservado = (h: Hoyo) => (h[0] === "+" ? Number(h.slice(1)) >= 2 * ZONAS[1].f0 : h[0] === "-" ? false : /^[38],[0-4]$|^[49],1$/.test(h));
+const igual = (a: readonly Hoyo[], b: readonly Hoyo[]) => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+export const esFijo = (k: readonly Hoyo[]) => ([1, 2] as const).some((z) => igual(k, ENTRADA[z].cable) || igual(k, ENTRADA[z].puente));
+/** Índice del puente de la zona `z` en los cables del montaje (-1 si no está: lo ocupa su pieza o la zona está cerrada). */
+export const puenteEn = (m: Montaje3, z: 1 | 2) => m.cables.findIndex((k) => igual(k, ENTRADA[z].puente));
+/** Montaje con la entrada de las zonas abiertas (`zonas` = 1..3): su cable fijo y el puente, salvo que su pieza ocupe ese sitio. Devuelve `m` si no cambia. */
+export function conFijos(m: Montaje3, zonas: number): Montaje3 {
+  let cables = m.cables;
+  for (const z of [1, 2] as const) {
+    const e = ENTRADA[z], abierta = z < zonas, tapado = m.piezas.some((p) => patas(p).some((h) => e.puente.includes(h)));
+    for (const [k, debe] of [[e.cable, abierta], [e.puente, abierta && !tapado]] as const) {
+      const esta = cables.some((c) => igual(c, k));
+      if (esta && !debe) cables = cables.filter((c) => !igual(c, k));
+      else if (!esta && debe) cables = [...cables, k];
+    }
+  }
+  return cables === m.cables ? m : { ...m, cables };
+}
+/** ¿Puede ir la pieza `id` con su pata de arriba en (f, c)? En su zona (abierta), en agujeros libres y no reservados; el diodo y el fusible
+ * también en el sitio del puente de su zona (lo reemplazan). Sin `zonas` (otras placas) solo mira que los agujeros estén libres. */
+export function puedePoner(m: Montaje3, id: string, f: number, c: number, zonas?: number): boolean {
+  if (f < 0 || f > FILAS_NAVE - 2 || c < 0 || c >= COLUMNAS) return false;
+  const hs = [`${f},${c}`, `${f + 1},${c}`], z = zonaTipo(id), puente = zonas !== undefined && (z === 1 || z === 2) && ENTRADA[z].pieza === tipoDe(id) && ENTRADA[z].f === f && ENTRADA[z].c === c;
+  if (zonas !== undefined && (zonaFila(f) !== z || zonaFila(f + 1) !== z || z >= zonas || (!puente && hs.some(reservado)))) return false;
+  const usados = new Set([...m.piezas.filter((p) => p.id !== id).flatMap(patas), ...m.cables.filter((k) => !(puente && esFijo(k) && !igual(k, ENTRADA[z as 1 | 2].cable))).flat()]);
+  return !hs.some((h) => usados.has(h));
+}
+/** ¿Puede ir un cable nuevo de `a` a `b`? Agujeros libres y distintos; con zonas: no reservados, en una misma zona abierta. */
+export function puedeCable(m: Montaje3, a: Hoyo, b: Hoyo, zonas?: number): boolean {
+  if (a === b || !esHoyo(a, FILAS_NAVE) || !esHoyo(b, FILAS_NAVE)) return false;
+  const usados = new Set([...m.piezas.flatMap(patas), ...m.cables.flat()]);
+  if (usados.has(a) || usados.has(b)) return false;
+  return zonas === undefined || (!reservado(a) && !reservado(b) && zonaHoyo(a) === zonaHoyo(b) && zonaHoyo(a) < zonas);
+}
+
+// Montajes de referencia, cada nivel en su zona.
+const P = (id: string, f: number, c: number, g = false): Puesta => ({ id, f, c, g });
+const U5 = "U:0.5:1";
+export const NAVE_LUCES: Montaje3 = { piezas: [P(SI, 0, 1), P(F1, 1, 2), P(F2, 1, 3)], cables: [["+0", "0,0"], ["2,4", "-4"]] };
+/** Entrada → diodo (o puente) → E (tira 4I); de E: capacitor al −, y por un cable la resistencia y el LED al −. */
+export function naveEmergencia(o: { diodo?: boolean | "reves"; cap?: boolean | "reves"; r?: number } = {}): Montaje3 {
+  const { diodo = true, cap = true, r = 470 } = o, e = ENTRADA[1];
+  return {
+    piezas: [...(diodo ? [P(D, e.f, e.c, diodo === "reves")] : []), ...(cap ? [P(CAP_ID, 4, 2, cap === "reves")] : []), P(R(r), 3, 6), P(L1, 4, 7)],
+    cables: [e.cable, ...(diodo ? [] : [e.puente]), ["5,4", "-10"], ["4,3", "3,5"], ["5,8", "-11"]],
+  };
+}
+/** Entrada → fusible (o puente) → motor → −. */
+export function naveMotor(fusible = true): Montaje3 {
+  const e = ENTRADA[2];
+  return { piezas: [...(fusible ? [P(U5, e.f, e.c)] : []), P(M, 9, 2)], cables: [e.cable, ...(fusible ? [] : [e.puente]), ["10,4", "-21"]] };
+}
+export const NAVE_REF: Record<PlantillaNave, Montaje3> = {
+  nave1: NAVE_LUCES, nave2: unir(NAVE_LUCES, naveEmergencia()), nave3: unir(NAVE_LUCES, naveEmergencia(), naveMotor()), tormenta: unir(NAVE_LUCES, naveEmergencia(), naveMotor()),
+};
+const OPC_NAVE2 = [F1, F2, SI, L1, R(470), R(100), CAP_ID, D];
+export const OPCIONES_NAVE: Record<PlantillaNave, string[]> = { nave1: [F1, F2, SI], nave2: OPC_NAVE2, nave3: [...OPC_NAVE2, M, U5], tormenta: [...OPC_NAVE2, M, U5] };
+const TRAMPAS_NAVE: Record<PlantillaNave, Montaje3[]> = {
+  nave1: [
+    { piezas: [P(SI, 0, 1), P(F1, 1, 2), P(F2, 1, 7)], cables: [["+0", "0,0"], ["2,3", "1,8"], ["2,9", "-4"]] }, // en serie
+    { piezas: [P(F1, 1, 2), P(F2, 1, 3)], cables: [["+0", "1,0"], ["2,4", "-4"]] }, // sin interruptor
+  ],
+  nave2: [unir(NAVE_LUCES, naveEmergencia({ cap: false })), unir(NAVE_LUCES, naveEmergencia({ diodo: false })), unir(NAVE_LUCES, naveEmergencia({ diodo: "reves" })),
+    unir(NAVE_LUCES, naveEmergencia({ cap: "reves" })), unir(NAVE_LUCES, naveEmergencia({ r: 100 }))],
+  nave3: [unir(NAVE_LUCES, naveEmergencia(), naveMotor(false))],
+  tormenta: [unir(NAVE_LUCES, naveEmergencia({ diodo: false }), naveMotor()), unir(NAVE_LUCES, naveEmergencia(), naveMotor(false))],
+};
+/** Problema fijo de cada nivel de la nave (9 V). */
+export const problemaNave = (p: PlantillaNave): Problema =>
+  ({ plantilla: p, volts: 9, opciones: [...OPCIONES_NAVE[p]], solucion: codificar(NAVE_REF[p]), trampas: TRAMPAS_NAVE[p].map(codificar) });
+function validarNave(p: PlantillaNave, z: { volts: number; opciones: readonly string[]; solucion: string; trampas?: readonly string[] }): string | null {
+  const ref = decodificar(z.solucion, z.opciones, FILAS_NAVE);
+  if (!ref || !MARGEN.every((f) => evaluarNave(p, ref, z.volts * f) === "correcto")) return `placa3/${p}: la referencia no cumple`;
+  for (const t of z.trampas ?? []) { const m = decodificar(t, z.opciones, FILAS_NAVE); if (!m || MARGEN.some((f) => evaluarNave(p, m, z.volts * f) === "correcto")) return `placa3/${p}: una trampa valida (${t})`; }
+  return null;
 }

@@ -34,7 +34,11 @@ insert into familias (familia, concepto_id, dificultad) values
   ('protegido',   'divisor_tension',    2), -- revisar: "cada componente en serie se come tensión"; podría ser serie_paralelo o protección
   ('fusible3',    'proteccion_fusible', 2),
   ('placa3',      'protoboard',         2), -- revisar: concepto de montaje, no de teoría
-  ('diagnostico', 'diagnostico',        2)
+  ('diagnostico', 'diagnostico',        2),
+  ('compuerta',   'serie_paralelo',     2), -- revisar
+  ('reparacion',  'diagnostico',        2), -- revisar
+  ('voltaje',     'ley_ohm',            2), -- revisar
+  ('placa',       'protoboard',         2)  -- revisar
 on conflict do nothing;
 
 -- Verificación (descomentar):

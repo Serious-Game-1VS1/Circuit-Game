@@ -10,7 +10,9 @@ const mayus = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 /** Pestaña de la gaveta donde está cada tipo de pieza. */
 const PESTANA: Record<string, string> = { R: "RESIS.", L: "DIODOS", D: "DIODOS", S: "INTER.", F: "OTROS", M: "OTROS", U: "OTROS", C: "OTROS" };
 /** Piezas que pide cada problema (las demás de la gaveta sobran). */
-const PIDE: Record<Plantilla, string> = { led: "RL", interruptor: "SRL", dosR: "RRL", serie2: "RLL", paralelo2: "RRLL", protegido: "RDL", soloRojo: "SRRLL", luces: "FF", motor: "SMRL", proteccion: "USMRL" };
+const PIDE: Record<Plantilla, string> = { led: "RL", interruptor: "SRL", dosR: "RRL", serie2: "RLL", paralelo2: "RRLL", protegido: "RDL", soloRojo: "SRRLL", luces: "FF", motor: "SMRL", proteccion: "USMRL",
+  // la nave (placa nueva) tiene su propia guía: spike/src/engine/guiaNave.ts
+  nave1: "SFF", nave2: "SFFRL", nave3: "SFFRLM", tormenta: "SFFRLDCMU" };
 /** Orden del camino, solo cuando ya falló dos veces: la forma del circuito, no los agujeros. */
 export const CAMINO: Record<Plantilla, string> = {
   led: "El camino va de la barra roja a la resistencia, al LED y a la barra azul.",
@@ -23,6 +25,10 @@ export const CAMINO: Record<Plantilla, string> = {
   luces: "Haz dos caminos: cada foco va de la barra roja a la barra azul, por su cuenta.",
   motor: "Haz dos caminos de la barra roja a la azul. Uno: interruptor y motor. Otro: resistencia y LED.",
   proteccion: "De la barra roja va al fusible. De ahí salen dos caminos: interruptor y motor, y resistencia y LED.",
+  nave1: "La corriente va de la barra roja al interruptor y de ahí a cada foco por su propio camino, hasta la barra azul.",
+  nave2: "El LED va con su resistencia, de la barra roja a la barra azul.",
+  nave3: "El motor va de la barra roja a la barra azul.",
+  tormenta: "",
 };
 
 /** Dónde va cada pieza que acompaña a otra. */

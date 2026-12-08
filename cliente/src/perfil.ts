@@ -70,7 +70,7 @@ export const DESC_MECANICA: Record<Mecanica, string> = {
   compuerta: "Cablea los pulsadores para abrir la compuerta",
   reparacion: "Resistencia, capacitor y transistor sin quemar el LED",
   voltaje: "Fuente, pilas y potenciómetro: el voltaje justo",
-  placa: "Luces, motor y protección en la placa",
+  placa: "Luces, apagón y arranque en la placa",
 };
 /** Pod elegido para jugar solo, practicar y crear sala (lo guarda el menú en «circuitsync.mecanica»); por defecto compuerta. */
 export function mecanicaElegida(almacen: Pick<Storage, "getItem"> | null): Mecanica {
