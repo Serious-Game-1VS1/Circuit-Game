@@ -36,7 +36,7 @@ export const PASOS: Record<PlantillaNave, Paso[]> = {
   ],
   nave2: [
     { meta: "En la zona EMERGENCIA, enciende el LED con una resistencia.", check: false },
-    { meta: "Apagón: el capacitor debe darle energía al LED. Pulsa CHECK.", check: true },
+    { meta: "Pon el capacitor (pestaña OTROS): en un apagón debe darle energía al LED. Pulsa CHECK.", check: true },
     { meta: "Cambia el puente marcado por el diodo. Pulsa CHECK.", check: true },
   ],
   nave3: [
@@ -193,7 +193,7 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
     const pu = puentePedido(p, k, m), zona = ZONAS[zonaTipo(`${t}:x:1`)]?.nombre ?? "";
     if (pu && ENTRADA[pu.z].pieza === t) return pista("falta", `Falta ${UN[t]}: cámbialo por el puente marcado (pestaña ${PESTANA[t]}).`, "Arrástralo encima del puente.", { cables: [pu.i] }, t === "D" ? "diodo" : "fusible", t);
     if (!hayHueco(m, t, ZONAS_NAVE[p])) return pista("sitio", `Falta ${UN[t]}, pero no queda sitio libre en la zona ${zona}.`, "Dos piezas en las mismas dos filas quedan unidas igual que con cables.", {}, "sitio", t);
-    return pista("falta", `Falta ${UN[t]}: está en la pestaña ${PESTANA[t]}.`, `Arrástralo a la zona ${zona}: ocupa dos filas, una pata en cada una.`, {}, "fila", t);
+    return pista("falta", `Falta ${UN[t]}: está en la pestaña ${PESTANA[t]!.replace(/\.?$/, ".")}`, `Arrástral${t === "R" ? "a" : "o"} a la zona ${zona}: ocupa dos filas, una pata en cada una.`, {}, "fila", t);
   }
   for (const x of m.piezas) {
     if (!pide.includes(tipoDe(x.id))) continue;
@@ -216,7 +216,7 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
     if (mA(f, id) > 20) {
       const R = ids(m, "R");
       return conectada(g, m, id, R) ? pista("sinR", "El LED no tiene una resistencia en su camino: le llega demasiada corriente.", "La resistencia va en el mismo camino del LED, uno detrás del otro.", { piezas: [id] }, "resistencia", id)
-        : pista("mucha", "Al LED le llega demasiada corriente (¡MUCHA!).", "Prueba con la otra resistencia.", { piezas: [id, ...R.filter((r) => mA(f, r) > 0.5)] }, "resistencia", id);
+        : pista("mucha", "Al LED le llega demasiada corriente: más de 20 mA.", "Prueba con la otra resistencia.", { piezas: [id, ...R.filter((r) => mA(f, r) > 0.5)] }, "resistencia", id);
     }
     if (mA(f, id) < 10) return pista("poca", "Al LED le llega poca corriente: brilla poco.", "En su camino hay demasiada resistencia o comparte la corriente con otra pieza.", { piezas: [id] }, "resistencia", id);
   }
@@ -239,7 +239,8 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
     if (r.falla) {
       const corte = r.cuadros.find((c) => c.e.sinPila), escapa = corte ? m.piezas.filter((x) => "FM".includes(tipoDe(x.id)) && mA(corte, x.id) >= 1).map((x) => x.id) : [], D = ids(m, "D");
       const pu = puentePedido(p, k, m);
-      if (escapa.length) return pista("fuga", "Sin pila, la carga del capacitor se escapa a lo marcado y el LED se apaga pronto.", D.length ? "El diodo debe impedir que la carga vuelva hacia ahí." : "Cambia el puente marcado por el diodo (pestaña DIODOS).", { piezas: [...escapa, ...D], cables: pu ? [pu.i] : [] }, "diodo");
+      const hacia = escapa.some((x) => tipoDe(x) === "M") ? (escapa.some((x) => tipoDe(x) === "F") ? "los focos y el motor" : "el motor") : "los focos";
+      if (escapa.length) return pista("fuga", `Sin pila, la carga del capacitor se escapa hacia ${hacia} (marcado${hacia === "el motor" ? "" : "s"}) y el LED se apaga pronto.`, D.length ? "El diodo debe impedir que la carga vuelva hacia ahí." : "Cambia el puente marcado por el diodo (pestaña DIODOS).", { piezas: [...escapa, ...D], cables: pu ? [pu.i] : [] }, "diodo");
       return pista("apagonCorto", "Sin pila, el LED se apaga antes de 3 s.", "Mira qué une el capacitor con el LED.", { piezas: [...C, ...ids(m, "L")] }, "capacitor");
     }
   }

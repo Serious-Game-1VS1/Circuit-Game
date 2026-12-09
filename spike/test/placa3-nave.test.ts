@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGUANTE_S, ANTES_S, CAP_ID, ENTRADA, FILAS_NAVE, NAVE, NAVE_LUCES, NAVE_REF, OPCIONES_NAVE, codificar, evaluarPlaca3, fotoNave,
-  conFijos, decodificar, naveEmergencia, naveMotor, problemaNave, revisarNave, unir, validarProblema, type Montaje3,
+  conFijos, decodificar, naveEmergencia, naveMotor, problemaNave, quemanNave, revisarNave, unir, validarProblema, type Montaje3,
 } from "../src/engine/placa3";
 
 const L = "L:rojo:1", F1 = "F:foco:1", F2 = "F:foco:2";
@@ -114,5 +114,29 @@ describe("tormenta", () => {
   });
   it("sin diodo: el LED se apaga en el apagón", () => {
     expect(revisarNave("tormenta", unir(NAVE_LUCES, naveEmergencia({ diodo: false }), naveMotor()), 9).apagadas).toEqual([L]);
+  });
+});
+
+describe("nave: lo que se quema en vivo (como en el laboratorio)", () => {
+  const con = (extra: Montaje3["piezas"], cables: [string, string][], zonas: number, base: Montaje3 = NAVE_LUCES) =>
+    conFijos({ piezas: [...base.piezas, ...extra], cables: [...base.cables, ...cables] }, zonas);
+  it("las referencias no queman nada", () => { for (const p of NAVE) expect(quemanNave(NAVE_REF[p], 9), p).toEqual([]); });
+  it("LED directo a la pila o con 100 Ω: se quema", () => {
+    expect(quemanNave(con([{ id: L, f: 4, c: 2, g: false }], [["5,4", "-10"]], 2), 9).map((q) => q.id)).toEqual([L]);
+    const q = quemanNave(conFijos(unir(NAVE_LUCES, naveEmergencia({ diodo: false, cap: false, r: 100 })), 2), 9);
+    expect(q.map((x) => x.id)).toEqual([L]);
+    expect(q[0]!.amps).toBeCloseTo(0.069, 2); // (9 − 2) V / 100,5 Ω
+  });
+  it("con el interruptor abierto no pasa corriente: no se quema", () => {
+    const m = con([{ id: L, f: 1, c: 4, g: false }], [], 1); // en paralelo con los focos, tras el interruptor y sin resistencia
+    expect(quemanNave(m, 9, ["S:int:1"])).toEqual([]);
+    expect(quemanNave(m, 9).map((q) => q.id)).toEqual([L]);
+  });
+  it("fusible en paralelo con el motor (corto): se funde y el motor sigue", () => {
+    const base = unir(NAVE_LUCES, naveEmergencia());
+    expect(quemanNave(con([{ id: "M:motor:1", f: 9, c: 2, g: false }, { id: "U:0.5:1", f: 9, c: 3, g: false }], [["10,4", "-21"]], 3, base), 9).map((q) => q.id)).toEqual(["U:0.5:1"]);
+  });
+  it("resistencia de 100 Ω directa del + al −: se quema (0,8 W, aguanta 1/4)", () => {
+    expect(quemanNave(con([{ id: "R:100:1", f: 4, c: 2, g: false }], [["5,4", "-10"]], 2), 9).map((q) => q.id)).toEqual(["R:100:1"]);
   });
 });

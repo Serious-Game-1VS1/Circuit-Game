@@ -189,7 +189,9 @@ const corto = (t: string, n = 72) => (t.length > n ? `${t.slice(0, n - 3)}...` :
 export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   const t: Tarjeta[] = [];
   if (ev.naves.length) t.push({ titulo: "Nave nueva", detalle: corto(ev.naves.join(", ")) });
-  if (ev.habilidades.length) t.push({ titulo: "Habilidades", detalle: ev.habilidades.map((c) => `${HABILIDAD[c.clave] ?? c.nombre} ${c.estrellas}/3${c.estrellas > c.antes ? " ↑" : c.estrellas < c.antes ? " ↓" : ""}`).join(", ") });
+  // solo las que tienen o tenían estrellas; «1 de 3 estrellas», no «1/3»: tras 3/3 niveles se leía como niveles (8-dic)
+  const hab = ev.habilidades.filter((c) => c.estrellas || c.antes);
+  if (hab.length) t.push({ titulo: "Habilidades", detalle: hab.map((c) => `${HABILIDAD[c.clave] ?? c.nombre}: ${c.estrellas} de 3 estrellas${c.estrellas > c.antes ? " ↑" : c.estrellas < c.antes ? " ↓" : ""}`).join(", ") });
   const ins = ev.insignias.map((i): Tarjeta => ({ titulo: `Insignia: ${i.nombre}`, detalle: corto(i.descripcion), destacada: true }));
   if (!t.length && !ins.length) return [{ titulo: "Sin novedades", detalle: "Sigue practicando" }];
   const libres = Math.max(0, max - Math.min(ins.length, max));

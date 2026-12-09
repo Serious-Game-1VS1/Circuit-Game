@@ -142,6 +142,11 @@ describe("tarjetas de recompensas y regla del podio", () => {
     const t = tarjetasRecompensa({ ...base, naves: ["Raya"], nivel2: true, insignias: [{ id: "a", nombre: "A", descripcion: "x", cumple: () => true }] });
     expect(t.map((x) => !!x.destacada)).toEqual([false, true]); // nivel2 ya no da tarjeta: lo cuenta la insignia «Pod completo»
   });
+  it("habilidades: sin estrellas no salen; con estrellas, «n de 3 estrellas» (no «n/3», que se leía como niveles)", () => {
+    const c = (estrellas: number, antes: number) => ({ clave: "placa", nombre: "x", estrellas, antes });
+    expect(tarjetasRecompensa({ ...base, habilidades: [c(0, 0)] })[0]!.titulo).toBe("Sin novedades");
+    expect(tarjetasRecompensa({ ...base, habilidades: [c(1, 0), c(0, 1)] })[0]!.detalle).toBe("Conectar protoboard: 1 de 3 estrellas ↑, Conectar protoboard: 0 de 3 estrellas ↓");
+  });
   it("nunca pasa de 5 tarjetas y resume las insignias de más", () => {
     const ins = Array.from({ length: 7 }, (_, i) => ({ id: `i${i}`, nombre: `I${i}`, descripcion: "d", cumple: () => true }));
     const t = tarjetasRecompensa({ ...base, naves: ["R"], nivel2: true, insignias: ins });

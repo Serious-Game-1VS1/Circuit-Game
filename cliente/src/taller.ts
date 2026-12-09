@@ -102,19 +102,20 @@ export class Taller extends Phaser.Scene {
   private avisoPistas(otra: boolean) {
     const z = this.zona, aviso = this.$("hudAviso");
     if (!z || z.reparada || !this.vista) return;
+    const d = this.vista.diagnostico?.(); // primero qué falla ahora; después las pistas del nivel
     if (otra) {
       if (!this.dadas.length) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
-      const d = this.vista.diagnostico?.(); // primero qué falla ahora; después las pistas del nivel
       const t = d && !this.dadas.includes(d) ? d : this.vista.pista(++this.pistas);
       if (!this.dadas.includes(t)) this.dadas.push(t); // las últimas se repiten: no se apilan
-    }
+    } else if (d && this.dadas.at(-1) !== d) this.dadas = [...this.dadas.filter((t) => t !== d), d]; // al reabrir, la del estado actual (no la vieja)
     this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
     aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
-    aviso.querySelector("ol")!.append(...this.dadas.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    // con diagnóstico, la última (lo que falla ahora) va primero
+    aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
     aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
     aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
-    aviso.scrollTop = aviso.scrollHeight;
+    aviso.scrollTop = d !== undefined ? 0 : aviso.scrollHeight;
   }
 
   /** Ventana sobre la partida; el botón CERRAR la quita. Devuelve su contenido. */

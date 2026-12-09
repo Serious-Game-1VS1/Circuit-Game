@@ -82,15 +82,16 @@ const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 const ORDEN: Estado[] = ["repasar", "casi", "logrado"];
 
 /**
- * Lo que dejó una práctica, por concepto y sin mirar el tiempo que tardó. Logrado: reparado sin fallos ni pistas. Repasar: nunca reparado,
- * más fallos que aciertos o un pod perdido por tiempo (`sinTiempo`). Lo demás, casi. PROVISIONAL: umbrales a calibrar con el docente.
+ * Lo que dejó una práctica, por concepto y sin mirar el tiempo que tardó. Repasar: nunca reparado, más fallos que aciertos o un pod perdido
+ * por tiempo (`sinTiempo`). Lo demás, logrado: la práctica termina con sus niveles hechos (fallos y pistas quedan en el detalle; «casi» tras
+ * completarlos confundía, 8-dic). PROVISIONAL: umbrales a calibrar con el docente.
  */
 export function resumen(d: Dominio, sinTiempo: Circuito[] = []): Resumen {
   const tarde = new Set(sinTiempo.map(claveDe));
   const filas = [...new Set([...Object.keys(d), ...tarde])].flatMap((k): FilaResumen[] => {
     const { aciertos: a = 0, fallos: f = 0, pistas: p = 0 } = d[k] ?? {};
     if (!a && !f && !p && !tarde.has(k)) return [];
-    const estado: Estado = !a || f > a || tarde.has(k) ? "repasar" : f || p ? "casi" : "logrado";
+    const estado: Estado = !a || f > a || tarde.has(k) ? "repasar" : "logrado";
     const detalle = [cuenta(a, "reparada", "reparadas"), cuenta(f, "fallo", "fallos"), ...(p ? [cuenta(p, "pista", "pistas")] : []), ...(tarde.has(k) ? ["sin tiempo"] : [])].join(", ");
     return [{ nombre: nombreDe(k), estado, detalle }];
   }).sort((x, y) => ORDEN.indexOf(x.estado) - ORDEN.indexOf(y.estado));

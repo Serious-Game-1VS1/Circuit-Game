@@ -702,6 +702,25 @@ export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNa
   return { corto: false, piezas, cables: cab.map((k) => r.parts[k]!.amps), quemados, icap, vcap };
 }
 
+/** Potencia de las resistencias del kit (1/4 W): con más del doble se queman. */
+export const R_MAX_W = 0.25;
+/** Lo que se quema EN VIVO en la nave con la pila, como en el laboratorio (solo la pantalla: el árbitro juzga el montaje): LED con más de 30 mA,
+ * fusibles que se funden y resistencias con más del doble de su potencia. Lo quemado (`ya`) queda abierto y, al caer una pieza, cambia lo demás:
+ * se repite. LED y fusibles caen primero (en el acto); una resistencia solo si nada más cae. Con corto (sin cifras) no se quema nada: se avisa el corto. */
+export function quemanNave(m: Montaje3, volts: number, abiertos: readonly string[] = [], ya: ReadonlySet<string> = new Set()): { id: string; amps: number }[] {
+  const out: { id: string; amps: number }[] = [], caidos = new Set(ya);
+  for (let vuelta = 0; vuelta <= m.piezas.length; vuelta++) {
+    const vivas = m.piezas.filter((p) => !caidos.has(p.id)), f = fotoNave({ ...m, piezas: vivas }, volts, { abiertos: [...abiertos] });
+    if (f.corto) break;
+    const A = (id: string) => Math.abs(f.piezas[id] ?? 0);
+    let nuevas = vivas.filter((p) => f.quemados.includes(p.id) || (tipoDe(p.id) === "L" && ledLabel(A(p.id)) === "se quema"));
+    if (!nuevas.length) nuevas = vivas.filter((p) => tipoDe(p.id) === "R" && A(p.id) ** 2 * Number(valorDe(p.id)) > 2 * R_MAX_W);
+    if (!nuevas.length) break;
+    for (const p of nuevas) { caidos.add(p.id); out.push({ id: p.id, amps: A(p.id) }); }
+  }
+  return out;
+}
+
 export interface CuadroNave extends FotoNave { t: number; e: EstadoNave }
 /** Incidente en el tiempo: cada tramo del guion rige hasta `hasta` (s). El capacitor arranca cargado como en CC (si está al revés, se daña y no
  * guarda nada) y luego se integra; un fusible fundido sigue fundido. */

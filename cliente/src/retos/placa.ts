@@ -8,7 +8,7 @@ import type * as Phaser from "phaser";
 import type { EjPlacaVisto } from "../../../spike/src/engine/ejercicios";
 import { checkGris, cumple, pasoNave, PASOS, pistaNave, puentePedido, rotura, textoPaso, type Idea, type Pista } from "../../../spike/src/engine/guiaNave";
 import {
-  codificar, conFijos, decodificar, ENUNCIADOS, FILAS_NAVE, medirPlaca3, revisarNave, tipoDe, ZONAS_NAVE,
+  codificar, conFijos, decodificar, ENUNCIADOS, FILAS_NAVE, medirPlaca3, R_MAX_W, revisarNave, tipoDe, valorDe, ZONAS_NAVE,
   type CuadroNave, type Montaje3, type PlantillaNave, type RevisionNave,
 } from "../../../spike/src/engine/placa3";
 import type { ZonaView } from "../../../spike/src/protocol";
@@ -28,10 +28,18 @@ const LOGRO: Record<PlantillaNave, string> = {
   nave3: "El fusible se fundió solo en el camino del motor: lo demás siguió encendido.",
   tormenta: "¡Aguantó! Cada foco con su camino, el capacitor y el diodo para el apagón y el fusible solo en el motor.",
 };
+/** Pieza quemada en vivo: qué pasó (con cifras), por qué y qué hacer. Lo dice en el momento la barra de abajo y lo repite la PISTA. */
+function porQue(id: string, amps: number) {
+  const t = tipoDe(id), mA = amps >= 1 ? "más de 1 A" : `${Math.round(amps * 1000)} mA`;
+  if (t === "U") return { titulo: "¡SE FUNDIÓ EL FUSIBLE!", hecho: `El fusible se fundió: le pasó más de ${coma(Number(valorDe(id)), 1)} A.`, causa: "Por su camino el + llega al − casi sin nada que frene: es un corto.", quitar: "Tócalo y pulsa Quitar.", idea: "corto" as Idea, motivo: "fusible" };
+  if (t === "R") return { titulo: "¡SE QUEMÓ LA RESISTENCIA!", hecho: `La resistencia se quemó: recibió ${coma(amps ** 2 * Number(valorDe(id)), 1)} W y aguanta ${coma(R_MAX_W, 2)} W.`, causa: "Va casi directo del + al −: nada más frena su corriente.", quitar: "Tócala y pulsa Quitar.", idea: "corto" as Idea, motivo: "resistencia" };
+  return { titulo: "¡SE QUEMÓ EL LED!", hecho: `El LED se quemó: le llegaron ${mA} y aguanta 30 mA.`, causa: "Le falta una resistencia que frene más la corriente.", quitar: "Tócalo y pulsa Quitar.", idea: "resistencia" as Idea, motivo: "ledQuema" };
+}
+
 /** Tablero con sus pestañas y su fila de piezas, en coordenadas del tablero: 360 de ancho (desde −X0) y de −4 a ALTO3 + 98 de alto. */
 const ANCHO_T = 360, ALTO_T = ALTO3 + 102;
 
-interface Ctl { cambio(m: Montaje3): void; aviso(t: string, fallo?: boolean): void; medir(): ((punto: string) => void) | null; bloqueado(): boolean; gaveta(): void; toque(): void }
+interface Ctl { cambio(m: Montaje3): void; aviso(t: string, fallo?: boolean): void; medir(): ((punto: string) => void) | null; bloqueado(): boolean; gaveta(): void; toque(): void; quema(q: { id: string; amps: number }[]): void }
 /** El tablero de la partida en curso: vive en la escena y lo comparten los tres niveles (cada nivel es una Vista nueva con su `ctl`). */
 interface Vivo { escena: Phaser.Scene; t: TableroNave; ctl: Ctl; idea?: Phaser.GameObjects.Container }
 let vivo: Vivo | null = null;
@@ -42,7 +50,7 @@ function tableroDe(escena: Phaser.Scene, ctl: Ctl) {
   if (vivo) { vivo.ctl = ctl; return vivo; }
   const v: Vivo = { escena, ctl, t: undefined as unknown as TableroNave };
   v.t = new TableroNave(escena, 0, 0, {
-    cambio: (m) => v.ctl.cambio(m), aviso: (t, fallo) => v.ctl.aviso(t, fallo), medir: () => v.ctl.medir(), bloqueado: () => v.ctl.bloqueado(), gaveta: () => v.ctl.gaveta(),
+    cambio: (m) => v.ctl.cambio(m), aviso: (t, fallo) => v.ctl.aviso(t, fallo), medir: () => v.ctl.medir(), bloqueado: () => v.ctl.bloqueado(), gaveta: () => v.ctl.gaveta(), quema: (q) => v.ctl.quema(q),
   });
   escena.input.on("pointerdown", () => v.ctl.toque());
   escena.events.once("shutdown", () => { if (vivo === v) vivo = null; }); // la escena destruye sus objetos: la próxima partida crea otro
@@ -59,7 +67,9 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   /** Tras fallar la tormenta, la pista habla de ella hasta el próximo cambio. */
   let guiaDe: PlantillaNave = p;
   let av: { t: string; fallo: boolean; cuadro: number; hasta: number } | null = null;
-  let cache: { clave: string; paso: ReturnType<typeof pasoNave>; pista: Pista } | undefined;
+  let cache: { clave: string; paso: ReturnType<typeof pasoNave>; pista: Pista; apagado: boolean } | undefined;
+  /** Por qué se quemó cada pieza quemada que sigue en la placa (`t.quemadas`). */
+  const quemas = new Map<string, ReturnType<typeof porQue>>();
 
   raiz.closest(".retos")?.classList.add("con-lienzo");
   raiz.innerHTML = `<section class="pl"><div class="hueco"></div><div class="pie"><p role="status"></p><button type="button">CHECK</button></div></section>`;
@@ -82,6 +92,14 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       quitarIdea();
       if (tocaSeguir && !animando) { tocaSeguir = false; t.incidente(null); mesa.quitarFallo(); }
     },
+    quema(q) { // en el momento, como en el laboratorio: se ve quemada, se avisa por qué y cuenta como quemada (sin «Sin quemadas»)
+      for (const x of q) quemas.set(x.id, porQue(x.id, x.amps));
+      const w = quemas.get(q[0]!.id)!;
+      sonar("quemada");
+      mesa.cartel(w.titulo, `${w.hecho.split(": ")[1]!.replace(/^./, (c) => c.toUpperCase())} ${w.causa}`);
+      for (const x of q) mesa.fallo(quemas.get(x.id)!.motivo, true);
+      mesa.pistaNueva(); ultimaPista = "";
+    },
   };
   const dueño = tableroDe(escena, ctl), t = dueño.t;
   const activo = () => vivo === dueño && dueño.ctl === ctl && escena.sys.isActive();
@@ -92,14 +110,21 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     av = { t: texto, fallo, cuadro: escena.game.loop.frame, hasta: fallo ? Infinity : performance.now() + 4000 };
     if (fallo) mesa.sonar("rechazo");
   }
-  /** Paso a la vista y pista para el montaje actual (el motor simula: se calcula una vez por montaje). */
+  /** Paso a la vista y pista para el montaje actual (el motor simula: se calcula una vez por montaje). `apagado`: el paso se cumpliría con el interruptor encendido. */
   function guia() {
     const ab = t.abiertos(), clave = `${guiaDe}|${codificar(m)}|${ab.join()}|${[...confirmados].join()}`;
     if (cache?.clave !== clave) {
       const paso = pasoNave(p, m, v, ab, confirmados);
-      cache = { clave, paso, pista: guiaDe === p ? pistaNave(p, m, v, ab, paso.i) : pistaNave(guiaDe, m, v, ab, 0) };
+      cache = { clave, paso, pista: guiaDe === p ? pistaNave(p, m, v, ab, paso.i) : pistaNave(guiaDe, m, v, ab, 0), apagado: ab.length > 0 && !paso.check && cumple(p, paso.i, m, v, []) };
     }
     return cache;
+  }
+  /** La pieza quemada que sigue en la placa (la primera), con su porqué. */
+  const quemada = () => { const id = [...t.quemadas].find((x) => m.piezas.some((q) => q.id === x)); return id ? { id, ...(quemas.get(id) ?? porQue(id, 0)) } : null; };
+  /** Lo que dice la PISTA ahora: primero la pieza quemada; si no, lo que falla en la placa. */
+  function pistaAhora(): { texto: string; marca: Pista["marca"]; idea: Idea } {
+    const q = quemada();
+    return q ? { texto: `${q.hecho} ${q.causa} ${q.quitar}`, marca: { piezas: [q.id], cables: [], tiras: [] }, idea: q.idea } : guia().pista;
   }
   const claveNave = () => `${guia().paso.i}|${codificar(m)}`;
   function pintar() {
@@ -118,19 +143,19 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   }
   function refresco() {
     if (av && performance.now() > av.hasta) av = null;
-    const g = guia(), gris = hecho ? null : checkGris(p, g.paso, claveNave() === probada), espera = mesa.espera();
-    const texto = av?.t ?? (hecho ? "¡La nave funciona!" : animando ? "Mira qué pasa en tu placa…" : textoPaso(g.paso));
+    const g = guia(), gris = hecho ? null : checkGris(p, g.paso, claveNave() === probada), espera = mesa.espera(), q = hecho || animando ? null : quemada();
+    const texto = av?.t ?? (q ? `${q.hecho} ${q.quitar}` : animando ? "Mira qué pasa en tu placa…" : hecho ? "¡La nave funciona!" : g.apagado ? "Los focos no encienden: ¿cómo está el interruptor?" : textoPaso(g.paso));
     if (estado.textContent !== texto) estado.textContent = texto;
-    estado.classList.toggle("falta", !!av?.fallo);
+    estado.classList.toggle("falta", av ? av.fallo : !!q);
     const rotulo = hecho ? "LISTO" : gris ? gris.rotulo : espera > 0 ? `ESPERA ${espera} s` : "CHECK";
     if (boton.textContent !== rotulo) boton.textContent = rotulo;
-    boton.classList.toggle("gris", hecho || animando || !!gris || espera > 0);
+    boton.classList.toggle("gris", hecho || animando || !!gris || !!q || espera > 0);
   }
 
   /** Multímetro (gaveta MEDIR): voltaje entre dos agujeros, con los interruptores como se ven. shortcut: solo voltaje; continuidad y corriente, si el docente las pide. */
   function medir(punto: string) {
     const [a, b] = punto.split("~"), ab = t.abiertos();
-    const r = medirPlaca3({ volts: v, plantilla: p, opciones: e.opciones }, codificar({ ...m, piezas: m.piezas.filter((q) => !ab.includes(q.id)) }), "tension", `${a}~${b}`);
+    const r = medirPlaca3({ volts: v, plantilla: p, opciones: e.opciones }, codificar({ ...m, piezas: m.piezas.filter((q) => !ab.includes(q.id) && !t.quemadas.has(q.id)) }), "tension", `${a}~${b}`); // quemada = abierta
     aviso(r && "voltios" in r ? `El multímetro marca ${coma(r.voltios, 2)} V entre esos dos puntos.` : "Ahí no se puede medir.");
   }
 
@@ -158,6 +183,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     if (animando || hecho) return;
     const g = guia(), k = g.paso.i, gris = checkGris(p, g.paso, claveNave() === probada);
     if (gris) return aviso(gris.aviso, true);
+    if (quemada()) return aviso("Primero cambia la pieza quemada: tócala y pulsa Quitar.", true);
     if (mesa.espera() > 0) return aviso(`Espera ${mesa.espera()} s y vuelve a pulsar CHECK.`);
     if (t.abiertos().length) return aviso("El interruptor está apagado: tócalo para encenderlo.", true);
     probada = claveNave(); av = null;
@@ -170,7 +196,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       guiaDe = de;
       const x = guia().pista;
       ultimaPista = "";
-      mesa.cartel(listo ? `¡PASO ${k + 1} LISTO!` : r.cuadros.length ? "NO AGUANTA" : "TODAVÍA NO", r.cuadros.length ? `${x.hecho} Toca para seguir.` : x.hecho);
+      mesa.cartel(listo ? `¡PASO ${k + 1} LISTO!` : r.cuadros.length ? "NO AGUANTA" : "TODAVÍA NO", r.cuadros.length ? `${x.hecho} Toca para seguir.` : x.hecho, listo ? "bien" : "fallo");
       if (!listo) mesa.pistaNueva();
       t.resaltar(x.marca);
       tocaSeguir = r.cuadros.length > 0;
@@ -217,9 +243,16 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       aviso("¡Llega la tormenta!");
       animar(revisarNave("tormenta", m, v), () => { aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
     },
+    /** Lo que falla AHORA (la PISTA lo muestra primero): se señala en la placa. */
+    diagnostico() {
+      if (hecho) return null;
+      const x = pistaAhora();
+      ultimaPista = x.texto; quitarIdea(); t.resaltar(x.marca);
+      return x.texto;
+    },
     /** 1ª vez: qué pasa en TU placa, señalado; otra vez sin cambios: la idea, con su dibujo. */
     pista() {
-      const x = guia().pista;
+      const x = pistaAhora();
       if (ultimaPista !== x.texto) { ultimaPista = x.texto; quitarIdea(); t.resaltar(x.marca); return x.texto; }
       mostrarIdea(x.idea);
       return `La idea: ${IDEA[x.idea]}`;
