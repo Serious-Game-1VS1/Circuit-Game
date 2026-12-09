@@ -55,6 +55,8 @@ export class Taller extends Phaser.Scene {
   private cola: string[] = [];
   private enVuelo?: { jugada: string; desde: number };
   private veredictoVisto: unknown;
+  /** Pista de pago pedida al árbitro, sin respuesta todavía. */
+  private pidiendo = false;
 
   constructor(private readonly net: Net) { super("Taller"); }
   preload() { cargarArte(this); }
@@ -91,7 +93,7 @@ export class Taller extends Phaser.Scene {
       else creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
     };
     // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez, o con un diagnóstico nuevo, da una); no pausa el reto
-    this.$("hudPista").onclick = (ev) => { sonar("clic"); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
+    this.$("hudPista").onclick = (ev) => { sonar("clic"); if (this.vista?.costoPista) return this.avisoPagadas(); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
     const alias = this.net.estado.alias;
     const mia = naveElegida(cargarPerfil(alias || "Aprendiz"));
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
@@ -116,6 +118,37 @@ export class Taller extends Phaser.Scene {
     aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
     aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
     aviso.scrollTop = d !== undefined ? 0 : aviso.scrollHeight;
+  }
+
+  /**
+   * Pistas con coste (placa Experto): el aviso dice lo que cuestan ANTES de pedirlas; al pedir una, el árbitro cobra («pista» → «pista-cobrada»)
+   * y solo entonces se muestra. Si no la da (quedan 30 s o menos), se ve su motivo (`nota`). No se renuevan solas.
+   */
+  private avisoPagadas(nota = "") {
+    const z = this.zona, aviso = this.$("hudAviso"), c = this.vista?.costoPista;
+    if (!z || z.reparada || !this.vista || !c) return;
+    const hay = this.dadas.length > 0, queda = () => this.vista?.quedaPista?.(this.dadas) ?? true, otra = queda();
+    this.$("hudCartel").hidden = true;
+    aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><p></p><div>${otra ? `<button class="otro" id="hudOtra">${hay ? "OTRA" : "PEDIR"} PISTA (+${c} s)</button>` : ""}<button id="hudEntendido">${hay ? "ENTENDIDO" : "CANCELAR"}</button></div>`;
+    aviso.querySelector("ol")!.append(...this.dadas.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    aviso.querySelector("p")!.textContent = nota || (otra ? `Cada pista cuesta ${c} s del tiempo del nivel.` : "No hay otra pista hasta que cambies algo en la placa.");
+    aviso.hidden = false;
+    aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
+    if (otra) aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = async () => {
+      if (this.pidiendo) return;
+      if (!queda()) return this.avisoPagadas(); // la placa cambió con el aviso abierto: no se cobra
+      this.pidiendo = true; sonar("clic");
+      const clave = this.clave, r = await this.net.pedirPista();
+      this.pidiendo = false;
+      if (clave !== this.clave || !this.vista || this.zona?.reparada) return; // el nivel cambió mientras tanto
+      if (typeof r === "string") return this.avisoPagadas(r);
+      if (r.podRestanteMs === undefined) this.podDesde -= r.multaMs; // práctica (sin cuenta atrás): el tiempo del nivel sube lo cobrado
+      if (!hay) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
+      const t = this.vista.pista(++this.pistas, this.dadas);
+      if (!this.dadas.includes(t)) this.dadas.push(t);
+      this.avisoPagadas();
+      aviso.scrollTop = aviso.scrollHeight;
+    };
   }
 
   /** Ventana sobre la partida; el botón CERRAR la quita. Devuelve su contenido. */
@@ -182,6 +215,8 @@ export class Taller extends Phaser.Scene {
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
+    const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = costo ? `💡<br>+${costo} s` : "💡<br>PISTA"; // Experto: el botón avisa lo que cuesta
+    if (bp.innerHTML !== rotulo) { bp.innerHTML = rotulo; if (costo) bp.setAttribute("aria-label", `Pista: cuesta ${costo} s`); else bp.removeAttribute("aria-label"); }
     // la META queda siempre a la vista en la bahía
     const texto = this.$("hudTexto"), nombre = this.vista.nombre ?? NOMBRE[e.tipo];
     texto.textContent = `NIVEL ${p.pod!.numero} · ${nombre}`;

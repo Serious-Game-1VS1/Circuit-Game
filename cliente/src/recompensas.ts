@@ -15,9 +15,9 @@ import { tarjetasRecompensa, type Fantasma } from "./podio";
 const W = 360, H = 640, PROFUNDIDAD = 2200; // sobre el aviso del menú (2100), que tapaba los botones
 
 /** Lo que dejó la última partida, hasta que una escena de fin lo muestre (una sola vez). */
-let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; mecanica: Mecanica }; fantasma?: Fantasma } | null = null;
+let pendiente: { eventos: Eventos; perfil: Perfil; otra?: { alias: string; mecanica: Mecanica; modo?: "experto" }; fantasma?: Fantasma } | null = null;
 /** `otra` solo en práctica: alias y pod para arrancar otra práctica sin pasar por Entrar (en duelo hace falta sala). `fantasma`: la carrera contra tu récord que va antes de Recompensas. */
-export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; mecanica: Mecanica }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
+export const guardarPendiente = (eventos: Eventos, perfil: Perfil, otra?: { alias: string; mecanica: Mecanica; modo?: "experto" }, fantasma?: Fantasma) => { pendiente = { eventos, perfil, otra, fantasma }; };
 export const tomarPendiente = () => { const p = pendiente; pendiente = null; return p; };
 export const hayFantasma = () => !!pendiente?.fantasma;
 /** La carrera se lleva el fantasma; los eventos siguen pendientes para Recompensas. */

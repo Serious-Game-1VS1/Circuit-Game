@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { visto, type Mecanica } from "../engine/ejercicios/index.js";
+import { visto, type Mecanica, type ModoPlaca } from "../engine/ejercicios/index.js";
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -19,6 +19,15 @@ export const POD_LIMIT_MS = 90_000;
 export const POD_LIMIT_DEMO_MS = 50_000;
 /** Placa libre (27-nov): cada zona de placa suma esta fracción del límite del pod (90 s → +45 s): se arma entera y en los duelos se perdía por tiempo. */
 export const PLACA_EXTRA = 0.5;
+/**
+ * Placa Experto: fracción extra del límite por nivel (90 s × (1 + 4/3) = 210 s, frente a 135 s en Aprendiz). Por qué: el nivel de Aprendiz trae los
+ * cables de entrada y los puentes puestos y una sola pieza nueva por paso; en Experto se arma todo en la placa libre (≈2 cables más por nivel,
+ * ~15 s), se calcula la resistencia o el fusible con las fichas (~45 s) y cabe una pista (30 s): 135 + 15 + 45 + 15 de holgura = 210 s.
+ * Los 3 niveles (630 s) caben en la partida de 12 min aunque se agote cada cuenta atrás.
+ */
+export const PLACA_EXTRA_EXPERTO = 4 / 3;
+/** Experto: lo que cuesta una pista. Se descuenta del nivel en curso (su cronómetro retrocede): menos cuenta atrás en 1v1 y bot, y más tiempo del nivel en la práctica. */
+export const PISTA_MS = 30_000;
 export const RECONNECT_MS = 300_000; // 5 min para volver a una partida en marcha (mismo alias)
 /** Lo que cuesta medir con el multímetro: ~1 s en todos los modos (práctica, tutorial, oleadas, 1v1 y bot); el freno a medirlo todo es el CHECK fallido (2/4/8 s), no medir. */
 export const MEDIR_MS = 1000;
@@ -111,6 +120,8 @@ export interface ArbiterOptions {
   ejercicios?: boolean;
   /** Mecánica de la partida con `ejercicios` (por defecto "compuerta"). Ambos jugadores juegan los mismos pods. */
   mecanica?: Mecanica;
+  /** Modo de la placa con `ejercicios` (por defecto "aprendiz"); "experto" solo cambia la mecánica "placa" (engine/experto.ts). */
+  modo?: ModoPlaca;
 }
 
 interface Seat {
@@ -242,6 +253,8 @@ export class Arbiter {
   private readonly proto: boolean;
   private readonly ejercicios: boolean;
   readonly mecanica: Mecanica;
+  /** "experto" solo con la mecánica placa; en las demás siempre "aprendiz". */
+  readonly modo: ModoPlaca;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
   private escudo = false;
@@ -270,6 +283,7 @@ export class Arbiter {
     this.proto = opts.proto ?? false;
     this.ejercicios = opts.ejercicios ?? false;
     this.mecanica = opts.mecanica ?? "compuerta";
+    this.modo = this.mecanica === "placa" && opts.modo === "experto" ? "experto" : "aprendiz";
     this.sinCadena = opts.sinCadena ?? false;
     this.mejorasDuelo = !this.practica && !this.proto && !this.ejercicios && (opts.mejorasDuelo ?? false);
     this.revanchaMs = this.practica ? 0 : Math.max(0, opts.revanchaMs ?? 0);
@@ -283,7 +297,7 @@ export class Arbiter {
     this.sabAzar = mulberry32((semilla ^ 0x5ab07a6e) >>> 0);
     this.mejAzar = mulberry32((semilla ^ 0x3e7a0a5d) >>> 0);
     if (this.ejercicios && !this.podsFijos && !this.oleadas) {
-      this.pods = this.podsB = generarPartida(semilla, this.mecanica);
+      this.pods = this.podsB = generarPartida(semilla, this.mecanica, this.modo);
       return;
     }
     if (this.proto && !this.podsFijos && !this.oleadas) {
@@ -318,7 +332,7 @@ export class Arbiter {
   private limitePod(s: Seat): number {
     const pod = (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
     const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3" || z.ej).length : 0;
-    return Math.round(this.podLimitMs * (1 + PLACA_EXTRA * placas));
+    return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas));
   }
   private podAt(s: Seat, i: number): Pod {
     const pods = s.station === "B" ? this.podsB : this.pods;
@@ -358,6 +372,7 @@ export class Arbiter {
     if (m?.t === "despachar") return this.dispatch(s, seq, t0);
     if (m?.t === "medir") return this.measure(s, m, seq, t0);
     if (m?.t === "elegir-mejora") return this.elegirMejora(s, m.id, seq, t0);
+    if (m?.t === "pista") return this.pista(s, seq, t0);
     if (m?.t === "test") {
       // Compatibilidad: un cliente sin `pieza` manda `ohms`.
       return this.test(s, m.zone, typeof m.pieza === "string" ? m.pieza : typeof m.ohms === "number" ? String(m.ohms) : null, seq, t0);
@@ -613,6 +628,17 @@ export class Arbiter {
     s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0;
   }
 
+  /** Experto: el jugador abrió una pista. Cuesta PISTA_MS del nivel en curso; con menos de eso por delante en la cuenta atrás, no se da. */
+  private pista(s: Seat, seq: number, t0: number): void {
+    const reject = (reason: string, detalle: string) => this.send(s.peer!, { t: "reject", seq, t0, reason, waitMs: 0, detalle });
+    if (this.phase !== "jugando") return reject("la partida no está en juego", DETALLE_FUERA_DE_JUEGO);
+    if (this.modo !== "experto") return reject("pista no válida", "Las pistas con coste son del modo Experto.");
+    const resta = () => this.limitePod(s) - (this.now() - s.podInicio);
+    if (this.podLimitMs && resta() <= PISTA_MS) return reject("sin tiempo", `Te quedan menos de ${PISTA_MS / 1000} s: no alcanza para una pista.`);
+    s.podInicio -= PISTA_MS;
+    this.send(s.peer!, { t: "pista-cobrada", seq, t0, multaMs: PISTA_MS, ...(this.podLimitMs && { podRestanteMs: resta() }) });
+  }
+
   /**
    * Multímetro: lee el circuito con la pieza o montaje que el jugador tiene puesto. No toca
    * penalizaciones, intentos, CSV ni el estado del rival (medir no cuenta como «Probar»).
@@ -792,7 +818,7 @@ export class Arbiter {
       ...(!this.practica && { limpios: s.limpios }),
       ...(this.mejorasDuelo && { sabotajeLimpios: this.sabLimpios }), ...(s.oferta && { oferta: [...s.oferta] }), ...(s.mejora && { mejora: s.mejora }),
       ...(s.sab && this.now() < s.sab.hasta && (s.sab.tipo !== "enfriamiento" || s.penalties.largoHasta > 0) && { sabotaje: { tipo: s.sab.tipo, ms: s.sab.hasta - this.now(), de: s.sab.de } }),
-      ...(this.practica && { practica: true }), ...(this.oleadas && { oleadas: true }), ...(this.ejercicios && { mecanica: this.mecanica }),
+      ...(this.practica && { practica: true }), ...(this.oleadas && { oleadas: true }), ...(this.ejercicios && { mecanica: this.mecanica }), ...(this.modo === "experto" && { modo: this.modo }),
     };
   }
 

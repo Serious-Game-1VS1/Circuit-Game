@@ -15,7 +15,9 @@ export const PASO = 33, GAP = 5, Y0 = 8, ALTO_FILAS = PASO * FILAS + GAP * (ZONA
 /** Lado del agujero dibujado. */
 export const HOYO = 10;
 
-export const filaY = (f: number) => Y0 + PASO * f + PASO / 2 + GAP * Math.max(0, zonaFila(f));
+/** Placa Experto: sin zonas, las 11 filas parejas a todo el alto. La pone el tablero al pintar (hay un solo tablero de la nave a la vez). */
+export const GEO = { libre: false };
+export const filaY = (f: number) => (GEO.libre ? Y0 + (ALTO_FILAS / FILAS) * (f + 0.5) : Y0 + PASO * f + PASO / 2 + GAP * Math.max(0, zonaFila(f)));
 /** Fila cuyo centro está más cerca de y. */
 export const filaDe = (y: number) => Array.from({ length: FILAS }, (_, f) => f).sort((a, b) => Math.abs(filaY(a) - y) - Math.abs(filaY(b) - y))[0]!;
 /** Borde de arriba y de abajo de una zona (sin el hueco que la separa de la siguiente). */
@@ -51,12 +53,12 @@ export function hoyoLibre(m: Montaje3, x: number, y: number, ok: (h: Hoyo) => bo
 export const hoyoCerca = (x: number, y: number): Hoyo | null => { const t = tiraEn(x, y); return t ? cerca(t, x, y)[0]! : null; };
 
 /** Ranura (fila y columna de la pata de arriba) para una pieza cuyo centro se suelta en (x, y): el par de filas más cercano (de una misma
- * zona) y la columna libre más cercana de esa mitad. Solo en la zona de la pieza; si el dedo está en otra, null. */
-export function ranuraPieza(m: Montaje3, id: string, x: number, y: number, zonas: number): { f: number; c: number } | null {
+ * zona) y la columna libre más cercana de esa mitad. Solo en la zona de la pieza; si el dedo está en otra, null. Sin `zonas` (Experto): cualquier par de filas. */
+export function ranuraPieza(m: Montaje3, id: string, x: number, y: number, zonas?: number): { f: number; c: number } | null {
   if (y < Y0 - 10 || y > Y0 + ALTO_FILAS + 10 || x < 26 || x > ANCHO3 - 26 || Math.abs(x - CANAL) < 6) return null;
   const z = zonaFila(filaDe(y));
-  if (z !== zonaTipo(id)) return null;
-  const fs = Array.from({ length: FILAS - 1 }, (_, f) => f).filter((f) => zonaFila(f) === z && zonaFila(f + 1) === z);
+  if (zonas !== undefined && z !== zonaTipo(id)) return null;
+  const fs = Array.from({ length: FILAS - 1 }, (_, f) => f).filter((f) => zonas === undefined || (zonaFila(f) === z && zonaFila(f + 1) === z));
   const f = fs.sort((a, b) => Math.abs((filaY(a) + filaY(a + 1)) / 2 - y) - Math.abs((filaY(b) + filaY(b + 1)) / 2 - y))[0];
   if (f === undefined) return null;
   const c0 = x < CANAL ? 0 : MITAD;
@@ -64,7 +66,7 @@ export function ranuraPieza(m: Montaje3, id: string, x: number, y: number, zonas
   return libres.sort((a, b) => Math.abs(colX(a) - x) - Math.abs(colX(b) - x)).map((c) => ({ f, c }))[0] ?? null;
 }
 /** Cable nuevo; null si une un agujero consigo mismo, alguno está ocupado o no se permite ahí. */
-export const ponerCable3 = (m: Montaje3, a: Hoyo, b: Hoyo, zonas: number): Montaje3 | null => (puedeCable(m, a, b, zonas) ? { ...m, cables: [...m.cables, [a, b]] } : null);
+export const ponerCable3 = (m: Montaje3, a: Hoyo, b: Hoyo, zonas?: number): Montaje3 | null => (puedeCable(m, a, b, zonas) ? { ...m, cables: [...m.cables, [a, b]] } : null);
 
 /** Pieza cuyo cuerpo (entre sus dos patas) está bajo (x, y). */
 export const piezaEn3 = (m: Montaje3, x: number, y: number): Puesta | null =>

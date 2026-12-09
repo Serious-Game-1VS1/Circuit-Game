@@ -1,6 +1,6 @@
 import { ahoraJuego } from "./relojJuego";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
-import type { Mecanica } from "../../spike/src/engine/ejercicios";
+import type { Mecanica, ModoPlaca } from "../../spike/src/engine/ejercicios";
 import type { Transport } from "../../spike/src/transport/transport";
 
 /**
@@ -13,9 +13,10 @@ export class PracticaTransport implements Transport {
   readonly arbiter: Arbiter;
   private timer?: ReturnType<typeof setInterval>;
 
-  constructor(mecanica: Mecanica, semilla?: number) {
+  /** `modo` "experto": placa Experto (protocolo 6); en las demás mecánicas se ignora. */
+  constructor(mecanica: Mecanica, semilla?: number, modo: ModoPlaca = "aprendiz") {
     // queueMicrotask: la respuesta llega después de enviar, como por la red.
-    this.arbiter = new Arbiter((_peer, msg) => queueMicrotask(() => this.onMessage(msg, "arbitro")), { mecanica, semilla, practica: true, now: ahoraJuego, ejercicios: true });
+    this.arbiter = new Arbiter((_peer, msg) => queueMicrotask(() => this.onMessage(msg, "arbitro")), { mecanica, modo, semilla, practica: true, now: ahoraJuego, ejercicios: true });
   }
 
   async create(): Promise<void> {}

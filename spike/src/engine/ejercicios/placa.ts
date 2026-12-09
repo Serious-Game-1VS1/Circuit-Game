@@ -6,15 +6,21 @@
  * y, si no lo tiene (nivel saltado por tiempo), arranca de `base`.
  * Jugada `<codificar(m)>[!<ids cerrados>]`: el montaje y, tras «!», los interruptores cerrados separados por coma; sin «!», todos abiertos.
  * Veredicto: «correcto» solo si la nave funciona con el interruptor como está (todos los S puestos, cerrados) y supera TODOS los `incidentes`.
+ * Modo Experto (`modo: "experto"`, engine/experto.ts): placa entera libre (sin cables fijos ni puentes: el motor NO aplica conFijos), las mismas
+ * `opciones` en los 3 niveles (todas las piezas, con valores sorteados por partida y sobrantes) y juicio con `revisarExperto` (regla del fusible menor).
  */
 import {
-  FILAS_NAVE, NAVE_REF, ZONAS_NAVE, codificar, conFijos, decodificar, evaluarNave, problemaNave, tipoDe, type Montaje3, type PlantillaNave, type Problema,
+  FILAS_NAVE, NAVE_REF, ZONAS_NAVE, codificar, conFijos, decodificar, evaluarNave, problemaNave, tipoDe, valorDe, veredictoNave, type Montaje3, type PlantillaNave, type Problema,
 } from "../placa3.js";
+import { referencia, revisarExperto, type SorteoExperto } from "../experto.js";
 import type { Rnd, Veredicto } from "./comun.js";
 
 /** Incidente que el montaje debe superar: se funde un foco, apagón, el motor hace corto y la tormenta (los tres seguidos). */
 export type IncidentePlaca = "foco" | "apagon" | "corto" | "tormenta";
-export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string } & Problema;
+/** Modo de la partida de placa: Aprendiz (por defecto, la guía por zonas) o Experto. */
+export type ModoPlaca = "aprendiz" | "experto";
+export const esModoPlaca = (x: unknown): x is ModoPlaca => x === "aprendiz" || x === "experto";
+export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string; /** Solo en Experto (ausente = Aprendiz). */ modo?: "experto" } & Problema;
 export type EjPlacaVisto = Omit<EjPlaca, "solucion" | "trampas">;
 export interface JugadaPlaca { m: Montaje3; cerrados: string[] }
 
@@ -39,6 +45,7 @@ export function leerPlaca(e: EjPlacaVisto, p: string): JugadaPlaca | null {
 export function juzgarIncidente(e: EjPlacaVisto, j: JugadaPlaca, inc: IncidentePlaca): Veredicto {
   // un interruptor abierto deja la cabina a oscuras: la nave no funciona tal como está
   if (j.m.piezas.some((p) => tipoDe(p.id) === "S" && !j.cerrados.includes(p.id))) return "mal";
+  if (e.modo === "experto") return veredictoNave(revisarExperto(PLANTILLA_INCIDENTE[inc], j.m, e.volts, e.opciones).falla);
   return evaluarNave(PLANTILLA_INCIDENTE[inc], conFijos(j.m, ZONAS_NAVE[e.plantilla as PlantillaNave] ?? 3), e.volts);
 }
 
@@ -52,7 +59,20 @@ export function evaluarPlaca(e: EjPlacaVisto, jugada: string): Veredicto | null 
 /** Para el bot: la referencia del nivel con el interruptor cerrado (aprueba) y la placa vacía (falla). */
 export function candidatosPlaca(e: EjPlacaVisto): string[] {
   const p = e.plantilla as PlantillaNave, cerrados = e.opciones.filter((o) => tipoDe(o) === "S").join(",");
+  if (e.modo === "experto") { // un estudiante que prueba con las piezas a la vista: cada resistencia y cada fusible en el circuito de la nave
+    const de = (t: string) => e.opciones.filter((o) => tipoDe(o) === t), [f1, f2] = de("F"), m = de("M")[0]!;
+    const Rs = p === "nave1" ? [0] : de("R").map((o) => Number(valorDe(o))), Us = p === "nave1" || p === "nave2" ? ["U:2:1"] : de("U");
+    return [...new Set(Rs.flatMap((r) => Us.map((u) => `${codificar(referencia(p, { f1: f1!, f2: f2!, m, r, u }))}!${cerrados}`))), "|"];
+  }
   return [`${codificar(conFijos(NAVE_REF[p], ZONAS_NAVE[p]))}!${cerrados}`, "|"];
+}
+
+/** Nivel `nivel` de una partida Experta (el sorteo `x` es uno por partida: los 3 niveles comparten pila, piezas y valores). */
+export function sortearPlacaExperto(x: SorteoExperto, nivel: number): EjPlaca {
+  const n = Math.max(0, Math.min(2, Math.trunc(nivel))), p = PLANTILLA_NIVEL[n]!;
+  // base: el nivel anterior resuelto (si se perdió por tiempo, se sigue desde ahí); sin cables fijos
+  const base = n === 0 ? "|" : codificar(referencia(PLANTILLA_NIVEL[n - 1]!, x.ids));
+  return { tipo: "placa", nivel: n, modo: "experto", incidentes: [...INCIDENTES_NIVEL[n]!], base, plantilla: p, volts: x.volts, opciones: [...x.opciones], solucion: codificar(referencia(p, x.ids)), trampas: [] };
 }
 
 export function sortearPlaca(_rnd: Rnd, nivel: number): EjPlaca {

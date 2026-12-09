@@ -29,6 +29,8 @@ export interface Partida {
   nivel: Perfil;
   /** Protocolo 5: el pod que se jugó (sus 3 niveles son los pods 1-3). Ausente en partidas viejas. */
   mecanica?: Mecanica;
+  /** Protocolo 6: "experto" en la placa Experto; ausente = Aprendiz (la familia del CSV sigue siendo «placa»). */
+  modo?: "experto";
   semilla: number;
   demo: Demo;
   /** ISO 8601 (UTC). */

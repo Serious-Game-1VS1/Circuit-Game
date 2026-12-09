@@ -4,7 +4,8 @@
  */
 import { candidatos, evaluarEjercicio, NIVELES_PARTIDA, visto, type Ejercicio, type Mecanica } from "./ejercicios/index.js";
 import { sortearCompuerta } from "./ejercicios/compuerta.js";
-import { sortearPlaca } from "./ejercicios/placa.js";
+import { sortearPlaca, sortearPlacaExperto, type ModoPlaca } from "./ejercicios/placa.js";
+import { sortearExperto } from "./experto.js";
 import { sortearReparacion } from "./ejercicios/reparacion.js";
 import { sortearVoltaje } from "./ejercicios/voltaje.js";
 import { mulberry32, ZONAS, type Pod } from "./generador.js";
@@ -22,11 +23,14 @@ export function sorteaEjercicio(rnd: Rnd, mecanica: Mecanica, nivel: number): Ej
 /** Batería que muestra el HUD de cada pod. */
 const voltsDe = (e: Ejercicio): number => (e.tipo === "placa" ? e.volts : e.tipo === "voltaje" ? [6, 4.5, 9][e.nivel]! : 5);
 
-export function generarPartida(semilla: number, mecanica: Mecanica): Pod[] {
+/** `modo` "experto" solo cambia la placa: un sorteo de valores por partida, el mismo en los 3 niveles (y para los dos rivales). */
+export function generarPartida(semilla: number, mecanica: Mecanica, modo: ModoPlaca = "aprendiz"): Pod[] {
   const rnd = mulberry32((semilla ^ 0x1f83d9ab) >>> 0);
+  const experto = mecanica === "placa" && modo === "experto" ? sortearExperto(rnd) : null;
   return Array.from({ length: NIVELES_PARTIDA }, (_, i) => {
-    const ej = sorteaEjercicio(rnd, mecanica, i), zona = i % 4;
-    const jugadas = candidatos(visto(ej));
+    const ej = experto ? sortearPlacaExperto(experto, i) : sorteaEjercicio(rnd, mecanica, i), zona = i % 4;
+    // Experto: la referencia del sorteo (probar todos los candidatos costaría ~0,3 s por sala; el test comprueba que aprueba)
+    const jugadas = ej.tipo === "placa" && ej.modo === "experto" ? [`${ej.solucion}!${ej.opciones.filter((o) => o[0] === "S").join(",")}`] : candidatos(visto(ej));
     const solucion = jugadas.find((p) => evaluarEjercicio(ej, p) === "correcto") ?? jugadas[0]!;
     return { numero: i + 1, zonas: [{ zona, nombre: ZONAS[zona]!, circuito: mecanica, volts: voltsDe(ej), opciones: [], solucion, ej }] };
   });

@@ -1,5 +1,5 @@
 import Photon from "photon-realtime";
-import { mecanicaDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
+import { mecanicaDeSala, modoDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
 
 const LBC = Photon.LoadBalancing.LoadBalancingClient;
 const EVENT = 1;
@@ -34,7 +34,7 @@ function cerrar(lbc: InstanceType<typeof LBC>) {
 }
 
 /** Propiedades de la sala que ve el lobby (propsListedInLobby). */
-const props = ({ mecanica, jugadores, estado }: SalaPublica) => ({ mec: mecanica, jug: jugadores, est: estado });
+const props = ({ mecanica, modo, jugadores, estado }: SalaPublica) => ({ mec: mecanica, mod: modo ?? "aprendiz", jug: jugadores, est: estado });
 
 /**
  * S-03: el anfitrión (árbitro) acepta eventos de cualquiera, pero un cliente solo los del anfitrión de la sala.
@@ -131,7 +131,7 @@ export class PhotonTransport implements Transport {
     this.ocupado = true;
     await this.connect();
     // Visible en el lobby solo con mecánica/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
-    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: props(info), propsListedInLobby: ["mec", "jug", "est"] }));
+    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: props(info), propsListedInLobby: ["mec", "mod", "jug", "est"] }));
   }
 
   /**
@@ -154,9 +154,10 @@ export class PhotonTransport implements Transport {
     if (!this.listaLista) await new Promise<void>((r) => { this.alLista = r; });
     return (this.lbc?.availableRooms() ?? []).filter((r) => !r.removed && r.isVisible).map((r) => {
       const est = r.getCustomPropertyOrElse("est", "esperando");
+      const mecanica = mecanicaDeSala(r.getCustomPropertyOrElse("mec", "compuerta"));
       return {
         codigo: r.name,
-        mecanica: mecanicaDeSala(r.getCustomPropertyOrElse("mec", "compuerta")),
+        mecanica, ...modoDeSala(mecanica, r.getCustomPropertyOrElse("mod", "aprendiz")),
         jugadores: Math.min(2, Math.max(0, Number(r.getCustomPropertyOrElse("jug", 0)) || 0)),
         max: 2 as const,
         estado: est === "llena" || est === "jugando" ? est : "esperando",

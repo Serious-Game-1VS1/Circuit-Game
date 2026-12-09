@@ -61,7 +61,7 @@ class Entrar extends Base {
     const ruta = DEPURAR && new URLSearchParams(location.search).get("ruta");
     if (ruta && !rutaAbierta) { rutaAbierta = true; return void this.scene.start("Ruta", { vista: "practica", i: Number(ruta) - 1 }); } // atajo de desarrollo
     const g = tomarPendiente(); // práctica recién terminada
-    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.mecanica))); } // «OTRA VEZ»: misma práctica y pod, semilla nueva
+    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.mecanica, g.otra!.modo))); } // «OTRA VEZ»: misma práctica y pod, semilla nueva
   }
   pintar(p: Pantalla) { this.ui?.pintar(p); }
 }
@@ -195,7 +195,7 @@ net.onCambio = (p) => {
       const perfil = aplicado.perfil;
       guardarPerfil(perfil);
       const eventos = { ...aplicado.eventos, ...(anterior.practica && { resumen: resumen(net.dominio, net.sinTiempo.map((x) => x.circuito)) }) };
-      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, mecanica: anterior.mecanica ?? "compuerta" } : undefined);
+      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, mecanica: anterior.mecanica ?? "compuerta", modo: anterior.modo } : undefined);
     }
   }
   anterior = p;

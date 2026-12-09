@@ -54,9 +54,9 @@ export class LocalTransport implements Transport {
   }
 
   /** Pide al relé una sala nueva (la abre el árbitro) y devuelve su código. */
-  nuevaSala(mecanica: SalaInfo["mecanica"]): Promise<string> {
+  nuevaSala(mecanica: SalaInfo["mecanica"], modo: "aprendiz" | "experto" = "aprendiz"): Promise<string> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${this.url}/?room=-&op=nueva&mecanica=${mecanica}`);
+      const ws = new WebSocket(`${this.url}/?room=-&op=nueva&mecanica=${mecanica}&modo=${modo}`);
       let r: { codigo?: string; error?: string } | undefined;
       ws.addEventListener("message", (e) => { r = JSON.parse(String(e.data)); });
       ws.addEventListener("close", () => (r?.codigo ? resolve(r.codigo) : reject(new Error(r?.error ?? "no se pudo crear la sala"))), { once: true });

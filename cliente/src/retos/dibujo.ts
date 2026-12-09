@@ -27,7 +27,9 @@ export interface Vista {
   cuadro(dt: number, ahora: number): void;
   veredicto(v: Verdict, jugada: string): void;
   /** Pista n del nivel (1, 2…; las últimas se repiten), sin dar la respuesta. */
-  pista(n: number): string;
+  pista(n: number, dadas?: readonly string[]): string;
+  /** Con coste: ¿hay una pista que no esté en `dadas`? Si no, no se ofrece ni se cobra. */
+  quedaPista?(dadas: readonly string[]): boolean;
   /** Qué falla ahora mismo, sin dar la respuesta: va antes que las pistas del nivel. */
   diagnostico?(): string | null | undefined;
   /** Bahía: «NIVEL n · nombre» (por defecto el de la mecánica) y debajo la META, siempre visible. */
@@ -37,6 +39,8 @@ export interface Vista {
   sub?: string;
   /** Cartel de nivel superado, con las cifras logradas (por defecto «¡NIVEL SUPERADO!» y el logro de la mecánica). Con `nota`, queda hasta tocarlo y el despacho espera. */
   logro?(): { titulo: string; texto: string; nota?: string };
+  /** Segundos de nivel que cuesta cada pista (placa Experto): el botón lo avisa y el árbitro los cobra antes de mostrarla. */
+  costoPista?: number;
   /** Lo que abre el botón TABLA en lugar de la tabla de colores. */
   tabla?: { titulo: string; html: string };
 }

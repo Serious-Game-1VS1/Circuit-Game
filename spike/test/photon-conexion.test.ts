@@ -159,8 +159,9 @@ describe("PhotonTransport: el lobby ve la mecánica de la sala", () => {
     await Promise.resolve();
     ultimo().llega(); // Joined
     await c;
-    expect(h.estado.creadas[0]).toMatchObject({ customGameProperties: { mec: "placa", jug: 0, est: "esperando" }, propsListedInLobby: ["mec", "jug", "est"] });
+    expect(h.estado.creadas[0]).toMatchObject({ customGameProperties: { mec: "placa", mod: "aprendiz", jug: 0, est: "esperando" }, propsListedInLobby: ["mec", "mod", "jug", "est"] });
     expect(t.publicar({ mecanica: "placa", jugadores: 1, estado: "esperando" })).toBe(true);
-    expect(h.estado.props).toEqual([{ mec: "placa", jug: 1, est: "esperando" }]);
+    expect(t.publicar({ mecanica: "placa", modo: "experto", jugadores: 1, estado: "esperando" })).toBe(true); // protocolo 6: la placa Experto
+    expect(h.estado.props).toEqual([{ mec: "placa", mod: "aprendiz", jug: 1, est: "esperando" }, { mec: "placa", mod: "experto", jug: 1, est: "esperando" }]);
   });
 });

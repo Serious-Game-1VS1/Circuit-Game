@@ -1,11 +1,11 @@
-import type { ModoMedir, ClientMsg, RevanchaEstado, ServerMsg, Station } from "../../spike/src/protocol";
+import type { ModoMedir, ClientMsg, PistaCobrada, RevanchaEstado, ServerMsg, Station } from "../../spike/src/protocol";
 import type { Circuito } from "../../spike/src/protocol";
 import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
 import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
-import type { Mecanica } from "../../spike/src/engine/ejercicios";
+import type { Mecanica, ModoPlaca } from "../../spike/src/engine/ejercicios";
 import { NOMBRE_MECANICA } from "./perfil";
 import { registrar, type Dominio } from "./dominio";
 import { PracticaTransport } from "./practica";
@@ -35,11 +35,13 @@ export class Net {
   /** Tiempo de cada pod despachado (ms): alimenta la carrera contra tu récord. */
   public podMs: number[] = [];
   /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null en línea. */
-  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot } | null = null;
+  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot; modo?: "experto" } | null = null;
   /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
   public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
   private seq = 0;
+  /** Pista pedida al árbitro (placa Experto) que espera su «pista-cobrada» o su rechazo. */
+  private pistaPedida?: { seq: number; fin: (r: PistaCobrada | string) => void };
   private saliendo = false;
   private listando?: Promise<{ salas: SalaInfo[]; motivo?: string }>;
   private sala?: { codigo: string; alias: string };
@@ -70,15 +72,15 @@ export class Net {
   }
 
   /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al completar los 3 niveles del pod. */
-  public async practicar(alias: string, mecanica: Mecanica = "compuerta"): Promise<void> {
+  public async practicar(alias: string, mecanica: Mecanica = "compuerta", modo: ModoPlaca = "aprendiz"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
     }
     await this.salir();
     this.reiniciarPartida();
-    this.transport = new PracticaTransport(mecanica);
-    this.ultima = { alias: alias.trim(), mecanica };
+    this.transport = new PracticaTransport(mecanica, undefined, modo);
+    this.ultima = { alias: alias.trim(), mecanica, ...experto(mecanica, modo) };
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
@@ -86,7 +88,7 @@ export class Net {
   }
 
   /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 3 niveles, sin `practica`). */
-  public async jugarSolo(alias: string, mecanica: Mecanica = "compuerta", dificultad: DificultadBot = "normal"): Promise<void> {
+  public async jugarSolo(alias: string, mecanica: Mecanica = "compuerta", dificultad: DificultadBot = "normal", modo: ModoPlaca = "aprendiz"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
@@ -94,8 +96,8 @@ export class Net {
     await this.salir();
     this.reiniciarPartida();
     const podMsUrl = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("podMs")) : 0;
-    this.transport = new ContraBotTransport(mecanica, undefined, dificultad, { now: ahoraJuego, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
-    this.ultima = { alias: alias.trim(), mecanica, dificultad };
+    this.transport = new ContraBotTransport(mecanica, undefined, dificultad, { now: ahoraJuego, modo, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
+    this.ultima = { alias: alias.trim(), mecanica, dificultad, ...experto(mecanica, modo) };
     this.conectar(this.transport);
     await this.transport.join("");
     this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
@@ -118,8 +120,8 @@ export class Net {
   public async otraVez(): Promise<void> {
     const u = this.ultima;
     if (!u) return this.salir();
-    if (u.dificultad) return this.jugarSolo(u.alias, u.mecanica, u.dificultad);
-    return this.practicar(u.alias, u.mecanica);
+    if (u.dificultad) return this.jugarSolo(u.alias, u.mecanica, u.dificultad, u.modo);
+    return this.practicar(u.alias, u.mecanica, u.modo);
   }
 
   public async entrar(codigo: string, alias: string): Promise<void> {
@@ -160,10 +162,10 @@ export class Net {
   }
 
   /** Pide una sala nueva de esa mecánica y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
-  public async crearSala(mecanica: Mecanica, alias: string): Promise<string | null> {
+  public async crearSala(mecanica: Mecanica, alias: string, modo: ModoPlaca = "aprendiz"): Promise<string | null> {
     if (!this.duelo.nuevaSala) return "Este servidor no crea salas. Entra a una de la lista o juega Solitario.";
     let codigo: string;
-    try { codigo = await this.duelo.nuevaSala(mecanica); } catch (e) {
+    try { codigo = await this.duelo.nuevaSala(mecanica, mecanica === "placa" ? modo : "aprendiz"); } catch (e) {
       const m = e instanceof Error ? e.message : "";
       return m && !/conexión cerrada|no se pudo crear/i.test(m) ? m : SIN_CONEXION;
     }
@@ -255,6 +257,17 @@ export class Net {
     return this.seq;
   }
 
+  /** Placa Experto: pide una pista (el árbitro cobra 30 s del nivel). Devuelve lo cobrado o, si no la da, el texto del porqué. */
+  public pedirPista(): Promise<PistaCobrada | string> {
+    this.pistaPedida?.fin("Pista cancelada.");
+    return new Promise((fin) => {
+      const seq = ++this.seq, timer = setTimeout(() => cerrar("Sin respuesta del árbitro: vuelve a pedir la pista."), 5000);
+      const cerrar = (r: PistaCobrada | string) => { clearTimeout(timer); if (this.pistaPedida?.seq === seq) this.pistaPedida = undefined; fin(r); };
+      this.pistaPedida = { seq, fin: cerrar };
+      this.enviar({ t: "pista", seq, t0: this.getTime() });
+    });
+  }
+
   public despachar(): void {
     if (!despachable(this.estado)) return;
     this.poner({ ...this.estado, despachando: true });
@@ -280,6 +293,7 @@ export class Net {
     const tiempoActual = typeof this.getTime === "function" ? this.getTime() : Date.now();
     this.dominio = registrar(this.dominio, message as ServerMsg, estadoActual.pod);
     const m = message as ServerMsg, pod = estadoActual.pod;
+    if ((m.t === "pista-cobrada" || m.t === "reject") && m.seq === this.pistaPedida?.seq) this.pistaPedida.fin(m.t === "reject" ? m.detalle ?? "Ahora no se puede dar una pista." : m);
     if (m.t === "despachado" && m.enojado && pod) this.sinTiempo.push(...pod.zonas.filter((z) => !z.reparada).map((z) => ({ circuito: z.circuito, pod: pod.numero })));
     const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual);
 
@@ -316,6 +330,9 @@ export class Net {
     }
   }
 }
+
+/** `modo` solo cuenta en la placa. */
+const experto = (mecanica: Mecanica, modo: ModoPlaca): { modo?: "experto" } => (mecanica === "placa" && modo === "experto" ? { modo } : {});
 
 export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
 /** Clave de sessionStorage con la sala del duelo en curso (código y alias), para volver a ella al recargar. */
@@ -364,14 +381,14 @@ export const relayLocal = (location: LocationLike): LocalTransport =>
   );
 
 export { Net as NetManager };
-/** Solo las salas a las que se puede entrar (de `mecanica`, si se da), las más llenas primero (luego por código). */
-export function salasAbiertas(salas: SalaInfo[], mecanica?: Mecanica): SalaInfo[] {
-  return salas.filter((s) => s.estado === "esperando" && (mecanica === undefined || s.mecanica === mecanica)).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
+/** Solo las salas a las que se puede entrar (de `mecanica`, si se da, y entonces del `modo`: Aprendiz por defecto), las más llenas primero (luego por código). */
+export function salasAbiertas(salas: SalaInfo[], mecanica?: Mecanica, modo: ModoPlaca = "aprendiz"): SalaInfo[] {
+  return salas.filter((s) => s.estado === "esperando" && (mecanica === undefined || (s.mecanica === mecanica && (s.modo ?? "aprendiz") === modo))).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
 }
-export const textoSala = (s: SalaInfo) => `${s.codigo}  ${NOMBRE_MECANICA[s.mecanica]}  ${s.jugadores}/${s.max}`;
+export const textoSala = (s: SalaInfo) => `${s.codigo}  ${NOMBRE_MECANICA[s.mecanica]}${s.modo === "experto" ? " EXPERTO" : ""}  ${s.jugadores}/${s.max}`;
 
 /** Partida rápida: la sala «esperando» con más jugadores (empate: código menor). Con `mecanica`, solo las de ese pod. */
-export const elegirSalaRapida = (salas: SalaInfo[], mecanica?: Mecanica): SalaInfo | null => salasAbiertas(salas, mecanica)[0] ?? null;
+export const elegirSalaRapida = (salas: SalaInfo[], mecanica?: Mecanica, modo?: ModoPlaca): SalaInfo | null => salasAbiertas(salas, mecanica, modo)[0] ?? null;
 
 /** Pod que usa «Partida rápida» y «Crear sala»: el filtro de SALAS; con TODOS (null), el pod elegido para jugar solo. */
 export const mecanicaRapida = (filtro: Mecanica | null, elegida: Mecanica): Mecanica => filtro ?? elegida;

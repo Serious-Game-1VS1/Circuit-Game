@@ -18,14 +18,14 @@ const montar = (opts: ConstructorParameters<typeof Arbiter>[1] = {}) => {
 };
 
 describe("versión de protocolo (A1)", () => {
-  it("el Welcome lleva PROTOCOL_VERSION (5) al entrar y al reconectar", () => {
+  it("el Welcome lleva PROTOCOL_VERSION (6) al entrar y al reconectar", () => {
     const { arb, de } = montar();
     arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
-    expect(PROTOCOL_VERSION).toBe(5);
-    expect(de("p1", "welcome")[0]).toMatchObject({ version: 5 });
+    expect(PROTOCOL_VERSION).toBe(6);
+    expect(de("p1", "welcome")[0]).toMatchObject({ version: 6 });
     arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
     expect(de("p1", "welcome")).toHaveLength(2);
-    expect(de("p1", "welcome")[1]).toMatchObject({ version: 5 });
+    expect(de("p1", "welcome")[1]).toMatchObject({ version: 6 });
   });
 });
 

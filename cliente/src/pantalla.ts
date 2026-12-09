@@ -25,6 +25,8 @@ export interface Pantalla {
   nivel: Nivel;
   /** Protocolo 5: el pod (mecánica) de la partida; ausente antes del start. Perfil y podio lo usan para récords. */
   mecanica?: Mecanica;
+  /** Placa Experto (protocolo 6); ausente = Aprendiz. */
+  modo?: "experto";
   /** Práctica en solitario: sin rival ni reloj; al terminar se vuelve a la entrada (SCRUM-151). */
   practica: boolean;
   /** Piezas quemadas de la partida. */
@@ -149,7 +151,7 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     case "lobby": return { ...p, jugadores: m.players, fase: p.fase === "cuenta" ? "sala" : p.fase };
     case "countdown": return { ...p, fase: "cuenta", cuenta: m.n };
     case "start": return {
-      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, mecanica: m.mecanica, practica: m.practica ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, pod: m.pod, rival: m.rival,
+      ...p, fase: "taller", aviso: null, despachados: m.despachados, total: m.total, nivel: m.nivel ?? 1, mecanica: m.mecanica, modo: m.modo, practica: m.practica ?? false, quemadas: m.despachados === 0 ? 0 : p.quemadas, racha: m.racha ?? 0, pod: m.pod, rival: m.rival,
       despachando: false, vistas: {}, terminaEn: ahora + m.restanteMs, end: undefined,
       podLimite: m.podLimiteMs, podHasta: m.podLimiteMs ? ahora + (m.podRestanteMs ?? m.podLimiteMs) : 0, enojados: m.despachados === 0 ? 0 : p.enojados,
     };
@@ -174,6 +176,8 @@ export function reducir(p: Pantalla, m: ServerMsg, ahora: number): Pantalla {
     case "reject": return { ...p, despachando: false, aviso: textoRechazo(m.reason, m.waitMs, m.detalle), esperaHasta: m.waitMs > 0 ? ahora + m.waitMs : p.esperaHasta };
     // Medir no toca avisos ni bloqueos: solo guarda la lectura.
     case "medida": return { ...p, medida: m };
+    // Pista pagada (Experto): la cuenta atrás del nivel baja 30 s.
+    case "pista-cobrada": return m.podRestanteMs === undefined ? p : { ...p, podHasta: ahora + m.podRestanteMs };
     case "rival": return { ...p, rival: { alias: m.alias, despachados: m.despachados, estado: m.estado },
       aviso: !p.practica && m.despachados >= p.total && p.despachados < p.total ? `${m.alias} terminó sus ${p.total} niveles primero: la partida terminó.` : p.aviso };
     case "end":

@@ -3,9 +3,12 @@
  * protoboard de 11 filas (tableroNave.ts, en el lienzo de Phaser bajo esta capa HTML, que aquí se vuelve transparente). Los pasos y las
  * pistas los da el motor (engine/guiaNave.ts) y lo que pasa con cada incidente, `revisarNave`: CHECK lo anima y, si la nave aguanta el
  * último paso, manda la jugada; el árbitro juzga con el mismo motor. Contrato: handoff/placa-contrato.md.
+ * Modo Experto (`reto.modo`, boceto BOCETO-PLACA-EXPERTO.html, handoff/placa-experto-contrato.md): la misma pantalla con la placa entera libre, sin
+ * pasos ni ayudas: solo el encargo, la ficha de cada pieza, pistas que cuestan 30 s y un CHECK que anuncia las pruebas y explica el fallo.
  */
 import type * as Phaser from "phaser";
 import type { EjPlacaVisto } from "../../../spike/src/engine/ejercicios";
+import { ENCARGO, pistaExperto, porQueFallo, revisarExperto, textoQuemada, type RevisionExperto } from "../../../spike/src/engine/experto";
 import { checkGris, cumple, pasoNave, PASOS, pistaNave, puentePedido, rotura, textoPaso, type Idea, type Pista } from "../../../spike/src/engine/guiaNave";
 import {
   codificar, conFijos, decodificar, ENUNCIADOS, FILAS_NAVE, medirPlaca3, R_MAX_W, revisarNave, tipoDe, valorDe, ZONAS_NAVE,
@@ -58,10 +61,12 @@ function tableroDe(escena: Phaser.Scene, ctl: Ctl) {
 }
 
 export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene): Vista {
-  const e = z.reto as EjPlacaVisto, p = e.plantilla as PlantillaNave, zonas = ZONAS_NAVE[p], v = e.volts, pasos = PASOS[p];
+  const e = z.reto as EjPlacaVisto, p = e.plantilla as PlantillaNave, X = e.modo === "experto", zonas = X ? undefined : ZONAS_NAVE[p], v = e.volts, pasos = PASOS[p];
+  /** Aprendiz: cables fijos y puentes de las zonas abiertas. Experto: la placa tal cual. */
+  const fijos = (m0: Montaje3) => (zonas === undefined ? m0 : conFijos(m0, zonas));
   if (!e.nivel) aprobado = null; // partida nueva
   const sigue = aprobado?.nivel === e.nivel - 1;
-  let m = conFijos(sigue ? aprobado!.m : decodificar(e.base, e.opciones, FILAS_NAVE) ?? VACIO, zonas);
+  let m = fijos(sigue ? aprobado!.m : decodificar(e.base, e.opciones, FILAS_NAVE) ?? VACIO);
   const confirmados = new Set<number>();
   let hecho = false, animando = false, tocaSeguir = false, probada = "", ultimaPista = "";
   /** Tras fallar la tormenta, la pista habla de ella hasta el próximo cambio. */
@@ -70,6 +75,8 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   let cache: { clave: string; paso: ReturnType<typeof pasoNave>; pista: Pista; apagado: boolean } | undefined;
   /** Por qué se quemó cada pieza quemada que sigue en la placa (`t.quemadas`). */
   const quemas = new Map<string, ReturnType<typeof porQue>>();
+  /** Experto: la frase de cada pieza quemada (con sus cifras), dicha al quemarse. */
+  const quemasX = new Map<string, string>();
 
   raiz.closest(".retos")?.classList.add("con-lienzo");
   raiz.innerHTML = `<section class="pl"><div class="hueco"></div><div class="pie"><p role="status"></p><button type="button">CHECK</button></div></section>`;
@@ -77,7 +84,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
 
   const ctl: Ctl = {
     cambio(nuevo0) {
-      const nuevo = conFijos(nuevo0, zonas), roto = rotura(p, m, nuevo, v, t.abiertos(), confirmados); // «Tu cambio rompió el paso N: …»
+      const nuevo = fijos(nuevo0), roto = X ? null : rotura(p, m, nuevo, v, t.abiertos(), confirmados); // «Tu cambio rompió el paso N: …»
       m = nuevo; guiaDe = p; ultimaPista = ""; av = null;
       mesa.sonar("pieza"); mesa.quitarFallo(); quitarIdea();
       if (roto) aviso(roto, true);
@@ -93,12 +100,13 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       if (tocaSeguir && !animando) { tocaSeguir = false; t.incidente(null); mesa.quitarFallo(); }
     },
     quema(q) { // en el momento, como en el laboratorio: se ve quemada, se avisa por qué y cuenta como quemada (sin «Sin quemadas»)
-      for (const x of q) quemas.set(x.id, porQue(x.id, x.amps));
+      for (const x of q) { quemas.set(x.id, porQue(x.id, x.amps)); if (X) quemasX.set(x.id, textoQuemada(m, v, x, t.abiertos())); }
       const w = quemas.get(q[0]!.id)!;
       sonar("quemada");
-      mesa.cartel(w.titulo, `${w.hecho.split(": ")[1]!.replace(/^./, (c) => c.toUpperCase())} ${w.causa}`);
+      mesa.cartel(w.titulo, X ? quemasX.get(q[0]!.id)!.replace(/^¡[^!]*! /, "") : `${w.hecho.split(": ")[1]!.replace(/^./, (c) => c.toUpperCase())} ${w.causa}`);
       for (const x of q) mesa.fallo(quemas.get(x.id)!.motivo, true);
-      mesa.pistaNueva(); ultimaPista = "";
+      if (!X) mesa.pistaNueva(); // en Experto la pista se paga: no se ofrece sola
+      ultimaPista = "";
     },
   };
   const dueño = tableroDe(escena, ctl), t = dueño.t;
@@ -107,7 +115,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   quitarIdea(); t.incidente(null); t.resaltar(null);
 
   function aviso(texto: string, fallo = false) {
-    av = { t: texto, fallo, cuadro: escena.game.loop.frame, hasta: fallo ? Infinity : performance.now() + 4000 };
+    av = { t: texto, fallo, cuadro: escena.game.loop.frame, hasta: fallo ? Infinity : performance.now() + (X ? 8000 : 4000) }; // Experto: las fichas se leen con calma
     if (fallo) mesa.sonar("rechazo");
   }
   /** Paso a la vista y pista para el montaje actual (el motor simula: se calcula una vez por montaje). `apagado`: el paso se cumpliría con el interruptor encendido. */
@@ -124,10 +132,14 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   /** Lo que dice la PISTA ahora: primero la pieza quemada; si no, lo que falla en la placa. */
   function pistaAhora(): { texto: string; marca: Pista["marca"]; idea: Idea } {
     const q = quemada();
+    if (X) { const qs = [...t.quemadas].filter((id) => m.piezas.some((y) => y.id === id)); return pistaExperto(guiaDe, sinQuemadas(), v, t.abiertos(), e.opciones, qs); }
     return q ? { texto: `${q.hecho} ${q.causa} ${q.quitar}`, marca: { piezas: [q.id], cables: [], tiras: [] }, idea: q.idea } : guia().pista;
   }
+  /** Lo que de verdad conduce: el montaje sin las piezas quemadas. */
+  const sinQuemadas = (): Montaje3 => ({ ...m, piezas: m.piezas.filter((y) => !t.quemadas.has(y.id)) });
   const claveNave = () => `${guia().paso.i}|${codificar(m)}`;
   function pintar() {
+    if (X) return t.pintar(e.opciones, v, m, hecho ? "encendido" : "normal", { puente: null }); // todas las piezas desde el nivel 1, sin zonas ni puentes
     const k = guia().paso.i;
     const ops = p === "nave2" && k < 2 ? e.opciones.filter((o) => tipoDe(o) !== "D") : e.opciones; // el diodo llega en el paso 3, tras ver la fuga
     t.pintar(ops, v, m, hecho ? "encendido" : "normal", { zonas, puente: hecho ? null : puentePedido(p, k, m)?.k ?? null });
@@ -143,6 +155,16 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   }
   function refresco() {
     if (av && performance.now() > av.hasta) av = null;
+    if (X) { // sin pasos: los valores de la partida y, si algo se quemó, su frase
+      const espera = mesa.espera(), q = hecho || animando ? null : quemada();
+      const texto = av?.t ?? (q ? quemasX.get(q.id) ?? `${q.hecho} ${q.quitar}` : animando ? "Mira qué pasa en tu placa…" : hecho ? "¡La nave funciona!" : `Pila de ${v} V. Toca una pieza para leer su ficha.`);
+      if (estado.textContent !== texto) estado.textContent = texto;
+      estado.classList.toggle("falta", av ? av.fallo : !!q);
+      const rotulo = hecho ? "LISTO" : espera > 0 ? `ESPERA ${espera} s` : "CHECK";
+      if (boton.textContent !== rotulo) boton.textContent = rotulo;
+      boton.classList.toggle("gris", hecho || animando || !!q || espera > 0);
+      return;
+    }
     const g = guia(), gris = hecho ? null : checkGris(p, g.paso, claveNave() === probada), espera = mesa.espera(), q = hecho || animando ? null : quemada();
     const texto = av?.t ?? (q ? `${q.hecho} ${q.quitar}` : animando ? "Mira qué pasa en tu placa…" : hecho ? "¡La nave funciona!" : g.apagado ? "Los focos no encienden: ¿cómo está el interruptor?" : textoPaso(g.paso));
     if (estado.textContent !== texto) estado.textContent = texto;
@@ -160,14 +182,15 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   }
 
   /** Reproduce los cuadros del incidente (0,1 s cada uno; cámara lenta tras el corte o el corto) y el último se queda 1,3 s. */
-  function animar(r: RevisionNave, fin: () => void) {
+  function animar(r: RevisionNave | RevisionExperto, fin: () => void) {
     animando = true;
     let k = 0, antes: CuadroNave["e"] = {}, lento: number | undefined;
     const paso = () => {
       if (!activo()) { animando = false; return; }
       const c = r.cuadros[k++];
       if (!c) { escena.time.delayedCall(1300, () => { animando = false; if (!activo()) return; if (!r.falla) t.incidente(null); fin(); }); return; }
-      const dicho = !antes.fundido && c.e.fundido ? "¡Se fundió un foco!" : !antes.sinPila && c.e.sinPila ? "¡Se cortó la energía!" : antes.sinPila && !c.e.sinPila ? "Volvió la energía." : !antes.motorCorto && c.e.motorCorto ? "¡El motor hizo corto!" : null;
+      const dicho = X ? (!antes.fundido && c.e.fundido ? "Prueba: se funde un foco." : !antes.sinPila && c.e.sinPila ? "Prueba: apagón." : antes.sinPila && !c.e.sinPila ? "Volvió la energía." : !antes.motorCorto && c.e.motorCorto ? "Prueba: el motor hace corto." : null)
+        : !antes.fundido && c.e.fundido ? "¡Se fundió un foco!" : !antes.sinPila && c.e.sinPila ? "¡Se cortó la energía!" : antes.sinPila && !c.e.sinPila ? "Volvió la energía." : !antes.motorCorto && c.e.motorCorto ? "¡El motor hizo corto!" : null;
       antes = c.e;
       t.incidente(c);
       if (dicho) aviso(dicho);
@@ -179,8 +202,34 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   }
 
   /** CHECK: llega el incidente del nivel y se ve qué pasa. Solo si la nave aguanta el último paso va al árbitro (que juzga lo mismo). */
+  /** CHECK del Experto: sin pasos. Anuncia cada prueba, la anima y, si algo falla, dice el porqué en una frase (lo que comprobó el motor). */
+  function probarExperto() {
+    if (quemada()) return aviso("Primero cambia la pieza quemada: tócala y pulsa Quitar.", true);
+    if (mesa.espera() > 0) return aviso(`Espera ${mesa.espera()} s y vuelve a pulsar CHECK.`);
+    if (t.abiertos().length) return aviso("El interruptor está apagado: tócalo para encenderlo.", true);
+    av = null; sonar("clic"); quitarIdea(); mesa.quitarFallo();
+    const fallo = (r: RevisionExperto, de: PlantillaNave) => {
+      mesa.fallo(r.falla ?? "mal", r.falla === "ledQuema" || r.falla === "corto");
+      guiaDe = de; ultimaPista = "";
+      const porque = porQueFallo(m, v, r, e.opciones);
+      mesa.cartel(r.cuadros.length && r.falla !== "fusibleGrande" ? "NO AGUANTA" : "TODAVÍA NO", r.cuadros.length ? `${porque} Toca para seguir.` : porque); // con el fusible grande la nave sí aguantó la prueba
+      tocaSeguir = r.cuadros.length > 0;
+      pintar(); t.resaltar({ piezas: r.apagadas, cables: [], tiras: [] }); // se señala lo que se apagó
+    };
+    const r = revisarExperto(p, m, v, e.opciones);
+    if (!r.cuadros.length) return fallo(r, p); // ya falla con la nave normal
+    animar(r, () => {
+      if (r.falla) return fallo(r, p);
+      const tor = e.incidentes.includes("tormenta") ? revisarExperto("tormenta", m, v, e.opciones) : null;
+      if (!tor?.falla) { t.incidente(null); return mesa.probar(`${codificar(m)}!${m.piezas.filter((q) => tipoDe(q.id) === "S").map((q) => q.id).join(",")}`); }
+      aviso("Prueba: la tormenta, los tres incidentes seguidos.");
+      animar(tor, () => fallo(tor, "tormenta"));
+    });
+  }
+
   function probar() {
     if (animando || hecho) return;
+    if (X) return probarExperto();
     const g = guia(), k = g.paso.i, gris = checkGris(p, g.paso, claveNave() === probada);
     if (gris) return aviso(gris.aviso, true);
     if (quemada()) return aviso("Primero cambia la pieza quemada: tócala y pulsa Quitar.", true);
@@ -232,6 +281,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     cuadro() { encaja(); refresco(); },
     veredicto(ver) {
       if (ver !== "correcto") { // no debería pasar: el árbitro juzga lo mismo que se acaba de ver
+        if (X) return mesa.cartel("TODAVÍA NO", porQueFallo(m, v, revisarExperto(p, m, v, e.opciones), e.opciones));
         const x = guia().pista;
         mesa.cartel("TODAVÍA NO", x.hecho); mesa.pistaNueva(); t.resaltar(x.marca);
         return;
@@ -241,23 +291,28 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       if (!e.incidentes.includes("tormenta")) return;
       // cierre del nivel 3: los tres golpes seguidos sobre la placa aprobada; al acabar, sigue sola (o antes, si tocan el cartel)
       aviso("¡Llega la tormenta!");
-      animar(revisarNave("tormenta", m, v), () => { aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
+      animar(X ? revisarExperto("tormenta", m, v, e.opciones) : revisarNave("tormenta", m, v), () => { aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
     },
-    /** Lo que falla AHORA (la PISTA lo muestra primero): se señala en la placa. */
+    /** Lo que falla AHORA (la PISTA lo muestra primero): se señala en la placa. En Experto no hay: la pista se paga y no se renueva sola. */
     diagnostico() {
+      if (X) return undefined;
       if (hecho) return null;
       const x = pistaAhora();
       ultimaPista = x.texto; quitarIdea(); t.resaltar(x.marca);
       return x.texto;
     },
     /** 1ª vez: qué pasa en TU placa, señalado; otra vez sin cambios: la idea, con su dibujo. */
-    pista() {
+    pista(_n: number, dadas: readonly string[] = []) {
       const x = pistaAhora();
-      if (ultimaPista !== x.texto) { ultimaPista = x.texto; quitarIdea(); t.resaltar(x.marca); return x.texto; }
+      if (X ? !dadas.includes(x.texto) : ultimaPista !== x.texto) { ultimaPista = x.texto; quitarIdea(); t.resaltar(x.marca); return x.texto; } // Experto: no se paga dos veces la misma
       mostrarIdea(x.idea);
       return `La idea: ${IDEA[x.idea]}`;
     },
-    nombre: NOMBRE[e.nivel] ?? "PLACA", meta: `${ENUNCIADOS[p]}.`, sub: `${ENUNCIADOS[p]}.`,
+    quedaPista(dadas: readonly string[]) {
+      const x = pistaAhora();
+      return !dadas.includes(x.texto) || !dadas.includes(`La idea: ${IDEA[x.idea]}`);
+    },
+    ...(X ? { nombre: `${NOMBRE[e.nivel] ?? "PLACA"} · EXPERTO`, meta: `${ENCARGO[p]}.`, sub: `${ENCARGO[p]}.`, costoPista: 30 } : { nombre: NOMBRE[e.nivel] ?? "PLACA", meta: `${ENUNCIADOS[p]}.`, sub: `${ENUNCIADOS[p]}.` }),
     logro: () => ({ titulo: "¡NIVEL SUPERADO!", texto: LOGRO[p], ...(e.incidentes.includes("tormenta") && { nota: "Ahora la tormenta: mira tu placa. Toca para seguir." }) }),
   };
 }

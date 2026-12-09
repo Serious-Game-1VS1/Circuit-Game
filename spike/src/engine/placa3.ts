@@ -101,7 +101,7 @@ function red(m: Montaje3, volts: number, o: { abiertos?: boolean; inversa?: bool
     const [a, b] = patas(p).map((h) => indice(nodoDe(h))) as [number, number], t = tipoDe(p.id);
     if (t === "F" || t === "M" || t === "L") cargas.set(p.id, parts.length);
     if (t === "R") parts.push({ kind: "resistor", a, b, ohms: Number(valorDe(p.id)) });
-    else if (t === "F" || t === "M") parts.push({ kind: t === "F" ? "lamp" : "motor", a, b });
+    else if (t === "F" || t === "M") parts.push({ kind: t === "F" ? "lamp" : "motor", a, b, ohms: ohmsDe(p.id) });
     else if (t === "U") { if (!o.sinFusible) parts.push({ kind: "fuse", a, b, maxA: Number(valorDe(p.id)) }); }
     else if (t === "L" || t === "D") {
       if (t === "L") leds.set(p.id, parts.length);
@@ -161,8 +161,11 @@ export interface Objetivo {
   /** Hay un fusible y, quitándolo, se apaga todo: toda la corriente pasa por él (un corto lo fundiría). */
   fusible?: boolean;
 }
+/** Foco o motor del modo Experto: «F:12_0.1:1» = 12 V y 0,1 A nominales (120 Ω); los demás («F:foco:1», «M:motor:1»), los de circuit.ts. */
+export const nominal = (id: string) => { const m = /^[FM]:(\d+(?:\.\d+)?)_(\d+(?:\.\d+)?):/.exec(id); return m ? { v: Number(m[1]), a: Number(m[2]) } : null; };
+export const ohmsDe = (id: string) => { const n = nominal(id); return n ? n.v / n.a : tipoDe(id) === "F" ? LAMP_OHMS : MOTOR_OHMS; };
 /** Corriente de un foco o un motor solo con la batería (A). */
-const pleno = (t: "F" | "M", volts: number) => volts / ((t === "F" ? LAMP_OHMS : MOTOR_OHMS) + R_INTERNA);
+const pleno = (id: string, volts: number) => volts / (ohmsDe(id) + R_INTERNA);
 
 const RANGO: Verdict[] = ["correcto", "poco", "mal", "demasiado", "se quema", "corto"];
 const ma = (r: SolveResult & { short: false }, i: number) => Math.abs(r.parts[i]!.amps) * 1000;
@@ -182,7 +185,7 @@ export function evaluarMontaje(m: Montaje3, volts: number, obj: Objetivo): Verdi
     if (i === undefined || ma(r, i) < 0.5) subir("mal");
     else if (ma(r, i) < 10) subir("poco");
   }
-  const enMarcha = (rr: SolveResult & { short: false }, i: number, id: string) => Math.abs(rr.parts[i]!.amps) >= 0.9 * pleno(tipoDe(id) as "F" | "M", volts);
+  const enMarcha = (rr: SolveResult & { short: false }, i: number, id: string) => Math.abs(rr.parts[i]!.amps) >= 0.9 * pleno(id, volts);
   for (const id of [...obj.focos ?? [], ...obj.motores ?? []]) {
     const i = base.cargas.get(id);
     if (i === undefined || ma(r, i) < 10) subir("mal");
@@ -679,8 +682,8 @@ export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNa
   for (const p of m.piezas) {
     const [a, b] = patas(p).map((h) => indice(nodoDe(h))) as [number, number], t = tipoDe(p.id), poner = (x: Part) => { de.set(p.id, parts.length); parts.push(x); };
     if (t === "R") poner({ kind: "resistor", a, b, ohms: Number(valorDe(p.id)) });
-    else if (t === "F") { if (p.id !== e.fundido) poner({ kind: "lamp", a, b }); }
-    else if (t === "M") poner(e.motorCorto ? { kind: "wire", a, b } : { kind: "motor", a, b });
+    else if (t === "F") { if (p.id !== e.fundido) poner({ kind: "lamp", a, b, ohms: ohmsDe(p.id) }); }
+    else if (t === "M") poner(e.motorCorto ? { kind: "wire", a, b } : { kind: "motor", a, b, ohms: ohmsDe(p.id) });
     else if (t === "U") { if (!e.fusibles?.includes(p.id)) poner({ kind: "fuse", a, b, maxA: Number(valorDe(p.id)) }); }
     else if (t === "L" || t === "D") poner(t === "L" ? { kind: "led", a, b, color: valorDe(p.id) as ColorLed } : { kind: "diode", a, b });
     else if (t === "S") { if (!e.abiertos?.includes(p.id)) poner({ kind: "wire", a, b }); }
@@ -756,7 +759,7 @@ export const NIVEL_NAVE: Record<PlantillaNave, 1 | 2 | 3> = { nave1: 1, nave2: 2
 const ids = (m: Montaje3, t: string) => m.piezas.filter((p) => tipoDe(p.id) === t).map((p) => p.id);
 const mA = (f: FotoNave, id: string) => Math.abs(f.piezas[id] ?? 0) * 1000;
 /** Encendido: LED ≥ 2 mA, foco ≥ 10 mA (dos en serie lucen, a media luz: lo que los delata es el foco fundido), motor ≥ 90 % (despega). */
-export const luce = (f: FotoNave, id: string, volts: number) => (tipoDe(id) === "L" ? mA(f, id) >= LED_VISIBLE_A * 1000 : tipoDe(id) === "F" ? mA(f, id) >= 10 : mA(f, id) >= 900 * pleno("M", volts));
+export const luce = (f: FotoNave, id: string, volts: number) => (tipoDe(id) === "L" ? mA(f, id) >= LED_VISIBLE_A * 1000 : tipoDe(id) === "F" ? mA(f, id) >= 10 : mA(f, id) >= 900 * pleno(id, volts));
 
 /** La nave sin incidentes, con los interruptores cerrados (y abiertos, para ver que el interruptor apaga la cabina). */
 export function normalNave(p: PlantillaNave, m: Montaje3, volts: number): FallaNave | null {
@@ -824,10 +827,11 @@ export function revisarNave(p: PlantillaNave, m: Montaje3, volts: number): Revis
   if (falla) return { falla, cuadros: [], apagadas: [] };
   return p === "nave1" ? incidenteFoco(m, volts) : p === "nave2" ? incidenteApagon(m, volts) : p === "nave3" ? incidenteCorto(m, volts) : tormentaNave(m, volts);
 }
-export function evaluarNave(p: PlantillaNave, m: Montaje3, volts: number): Verdict {
-  const f = revisarNave(p, m, volts).falla;
+/** Veredicto de una falla de la nave (también las del Experto, que dan «mal»). */
+export function veredictoNave(f: string | null): Verdict {
   return !f ? "correcto" : f === "corto" ? "corto" : f === "ledQuema" ? "se quema" : f === "ledMucho" ? "demasiado" : f === "ledPoco" ? "poco" : "mal";
 }
+export function evaluarNave(p: PlantillaNave, m: Montaje3, volts: number): Verdict { return veredictoNave(revisarNave(p, m, volts).falla); }
 
 // ---------------------------------------------------------------- Zonas (8-dic v2)
 /*

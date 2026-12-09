@@ -11,13 +11,14 @@ import { anim, diodo, img, letras, marco, resistenciaBandas } from "./arte";
 import { arrastrable, type Toque } from "./arrastre";
 import { bandas, leerColores } from "./colores";
 import {
-  ALTO3, ALTO_FILAS, ANCHO3, AYUDA_CABLES, bordesZona, CANAL, filaDe, COLOR_LED, GAVETAS, HOYO as LADO, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
+  ALTO3, ALTO_FILAS, ANCHO3, AYUDA_CABLES, bordesZona, CANAL, filaDe, COLOR_LED, GAVETAS, GEO, HOYO as LADO, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
   hoyoCerca, piezaJunto, tirasUnidas, hoyoDePieza, hoyoLibre, nombrePieza, ocupados, piezaEn3, polar, poner3, ponerCable3, puntaVista, quitar3, quitarCable3, ranuraPieza, ruta, tiraEn, tipoDe, TODOS, valorDe,
   type Gaveta, type Hoyo, type Montaje3, type P2,
 } from "./placaNave";
 import { INTERRUPTOR } from "./sprites";
 import { corrientes3, esFijo, FILAS_NAVE as FILAS, fotoNave, LED_VISIBLE_A, nodoDe, patas, quemanNave, reservado, ZONAS, zonaFila, zonaHoyo, zonaTipo, type CuadroNave } from "../../spike/src/engine/placa3";
 import type { Marca } from "../../spike/src/engine/guiaNave";
+import { fichaDe } from "../../spike/src/engine/experto";
 import { textoVolts } from "./vista";
 
 const OSCURO = PALETA.noche, CIAN = PALETA.cian, GRIS = PALETA.niebla;
@@ -27,6 +28,8 @@ const PATA_A = CIAN, PATA_B = 0xf28c28;
 /** Pestañas y fila de piezas bajo la placa, en coordenadas del tablero. Zonas táctiles ≥ 55 de lienzo (44 px en pantalla). */
 export const GAV3 = { tabY: ALTO3 + 77, tabW: 60, tabH: 56, filaY: ALTO3 + 29, slotW: 82, slotH: 50 } as const;
 export type Estado3 = "normal" | "encendido" | "quemado";
+/** Casilla «MÁS» de una gaveta con páginas (Experto: más de 4 piezas → 3 por página y la cuarta casilla pasa de página). */
+const MAS = "+";
 
 export interface Eventos3 {
   cambio: (m: Montaje3) => void;
@@ -128,7 +131,9 @@ export class TableroNave {
   ultimo: { corto: boolean; piezas: Record<string, number>; e?: CuadroNave["e"] } = { corto: false, piezas: {} };
   private readonly zona: Phaser.GameObjects.Zone;
   /** Nave: zonas abiertas (las demás se ven apagadas) y puente que el paso pide cambiar. Sin nave (otras placas): sin zonas. */
-  private zonas = 1;
+  private zonas: number | undefined = 1;
+  /** Página de la gaveta (Experto). */
+  private pagina = 0;
   private puente: [Hoyo, Hoyo] | null = null;
   private readonly zonasG: Phaser.GameObjects.Graphics;
   private readonly zonasT: Phaser.GameObjects.BitmapText[] = [];
@@ -145,7 +150,8 @@ export class TableroNave {
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos3) {
     this.c = s.add.container(x, y);
     this.fondo = s.add.graphics();
-    const signos = this.dibujarPlaca();
+    this.dibujarPlaca();
+    const signos = ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(s, x, ALTO3 - 2, signo, 2, x < CANAL ? PALETA.coral : PALETA.azul).setOrigin(0.5, 1));
     this.marcas = s.add.graphics();
     this.cablesG = s.add.graphics();
     this.unidasG = s.add.graphics();
@@ -173,12 +179,13 @@ export class TableroNave {
       const sx = ANCHO3 / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, GAV3.filaY, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
       const slot = { fondo: marco(s, sx, GAV3.filaY, "boton_secundario", GAV3.slotW, 46), zona, dib: s.add.container(sx, GAV3.filaY - 7), nombre: letras(s, sx, GAV3.filaY + 12, "", 1.5).setOrigin(0.5), id: null as string | null, clave: "" };
       arrastrable(s, zona, {
-        puede: () => this.c.visible && !this.ev.bloqueado() && !!slot.id,
+        puede: () => this.c.visible && !this.ev.bloqueado() && !!slot.id && slot.id !== MAS,
         fantasma: () => dibujoPieza(s, slot.id!).setScale(1.2),
         sobre: (p) => { if (p) this.vista = slot.id ? this.ranuraBajo(slot.id, p) : null; this.marcar(p ? this.vista : null); },
         soltar: (p) => { const r = this.vista; this.vista = null; return this.colocar(slot.id!, p, r); },
-        tocar: () => { this.elegida = this.elegida === slot.id ? null : slot.id; this.sel = null; if (this.elegida) this.ev.aviso("Ahora toca la placa donde va la pieza."); this.repintar(); },
+        tocar: () => { this.elegida = this.elegida === slot.id ? null : slot.id; this.sel = null; if (this.elegida) this.ev.aviso(this.zonas === undefined ? `${fichaDe(this.elegida)}. Toca la placa para ponerla.` : "Ahora toca la placa donde va la pieza."); this.repintar(); },
       });
+      zona.on("pointerdown", () => { if (slot.id === MAS && this.c.visible) { this.pagina++; this.elegida = null; this.repintar(); } });
       return slot;
     });
     this.ayuda = letras(s, ANCHO3 / 2, GAV3.filaY, AYUDA_CABLES, 1.5, GRIS).setOrigin(0.5).setCenterAlign().setMaxWidth(340).setVisible(false);
@@ -197,23 +204,22 @@ export class TableroNave {
 
   /** Protoboard: cuerpo crema, rieles rojo (+) y azul (−), canal central y tiras de 5 agujeros unidas por su pletina. */
   private dibujarPlaca() {
-    const g = this.fondo, CREMA = 0xf1e8cf, HOYO = 0x5a5444;
+    const g = this.fondo.clear(), CREMA = 0xf1e8cf, HOYO = 0x5a5444, libre = GEO.libre;
     g.fillStyle(PALETA.noche).fillRoundedRect(-4, -4, ANCHO3 + 8, ALTO3 + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO3, ALTO3, 6);
     ([[RIEL_MAS, PALETA.coral], [RIEL_MENOS, PALETA.azul]] as const).forEach(([x, color]) => g.fillStyle(color, 0.25).fillRoundedRect(x - 11, Y0, 22, ALTO_FILAS, 4).fillStyle(color).fillRect(x + (x < CANAL ? 10 : -12), Y0, 2, ALTO_FILAS));
     g.fillStyle(0xa79a74).fillRect(CANAL - 5, 4, 10, ALTO3 - 8).fillStyle(0x6d6652).fillRect(CANAL - 3, 4, 6, ALTO3 - 8);
     for (let f = 0; f < FILAS; f++) {
       const y = filaY(f);
       for (const [x0, x1] of [[colX(0), colX(4)], [colX(5), colX(9)]] as const) g.fillStyle(0xe2d6b4).fillRoundedRect(x0 - 13, y - 12, x1 - x0 + 26, 24, 5).fillStyle(0xc9bb93).fillRect(x0, y - 1, x1 - x0, 3);
-      if (f && ZONAS.every((z) => z.f0 !== f)) g.fillStyle(0xd9cca6).fillRect(28, y - PASO / 2 - 1, ANCHO3 - 56, 2);
+      if (f && (libre || ZONAS.every((z) => z.f0 !== f))) g.fillStyle(0xd9cca6).fillRect(28, y - PASO / 2 - 1, ANCHO3 - 56, 2);
     }
     // Zonas de la nave: raya de su color entre una y otra, y su color en el canal del centro (el nombre va encima, en repintar)
-    ZONAS.forEach((z, i) => {
+    if (!libre) ZONAS.forEach((z, i) => {
       const [y0, y1] = bordesZona(i);
       g.fillStyle(COLOR_ZONA[i]!, 0.85).fillRect(CANAL - 5, y0 + 1, 10, y1 - y0 - 2);
       if (i) g.fillStyle(COLOR_ZONA[i]!).fillRect(0, y0 - 4, ANCHO3, 3);
     });
     for (const h of TODOS) { const { x, y } = coordHoyo(h); g.fillStyle(HOYO).fillRect(x - LADO / 2, y - LADO / 2, LADO, LADO); }
-    return ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(this.s, x, ALTO3 - 2, signo, 2, x < CANAL ? PALETA.coral : PALETA.azul).setOrigin(0.5, 1));
   }
 
   private local(p: Toque) { const v = this.c.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY); return { x: v.x, y: v.y }; }
@@ -235,16 +241,17 @@ export class TableroNave {
 
   private elegirGaveta(g: Gaveta) {
     if (!this.c.visible) return;
-    this.gavetaActual = g; this.abierta = true; this.elegida = null; this.sel = null; this.punta = null;
+    this.gavetaActual = g; this.abierta = true; this.pagina = 0; this.elegida = null; this.sel = null; this.punta = null;
     this.ev.gaveta(g);
     this.repintar();
   }
 
   /** Pinta la placa de la zona: montaje, piezas de la gaveta y si los LED lucen (zona reparada) o se quemaron. */
-  pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, nave: { zonas: number; puente: [Hoyo, Hoyo] | null }) {
+  pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, nave: { /** Sin zonas: placa Experto (entera libre, sin ayudas). */ zonas?: number; puente: [Hoyo, Hoyo] | null }) {
     this.zonas = nave.zonas; this.puente = nave.puente;
+    if (GEO.libre !== (nave.zonas === undefined)) { GEO.libre = nave.zonas === undefined; this.dibujarPlaca(); }
     if (m !== this.m) { this.inc = null; this.origen = null; this.senalada = null; this.punta = null; this.medida = null; this.selCable = null; if (this.sel && !m.piezas.some((p) => p.id === this.sel)) this.sel = null; }
-    if (opciones.join() !== this.opciones.join()) { this.elegida = null; this.sel = null; this.punta = null; this.medida = null; this.gavetaActual = GAVETAS.find((g) => enGaveta(opciones, m, g.id).length)?.id ?? "R"; } // abre la primera gaveta con piezas. Los interruptores siguen como estaban: la placa de la nave pasa de un nivel al siguiente
+    if (opciones.join() !== this.opciones.join()) { this.elegida = null; this.sel = null; this.punta = null; this.medida = null; this.gavetaActual = GAVETAS.find((g) => enGaveta(opciones, m, g.id).length)?.id ?? "R"; this.pagina = 0; } // abre la primera gaveta con piezas. Los interruptores siguen como estaban: la placa de la nave pasa de un nivel al siguiente
     for (const id of this.cerrados) if (!m.piezas.some((p) => p.id === id)) this.cerrados.delete(id); // quitado de la placa: vuelve a entrar abierto
     this.opciones = opciones; this.volts = volts; this.m = m; this.estado = estado;
     this.revisarQuemadas();
@@ -280,7 +287,7 @@ export class TableroNave {
     const flujo = this.ultimo = inc ?? corrientes3({ ...m, piezas: m.piezas.filter((p) => !this.abierto(p.id) && !this.quemadas.has(p.id)) }, this.volts), quemado = this.estado === "quemado", pasa = (id: string) => !quemado && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado: se corta, sin «ON»
     // Tiras unidas: rojo = al +, azul = al −, verde = unidas entre sí (así se ve la conexión aunque no haya energía todavía)
     const u = this.unidasG.clear();
-    for (const [nodo, a] of tirasUnidas(m)) {
+    for (const [nodo, a] of this.zonas === undefined ? [] : tirasUnidas(m)) { // Experto: no se ilumina qué está unido
       const color = a === "mas" ? PALETA.coral : a === "menos" ? PALETA.azul : 0x4cc764;
       if (nodo === "+" || nodo === "-") continue;
       const f = Number(nodo.slice(0, -1)), c0 = nodo.endsWith("I") ? 0 : 5;
@@ -319,13 +326,13 @@ export class TableroNave {
       const fuga = sinPila && vivo && "FM".includes(tipoDe(p.id)); // sin pila, la carga del capacitor se va por aquí
       if (roto) this.piezasC.add(s.add.graphics().lineStyle(4, PALETA.coral).lineBetween(x - 11, d.y - 11, x + 11, d.y + 11).lineBetween(x - 11, d.y + 11, x + 11, d.y - 11));
       if (corto) this.piezasC.add(anim(s, x, d.y - 14, "humo", 2));
-      const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
+      const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && this.zonas !== undefined && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
       if (marca) {
         const t = letras(s, 0, 0, marca, 1.5, marca === "ON" ? PALETA.salvia : PALETA.coral).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1), r = libre(x, d.y - 6, t.width, t.height, q);
         if (r) this.piezasC.add(t.setPosition(r.x, r.y)); else t.destroy();
       }
     }
-    if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, inc ? "¡CORTO!" : "¡CORTO! Pide PISTA", 2, OSCURO).setOrigin(0.5)]);
+    if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, inc || this.zonas === undefined ? "¡CORTO!" : "¡CORTO! Pide PISTA", 2, OSCURO).setOrigin(0.5)]);
     this.cablesG.clear();
     for (const [i, k] of m.cables.entries()) {
       const r = ruta(k[0], k[1], m, i).map(({ x, y }) => new Phaser.Math.Vector2(x, y)), A = r[0]!, B = r.at(-1)!;
@@ -339,15 +346,16 @@ export class TableroNave {
     // Gaveta: pestaña activa y sus piezas (las ya puestas no salen).
     const ver = this.c.visible;
     for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : PALETA.marfil); t.zona.input!.enabled = ver; }
-    const piezas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual);
+    const todas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual), paginas = this.zonas === undefined && todas.length > 4 ? Math.ceil(todas.length / 3) : 1;
+    const piezas = paginas > 1 ? [...todas.slice((this.pagina % paginas) * 3, (this.pagina % paginas) * 3 + 3), MAS] : todas;
     this.slots.forEach((sl, i) => {
       const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir" && this.abierta;
       sl.id = id;
       sl.fondo.setVisible(vis).setTexture(id && id === this.elegida ? "boton_primario" : "boton_secundario");
       sl.zona.input!.enabled = ver && vis;
-      if (sl.clave !== (id ?? "")) { sl.clave = id ?? ""; sl.dib.removeAll(true); if (id) sl.dib.add(dibujoPieza(s, id).setAngle(-90)); }
+      if (sl.clave !== (id ?? "")) { sl.clave = id ?? ""; sl.dib.removeAll(true); if (id && id !== MAS) sl.dib.add(dibujoPieza(s, id).setAngle(-90)); }
       sl.dib.setVisible(vis);
-      const nom = id && tipoDe(id) !== "R" ? nombrePieza(id) : "";
+      const nom = id === MAS ? `MÁS ${(this.pagina % paginas) + 1}/${paginas}` : id && tipoDe(id) !== "R" ? nombrePieza(id) : "";
       sl.nombre.setVisible(vis).setText(nom).setFontSize(nom.length > 8 ? 10 : 12).setTint(id === this.elegida ? OSCURO : PALETA.marfil); // «Interruptor», «Fusible 0,5 A»: no caben a 12 px
     });
     const vacia = this.gavetaActual !== "medir" && this.gavetaActual !== "cable" && !piezas.length, ninguna = vacia && !enGaveta(this.opciones, VACIO, this.gavetaActual).length;
@@ -524,7 +532,7 @@ export class TableroNave {
     }
     if (d.pieza) {
       if (!d.activo && d.pieza.startsWith("S:int")) return this.palanca(d.pieza);
-      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel) this.ev.aviso(GIRAR[tipoDe(d.pieza)] ?? "Quitar la devuelve a la gaveta."); return this.repintar(); }
+      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel) this.ev.aviso(this.textoToque(d.pieza)); return this.repintar(); }
       if (d.ranura) return this.ev.cambio(poner3(this.m, d.pieza, d.ranura)); // cae justo donde se veía la vista previa
       if (!tiraEn(x, y)) return this.ev.cambio(quitar3(this.m, d.pieza)); // soltada fuera de la placa: vuelve a la gaveta
       this.ev.aviso(this.noCabe(d.pieza, x, y), true);
@@ -532,13 +540,17 @@ export class TableroNave {
     }
     // Un toque (sin arrastrar) en Cables nunca tiende un cable: sobre una pieza la elige; sobre un agujero muestra lo que está unido a él.
     if (!d.activo && d.toca?.startsWith("S:int")) return this.palanca(d.toca);
-    if (!d.activo && d.toca) { this.sel = this.sel === d.toca ? null : d.toca; if (this.sel) this.ev.aviso(GIRAR[tipoDe(d.toca)] ?? "Quitar la devuelve a la gaveta."); return this.repintar(); }
+    if (!d.activo && d.toca) { this.sel = this.sel === d.toca ? null : d.toca; if (this.sel) this.ev.aviso(this.textoToque(d.toca)); return this.repintar(); }
+    if (!d.activo && this.zonas === undefined) { if (d.hoyo) this.ev.aviso(this.gavetaActual === "cable" ? "Para un cable, arrastra hasta otra fila." : "Para un cable, abre CABLES y arrastra."); return this.marcar(null); } // Experto: no se marca qué está unido
     if (!d.activo) { if (d.hoyo) this.ev.aviso(this.gavetaActual === "cable" ? "Lo marcado está unido. Para un cable, arrastra hasta otra fila." : "Lo marcado está unido. Para un cable, abre CABLES y arrastra."); return this.marcar(null, d.hoyo ?? null); }
     if (!d.hoyo) return this.marcar(null);
     if (d.destino) return this.unir(d.hoyo, d.destino);
     this.ev.aviso(this.zonas !== undefined && tiraEn(x, y) && zonaDeY(y) !== zonaHoyo(d.hoyo) ? "Un cable une puntos de una misma zona." : "Suelta el cable en otra fila o en una barra.", true);
     this.marcar(null);
   }
+
+  /** Lo que dice el aviso al tocar una pieza puesta: en Experto, su ficha de laboratorio. */
+  private textoToque(id: string) { return this.zonas === undefined ? `${fichaDe(id)}.` : GIRAR[tipoDe(id)] ?? "Quitar la devuelve a la gaveta."; }
 
   /** Toque en un interruptor puesto: lo abre o lo cierra (y deja «Quitar» a mano). */
   private palanca(id: string) {
@@ -567,7 +579,7 @@ export class TableroNave {
     const b = ranura ? `${ranura.f + 1}${lado(ranura.c)}` : desde ? (sobre ? nodoDe(sobre) : null) : sel ? nodoDe(patas(sel)[1]) : null;
     const m = id ? { ...this.m, piezas: this.m.piezas.filter((q) => q.id !== id) } : this.m;
     const ga = a ? this.unidasA([a], m) : [], gb = b ? this.unidasA([b], m) : [];
-    for (const [grupo, color, ext] of [[ga, PATA_A, a], [gb, gb.some((t) => ga.includes(t)) ? PATA_A : PATA_B, b]] as const) {
+    for (const [grupo, color, ext] of this.zonas === undefined ? [] : [[ga, PATA_A, a], [gb, gb.some((t) => ga.includes(t)) ? PATA_A : PATA_B, b]] as const) { // Experto: no se ilumina lo unido a cada pata
       for (const t of grupo) { const [x, y, w, h] = this.rectTira(t), fuerte = t === ext; g.fillStyle(color, fuerte ? 0.35 : 0.2).fillRoundedRect(x, y, w, h, 5).lineStyle(fuerte ? 3 : 2, color, fuerte ? 1 : 0.7).strokeRoundedRect(x, y, w, h, 5); }
       // piezas con una pata en el grupo: también quedan unidas a esa pata
       for (const q of m.piezas) for (const h of patas(q)) if (grupo.includes(nodoDe(h))) { const c = coordHoyo(h); g.lineStyle(3, color).strokeCircle(c.x, c.y, 8); }

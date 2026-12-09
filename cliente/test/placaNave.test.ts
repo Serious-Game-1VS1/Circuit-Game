@@ -17,6 +17,10 @@ describe("geometría de la placa de la nave (11 filas)", () => {
       expect(ranuraPieza(VACIO, p.id, 250, y(z.f0), zonaTipo(p.id))).toBeNull(); // zona todavía cerrada
     }
   });
+  it("Experto (sin zonas): cualquier pieza cae en cualquier par de filas, también entre dos zonas", () => {
+    const y = (f: number) => (filaY(f) + filaY(f + 1)) / 2;
+    for (const p of NAVE_REF.nave3.piezas) for (const f of [0, 2, 5, 7, 9]) expect(ranuraPieza(VACIO, p.id, 250, y(f))?.f).toBe(f);
+  });
   it("los cables de la referencia tienen ruta dentro de la placa y la placa clásica no cambia", () => {
     NAVE_REF.nave3.cables.forEach(([a, b], i) => { for (const q of ruta(a, b, NAVE_REF.nave3, i)) { expect(q.y).toBeGreaterThanOrEqual(0); expect(q.y).toBeLessThanOrEqual(ALTO3); } });
     expect(ALTO_RUTA).toBe(248);

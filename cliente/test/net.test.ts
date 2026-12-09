@@ -363,6 +363,35 @@ describe("cliente conectado al árbitro", () => {
     expect(n.estado.fase).toBe("entrar");
   });
 
+  it("placa Experto: el modo llega a la partida, la pista se cobra (30 s) y «otra vez» lo conserva; en Aprendiz no hay pista de pago", async () => {
+    vi.useFakeTimers();
+    try {
+      const solo = new Net(new Mem("p7"));
+      await solo.practicar("pepa", "placa", "experto");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: true, mecanica: "placa", modo: "experto" });
+      expect(solo.estado.pod!.zonas[0]!.reto).toMatchObject({ tipo: "placa", modo: "experto" });
+      expect(solo.ultima).toEqual({ alias: "pepa", mecanica: "placa", modo: "experto" });
+      const cobro = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await cobro).toMatchObject({ t: "pista-cobrada", multaMs: 30000 });
+      await solo.jugarSolo("pepa", "placa", "facil", "experto");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, modo: "experto" });
+      const hasta = solo.estado.podHasta, pagada = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await pagada).toMatchObject({ multaMs: 30000 });
+      expect(hasta - solo.estado.podHasta).toBeGreaterThan(29000); // la cuenta atrás del nivel baja 30 s
+      await solo.practicar("pepa", "placa"); // Aprendiz
+      await vi.advanceTimersByTimeAsync(200);
+      expect(solo.estado.modo).toBeUndefined();
+      const no = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(typeof (await no)).toBe("string");
+      await solo.salir();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("jugar solo: duelo contra el bot (rival, start, 3 niveles del pod elegido, no es práctica)", async () => {
     vi.useFakeTimers();
     try {
