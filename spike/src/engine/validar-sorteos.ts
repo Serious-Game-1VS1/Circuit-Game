@@ -10,7 +10,7 @@ import { PLANTILLAS, sortearProblema, validarProblema } from "./placa3.js";
 import { encadena, esDiag, generar, generarOleada, mulberry32, podsRival, sortearDiagnostico, validarPartida, validarPodOleada, validarZona, type Demo, type Perfil } from "./generador.js";
 import { PRESUPUESTO_MEDIDAS, averiasPosibles, minMedidas, pruebasDiag, ramasDe, sintoma, type Prueba, type ZonaDiag } from "./diagnostico.js";
 import { medir } from "./medir.js";
-import { candidatos, evaluarEjercicio, MECANICAS, NIVELES_PARTIDA, visto } from "./ejercicios/index.js";
+import { candidatos, evaluarEjercicio, MECANICAS, MODOS_MOTOR, NIVELES_PARTIDA, visto } from "./ejercicios/index.js";
 import { generarPartida } from "./sorteoEjercicios.js";
 
 const args = process.argv.slice(2);
@@ -47,26 +47,27 @@ for (const { nombre, nivel, demo, diag = false } of casos) {
   console.log(`${nombre}: ${ok}/${N} sorteos válidos (${((performance.now() - t) / 1000).toFixed(1)} s)`);
 }
 // Partida de una mecánica (protocolo 5): 3 pods (niveles 0, 1, 2), cada solución sale "correcto" y está entre los candidatos (bot), determinista.
-for (const mecanica of soloDemo ? [] : MECANICAS) {
-  const t = performance.now(), n = mecanica === "placa" ? Math.ceil(N / 10) : N; // la placa sortea problemas reales: más lenta
+// también el modo Técnico (voltaje y reparacion); la placa Experto la valida test/experto.test.ts
+for (const [mecanica, modo] of soloDemo ? [] : MECANICAS.flatMap((m) => MODOS_MOTOR[m].filter((x) => x !== "experto").map((x) => [m, x] as const))) {
+  const t = performance.now(), n = mecanica === "placa" ? Math.ceil(N / 10) : N, nombre = `${mecanica}${modo === "aprendiz" ? "" : ` ${modo}`}`; // la placa sortea problemas reales: más lenta
   let ok = 0;
   for (let i = 0; i < n; i++) {
     const s = Math.floor(semillas() * 2 ** 32);
     let e: string | null = null;
     try {
-      const pods = generarPartida(s, mecanica);
+      const pods = generarPartida(s, mecanica, modo);
       if (pods.length !== NIVELES_PARTIDA) e = `no son ${NIVELES_PARTIDA} pods`;
       else if (pods.some((p, k) => p.zonas[0]!.ej!.nivel !== k)) e = "niveles fuera de orden";
       else if (pods.some((p) => evaluarEjercicio(p.zonas[0]!.ej!, p.zonas[0]!.solucion) !== "correcto")) e = "solución que no es correcta";
       else if (pods.some((p) => !candidatos(visto(p.zonas[0]!.ej!)).includes(p.zonas[0]!.solucion))) e = "la solución no está entre los candidatos";
-      else if (JSON.stringify(generarPartida(s, mecanica)) !== JSON.stringify(pods)) e = "no determinista";
+      else if (JSON.stringify(generarPartida(s, mecanica, modo)) !== JSON.stringify(pods)) e = "no determinista";
     } catch (err) {
       e = String(err);
     }
     if (e === null) ok++;
-    else if (malos++ < 20) console.error(`${mecanica}, semilla ${s}: ${e}`);
+    else if (malos++ < 20) console.error(`${nombre}, semilla ${s}: ${e}`);
   }
-  console.log(`${mecanica}: ${ok}/${n} partidas válidas (${((performance.now() - t) / 1000).toFixed(1)} s)`);
+  console.log(`${nombre}: ${ok}/${n} partidas válidas (${((performance.now() - t) / 1000).toFixed(1)} s)`);
 }
 // Oleadas: pods 1 a 18 (oleadas 1 a 6, con la rampa de fallas encadenadas): válidos, deterministas y la encadenada solo donde toca.
 for (const nivel of soloDemo ? [] : ([1, 2] as const)) {

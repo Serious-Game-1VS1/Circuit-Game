@@ -25,8 +25,8 @@ export interface Pantalla {
   nivel: Nivel;
   /** Protocolo 5: el pod (mecánica) de la partida; ausente antes del start. Perfil y podio lo usan para récords. */
   mecanica?: Mecanica;
-  /** Placa Experto (protocolo 6); ausente = Aprendiz. */
-  modo?: "experto";
+  /** Placa Experto (protocolo 6) o Técnico (voltaje y reparacion); ausente = Aprendiz (Novato). */
+  modo?: "experto" | "tecnico";
   /** Práctica en solitario: sin rival ni reloj; al terminar se vuelve a la entrada (SCRUM-151). */
   practica: boolean;
   /** Piezas quemadas de la partida. */

@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { visto, type Mecanica, type ModoPlaca } from "../engine/ejercicios/index.js";
+import { limiteTecnicoMs, modoPartida, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -120,8 +120,8 @@ export interface ArbiterOptions {
   ejercicios?: boolean;
   /** Mecánica de la partida con `ejercicios` (por defecto "compuerta"). Ambos jugadores juegan los mismos pods. */
   mecanica?: Mecanica;
-  /** Modo de la placa con `ejercicios` (por defecto "aprendiz"); "experto" solo cambia la mecánica "placa" (engine/experto.ts). */
-  modo?: ModoPlaca;
+  /** Modo con `ejercicios` (por defecto "aprendiz"): "experto" solo en placa (engine/experto.ts), "tecnico" solo en voltaje y reparacion; otro = "aprendiz". */
+  modo?: ModoPartida;
 }
 
 interface Seat {
@@ -253,8 +253,8 @@ export class Arbiter {
   private readonly proto: boolean;
   private readonly ejercicios: boolean;
   readonly mecanica: Mecanica;
-  /** "experto" solo con la mecánica placa; en las demás siempre "aprendiz". */
-  readonly modo: ModoPlaca;
+  /** "experto" solo con la mecánica placa, "tecnico" solo con voltaje y reparacion (modoPartida); si no, "aprendiz". */
+  readonly modo: ModoPartida;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
   private escudo = false;
@@ -283,7 +283,7 @@ export class Arbiter {
     this.proto = opts.proto ?? false;
     this.ejercicios = opts.ejercicios ?? false;
     this.mecanica = opts.mecanica ?? "compuerta";
-    this.modo = this.mecanica === "placa" && opts.modo === "experto" ? "experto" : "aprendiz";
+    this.modo = modoPartida(this.mecanica, opts.modo);
     this.sinCadena = opts.sinCadena ?? false;
     this.mejorasDuelo = !this.practica && !this.proto && !this.ejercicios && (opts.mejorasDuelo ?? false);
     this.revanchaMs = this.practica ? 0 : Math.max(0, opts.revanchaMs ?? 0);
@@ -332,6 +332,8 @@ export class Arbiter {
   private limitePod(s: Seat): number {
     const pod = (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
     const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3" || z.ej).length : 0;
+    const tec = this.podLimitMs && pod?.zonas[0]?.ej ? limiteTecnicoMs(pod.zonas[0].ej) : null; // Técnico: el límite de su módulo, escalado si se acorta el pod
+    if (tec) return Math.round((this.podLimitMs * tec) / POD_LIMIT_MS);
     return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas));
   }
   private podAt(s: Seat, i: number): Pod {
@@ -818,7 +820,7 @@ export class Arbiter {
       ...(!this.practica && { limpios: s.limpios }),
       ...(this.mejorasDuelo && { sabotajeLimpios: this.sabLimpios }), ...(s.oferta && { oferta: [...s.oferta] }), ...(s.mejora && { mejora: s.mejora }),
       ...(s.sab && this.now() < s.sab.hasta && (s.sab.tipo !== "enfriamiento" || s.penalties.largoHasta > 0) && { sabotaje: { tipo: s.sab.tipo, ms: s.sab.hasta - this.now(), de: s.sab.de } }),
-      ...(this.practica && { practica: true }), ...(this.oleadas && { oleadas: true }), ...(this.ejercicios && { mecanica: this.mecanica }), ...(this.modo === "experto" && { modo: this.modo }),
+      ...(this.practica && { practica: true }), ...(this.oleadas && { oleadas: true }), ...(this.ejercicios && { mecanica: this.mecanica }), ...(this.modo !== "aprendiz" && { modo: this.modo }),
     };
   }
 

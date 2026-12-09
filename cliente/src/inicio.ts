@@ -7,8 +7,9 @@ import { abrirTest } from "./testPantalla";
 import { VERSION, actualizarSiHayNueva } from "./version";
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
-import { MECANICAS, type Mecanica, type ModoPlaca } from "../../spike/src/engine/ejercicios";
-import { elegirSalaRapida, mecanicaRapida, salaDeUrl, salasAbiertas, textoSala, type Net, type SalaInfo } from "./net";
+import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
+import { abrirClase, CLAVE_CLASE, claseAbierta, comoAbrir, enLinea, modoDe as modoGuardado, modoLinea, modoRed, MODOS_DE, modosAbiertos, NOMBRE_MODO, type Modo } from "./modos";
+import { elegirSalaRapida, salaDeUrl, salasAbiertas, sanearCodigo, textoSala, type Net, type SalaInfo } from "./net";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
@@ -184,36 +185,56 @@ export function menu(s: Phaser.Scene, net: Net) {
   modos.add(boton(W / 2, 252, 296, 56, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
   modos.add(boton(W / 2, 312, 296, 32, "CANCELAR", false, () => abrir(null), 2));
   // Código o alias inválidos: el aviso sale ya (net.entrar solo lo pone), sin pasar por elegir nave.
-  const entrar = () => validarEntrada(codigoIn.value, aliasIn.value) ? void net.entrar(codigoIn.value, aliasIn.value) : conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
+  const entrar = () => {
+    const cod = sanearCodigo(codigoIn.value);
+    if (cod === CLAVE_CLASE) { abrirClase(); codigoIn.value = ""; refrescar(); pintarSalas(); return void aviso.setText("Clave de clase: todos los modos abiertos en este dispositivo.").setTint(VERDE); }
+    const sala = salas.find((x) => x.codigo === cod), no = sala && cerrado(sala.mecanica, modoGuardado(sala.modo));
+    if (no) return void aviso.setText(`Esa sala es ${nombrePod(sala.mecanica, modoGuardado(sala.modo))}. ${no}.`).setTint(ROJO);
+    entrarYa();
+  };
+  const entrarYa = () => validarEntrada(codigoIn.value, aliasIn.value) ? void net.entrar(codigoIn.value, aliasIn.value) : conNave(() => { if (alias()) recordarAlias(alias()); void net.entrar(codigoIn.value, aliasIn.value); });
   multi.add(boton(W / 2, 220, 296, 44, "ENTRAR", true, entrar, 2.5));
   for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && abierto === multi) entrar(); });
   aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
 
   // Partida rápida: entra sola a la sala «esperando» más llena; si se llenó o falló, una segunda consulta y luego el error de siempre.
   let ocupado = false;
-  // Filtro de pod (mecánica) de la lista de salas, «Partida rápida» y «Crear sala»: null = todos. Arranca en el pod elegido (por defecto compuerta).
-  let filtro: Mecanica | null = "compuerta"; // no null aquí: textoFiltro lee `mec`, que se declara más abajo
-  // Modo de la placa (Aprendiz / Experto): solo cuenta con el pod PLACA; uno solo para jugar solo, practicar, filtrar salas, partida rápida y crear sala.
-  let modo: ModoPlaca = "aprendiz";
-  const modoDe = (m: Mecanica): ModoPlaca => (m === "placa" ? modo : "aprendiz");
-  const nombrePod = (m: Mecanica, corto = false) => (m !== "placa" ? NOMBRE_MECANICA[m] : `PLACA ${modo === "experto" ? (corto ? "EXP." : "EXPERTO") : corto ? "APR." : "APRENDIZ"}`);
-  const descPod = (m: Mecanica) => (m === "placa" && modo === "experto" ? "Placa libre, sin guía: calcula tú" : DESC_MECANICA[m]);
-  const ponerModo = (v: ModoPlaca) => { modo = v; try { localStorage.setItem("circuitsync.modoPlaca", v); } catch { /* sin disco */ } };
-  /** Selectores «POD (toca)»: los pods en orden, con la placa dos veces (Aprendiz y Experto). */
-  const PODS: [Mecanica, ModoPlaca][] = MECANICAS.flatMap((m): [Mecanica, ModoPlaca][] => (m === "placa" ? [[m, "aprendiz"], [m, "experto"]] : [[m, "aprendiz"]]));
-  const FILTROS: ([Mecanica, ModoPlaca] | null)[] = [null, ...PODS];
-  const indicePod = (m: Mecanica) => PODS.findIndex(([a, b]) => a === m && b === modoDe(a));
-  const textoFiltro = () => `POD (toca): ${filtro === null ? `TODOS (rap: ${nombrePod(mec, true)})` : nombrePod(filtro)}`;
+  // Perfil del alias escrito (o «Aprendiz», la clave de siempre del perfil sin alias): rango, XP, insignias y modos abiertos.
+  let almacen: Storage | null = null;
+  try { almacen = localStorage; } catch { /* sin disco */ }
+  const quien = () => alias() || "Aprendiz";
+  let pf = cargarPerfil(quien());
+  // Filtro de pod (mecánica y modo) de la lista de salas, «Partida rápida» y «Crear sala»: null = todos. Arranca en el pod elegido (por defecto compuerta).
+  let filtro: [Mecanica, Modo] | null = ["compuerta", "novato"]; // no null aquí: textoFiltro lee `mec`, que se declara más abajo
+  // Modo por mecánica (modos.ts): uno solo para jugar solo, practicar, filtrar salas, partida rápida y crear sala; se recuerda por mecánica.
+  const claveModo = (m: Mecanica) => (m === "placa" ? "circuitsync.modoPlaca" : `circuitsync.modo.${m}`); // la placa conserva la clave de antes ("aprendiz" = Novato)
+  const abiertosDe = (m: Mecanica) => modosAbiertos(pf.modos, m, claseAbierta(almacen));
+  /** Por qué no se puede jugar ese modo (cerrado), o null. */
+  const cerrado = (m: Mecanica, x: Modo) => (abiertosDe(m).includes(x) ? null : comoAbrir(m, x));
+  /** El modo elegido si está abierto; si no, el primero. */
+  const modoDe = (m: Mecanica): Modo => { let g: Modo = "novato"; try { g = modoGuardado(almacen?.getItem(claveModo(m))); } catch { /* sin disco */ } return abiertosDe(m).includes(g) ? g : MODOS_DE[m][0]!; };
+  const nombrePod = (m: Mecanica, x: Modo = modoDe(m), corto = false) => (MODOS_DE[m].length < 2 ? NOMBRE_MECANICA[m] : `${NOMBRE_MECANICA[m]} ${corto ? `${NOMBRE_MODO[x].slice(0, 3)}.` : NOMBRE_MODO[x]}`);
+  const descPod = (m: Mecanica) => (m === "placa" && modoDe(m) === "experto" ? "Placa libre, sin guía: calcula tú" : modoDe(m) === "tecnico" ? "Datos reales que cambian: calcula tú" : DESC_MECANICA[m]);
+  const ponerModo = (m: Mecanica, v: Modo) => { try { localStorage.setItem(claveModo(m), v); } catch { /* sin disco */ } };
+  /** Selectores «POD (toca)»: cada mecánica con cada modo que existe. */
+  const PODS: [Mecanica, Modo][] = MECANICAS.flatMap((m) => MODOS_DE[m].map((x): [Mecanica, Modo] => [m, x]));
+  /** Filtro y sala en línea: solo los pods que existen en línea (Técnico no: modos.ts enLinea); si el modo elegido no está, su Novato. */
+  const filtroDe = (m: Mecanica, x: Modo): [Mecanica, Modo] => [m, enLinea(m, x) ? x : "novato"];
+  const FILTROS: ([Mecanica, Modo] | null)[] = [null, ...PODS.filter(([m, x]) => enLinea(m, x))];
+  const textoFiltro = () => `POD (toca): ${filtro === null ? `TODOS (rap: ${nombrePod(...filtroDe(mec, modoDe(mec)), true)})` : nombrePod(...filtro)}`;
+  /** Pod y modo de «Partida rápida» y «Crear sala»: los del filtro; con TODOS, los elegidos para jugar solo. */
+  const podSala = (): [Mecanica, Modo] => filtro ?? filtroDe(mec, modoDe(mec));
   const rapida = async () => {
     if (ocupado) return;
     if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
+    const [pod, x] = podSala();
     ocupado = true; recordarAlias(alias()); aviso.setText("");
     try {
       for (let intento = 0; intento < 2; intento++) {
-        const r = await net.listarSalas(8000), pod = mecanicaRapida(filtro, mec);
+        const r = await net.listarSalas(8000);
         if (r.motivo) { aviso.setText(r.motivo); return; }
-        const sala = elegirSalaRapida(r.salas, pod, modoDe(pod));
-        if (!sala) { aviso.setText((await net.crearSala(pod, aliasIn.value, modoDe(pod))) ?? ""); return; } // nadie esperando: crea la suya
+        const sala = elegirSalaRapida(r.salas, pod, modoLinea(pod, x));
+        if (!sala) { aviso.setText((await net.crearSala(pod, aliasIn.value, modoLinea(pod, x))) ?? ""); return; } // nadie esperando: crea la suya
         await net.entrar(sala.codigo, aliasIn.value);
         if (net.codigo === sala.codigo) return; // entró; si falló, entrar() ya dejó el aviso legible
       }
@@ -222,23 +243,26 @@ export function menu(s: Phaser.Scene, net: Net) {
   const crear = async () => {
     if (ocupado) return;
     if (!alias()) { aviso.setText("Escribe tu alias para entrar"); aliasIn.focus(); return; }
+    const [pod, x] = podSala();
     ocupado = true; recordarAlias(alias()); aviso.setText("");
-    try { const pod = mecanicaRapida(filtro, mec); aviso.setText((await net.crearSala(pod, aliasIn.value, modoDe(pod))) ?? ""); } finally { ocupado = false; }
+    try { aviso.setText((await net.crearSala(pod, aliasIn.value, modoLinea(pod, x))) ?? ""); } finally { ocupado = false; }
   };
-  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, () => conNave(() => void rapida()), 1.6, 0x0c2a14));
-  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, () => conNave(() => void crear()), 1.6));
+  /** Antes de elegir nave: un modo cerrado no busca ni crea sala, y dice cómo abrirlo. */
+  const siAbierto = (fn: () => void) => () => { const [pod, x] = podSala(), no = cerrado(pod, x); if (no) aviso.setText(`${no}.`).setTint(ROJO); else conNave(fn); };
+  multi.add(boton(W / 2 - 76, 268, 144, 40, "PARTIDA RÁPIDA", true, siAbierto(() => void rapida()), 1.6, 0x0c2a14));
+  multi.add(boton(W / 2 + 76, 268, 144, 40, "CREAR SALA", false, siAbierto(() => void crear()), 1.6));
 
   // Salas abiertas: hasta 3 tarjetas, «MAS» pasa de página; se consultan cada 4 s mientras el duelo está abierto.
   const PAG = 3;
   const etFiltro = letras(s, 34, 290, "", 2, CIAN);
   multi.add([etFiltro, s.add.zone(134, 299, 200, 22).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
-    const sig = FILTROS[((filtro === null ? 0 : 1 + indicePod(filtro)) + 1) % FILTROS.length] ?? null;
-    filtro = sig?.[0] ?? null; if (sig?.[0] === "placa") ponerModo(sig[1]);
+    const f = filtro, i = f === null ? 0 : FILTROS.findIndex((g) => g?.[0] === f[0] && g[1] === f[1]);
+    filtro = FILTROS[(i + 1) % FILTROS.length] ?? null;
     pagina = 0; aviso.setText(""); refrescar(); pintarSalas();
   }))]);
   let salas: SalaInfo[] = [], pagina = 0, motivo: string | undefined, consulta = 0, buscando = true; // buscando: hasta la primera respuesta
-  /** Salas del filtro; el modo solo filtra la placa (las demás mecánicas no tienen modo). */
-  const abiertas = () => salasAbiertas(salas, filtro ?? undefined, filtro ? modoDe(filtro) : undefined);
+  /** Salas del filtro (pod y modo). */
+  const abiertas = () => salasAbiertas(salas, filtro?.[0], filtro ? modoLinea(...filtro) : undefined);
   const vacio = letras(s, W / 2, 360, "", 2, GRIS).setOrigin(0.5).setMaxWidth(296).setCenterAlign();
   multi.add(vacio);
   const filas = [0, 1, 2].map((k) => {
@@ -285,11 +309,8 @@ export function menu(s: Phaser.Scene, net: Net) {
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
   const MECS = MECANICAS.map((m) => [m, NOMBRE_MECANICA[m]] as [Mecanica, string]);
   const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
-  let almacen: Storage | null = null;
-  try { almacen = localStorage; } catch { /* sin disco */ }
   let { dif, mec } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y compuerta
-  try { if (almacen?.getItem("circuitsync.modoPlaca") === "experto") modo = "experto"; } catch { /* sin disco */ }
-  filtro = mec; pintarSalas();
+  filtro = filtroDe(mec, modoDe(mec)); pintarSalas();
   solo.add(letras(s, W / 2, 150, "Contra un bot", 2, CIAN).setOrigin(0.5, 0));
   const fila = <T extends string>(y: number, opciones: [T, string][], elegir: (v: T) => void) => opciones.map(([v, nombre], k) => {
     const n = opciones.length, rej = n > 3, ancho = rej ? 136 : 92, x = rej ? W / 2 + (k % 2 ? 72 : -72) : W / 2 + (k - 1) * 100, yk = rej ? y + (k >> 1) * 40 : y; // 4 opciones: rejilla 2x2 para leer PROGRESIVO a tamaño 2
@@ -301,23 +322,34 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   solo.add(letras(s, W / 2, 184, "POD", 2, PALETA.marfil).setOrigin(0.5));
   // El pod elegido vale para jugar solo, practicar y crear sala (uno solo, recordado).
-  const elegirMec = (v: Mecanica) => { aviso.setText(""); mec = v; filtro = v; pagina = 0; try { localStorage.setItem("circuitsync.mecanica", v); } catch { /* sin disco */ } refrescar(); pintarSalas(); };
+  const elegirMec = (v: Mecanica) => { aviso.setText(""); mec = v; filtro = filtroDe(v, modoDe(v)); pagina = 0; try { localStorage.setItem("circuitsync.mecanica", v); } catch { /* sin disco */ } refrescar(); pintarSalas(); };
   const cNiv = fila(210, MECS, elegirMec);
-  // Modo de la placa: solo se ve con el pod PLACA elegido.
-  const cModo = ([["aprendiz", "APRENDIZ"], ["experto", "EXPERTO"]] as [ModoPlaca, string][]).map(([v, nombre], k) => {
-    const x = W / 2 + (k ? 72 : -72), y = 332;
-    const m = marco(s, x, y, "boton_secundario", 136, 36, 4), l = letras(s, x, y, nombre, 2, PALETA.marfil).setOrigin(0.5);
-    const z = s.add.zone(x, y, 136, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { ponerModo(v); aviso.setText(""); pagina = 0; refrescar(); pintarSalas(); }));
-    solo.add([m, l, z]);
-    return { m, l, z, v };
-  });
+  // Modo de la mecánica elegida: un botón por modo que existe (modos.ts); con uno solo no hay selector. Los cerrados llevan candado y dicen cómo abrirlos.
+  const cModo = MECANICAS.flatMap((mm) => (MODOS_DE[mm].length < 2 ? [] : MODOS_DE[mm].map((v, k, t) => {
+    const w = 296 / t.length - 8, x = W / 2 + (k - (t.length - 1) / 2) * (w + 8), y = 332; // shortcut: con 4 modos (w 66) los nombres no caben; entonces rejilla 2x2, tras boceto
+    const m = marco(s, x, y, "boton_secundario", w, 36, 4), l = letras(s, x, y, NOMBRE_MODO[v], 2, PALETA.marfil).setOrigin(0.5);
+    const candado = s.add.image(x + w / 2 - 12, y, "icono_candado").setScale(1.5);
+    const z = s.add.zone(x, y, w, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
+      const no = cerrado(mm, v);
+      if (no) return void aviso.setText(`${no}.`).setTint(ROJO);
+      ponerModo(mm, v); aviso.setText(""); filtro = filtroDe(mm, v); pagina = 0; refrescar(); pintarSalas();
+    }));
+    solo.add([m, l, candado, z]);
+    return { mm, v, m, l, candado, z };
+  })));
   solo.add(letras(s, W / 2, 368, "RIVAL", 2, PALETA.marfil).setOrigin(0.5));
   const cDif = fila(394, DIFS, (v) => { dif = v; try { localStorage.setItem("circuitsync.dificultad", v); } catch { /* sin disco */ } pintarBot(); });
   const dNiv = letras(s, W / 2, 276, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const dDif = letras(s, W / 2, 420, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(312).setCenterAlign();
   const pintarBot = () => {
     dNiv.setText(descPod(mec)); dDif.setText(DESC_DIF[dif]);
-    for (const c of cModo) { const ver = mec === "placa", elegido = c.v === modo; c.m.setVisible(ver).setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setVisible(ver).setTint(elegido ? PALETA.noche : PALETA.marfil); c.z.setVisible(ver); c.z.input!.enabled = ver; }
+    const cerrados = MODOS_DE[mec].filter((x) => cerrado(mec, x));
+    if (cerrados.length) dNiv.setText(comoAbrir(mec, cerrados[0]!)); // en lugar de la descripción: las dos no caben sobre los botones
+    for (const c of cModo) {
+      const ver = c.mm === mec, elegido = c.v === modoDe(mec), abierto = !cerrado(c.mm, c.v);
+      c.m.setVisible(ver).setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setVisible(ver).setTint(elegido ? PALETA.noche : abierto ? PALETA.marfil : GRIS);
+      c.candado.setVisible(ver && !abierto); c.z.setVisible(ver); c.z.input!.enabled = ver;
+    }
     const nb = mec;
     for (const [c, elegido] of [...cNiv.map((c) => [c, c.v === nb] as const), ...cDif.map((c) => [c, c.v === dif] as const)]) { c.m.setTexture(elegido ? "boton_primario" : "boton_secundario"); c.l.setTint(elegido ? PALETA.noche : PALETA.marfil); }
   };
@@ -325,10 +357,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   solo.add(boton(W / 2, 470, 296, 44, "JUGAR SOLO", true, () => {
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
-    conNave(() => void net.jugarSolo(quien, mec, dif, modoDe(mec)), true);
+    conNave(() => void net.jugarSolo(quien, mec, dif, modoRed(modoDe(mec))), true);
   }, 2.5));
   // la misma práctica de APRENDER, con el pod elegido arriba: quien entra a jugar también la encuentra
-  solo.add(boton(W / 2, 514, 296, 32, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoDe(mec)), true, true), 2));
+  solo.add(boton(W / 2, 514, 296, 32, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoRed(modoDe(mec))), true, true), 2));
   solo.add(boton(W / 2, 552, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
@@ -339,8 +371,6 @@ export function menu(s: Phaser.Scene, net: Net) {
   privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
 
   // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de pod y VOLVER.
-  let pf = cargarPerfil(alias() || "Aprendiz");
-  const quien = () => alias() || "Aprendiz";
   const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
   // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
   const conTest = import.meta.env.DEV;
@@ -350,7 +380,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   // Selector de pod de la práctica: el mismo «POD (toca)» del filtro de salas; tocar pasa al siguiente.
   const fichaPod = letras(s, W / 2, 212, "", 2).setOrigin(0.5);
   aprender.add([marco(s, W / 2, 212, "boton_secundario", 296, 48, 4), fichaPod,
-    s.add.zone(W / 2, 212, 296, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { const [m, x] = PODS[(indicePod(mec) + 1) % PODS.length]!; if (m === "placa") ponerModo(x); elegirMec(m); }))]);
+    s.add.zone(W / 2, 212, 296, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { // solo los modos abiertos
+      const ab = PODS.filter(([m, x]) => !cerrado(m, x)), i = ab.findIndex(([a, b]) => a === mec && b === modoDe(mec));
+      const [m, x] = ab[(i + 1) % ab.length]!; ponerModo(m, x); elegirMec(m);
+    }))]);
   const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   aprender.add(textoSel);
   // Elegir nave (la usa el hangar de APRENDER y la pantalla previa a la partida): solo valen las desbloqueadas; las otras dicen cómo conseguirlas.
@@ -393,12 +426,12 @@ export function menu(s: Phaser.Scene, net: Net) {
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoDe(mec)), true, true)));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoRed(modoDe(mec))), true, true)));
   aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
 
-  // Perfil del alias escrito (o «Aprendiz»): rango, XP, insignias, nivel 2 y pod de práctica.
+  // Perfil del alias escrito: rango, XP, insignias, nivel 2 y pod de práctica.
   function refrescar() {
     pf = cargarPerfil(quien());
     const r = progresoRango(pf.xp);

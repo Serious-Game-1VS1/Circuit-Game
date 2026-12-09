@@ -5,7 +5,7 @@ import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
 import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
-import type { Mecanica, ModoPlaca } from "../../spike/src/engine/ejercicios";
+import { modoPartida, type Mecanica, type ModoPartida, type ModoPlaca } from "../../spike/src/engine/ejercicios";
 import { NOMBRE_MECANICA } from "./perfil";
 import { registrar, type Dominio } from "./dominio";
 import { PracticaTransport } from "./practica";
@@ -35,7 +35,7 @@ export class Net {
   /** Tiempo de cada pod despachado (ms): alimenta la carrera contra tu récord. */
   public podMs: number[] = [];
   /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null en línea. */
-  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot; modo?: "experto" } | null = null;
+  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot; modo?: "experto" | "tecnico" } | null = null;
   /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
   public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
@@ -72,7 +72,7 @@ export class Net {
   }
 
   /** Práctica en solitario (SCRUM-151): sin sala ni rival, empieza al instante. Termina con `salir()` o al completar los 3 niveles del pod. */
-  public async practicar(alias: string, mecanica: Mecanica = "compuerta", modo: ModoPlaca = "aprendiz"): Promise<void> {
+  public async practicar(alias: string, mecanica: Mecanica = "compuerta", modo: ModoPartida = "aprendiz"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
@@ -80,7 +80,7 @@ export class Net {
     await this.salir();
     this.reiniciarPartida();
     this.transport = new PracticaTransport(mecanica, undefined, modo);
-    this.ultima = { alias: alias.trim(), mecanica, ...experto(mecanica, modo) };
+    this.ultima = { alias: alias.trim(), mecanica, ...conModo(mecanica, modo) };
     this.conectar(this.transport);
     this.poner({ ...this.estado, practica: true }); // evita la fase Sala en el welcome
     await this.transport.join("");
@@ -88,7 +88,7 @@ export class Net {
   }
 
   /** Duelo contra un bot: como `practicar` pero la partida es un duelo (rival, start, 3 niveles, sin `practica`). */
-  public async jugarSolo(alias: string, mecanica: Mecanica = "compuerta", dificultad: DificultadBot = "normal", modo: ModoPlaca = "aprendiz"): Promise<void> {
+  public async jugarSolo(alias: string, mecanica: Mecanica = "compuerta", dificultad: DificultadBot = "normal", modo: ModoPartida = "aprendiz"): Promise<void> {
     if (!validAlias(alias)) {
       this.poner({ ...this.estado, aviso: "El alias debe tener de 1 a 12 caracteres" });
       return;
@@ -97,7 +97,7 @@ export class Net {
     this.reiniciarPartida();
     const podMsUrl = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("podMs")) : 0;
     this.transport = new ContraBotTransport(mecanica, undefined, dificultad, { now: ahoraJuego, modo, ...(podMsUrl > 0 && { podLimitMs: podMsUrl }) }); // `?podMs=15000` acorta la cuenta atrás por pod (pruebas)
-    this.ultima = { alias: alias.trim(), mecanica, dificultad, ...experto(mecanica, modo) };
+    this.ultima = { alias: alias.trim(), mecanica, dificultad, ...conModo(mecanica, modo) };
     this.conectar(this.transport);
     await this.transport.join("");
     this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
@@ -331,8 +331,8 @@ export class Net {
   }
 }
 
-/** `modo` solo cuenta en la placa. */
-const experto = (mecanica: Mecanica, modo: ModoPlaca): { modo?: "experto" } => (mecanica === "placa" && modo === "experto" ? { modo } : {});
+/** `modo` solo cuenta donde existe (Experto en placa, Técnico en voltaje y reparacion); Novato no se guarda. */
+const conModo = (mecanica: Mecanica, modo: ModoPartida): { modo?: "experto" | "tecnico" } => { const m = modoPartida(mecanica, modo); return m === "aprendiz" ? {} : { modo: m }; };
 
 export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
 /** Clave de sessionStorage con la sala del duelo en curso (código y alias), para volver a ella al recargar. */
@@ -381,7 +381,7 @@ export const relayLocal = (location: LocationLike): LocalTransport =>
   );
 
 export { Net as NetManager };
-/** Solo las salas a las que se puede entrar (de `mecanica`, si se da, y entonces del `modo`: Aprendiz por defecto), las más llenas primero (luego por código). */
+/** Solo las salas a las que se puede entrar (de `mecanica`, si se da, y entonces del `modo`: Novato ("aprendiz") por defecto), las más llenas primero (luego por código). */
 export function salasAbiertas(salas: SalaInfo[], mecanica?: Mecanica, modo: ModoPlaca = "aprendiz"): SalaInfo[] {
   return salas.filter((s) => s.estado === "esperando" && (mecanica === undefined || (s.mecanica === mecanica && (s.modo ?? "aprendiz") === modo))).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
 }

@@ -66,8 +66,8 @@ describe("aplicarPartida", () => {
 
 describe("rangos y catálogo", () => {
   it("rango y progreso al siguiente", () => {
-    expect(rangoDe(299).nombre).toBe("Aprendiz");
-    expect(progresoRango(100)).toEqual({ actual: "Aprendiz", siguiente: "Técnico", n: 100, m: 300 });
+    expect(rangoDe(299).nombre).toBe("Novato");
+    expect(progresoRango(100)).toEqual({ actual: "Novato", siguiente: "Técnico", n: 100, m: 300 });
     expect(progresoRango(800)).toEqual({ actual: "Experto", siguiente: "Maestro", n: 0, m: 700 });
     expect(progresoRango(9999)).toEqual({ actual: "Maestro", siguiente: null, n: 0, m: 0 });
   });

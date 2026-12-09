@@ -188,6 +188,7 @@ const corto = (t: string, n = 72) => (t.length > n ? `${t.slice(0, n - 3)}...` :
 /** Lista de recompensas de la partida en tarjetas (la pantalla las revela de a una). Máximo `max`; las insignias van al final y mandan. */
 export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   const t: Tarjeta[] = [];
+  if (ev.modo) t.push({ titulo: "Modo nuevo abierto", detalle: ev.modo });
   if (ev.naves.length) t.push({ titulo: "Nave nueva", detalle: corto(ev.naves.join(", ")) });
   // solo las que tienen o tenían estrellas; «1 de 3 estrellas», no «1/3»: tras 3/3 niveles se leía como niveles (8-dic)
   const hab = ev.habilidades.filter((c) => c.estrellas || c.antes);

@@ -16,7 +16,10 @@ import type { Vista as Lamparas } from "./vista";
 import { logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
+import { reparacionTecnico } from "./retos/reparacionTecnico";
 import { voltaje } from "./retos/voltaje";
+import { voltajeTecnico } from "./retos/voltajeTecnico";
+import { esTecnico } from "../../spike/src/engine/ejercicios";
 import { cargarPerfil, naveElegida } from "./perfil";
 import "./retos/retos.css";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
@@ -30,13 +33,13 @@ const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.que
 
 /**
  * Contrato del protocolo 5: cada retos/<mecanica>.ts exporta `<mecanica>(raiz, z, mesa, escena): Vista` (compuerta, reparacion, voltaje, placa).
- * `z.reto` es el ejercicio visto (su `tipo` = la mecánica); `escena` es este Taller (la placa monta Tablero3 en él).
+ * `z.reto` es el ejercicio visto (su `tipo` = la mecánica); `escena` es este Taller (la placa monta Tablero3 en él). Técnico: retos/<mecanica>Tecnico.ts.
  */
 function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene): Vista {
   switch (z.reto!.tipo) {
     case "compuerta": return compuerta(raiz, z, mesa, escena);
-    case "reparacion": return reparacion(raiz, z, mesa, escena);
-    case "voltaje": return voltaje(raiz, z, mesa, escena);
+    case "reparacion": return (esTecnico(z.reto!) ? reparacionTecnico : reparacion)(raiz, z, mesa, escena);
+    case "voltaje": return (esTecnico(z.reto!) ? voltajeTecnico : voltaje)(raiz, z, mesa, escena);
     case "placa": return placa(raiz, z, mesa, escena);
   }
 }

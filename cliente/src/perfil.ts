@@ -9,10 +9,12 @@ import { esMecanica, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { terminada, type Pantalla } from "./pantalla";
 import { CAMPOS, cambios, habilidad, unir, type Cambio, type Conteo, type Dominio, type Resumen } from "./dominio";
 import { puntosDe } from "./progreso";
+import { modoDe, modoQueAbre, NOMBRE_MECANICA, NOMBRE_MODO, MODOS_DE, type Abiertos, type Modo } from "./modos";
+export { NOMBRE_MECANICA };
 
 /** PROVISIONAL: rangos por XP acumulada. Único sitio donde se cambian. */
 export const RANGOS = [
-  { nombre: "Aprendiz", xp: 0 },
+  { nombre: "Novato", xp: 0 },
   { nombre: "Técnico", xp: 300 },
   { nombre: "Experto", xp: 800 },
   { nombre: "Maestro", xp: 1500 },
@@ -38,10 +40,12 @@ export interface Perfil { alias: string; xp: number; partidas: number; ganadas: 
   /** Nave (1-5) elegida en APRENDER; solo vale si está desbloqueada (ver naveElegida). */
   nave?: number;
   /** Id opaco del alumno (lista del docente) si entró con `?alumno=`; opcional: los perfiles viejos no lo traen. */
-  alumnoId?: string }
+  alumnoId?: string;
+  /** Modo máximo abierto por mecánica (modos.ts); los perfiles viejos no lo traen: solo el primero. */
+  modos: Abiertos }
 
 /** Lo que dejó una partida. En práctica no hay carrera: `limpios` es 0 (y no se gana). */
-export interface Resultado { puntos: number; pods: number; total: number; quemadas: number; limpios: number; gano: boolean; nivel: Nivel; /** Pod de la partida (protocolo 5). */ mecanica?: Mecanica;
+export interface Resultado { puntos: number; pods: number; total: number; quemadas: number; limpios: number; gano: boolean; nivel: Nivel; /** Pod de la partida (protocolo 5). */ mecanica?: Mecanica; /** Modo de la partida; sin él, Novato. */ modo?: Modo;
   /** Lo contado en la partida por concepto (net.dominio); sin él, la partida no mueve habilidades. */
   dominio?: Dominio }
 
@@ -63,8 +67,6 @@ export const completoNivel1 = (r: Resultado) => r.nivel === 1 && r.pods >= r.tot
 
 /** Criterio del nivel 3 «Experto»: completar una partida de nivel 2 (con el nivel 2 ya abierto), con las mismas reglas que el nivel 1. */
 export const completoNivel2 = (r: Resultado) => r.nivel === 2 && r.pods >= r.total;
-/** Nombre del pod (mecánica) en menús y lista de salas. */
-export const NOMBRE_MECANICA: Record<Mecanica, string> = { compuerta: "COMPUERTA", reparacion: "REPARACIÓN", voltaje: "VOLTAJE", placa: "PLACA" };
 /** Una línea por pod bajo el selector (bocetos de propuestas/BOCETO-*.html). */
 export const DESC_MECANICA: Record<Mecanica, string> = {
   compuerta: "Cablea los pulsadores para abrir la compuerta",
@@ -92,7 +94,7 @@ export function bienvenida(p: Perfil): string {
 
 /** PROVISIONAL: naves por número de pod (sprites del kit; se cambiarán por los propios). Rangos 1-4 abren las naves 1-4; la 5 pide todas las insignias. */
 export const NAVES = [
-  { nombre: "Cometa", condicion: "Rango Aprendiz (al empezar)" },
+  { nombre: "Cometa", condicion: "Rango Novato (al empezar)" },
   { nombre: "Burbuja", condicion: "Llega a Técnico" },
   { nombre: "Aguijón", condicion: "Llega a Experto" },
   { nombre: "Yunque", condicion: "Llega a Maestro" },
@@ -110,9 +112,9 @@ export const naveElegida = (p: Perfil) => { const a = navesDesbloqueadas(p); ret
 /** Nave (1-5) del rival, derivada de su alias: la misma en ambos clientes sin mensaje de red. */
 export const naveRival = (alias: string) => 1 + [...alias.trim().toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % NAVES.length;
 
-export interface Eventos { /** Solo práctica: lo aprendido por concepto, antes de las recompensas. */ resumen?: Resumen; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; nivel2?: boolean; nivel3?: boolean }
+export interface Eventos { /** Solo práctica: lo aprendido por concepto, antes de las recompensas. */ resumen?: Resumen; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; /** Modo recién abierto: «EXPERTO en PLACA». */ modo?: string; nivel2?: boolean; nivel3?: boolean }
 
-export const perfilNuevo = (alias: string): Perfil => ({ alias, xp: 0, partidas: 0, ganadas: 0, pods: 0, limpios: 0, nivelDesbloqueado: 1, insignias: [], tutoriales: [], dominio: {}, records: {}, oleadas: {}, totales: {} });
+export const perfilNuevo = (alias: string): Perfil => ({ alias, xp: 0, partidas: 0, ganadas: 0, pods: 0, limpios: 0, nivelDesbloqueado: 1, insignias: [], tutoriales: [], dominio: {}, records: {}, oleadas: {}, totales: {}, modos: {} });
 
 /** Medalla del tiempo de un pod frente a tu mejor marca; la primera vez (sin marca) no hay medalla. */
 export const medallaDe = (ms: number, mejor?: number): Medalla | null =>
@@ -148,11 +150,14 @@ export function aplicarPartida(perfil: Perfil, r: Resultado, firma?: string): { 
     nivelDesbloqueado: Math.max(perfil.nivelDesbloqueado, completoNivel1(r) ? 2 : 1, perfil.nivelDesbloqueado >= 2 && completoNivel2(r) ? 3 : 1) as 1 | 2 | 3,
     ultimoEnd: firma ?? perfil.ultimoEnd, dominio: unir(perfil.dominio, r.dominio ?? {}),
   };
+  // Terminar los 3 niveles de un modo (práctica, bot o 1v1) abre el siguiente de esa mecánica.
+  const abre = r.mecanica && r.pods >= r.total ? modoQueAbre(perfil.modos, r.mecanica, r.modo ?? "novato") : null;
+  if (abre) p.modos = { ...perfil.modos, [r.mecanica!]: abre };
   const nuevas = INSIGNIAS.filter((i) => !perfil.insignias.includes(i.id) && i.cumple(p, r));
   p.insignias = [...perfil.insignias, ...nuevas.map((i) => i.id)];
   const antes = rangoDe(perfil.xp).nombre, ahora = rangoDe(p.xp).nombre;
   const antesN = navesDesbloqueadas(perfil), naves = navesDesbloqueadas(p).filter((n) => !antesN.includes(n)).map((n) => NAVES[n - 1]!.nombre);
-  return { perfil: p, eventos: { xp: r.puntos, insignias: nuevas, rango: ahora !== antes ? ahora : null, habilidades: cambios(perfil.dominio, p.dominio), naves, nivel2: p.nivelDesbloqueado === 2 && perfil.nivelDesbloqueado === 1, nivel3: p.nivelDesbloqueado === 3 && perfil.nivelDesbloqueado < 3 } };
+  return { perfil: p, eventos: { xp: r.puntos, insignias: nuevas, rango: ahora !== antes ? ahora : null, habilidades: cambios(perfil.dominio, p.dominio), naves, ...(abre && { modo: `${NOMBRE_MODO[abre]} en ${NOMBRE_MECANICA[r.mecanica!]}` }), nivel2: p.nivelDesbloqueado === 2 && perfil.nivelDesbloqueado === 1, nivel3: p.nivelDesbloqueado === 3 && perfil.nivelDesbloqueado < 3 } };
 }
 
 /**
@@ -167,7 +172,7 @@ export function resultadoDe(prev: Pantalla, next: Pantalla): Resultado | null {
   if (!s) return null;
   const c = e.carrera?.[est];
   // gano: la práctica termina con winner "A" del árbitro y no es victoria; ganar porque el rival abandona (+0 XP) tampoco da «Ganador»
-  return { puntos: puntosDe(s, c), pods: s.despachados - (c?.enojados?.length ?? 0), total: prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel, ...(prev.mecanica && { mecanica: prev.mecanica }) };
+  return { puntos: puntosDe(s, c), pods: s.despachados - (c?.enojados?.length ?? 0), total: prev.total, quemadas: s.quemadas, limpios: c?.llamas ?? 0, gano: !prev.practica && e.winner === est && e.reason !== "abandono", nivel: prev.nivel, ...(prev.mecanica && { mecanica: prev.mecanica }), modo: modoDe(prev.modo) };
 }
 
 // --- Almacenamiento: localStorage dentro de try/catch; si falla, solo memoria de la página ---
@@ -196,6 +201,7 @@ export function cargarPerfil(alias: string, almacen: Almacen | null = disco()): 
       ultimoEnd: typeof o.ultimoEnd === "string" ? o.ultimoEnd : undefined,
       nave: num(o.nave) || undefined,
       alumnoId: typeof o.alumnoId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(o.alumnoId) ? o.alumnoId : undefined,
+      modos: Object.fromEntries(Object.entries(o.modos && typeof o.modos === "object" ? o.modos : {}).filter(([m, v]) => esMecanica(m) && MODOS_DE[m].includes(v as Modo))) as Abiertos,
     };
   } catch { return perfilNuevo(alias.trim()); }
 }

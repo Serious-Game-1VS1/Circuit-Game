@@ -1,7 +1,7 @@
 import { Arbiter, MEDIR_COMPETITIVO_MS } from "../../spike/src/arbiter/arbiter";
 import { evaluar } from "../../spike/src/engine/pods";
 import { candidatosPlaca3, codificar, plantillaDe } from "../../spike/src/engine/placa3";
-import { candidatos, evaluarEjercicio, type Ejercicio, type EjercicioVisto, type Mecanica, type ModoPlaca } from "../../spike/src/engine/ejercicios";
+import { candidatos, evaluarEjercicio, factorBotTecnico, type Ejercicio, type EjercicioVisto, type Mecanica, type ModoPartida } from "../../spike/src/engine/ejercicios";
 import { PROTOCOL_VERSION, type Familia, type PodView, type ServerMsg, type ZonaView } from "../../spike/src/protocol";
 import { esResistencia } from "./vista";
 import { DIAGNOSTICO_CLIENTE } from "./config";
@@ -33,8 +33,8 @@ export const COMPLEJIDAD: Record<Familia, number> = {
 };
 const esDiag = (z: ZonaView) => (z.circuito as Familia) === "diagnostico";
 /** Complejidad de una zona: en nivel 3 las resistencias se leen por colores (más lentas y con más errores). */
-/** Placa Experto: placa libre y cálculo con las fichas, ×1,5 (como su límite por nivel, 210 s frente a 135 s). */
-export const complejidad = (z: ZonaView, nivel?: number) => COMPLEJIDAD[z.circuito] * (nivel === 3 && esResistencia(z.circuito) ? 1.3 : 1) * (z.reto?.tipo === "placa" && z.reto.modo === "experto" ? 1.5 : 1);
+/** Placa Experto: placa libre y cálculo con las fichas, ×1,5 (como su límite por nivel, 210 s frente a 135 s). Técnico: el factor de su módulo (BOT_<M>_TECNICO). */
+export const complejidad = (z: ZonaView, nivel?: number) => COMPLEJIDAD[z.circuito] * (nivel === 3 && esResistencia(z.circuito) ? 1.3 : 1) * (z.reto?.tipo === "placa" && z.reto.modo === "experto" ? 1.5 : 1) * (z.reto ? factorBotTecnico(z.reto) : 1);
 /** `muerta`: en la cadena, el hueco (1..n) que el bot localizó midiendo continuidad; sin él no se puede evaluar. */
 // shortcut: el juez de la placa no lee solucion/trampas (lo que no viaja); si T4 los usa, hay que juzgar sin ellos.
 const veredictoEj = (e: EjercicioVisto, p: string) => evaluarEjercicio(e as Ejercicio, p) ?? "mal";
@@ -86,7 +86,7 @@ export class ContraBotTransport implements Transport {
   private fin = false;
 
   constructor(mecanica: Mecanica = "compuerta", semilla: number = Math.floor(Math.random() * 2 ** 32), dificultad: DificultadBot = "normal",
-    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; /** Placa Experto (protocolo 6). */ modo?: ModoPlaca } = {}) {
+    opts: { now?: () => number; autoListo?: boolean; limitMs?: number; podLimitMs?: number; countdownMs?: number; /** Placa Experto (protocolo 6) o Técnico (voltaje y reparacion). */ modo?: ModoPartida } = {}) {
     this.now = opts.now ?? Date.now;
     this.autoListo = opts.autoListo ?? true;
     this.dificultad = dificultad;
