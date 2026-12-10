@@ -33,6 +33,12 @@ const DIAG: Record<string, string | ((niv: number, nombre: string) => string)> =
   reves: "Una pila está al revés: resta su voltaje en vez de sumarlo.",
   faltaR: "Falta una resistencia: el divisor necesita R1 y R2.",
   carga: "Sin el módulo, estas resistencias darían 3 V; con él puesto, el voltaje baja.",
+  // nivel 1 (fuente): la pista sale de V/V_nominal del foco, no del dibujo, y no dice el valor de la ficha
+  vBajo: "Brilla poco: le llega bastante menos voltaje del que pide. Revisa la cuenta V = P / I.",
+  vCasi: "Enciende, pero aún le falta un poco de voltaje para lo que pide. Mide en DCV y ajusta con − y +.",
+  vBien: "El voltaje ya está en lo que pide el foco. Marca las dos casillas de la ficha: voltaje (DCV, en paralelo) y corriente (mA, en serie).",
+  vAlto: "Le llega más voltaje del que pide y se calienta: baja un poco la perilla.",
+  aPuente: "El amperímetro es un camino casi sin resistencia: junto al puente mide ese camino, no el foco. La corriente del foco se mide en serie: quita el puente.",
 };
 const ROJO = "#ff5a4e", AZUL = "#4aa3ff", AMAR = "#ffcf3d";
 type Snap = [number, number, string, number?];
@@ -109,7 +115,10 @@ export function diagnostico(e: EjVoltajeTecnico, E: Estado, r: Medida): string |
   if (E.nivel === 2 && E.rr.some((i) => i !== null) && E.rr.includes(null)) return "faltaR";
   const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join();
   if (E.modo === "V" && !E.puente && par === "p,x") return "vSerie";
+  if (E.modo === "A" && E.puente && par === "p,x") return "aPuente"; // ~1,5 mA es correcto: el puente se lleva casi toda la corriente
   if (E.quemada) return "fundido";
+  const c = cargasDe(e)[E.nivel]!;
+  if (E.nivel === 0 && r.vL > 0.05) { const q = r.vL / c.vnom; return enBandaT(c, r.vL) ? (medido(e, E) ? null : "vBien") : q > 1 ? "vAlto" : q >= 0.85 ? "vCasi" : "vBajo"; }
   if (est === "brillante") return "brillante";
   if (est === "tenue" || (E.nivel === 2 && est === "apagado" && !E.rr.includes(null))) { // el divisor sin carga daría 3 V: la carga lo baja
     const [a, b] = E.rr.map((i) => ohm(e, i)), sin = E.nivel === 2 && a && b ? 9 * b / (a + b + R_9V) : 0;
@@ -136,6 +145,8 @@ export function girar(E: Estado, d: number): boolean {
   const v0 = E.vset; E.vraw = Math.max(0, Math.min(12, E.vraw + d * 12)); E.vset = Math.round(E.vraw * 10) / 10;
   return Math.floor(v0) !== Math.floor(E.vset);
 }
+/** Ángulo de la aguja de la perilla (grados, 0 = arriba): sale de `vset`, el voltaje que da la fuente, para que aguja y multímetro digan lo mismo. */
+export const aguja = (E: Estado) => -135 + E.vset / 12 * 270;
 /** Lo que se rompe en este cuadro (`dt` s), o null. Pone fusOk / quemada. */
 export function danos(e: EjVoltajeTecnico, E: Estado, r: ResultadoT, dt: number): "fusible" | "fundido" | null {
   // mA en paralelo funde el fusible solo si queda así 1,5 s: al mover las puntas una por vez el paso intermedio no cuenta
@@ -151,7 +162,7 @@ export function danos(e: EjVoltajeTecnico, E: Estado, r: ResultadoT, dt: number)
 // ------------------------------------------------------------------ vista
 export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Phaser.Scene): Vista {
   const ej = z.reto as EjVoltajeTecnico, niv = ej.nivel, CAR = cargasDe(ej), carga = CAR[niv]!, E = nuevoEstado(ej);
-  let R = medicion(ej, E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0;
+  let R = medicion(ej, E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0, avisoPuente = false;
   let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; a?: number } | null = null;
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv, carga.nombre) : d; };
   const cartel = (titulo: string, detalle: string) => mesa.cartel(titulo, detalle); // el de fallo queda fijo hasta tocarlo
@@ -168,8 +179,9 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   // ---------------------------------------------------------------- dibujo
   const tramo = (d: string, c: string, f: boolean, t: number) => `<path class="cond" d="${d}" stroke="#05070f" stroke-opacity=".6" stroke-width="7"/><path class="cond" d="${d}" stroke="${c}" stroke-width="4.5"/>` + (f ? `<path class="corre" d="${d}" stroke-dashoffset="${(-(t / 32) % 14).toFixed(1)}"/>` : "");
   const hoyo = (x: number, y: number) => `<circle class="agujero" cx="${x}" cy="${y}" r="4.5"/>`;
-  const perillaSvg = (cx: number, cy: number, r: number, f: number, marcas: string) => `${marcas}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#6b4a2b" stroke="#111" stroke-width="4"/>
-    <g transform="rotate(${(-135 + f * 270).toFixed(1)} ${cx} ${cy})"><circle cx="${cx}" cy="${cy}" r="${r - 7}" fill="#8b6238" stroke="#4a3118" stroke-width="3"/><path d="M${cx} ${cy}V${cy - r + 9}" stroke="#ffd23f" stroke-width="5"/></g>`;
+  // la aguja llega hasta las marcas y tiene punta: corta y sin punta se leía al revés (en 0 V parecía marcar 3–4 V)
+  const perillaSvg = (cx: number, cy: number, r: number, ang: number, marcas: string) => `${marcas}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#6b4a2b" stroke="#111" stroke-width="4"/>
+    <g transform="rotate(${ang.toFixed(1)} ${cx} ${cy})"><circle cx="${cx}" cy="${cy}" r="${r - 7}" fill="#8b6238" stroke="#4a3118" stroke-width="3"/><path d="M${cx} ${cy - 3}V${cy - r - 1}" stroke="#ffd23f" stroke-width="4"/><path d="M${cx - 4} ${cy - r + 5}L${cx} ${cy - r - 3}L${cx + 4} ${cy - r + 5}Z" fill="#ffd23f"/><circle cx="${cx}" cy="${cy}" r="3" fill="#4a3118"/></g>`;
   const marca = (cx: number, cy: number, r1: number, r2: number, f: number, w = 2) => { const a = (-135 + f * 270) * Math.PI / 180, s = Math.sin(a), c = Math.cos(a); return `<path d="M${(cx + r1 * s).toFixed(1)} ${(cy - r1 * c).toFixed(1)}L${(cx + r2 * s).toFixed(1)} ${(cy - r2 * c).toFixed(1)}" stroke="#cfe8ff" stroke-width="${w}"/>`; };
   function fuenteSvg() {
     let m = "";
@@ -177,7 +189,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     for (const v of [0, 3, 6, 9, 12]) { const a = (-135 + v / 12 * 270) * Math.PI / 180; m += T((56 + 41 * Math.sin(a)).toFixed(1), (50 - 41 * Math.cos(a) + 3).toFixed(1), v, "#cfe8ff", 9); }
     return `<rect x="6" y="4" width="324" height="84" fill="#4b5563" stroke="#111827" stroke-width="3"/><rect x="9" y="7" width="318" height="3" fill="#7b8794"/>
       ${T(108, 26, "FUENTE DC · 0 A 12 V", "#ffd23f", 11, "start")}${T(108, 42, "sin pantalla", "#a6aec9", 9, "start")}${tornillo(322, 14)}${tornillo(322, 80)}
-      ${perillaSvg(56, 50, 26, E.vraw / 12, m)}${["−", "+"].map((s, k) => `<rect x="${BOTON[k]}" y="30" width="28" height="24" rx="4" fill="#2b3350" stroke="#111827" stroke-width="2"/>${T(BOTON[k]! + 14, 47, s, "#ffd23f", 15)}`).join("")}
+      ${perillaSvg(56, 50, 26, aguja(E), m)}${["−", "+"].map((s, k) => `<rect x="${BOTON[k]}" y="30" width="28" height="24" rx="4" fill="#2b3350" stroke="#111827" stroke-width="2"/>${T(BOTON[k]! + 14, 47, s, "#ffd23f", 15)}`).join("")}
       <circle cx="150" cy="72" r="7" fill="#c2332b" stroke="#cfd6df" stroke-width="2"/><circle cx="316" cy="72" r="7" fill="#111" stroke="#cfd6df" stroke-width="2"/>
       ${T(150, 60, "+", "#ff8a8a", 13)}${T(316, 60, "−", "#cfe8ff", 13)}${T(233, 76, "SALIDA", "#cfe8ff", 9)}`;
   }
@@ -287,7 +299,9 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   }
   function comprueba(r: Medida, t: number) {
     if (verifica(ej, E, r)) sonar("beep");
-    const k = clave(ej, E);
+    const k = clave(ej, E), enPuente = diagnostico(ej, E, r) === "aPuente";
+    if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", "En mA junto al puente, el multímetro mide ese camino, no el foco: mide en serie."); // explica los ~1,5 mA
+    avisoPuente = enPuente;
     if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.some((s) => s?.t === "pila" && s.s < 0) && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s?.t === "pila").length;
       if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; cartel("MIDE POCO", "Una pila empuja al revés y se calienta."); mesa.fallo("reves"); }
@@ -426,7 +440,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
       if (v !== "correcto" && hecho) { hecho = false; bienDesde = 0; E.fV = E.fI = null; } // el árbitro no lo dio por bueno: a medir otra vez
     },
     pista: (n) => NIV[niv]!.pistas[Math.min(n, 3) - 1]!,
-    diagnostico: () => texto(ultimo),
+    diagnostico: () => texto(hecho ? ultimo : diagnostico(ej, E, R)), // lo de ahora: el último aviso podía quedar viejo («brilla poco» con el foco ya bien)
     nombre: NIV[niv]!.nom, sub: NIV[niv]!.sub,
     logro: () => ({ titulo: "¡ENCENDIDO!", texto: LOGRO[niv]!() }),
     tabla: niv === 2 ? { titulo: "CÓDIGO DE COLORES", html: `${tablaColores}<p>Cifra · cifra · ceros. Dorada: ±5 %.</p>${MEDIR}` }

@@ -46,6 +46,16 @@ export function textoProbar(ks: string[], req: boolean[], pulsado: (k: string) =
 /** Añade el cable a–b si no está, no es un bucle y cabe. */
 export const conectar = (cables: Cable[], a: string, b: string) =>
   a !== b && cables.length < TOPE_CABLES && !cables.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) ? (cables.push([a, b]), true) : false;
+/** Borne a menos de 30 del punto (el más cercano) o null. Decide el toque antes que el trazo del cable: con varios cables en un borne,
+ *  sus trazos (22 de ancho) tapaban el borde del borne y el toque quitaba un cable en vez de elegir el borne. También lo usa el Técnico. */
+export function borneCerca(bornes: readonly string[], pos: Record<string, readonly number[]>, x: number, y: number): string | null {
+  let mejor: string | null = null, d = 30;
+  for (const b of bornes) { const e = Math.hypot(pos[b]![0]! - x, pos[b]![1]! - y); if (e < d) { d = e; mejor = b; } }
+  return mejor;
+}
+/** Tocar y soltar en el borne b: con otro borne elegido los une (nunca consigo mismo); si no, elige b o lo suelta. También lo usa el Técnico. */
+export const tocarBorne = (sel: string | null, b: string): { sel: string | null; une?: [string, string] } =>
+  sel && sel !== b ? { sel: null, une: [sel, b] } : { sel: sel === b ? null : b };
 
 // ------------------------------------------------------------------ dibujo
 /** De Casteljau sin crear arrays por paso (las mismas cuentas de antes: rutaCable lo llama cientos de miles de veces). */
@@ -236,18 +246,21 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
 
   // ---- gestos: arrastrar (o tocar y tocar) entre bornes; mantener pulsadores con varios dedos
   const punto = (ev: PointerEvent) => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(esc.getScreenCTM()!.inverse()); return [p.x, p.y] as const; };
-  const cerca = (x: number, y: number) => { let mejor: string | null = null, d = 30; for (const g of esc.querySelectorAll<SVGGElement>("[data-b]")) { const [bx, by] = POS[g.dataset.b!]!, e = Math.hypot(bx - x, by - y); if (e < d) { d = e; mejor = g.dataset.b!; } } return mejor; };
+  const bornes = ["P", "N", ...ks.flatMap((k) => [k + "1", k + "2"])], cerca = (x: number, y: number) => borneCerca(bornes, POS, x, y);
   const conecta = (a: string, b: string) => { if (conectar(cables, a, b)) sonar("cable"); };
-  const quita = (i: number) => { cables.splice(i, 1); if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
-  const tocaBorne = (b: string) => { if (sel && sel !== b) { conecta(sel, b); sel = null; } else sel = sel === b ? null : b; pinta(); };
+  const quita = (i: number) => { cables.splice(i, 1); sel = null; if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
+  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); };
   esc.addEventListener("pointerdown", (ev) => {
-    const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]"); if (!t) return;
-    ev.preventDefault();
-    if (t.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
+    const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
+    if (t) ev.preventDefault();
+    if (t?.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
     if (modo !== "cablear") return;
-    if (t.dataset.cable) return quita(+t.dataset.cable);
-    const b = t.dataset.b!;
-    if (sel && sel !== b) { conecta(sel, b); sel = null; pinta(); return; }
+    // junto a un borne, el borne gana al trazo de sus cables; tocar y tocar se resuelve al soltar (así un borne elegido de antes no estropea un arrastre)
+    const sobre = t?.dataset.cable ? cables[+t.dataset.cable] : undefined; // sobre un cable, solo cuentan sus extremos (su tramo lo quita)
+    const b = sobre ? borneCerca(sobre, POS, ...punto(ev)) : cerca(...punto(ev));
+    if (!t && !b) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
+    ev.preventDefault();
+    if (!b) return quita(+t!.dataset.cable!);
     arrastre = { b, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
   });
   esc.addEventListener("pointermove", (ev) => {
@@ -260,7 +273,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     for (const k in toques) cambio = toques[k]!.delete(ev.pointerId) || cambio;
     if (arrastre && ev.pointerId === arrastre.id) {
       const b = ev.type === "pointerup" ? cerca(...punto(ev)) : null;
-      if (b && b !== arrastre.b) { conecta(arrastre.b, b); sel = null; } else if (b === arrastre.b) sel = sel === b ? null : b;
+      if (b && b !== arrastre.b) { conecta(arrastre.b, b); sel = null; } else if (b === arrastre.b) tocaBorne(b);
       arrastre = null; $("temp").setAttribute("d", ""); cambio = true;
     }
     if (cambio) pinta();

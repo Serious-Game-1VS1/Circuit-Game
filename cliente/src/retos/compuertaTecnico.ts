@@ -9,7 +9,7 @@
 import { cerradosTecnico, circuitoTecnico, filaTabla, jugadaCompuerta, nivCompuertaTecnico, bornesCompuertaTecnico, type EjCompuertaTecnico, type FalloFila } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { CABLES, COL, estrellas, rutaCable, tramo } from "./compuerta";
+import { borneCerca, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
 import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
 
@@ -242,21 +242,24 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
 
   // ---- gestos (como Novato): arrastrar (o tocar y tocar) entre bornes; mantener pulsadores con varios dedos
   const punto = (ev: PointerEvent) => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(esc.getScreenCTM()!.inverse()); return [p.x, p.y] as const; };
-  const cerca = (x: number, yy: number) => { let mejor: string | null = null, d = 30; for (const g of esc.querySelectorAll<SVGGElement>("[data-b]")) { const [bx, by] = U.pos[g.dataset.b!]!, e = Math.hypot(bx - x, by - yy); if (e < d) { d = e; mejor = g.dataset.b!; } } return mejor; };
+  const bornes = bornesCompuertaTecnico(niv), cerca = (x: number, yy: number) => borneCerca(bornes, U.pos, x, yy);
   const conecta = (a: string, b: string) => {
     if (conectarTec(cables, a, b)) { marcas = Array(8).fill(null); filaMal = -1; sonar("cable"); }
     else if (cables.length >= TOPE_CABLES_TEC) mesa.cartel(`MÁXIMO ${TOPE_CABLES_TEC} CABLES`, "Toca un cable para quitarlo.", "info");
   };
-  const quita = (i: number) => { cables.splice(i, 1); marcas = Array(8).fill(null); filaMal = -1; if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
-  const tocaBorne = (b: string) => { if (sel && sel !== b) { conecta(sel, b); sel = null; } else sel = sel === b ? null : b; pinta(); };
+  const quita = (i: number) => { cables.splice(i, 1); sel = null; marcas = Array(8).fill(null); filaMal = -1; if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
+  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); };
   esc.addEventListener("pointerdown", (ev) => {
-    const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]"); if (!t) return;
-    ev.preventDefault();
+    const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
+    if (t) ev.preventDefault();
     if (modo !== "cablear") return;
-    if (t.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    if (t.dataset.cable) return quita(+t.dataset.cable);
-    const b = t.dataset.b!;
-    if (sel && sel !== b) { conecta(sel, b); sel = null; pinta(); return; }
+    if (t?.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
+    // como Novato: junto a un borne, el borne gana al trazo de sus cables; tocar y tocar se resuelve al soltar
+    const sobre = t?.dataset.cable ? cables[+t.dataset.cable] : undefined; // sobre un cable, solo cuentan sus extremos (su tramo lo quita)
+    const b = sobre ? borneCerca(sobre, U.pos, ...punto(ev)) : cerca(...punto(ev));
+    if (!t && !b) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
+    ev.preventDefault();
+    if (!b) return quita(+t!.dataset.cable!);
     arrastre = { b, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
   });
   esc.addEventListener("pointermove", (ev) => {
@@ -269,7 +272,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     for (const k in toques) cambio = toques[k]!.delete(ev.pointerId) || cambio;
     if (arrastre && ev.pointerId === arrastre.id) {
       const b = ev.type === "pointerup" ? cerca(...punto(ev)) : null;
-      if (b && b !== arrastre.b) { conecta(arrastre.b, b); sel = null; } else if (b === arrastre.b) sel = sel === b ? null : b;
+      if (b && b !== arrastre.b) { conecta(arrastre.b, b); sel = null; } else if (b === arrastre.b) tocaBorne(b);
       arrastre = null; $("temp").setAttribute("d", ""); cambio = true;
     }
     if (cambio) pinta();
