@@ -1,7 +1,8 @@
 /**
  * Mecánica «reparacion», modo TÉCNICO (boceto propuestas/BOCETO-REPARACION-TECNICO.html; contrato handoff/tecnico-contrato.md).
  * N0 ENCIENDE EL LED: LED de color sorteado con su ficha (V y mA) y una gaveta de 6 resistencias leídas por sus franjas (una buena).
- * N1 QUE TARDE EN APAGARSE: la R ya está puesta; se elige el capacitor (470-4700 µF) con τ = R·C de 0,5 a 1 s y se orienta.
+ * N1 QUE TARDE EN APAGARSE: la R ya está puesta; se elige el capacitor (470-4700 µF) con τ = R·C de 0,5 a 1 s y se orienta
+ *    (la 1.ª pieza polar entra bien o al revés según el sorteo: `cRev`/`qRev`).
  * N2 FOCO CON PULSADOR: foco de 60-80 mA con BC547 (β 100); gaveta de 6 resistencias de base, una satura con 2 a 3 veces Ic ÷ β.
  * Jugadas: N0 `r:R1=<Ω>`, N1 `r:R1=<Ω>;C=<µF><+|->` (R1 = la puesta; «+» = lado − hacia el riel −), N2 `r:Q=<CBE|EBC>;RB=<Ω>`.
  * Las R tienen que ser de la gaveta del nivel y el C de los 4 del cajón (si no, null: dato raro de red). La física es la del boceto
@@ -24,6 +25,8 @@ export interface EjReparacionTecnico {
   r2: number;
   /** Corriente del foco del N2 (A) y gaveta de resistencias de base (Ω, barajadas). */
   ifoco: number; n3: number[];
+  /** Cómo entra la primera pieza polar (C del N1, Q del N2): `true` al revés. Del sorteo, igual para los dos rivales. */
+  cRev: boolean; qRev: boolean;
 }
 
 /** Cifras de laboratorio: USB 5 V; BC547 (β 100, VBE 0,7 V, VCE sat 0,2 V; al revés β ~1); > 50 mA quema el LED o la base. */
@@ -34,8 +37,8 @@ const E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82];
 const SERIE = [1, 10, 100, 1000, 10000].flatMap((k) => E12.map((m) => m * k)).concat(100000);
 
 export type EstadoLedTec = "quemado" | "brillante" | "encendido" | "tenue" | "apagado";
-/** LED respecto a la corriente de su ficha: de 0,7 a 1,1 veces, bien; más, brilla de más y se calienta; más de 50 mA, se quema. */
-export const estLedTec = (i: number, inom: number): EstadoLedTec => i > TEC.QUEMA ? "quemado" : i > 1.1 * inom ? "brillante" : i >= 0.7 * inom ? "encendido" : i >= 0.0005 ? "tenue" : "apagado";
+/** LED respecto a la corriente de su ficha: de 0,6 a 1,1 veces, bien (un LED luce bien desde ~la mitad de su corriente nominal); más, brilla de más y se calienta; más de 50 mA, se quema. */
+export const estLedTec = (i: number, inom: number): EstadoLedTec => i > TEC.QUEMA ? "quemado" : i > 1.1 * inom ? "brillante" : i >= 0.6 * inom ? "encendido" : i >= 0.0005 ? "tenue" : "apagado";
 export const iLedDe = (vf: number, r: number) => (TEC.V - vf) / Math.max(r, 1e-3);
 /** τ (s) de R (Ω) y C (µF). */
 export const tauDe = (r: number, uf: number) => r * uf * 1e-6;
@@ -73,7 +76,7 @@ function sorteaPartida(r: Rnd) {
   const buena3 = mejor(SERIE.filter((R) => vb(R) >= 2 && vb(R) <= 3), (TEC.V - TEC.VBE) / (2.5 * ifoco / TEC.BETA));
   const n3 = baraja(r, [buena3, 22000, elige(r, SERIE.filter((R) => vb(R) >= 1 && vb(R) < 2)), elige(r, SERIE.filter((R) => vb(R) > 4 && iBaseTec(R) <= TEC.QUEMA)),
     elige(r, SERIE.filter((R) => iBaseTec(R) > TEC.QUEMA && R >= 10)), elige(r, SERIE.filter((R) => R >= 4700 && R <= 10000 && vb(R) < 1))]);
-  return { led: led.c, vf: led.vf, iled, n1, r2, ifoco, n3 };
+  return { led: led.c, vf: led.vf, iled, n1, r2, ifoco, n3, cRev: r() < 0.5, qRev: r() < 0.5 }; // tiradas al final: no cambian las de antes
 }
 
 export function sortearReparacionTecnico(rnd: Rnd, nivel: number): EjReparacionTecnico {
@@ -102,9 +105,10 @@ export function evaluarReparacionTecnico(e: EjReparacionTecnico, p: string): Ver
   return v >= 2 && v <= 3 ? "correcto" : v < 2 ? "poco" : "demasiado";
 }
 
-/** Jugadas que el bot prueba solo con lo que se ve (las piezas de la gaveta); incluyen una que aprueba y alguna que falla. */
+/** Jugadas que el bot prueba solo con lo que se ve (las piezas de la gaveta); incluyen una que aprueba y alguna que falla.
+ *  La pieza polar puesta sin girar solo es un error posible si el sorteo la hace entrar al revés. */
 export function candidatosReparacionTecnico(e: EjReparacionTecnico): string[] {
   if (e.nivel === 0) return e.n1.map((r) => `r:R1=${r}`);
-  if (e.nivel === 1) return [...CAPS_TEC.map((c) => `r:R1=${e.r2};C=${c}+`), `r:R1=${e.r2};C=${CAPS_TEC[0]}-`];
-  return [...e.n3.map((r) => `r:Q=CBE;RB=${r}`), `r:Q=EBC;RB=${e.n3[0]}`];
+  if (e.nivel === 1) return [...CAPS_TEC.map((c) => `r:R1=${e.r2};C=${c}+`), ...(e.cRev ? [`r:R1=${e.r2};C=${CAPS_TEC[0]}-`] : [])];
+  return [...e.n3.map((r) => `r:Q=CBE;RB=${r}`), ...(e.qRev ? [`r:Q=EBC;RB=${e.n3[0]}`] : [])];
 }

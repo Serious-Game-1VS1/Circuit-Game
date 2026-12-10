@@ -17,7 +17,7 @@ const NIV = [
   { nom: "FOCO CON FICHA", sub: "La ficha del foco no dice su voltaje: calcúlalo y dáselo.", tray: ["foco", "fus"],
     pistas: ["Voltaje = potencia / corriente: V = P / I.", "Pasa los mA a amperios antes de dividir: 150 mA = 0,15 A.", "La escala de la fuente es aproximada: comprueba el voltaje con el multímetro."] },
   { nom: "PILA GASTADA", sub: "Una pila está gastada. Encuéntrala midiendo y cámbiala.", tray: ["pila", "falsa", "foco", "fus"],
-    pistas: ["Sin carga, una pila gastada marca casi 1,5 V: parece buena.", "Mide cada pila con el foco encendido: la gastada marca mucho menos.", "Saca la pila gastada y pon una nueva."] },
+    pistas: ["Sin carga, una pila gastada marca casi 1,5 V: parece buena.", "Mide cada pila con el foco encendido (una punta a cada lado de la pila): la gastada marca mucho menos.", "Saca la pila gastada y pon una nueva."] },
   { nom: "DIVISOR CON RESISTENCIAS", sub: "Elige R1 y R2 para que el módulo reciba sus 3 V.", tray: ["r0", "r1", "r2", "r3", "r4", "modulo", "fus"],
     pistas: ["R1 y R2 se reparten los 9 V: la salida es el voltaje de R2.", "El módulo queda en paralelo con R2 y hace bajar la salida.", "Con resistencias de miles de ohmios casi no pasa corriente y el módulo se apaga: prueba con cientos."] },
 ];
@@ -48,6 +48,7 @@ type Modo = "off" | "V" | "A";
 const ROTULO: Record<Modo, [number, number]> = { V: [24, 209], off: [53, 198], A: [83, 209] }; // centro de los rótulos DCV · OFF · mA del dial
 const PARK = { r: [124, 268], k: [176, 268] }, JACK = { r: [74, 272], k: [32, 272] }, DIAL = [53, 226] as const;
 const KNOB: ([number, number, number] | null)[] = [[56, 50, 42], null, null];
+const BOTON = [244, 278]; // − y + de 0,1 V junto a la perilla: con el dedo, ±5 % son ~3 px de arco
 const PNG = {
   foco: (e: string) => `arte/piezas/foco/foco_${e}.png`,
   led: (e: string) => `arte/piezas/led/led_rojo_${e}.png`,
@@ -67,7 +68,7 @@ type Punta = "r" | "k";
 export interface Estado {
   nivel: number; vraw: number; vset: number; slots: HuecoT[]; rr: (number | null)[]; puente: boolean; quemada: boolean;
   modo: Modo; fusOk: boolean; sonda: Record<Punta, string | null>; calor: number; fV: string | null; fI: string | null; lecV: number; lecI: number;
-  pop: number; toco: boolean; avisoRev?: string;
+  pop: number; toco: boolean; avisoRev?: string; vCal?: number; tCorto?: number;
 }
 /** El banco como lo encuentra el jugador: fuente a 0, las pilas sorteadas (la gastada entre ellas) y la gaveta sin poner. */
 export const nuevoEstado = (e: EjVoltajeTecnico): Estado => ({ nivel: e.nivel, vraw: 0, vset: 0,
@@ -135,6 +136,17 @@ export function girar(E: Estado, d: number): boolean {
   const v0 = E.vset; E.vraw = Math.max(0, Math.min(12, E.vraw + d * 12)); E.vset = Math.round(E.vraw * 10) / 10;
   return Math.floor(v0) !== Math.floor(E.vset);
 }
+/** Lo que se rompe en este cuadro (`dt` s), o null. Pone fusOk / quemada. */
+export function danos(e: EjVoltajeTecnico, E: Estado, r: ResultadoT, dt: number): "fusible" | "fundido" | null {
+  // mA en paralelo funde el fusible solo si queda así 1,5 s: al mover las puntas una por vez el paso intermedio no cuenta
+  E.tCorto = E.modo === "A" && E.fusOk && Math.abs(r.iMe) > FUSIBLE ? (E.tCorto ?? 0) + dt : 0;
+  if (E.tCorto > 1.5) { E.fusOk = false; E.tCorto = 0; return "fusible"; }
+  // el reloj del calor vuelve a cero si cambia la perilla: girar rápido no funde de camino, sí quedarse 0,5 s por encima
+  const c = cargasDe(e)[E.nivel]!, pasa = !E.quemada && sePasaT(c, r);
+  E.calor = pasa ? (E.vCal === E.vset ? E.calor + dt : dt) : 0; E.vCal = E.vset;
+  if (E.calor > (c.tipo === "foco" ? 0.5 : 0.4)) { E.quemada = true; E.calor = 0; E.fV = E.fI = null; return "fundido"; }
+  return null;
+}
 
 // ------------------------------------------------------------------ vista
 export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Phaser.Scene): Vista {
@@ -165,7 +177,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     for (const v of [0, 3, 6, 9, 12]) { const a = (-135 + v / 12 * 270) * Math.PI / 180; m += T((56 + 41 * Math.sin(a)).toFixed(1), (50 - 41 * Math.cos(a) + 3).toFixed(1), v, "#cfe8ff", 9); }
     return `<rect x="6" y="4" width="324" height="84" fill="#4b5563" stroke="#111827" stroke-width="3"/><rect x="9" y="7" width="318" height="3" fill="#7b8794"/>
       ${T(108, 26, "FUENTE DC · 0 A 12 V", "#ffd23f", 11, "start")}${T(108, 42, "sin pantalla", "#a6aec9", 9, "start")}${tornillo(322, 14)}${tornillo(322, 80)}
-      ${perillaSvg(56, 50, 26, E.vraw / 12, m)}
+      ${perillaSvg(56, 50, 26, E.vraw / 12, m)}${["−", "+"].map((s, k) => `<rect x="${BOTON[k]}" y="30" width="28" height="24" rx="4" fill="#2b3350" stroke="#111827" stroke-width="2"/>${T(BOTON[k]! + 14, 47, s, "#ffd23f", 15)}`).join("")}
       <circle cx="150" cy="72" r="7" fill="#c2332b" stroke="#cfd6df" stroke-width="2"/><circle cx="316" cy="72" r="7" fill="#111" stroke="#cfd6df" stroke-width="2"/>
       ${T(150, 60, "+", "#ff8a8a", 13)}${T(316, 60, "−", "#cfe8ff", 13)}${T(233, 76, "SALIDA", "#cfe8ff", 9)}`;
   }
@@ -183,7 +195,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
         <path d="M${x0 + 47} 34l-3 3 3 3-3 3 3 3-3 3 3 3" fill="none" stroke="#c0c7d1" stroke-width="1.5"/>`; // contacto plano (+) a la izquierda y resorte (−) a la derecha
       if (s) h += `<g>${pilaSvg(x0, s)}</g>`;
     });
-    return h + `<circle cx="116" cy="66" r="4" fill="#c2332b"/><circle cx="316" cy="66" r="4" fill="#111" stroke="#cfd6df"/>`;
+    return h + [166, 216, 266].map((x) => `<circle cx="${x}" cy="67" r="3" fill="#c0c7d1"/>`).join("") + `<circle cx="116" cy="66" r="4" fill="#c2332b"/><circle cx="316" cy="66" r="4" fill="#111" stroke="#cfd6df"/>`;
   }
   // el + ya lo marca la fila de resistencias; «+9 V» taparía el cable rojo
   const bateriaSvg = () => `<image href="${PNG.bat9}" x="268" y="2" width="44" height="64"/><path d="M280 66V70M300 66V70" stroke="#05070f" stroke-width="3"/>${T(308, 80, "−", "#cfe8ff", 11)}`;
@@ -268,9 +280,9 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaTecnico(ej, E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
-    if (E.modo === "A" && E.fusOk && Math.abs(r.iMe) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Medir mA en paralelo funde el fusible."); mesa.fallo("fusible", true); return true; }
-    E.calor = !E.quemada && sePasaT(carga, r) ? E.calor + dt : 0;
-    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = true; E.calor = 0; E.fV = E.fI = null; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
+    const d = danos(ej, E, r, dt);
+    if (d === "fusible") { E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Medir mA en paralelo funde el fusible."); mesa.fallo("fusible", true); return true; }
+    if (d === "fundido") { sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number) {
@@ -293,11 +305,12 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     if (hecho || gesto) return;
     const p = punto(svg, ev); E.toco = true;
     const toma = (g: Partial<NonNullable<typeof gesto>> & { tipo: string }) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); gesto = { x: p.x, y: p.y, ...g, id: ev.pointerId, x0: p.x, y0: p.y }; };
-    for (const c of ["r", "k"] as const) { const q = posSonda(c), [ex, ey] = finSonda(q, 26); if (distSeg(p, q.x, q.y, ex, ey) < 20) return toma({ tipo: "sonda", c, dx: q.x - p.x, dy: q.y - p.y, x: q.x, y: q.y }); }
+    for (const c of ["r", "k"] as const) { const q = posSonda(c), [ex, ey] = finSonda(q, 26); if (distSeg(p, q.x, q.y, ex, ey) < 20) { E.sonda[c] = null; return toma({ tipo: "sonda", c, dx: q.x - p.x, dy: q.y - p.y, x: q.x, y: q.y }); } } // la punta en la mano no toca nada
     if (p.x > 8 && p.x < 98 && p.y > 194 && p.y < 256) { // dial rotativo DCV · OFF · mA: va directo al rótulo más cercano al toque
       ev.preventDefault(); const [m] = (Object.entries(ROTULO) as [Modo, [number, number]][]).sort(([, a], [, b]) => dist(p, ...a) - dist(p, ...b))[0]!; if (m !== E.modo) { E.modo = m; sonar("clic"); } return;
     }
     const K = KNOB[niv]; if (K && dist(p, K[0], K[1]) < K[2]) return toma({ tipo: "perilla", a: angulo(p, K) });
+    if (niv === 0 && p.y > 26 && p.y < 58 && p.x > BOTON[0]! - 4 && p.x < BOTON[1]! + 32) { ev.preventDefault(); gira((p.x < BOTON[1]! - 3 ? -0.1 : 0.1) / 12); sonar("clic"); return; }
     if (niv === 2) { const k = lugarR(p); if (k !== undefined && E.rr[k] !== null && Math.abs(p.y - RY) < 16) return toma({ tipo: "res", k }); }
     if (niv === 1 && p.y > 18 && p.y < 72) { const k = Math.floor((p.x - 116) / 50); if (k >= 0 && k < 4 && E.slots[k]) return toma({ tipo: "pila", k }); }
     if (p.x > 142 && p.x < 218 && p.y > 108 && p.y < 156) return toma({ tipo: "puente" });
@@ -313,7 +326,8 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     if (!gesto || ev.pointerId !== gesto.id) return;
     const g = gesto, p = punto(svg, ev), quieto = dist(p, g.x0, g.y0) < 12; gesto = null;
     if (g.tipo === "sonda") { // la punta se apoya en el punto más cercano (si no lo ocupa la otra); si no, vuelve a su sitio
-      const otra = E.sonda[g.c === "r" ? "k" : "r"], [id, d] = Object.entries(SNAPS[niv]!).filter(([i]) => i !== otra).map(([i, q]) => [i, Math.hypot(q[0] - g.x, q[1] - g.y)] as const).sort((a, b) => a[1] - b[1])[0] ?? [];
+      const enPila = niv === 1 && g.y > 18 && g.y < 74; // soltada sobre el portapilas: al contacto más cercano, para medir pila por pila
+      const otra = E.sonda[g.c === "r" ? "k" : "r"], [id, d] = Object.entries(SNAPS[niv]!).filter(([i]) => i !== otra).map(([i, q]) => [i, Math.hypot(q[0] - g.x, enPila && q[1] < 100 ? 0 : q[1] - g.y)] as const).sort((a, b) => a[1] - b[1])[0] ?? [];
       E.sonda[g.c!] = d !== undefined && d < 28 ? id! : null; sonar(E.sonda[g.c!] ? "cable" : "clic");
     }
     if (g.tipo === "res") { // tocarla o soltarla lejos la devuelve a la gaveta; soltarla en el otro lugar las cambia
@@ -347,7 +361,9 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     E.toco = true;
     if (/^r\d$/.test(t)) { // resistencia: al lugar donde se suelta, o al primero libre (R1 y luego R2)
       const i = +t[1]!; if (E.rr.includes(i)) return;
-      let k = p ? lugarR(p) : undefined; if (k === undefined) k = E.rr.indexOf(null);
+      let k = p ? lugarR(p) : undefined;
+      if (k === undefined && p && p.y < 110) k = p.x < 150 ? 1 : 0; // soltada en la fila pero fuera del hueco: al lado (R2 izquierda, R1 derecha) donde se soltó, no al primero libre
+      if (k === undefined) k = E.rr.indexOf(null);
       if (k < 0) { sonar("rechazo"); return cartel("LUGARES LLENOS", "Saca una resistencia para poner otra."); }
       E.rr[k] = i; mesa.sonar("pieza"); return;
     }
@@ -360,14 +376,15 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     const roto = t === "fus" ? !E.fusOk : E.quemada;
     if (!roto) { sonar("rechazo"); return cartel("NO HACE FALTA", t === "fus" ? "El fusible del multímetro está bien." : `El ${carga.nombre} funciona.`); }
     if (t === "fus" && (E.sonda.r || E.sonda.k)) { sonar("rechazo"); mesa.fallo("puntas"); return cartel("CAMBIAR FUSIBLE", "Saca primero las puntas."); }
-    if (t === "fus") E.fusOk = true; else { E.quemada = false; E.calor = 0; }
+    if (t === "fus") E.fusOk = true; else { E.quemada = false; E.calor = 0; E.vraw = E.vset = 0; } // foco nuevo con la fuente a 0 V: si no, la perilla alta lo vuelve a fundir
     mesa.sonar("pieza");
   }
   const bandeja = raiz.querySelector(".bandeja")!;
   for (const t of NIV[niv]!.tray) {
     const [nom, det, ico] = itemDe(t), b = document.createElement("button"); b.type = "button"; b.dataset.t = t;
     if (!nom) b.setAttribute("aria-label", `Resistencia del cajón ${+t[1]! + 1}`); // solo se ven sus colores
-    b.innerHTML = `<svg viewBox="-40 -24 80 48" aria-hidden="true">${ico}</svg>${nom}${t === "foco" ? "" : `<small>${det}</small>`}`;
+    // la resistencia de la gaveta recortada al cuerpo: a 360 px las franjas salían de ~3 px y se confundían (sin el valor escrito: leerlo es el reto)
+    b.innerHTML = `<svg viewBox="${nom ? "-40 -24 80 48" : "-27 -13 54 26"}" aria-hidden="true">${ico}</svg>${nom}${t === "foco" ? "" : `<small>${det}</small>`}`;
     let ini: [number, number] | null = null, sombra: SVGElement | null = null;
     b.onpointerdown = (ev) => { ini = [ev.clientX, ev.clientY]; b.setPointerCapture(ev.pointerId); };
     b.onpointermove = (ev) => {

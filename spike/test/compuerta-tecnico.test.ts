@@ -1,7 +1,7 @@
 /** Compuerta TÉCNICO (boceto propuestas/BOCETO-COMPUERTA-TECNICO.html): tabla de verdad, paro NC y relé. */
 import { describe, expect, it } from "vitest";
 import { mulberry32 } from "../src/engine/generador.js";
-import { candidatosCompuertaTecnico, cerradosTecnico, circuitoTecnico, evaluarCompuertaTecnico, filaQueFalla, filaTabla, sortearCompuertaTecnico, type EjCompuertaTecnico } from "../src/engine/ejercicios/compuertaTecnico.js";
+import { NIV_COMPUERTA_TECNICO, candidatosCompuertaTecnico, cerradosTecnico, circuitoTecnico, evaluarCompuertaTecnico, filaQueFalla, filaTabla, sortearCompuertaTecnico, type EjCompuertaTecnico } from "../src/engine/ejercicios/compuertaTecnico.js";
 import { evaluarCompuerta } from "../src/engine/ejercicios/compuerta.js";
 
 const e = (nivel: number): EjCompuertaTecnico => sortearCompuertaTecnico(mulberry32(1), nivel);
@@ -89,5 +89,14 @@ describe("candidatos del bot", () => {
   it("Novato sigue igual", () => {
     expect(evaluarCompuerta({ tipo: "compuerta", nivel: 2 }, "c:P-A1,P-B1,A2-C1,B2-C1,C2-N")).toBe("correcto");
     expect(evaluarCompuerta({ tipo: "compuerta", nivel: 0 }, "c:P-E1")).toBeNull();
+  });
+});
+
+describe("pistas", () => {
+  it("no dan cables ni bornes; la 2.ª de la tabla dice qué camino sobra sin preguntar", () => {
+    for (const L of NIV_COMPUERTA_TECNICO) for (const t of L.pistas) expect(t).not.toMatch(/\b(A|B|C|E)[12]\b|P12|MOT|c:/);
+    const p2 = NIV_COMPUERTA_TECNICO[0].pistas[1];
+    expect(p2).not.toMatch(/\?/);
+    expect(p2).toMatch(/A sola no abre y B sola tampoco/);
   });
 });

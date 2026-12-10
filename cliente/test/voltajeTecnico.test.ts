@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltajeTecnico, sortearVoltajeTecnico, type EjVoltajeTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
-import { diagnostico, girar, jugadaTecnico, medicion, medido, nuevoEstado, verifica, type Estado } from "../src/retos/voltajeTecnico";
+import { danos, diagnostico, girar, jugadaTecnico, medicion, medido, nuevoEstado, verifica, type Estado } from "../src/retos/voltajeTecnico";
 
 const ej = (nivel: number, s = 3): EjVoltajeTecnico => sortearVoltajeTecnico(mulberry32(s), nivel);
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
@@ -37,6 +37,27 @@ describe("voltaje Técnico en el cliente: hay que medir y la jugada la juzga el 
     E.slots[e.n2.gk] = { t: "pila", s: -1, nueva: true };
     expect(diagnostico(e, E, medicion(e, E))).toBe("reves");
     expect(evaluarVoltajeTecnico(e, jugadaTecnico(e, E)!)).toBe("mal");
+  });
+  it("nivel 1: girar rápido por encima del límite no funde el foco; quedarse 0,5 s sí", () => {
+    const e = ej(0), E = nuevoEstado(e), cuadro = () => danos(e, E, medicion(e, E), 0.06);
+    for (let k = 0; k < 120; k++) { girar(E, 0.1 / 12); expect(cuadro(), `${E.vset} V`).toBeNull(); } // 0 → 12 V
+    for (let k = 0; k < 90; k++) { girar(E, -0.1 / 12); expect(cuadro()).toBeNull(); } // y de vuelta
+    girar(E, 1);
+    const r = [...Array(12)].map(cuadro);
+    expect(r.slice(0, 8)).toEqual(Array(8).fill(null)); // 0,48 s a 12 V: aún no
+    expect(r).toContain("fundido");
+  });
+  it("nivel 1: en mA, mover las puntas una por vez no funde el fusible; dejarlas en paralelo sí", () => {
+    const e = ej(0), E = nuevoEstado(e), cuadro = () => danos(e, E, medicion(e, E), 0.06);
+    girar(E, e.n1.foco[0] / 12);
+    Object.assign(E, { modo: "A", sonda: { r: "P1", k: "F2" } }); // roja ya en P1, negra aún en F2: el amperímetro en paralelo con la fuente
+    for (let k = 0; k < 15; k++) expect(cuadro()).toBeNull(); // 0,9 s: tiempo de llevar la negra
+    E.sonda.k = "P2"; E.puente = false;
+    for (let k = 0; k < 40; k++) expect(cuadro()).toBeNull();
+    expect(E.fusOk).toBe(true);
+    E.sonda = { r: "F1", k: "F2" }; E.puente = true; // mA sobre el foco y ahí se queda
+    expect([...Array(30)].map(cuadro)).toContain("fusible");
+    expect(E.fusOk).toBe(false);
   });
   it("nivel 3: cada par de la gaveta da lo mismo en el cliente y en el árbitro", () => {
     const e = ej(2), E = nuevoEstado(e);

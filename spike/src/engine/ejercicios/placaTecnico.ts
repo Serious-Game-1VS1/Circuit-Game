@@ -40,11 +40,17 @@ export function evaluarPlacaTecnico(e: EjPlacaVisto, jugada: string): Veredicto 
 }
 
 const coma = (n: number, d: number) => n.toFixed(d).replace(".", ",");
+/** Lo que la idea (2.ª pista) añade en Técnico: en el apagón ninguna pista decía DÓNDE va el capacitor (las pruebas: un diseño razonable falló). */
+export const ideaPlacaTecnico = (p: PlantillaNave): string =>
+  p === "nave2" ? " En el apagón, el capacitor va en paralelo con toda la rama de la luz de emergencia (resistencia y LED), detrás del diodo." : "";
+/** Ayuda al tocar el puente fijo de la zona `z` (Técnico ya no lo marca con «< PUENTE» y «Ahí no se puede» atascaba). */
+export const puenteTecnico = (z: 1 | 2): string => `Ese puente se cambia por ${z === 1 ? "el diodo" : "el fusible"}: ponlo en esas mismas dos filas y el puente se quita solo.`;
 /** 3.ª pista (la pantalla da antes lo que falla y la idea): la cuenta con las cifras de la partida, sin decir qué pieza elegir. La potencia de la R solo se nombra aquí. */
 export function cuentaPlacaTecnico(p: PlantillaNave, v: number, opciones: readonly string[]): string {
   const de = (t: string) => opciones.find((o) => tipoDe(o) === t) ?? "";
   if (p === "nave1") return `La cuenta: los focos son de ${nominal(de("F"))?.v ?? v} V y la pila da ${v} V. Cada foco necesita los ${v} V enteros: si van uno detrás del otro, cada uno recibe la mitad y, si uno se funde, el otro se apaga.`;
-  if (p === "nave2") return `La cuenta: a la resistencia le quedan ${v} − 2 (LED) − 0,7 (diodo) = ${coma(v - 2.7, 1)} V. Busca unos 15 mA: R = ${coma(v - 2.7, 1)} V ÷ 0,015 A. Elige la de la gaveta más cercana y comprueba que I = V ÷ R quede entre 10 y 20 mA y que P = V × I no pase de ${coma(R_MAX_W, 2)} W.`;
+  // sin «R = V ÷ 0,015»: esa división daba la pieza hecha; el alumno prueba cada R de la gaveta con el criterio
+  if (p === "nave2") return `La cuenta: a la resistencia le quedan ${v} − 2 (LED) − 0,7 (diodo) = ${coma(v - 2.7, 1)} V. Para cada resistencia de la gaveta, I = ${coma(v - 2.7, 1)} V ÷ R: sirve si deja al LED entre 10 y 20 mA y si P = V × I no pasa de ${coma(R_MAX_W, 2)} W.`;
   return `La cuenta: el motor gasta ${coma(nominal(de("M"))?.a ?? 0.2, 2)} A (su ficha). Un fusible que aguanta menos se funde con la nave normal; uno que aguanta más deja pasar el motor y se funde solo con el corto, si está en el camino del motor.`;
 }
 

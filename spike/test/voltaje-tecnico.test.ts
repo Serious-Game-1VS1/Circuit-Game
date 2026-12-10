@@ -1,6 +1,6 @@
 /** Voltaje TÉCNICO (boceto BOCETO-VOLTAJE-TECNICO.html, su test.mjs): cada semilla tiene solución, el error falla y todo es reproducible en un laboratorio real. */
 import { describe, expect, it } from "vitest";
-import { bancoTecnico, candidatosVoltajeTecnico, cargasDe, enBandaT, evaluarVoltajeTecnico, FUSIBLE, P_R, parBueno, R_AMP, sePasaT, sortearPartidaVoltajeTecnico, sortearVoltajeTecnico, vDiv, type HuecoT } from "../src/engine/ejercicios/voltajeTecnico.js";
+import { bancoTecnico, candidatosVoltajeTecnico, cargasDe, enBandaT, evaluarVoltajeTecnico, FUSIBLE, P_R, parBueno, parejasValidas, R_AMP, sePasaT, sortearPartidaVoltajeTecnico, sortearVoltajeTecnico, vDiv, type HuecoT } from "../src/engine/ejercicios/voltajeTecnico.js";
 import { mulberry32 } from "../src/engine/generador.js";
 
 const N = 1500;
@@ -33,6 +33,15 @@ describe("voltaje Técnico: sorteo sobre muchas semillas", () => {
         const r = bancoTecnico(2, S, { rr: [a, b], puente: true, vbat: 9.45 });
         expect(Math.max(0, ...r.resP) < P_R && !sePasaT(c3!, r), `N2 potencia ${s} ${a} ${b}`).toBe(true);
       }
+    }
+  });
+
+  it("2000 semillas: la gaveta del divisor deja 1 o 2 parejas que aprueban (no se aprueba probando al azar)", () => {
+    for (let s = 1; s <= 2000; s++) {
+      const S = partida(s), e = sortearVoltajeTecnico(mulberry32(s), 2), g = S.n3.gaveta;
+      const ok = g.flatMap((a, i) => g.filter((_, j) => j !== i).map((b) => evaluarVoltajeTecnico(e, `d:${a},${b}`))).filter((v) => v === "correcto").length;
+      expect(ok, `${s}`).toBe(parejasValidas(S));
+      expect(ok >= 1 && ok <= 2, `${s}: ${ok}`).toBe(true);
     }
   });
 

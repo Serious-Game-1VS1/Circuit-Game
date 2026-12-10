@@ -56,18 +56,35 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   let vivo = true;
   const timers: number[] = [];
   let y = 206;
+  const lista = s.add.container(0, 0);
+  raiz.add(lista);
   tarjetasRecompensa(ev).forEach((c, k) => {
     const caja = s.add.container(0, 0);
     const titulo = letras(s, 36, y + 10, c.titulo, 2, c.destacada ? PALETA.noche : PALETA.marfil).setMaxWidth(288);
     const detalle = c.detalle ? letras(s, 36, y + 32, c.detalle, c.detalle.length > 100 ? 1.25 : c.detalle.length > 60 ? 1.5 : 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288) : null;
     const h = Math.max(64, detalle ? 32 + detalle.height + 10 : 0); // la tarjeta crece con su texto (la lista de habilidades se salía del marco)
     caja.add([c.destacada ? marco(s, W / 2, y + h / 2, "boton_primario", 328, h, 4) : marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), titulo, ...(detalle ? [detalle] : [])]);
-    y += h + 4; // shortcut: con 5 tarjetas y una lista larga de habilidades podría rozar los botones (y 582); si pasa, paginar
-    raiz.add(caja);
+    y += h + 4;
+    lista.add(caja.setData("caja", [y - h - 4, h]));
     const mostrar = () => { if (!vivo) return; caja.setAlpha(1); if (c.destacada) sonar("insignia"); };
     if (reducido) mostrar();
     else { caja.setAlpha(0); timers.push(window.setTimeout(mostrar, 350 + 300 * k)); }
   });
+
+  // Si las tarjetas no caben sobre los botones (y 582: en 360×640 «Pod completo» quedaba tapada), se deslizan con el dedo o la rueda y solo se ven
+  // las que caben enteras entre el resumen y los botones (sin máscara: Phaser 4 no tiene la de geometría y así vale también en Canvas)
+  const ARRIBA = 200, TOPE = 562, sobra = y - 4 - TOPE;
+  if (sobra > 0) {
+    const aviso = txt(W / 2, TOPE + 4, "DESLIZA: HAY MÁS", 1.5, AMBAR);
+    const mueve = (dy: number) => {
+      lista.y = Phaser.Math.Clamp(lista.y + dy, -sobra, 0); aviso.setVisible(lista.y > -sobra);
+      for (const c of lista.list as Phaser.GameObjects.Container[]) { const [y0, h] = c.getData("caja") as [number, number]; c.setVisible(y0 + lista.y >= ARRIBA && y0 + h + lista.y <= TOPE + 2); }
+    };
+    raiz.add(s.add.zone(W / 2, (ARRIBA + TOPE) / 2, W, TOPE - ARRIBA).setInteractive()
+      .on("pointermove", (p: Phaser.Input.Pointer) => { if (p.isDown) mueve(p.y - p.prevPosition.y); })
+      .on("wheel", (_p: Phaser.Input.Pointer, _dx: number, dy: number) => mueve(-dy / 2)));
+    mueve(0);
+  }
 
   // Botones
   const dom = s.game.domContainer; // los campos HTML van sobre el canvas: se esconden mientras el panel está abierto

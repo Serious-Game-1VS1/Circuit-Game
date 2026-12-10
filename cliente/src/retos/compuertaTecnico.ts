@@ -14,17 +14,33 @@ import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
 
 type Cable = [string, string];
-type Lugar = { pos: Record<string, [number, number]>; cen: Record<string, [number, number, number]>; techo: number; obst: number[][] };
+type Lugar = { pos: Record<string, [number, number]>; cen: Record<string, [number, number, number]>; techo: number; obst: number[][]; rot: number[][] };
 /** Cables que caben en la placa (el motor acepta hasta 12). */
 export const TOPE_CABLES_TEC = 10;
 const BASE: Record<string, [number, number]> = { P: [34, 144], N: [316, 150], A1: [92, 186], A2: [188, 186], B1: [92, 270], B2: [188, 270] };
-/** Bornes y pulsadores (viewBox 0 -26 336 362; la placa ocupa y 130..336). En el relé, las cajas del relé, la batería de 12 V y el motor se esquivan. */
-const LUGAR: Lugar[] = [
-  { pos: { ...BASE, C1: [252, 178], C2: [252, 278] }, cen: { A: [140, 186, 0], B: [140, 270, 0], C: [252, 228, 1] }, techo: 142, obst: [] },
-  { pos: { ...BASE, E1: [252, 178], E2: [252, 278] }, cen: { A: [140, 186, 0], B: [140, 270, 0], E: [252, 228, 1] }, techo: 142, obst: [] },
+/** Bornes y pulsadores (viewBox 0 -26 336 362; la placa ocupa y 130..336). En el relé, las cajas del relé, la batería de 12 V y el motor se esquivan.
+ *  `rot`: rótulos y piezas fijas que los cables tampoco tapan (pila de 5 V, resistencia y LED, NA/NC, K, R1, R2, «400 mA», «máx. 100 mA»). */
+const PILA5 = [12, 158, 56, 288], LED = [294, 166, 336, 274];
+export const LUGAR: Lugar[] = [
+  { pos: { ...BASE, C1: [252, 178], C2: [252, 278] }, cen: { A: [140, 186, 0], B: [140, 270, 0], C: [252, 228, 1] }, techo: 142, obst: [], rot: [PILA5, LED] },
+  { pos: { ...BASE, E1: [252, 178], E2: [252, 278] }, cen: { A: [140, 186, 0], B: [140, 270, 0], E: [252, 228, 1] }, techo: 142, obst: [],
+    rot: [PILA5, LED, [124, 136, 178, 156], [124, 295, 178, 315], [164, 217, 214, 235]] },
   { pos: { P: [34, 144], A1: [70, 178], A2: [150, 178], B1: [70, 238], B2: [150, 238], C1: [70, 298], C2: [150, 298], K: [192, 150], R1: [236, 150], R2: [236, 318], P12: [300, 144], MOT: [262, 286] },
-    cen: { A: [110, 178, 0], B: [110, 238, 0], C: [110, 298, 0] }, techo: 136, obst: [[172, 160, 254, 310], [276, 154, 324, 244], [278, 264, 322, 310]] },
+    cen: { A: [110, 178, 0], B: [110, 238, 0], C: [110, 298, 0] }, techo: 136, obst: [[172, 160, 254, 310], [276, 154, 324, 244], [278, 264, 322, 326]],
+    rot: [PILA5, [200, 142, 213, 156], [244, 143, 263, 157], [244, 311, 263, 325]] },
 ];
+/** Cajas que esquiva el cable a–b: pulsadores, piezas, rótulos y los demás bornes (pasar por encima de uno parecía conectarlo). */
+export function cajasTec(nivel: number, a: string, b: string): number[][] {
+  const U = LUGAR[nivel] ?? LUGAR[0]!;
+  return Object.values(U.cen).map(([x, yy]) => [x - 28, yy - 28, x + 28, yy + 28]).concat(U.obst, U.rot,
+    Object.entries(U.pos).filter(([k]) => k !== a && k !== b).map(([, [x, yy]]) => [x - 11, yy - 11, x + 11, yy + 11]));
+}
+/** Puntos de control del cable a–b (de a hacia b). */
+export function rutaTec(nivel: number, a: string, b: string) {
+  const U = LUGAR[nivel] ?? LUGAR[0]!, [m, n] = [a, b].sort() as [string, string];
+  const c = rutaCable(`t${nivel}${m}-${n}`, U.pos[m]!, U.pos[n]!, cajasTec(nivel, m, n), U.techo, 334);
+  return a === m ? c : [...c].reverse();
+}
 const FILA_MS = 420, FALLO_MS = 1500;
 
 // ------------------------------------------------------------------ lógica pura (test/compuertaTecnico.test.ts)
@@ -115,7 +131,7 @@ function placa(nivel: number, L: Lugar) {
   <circle cx="236" cy="200" r="3" fill="#d8dbe6"/><circle cx="236" cy="266" r="3" fill="#d8dbe6"/>
   <circle id="motor" cx="300" cy="286" r="18" stroke="#05070f" stroke-width="2"/><text x="300" y="291" text-anchor="middle" font-size="14" fill="#f2ecdd">M</text>
   <text x="300" y="321" text-anchor="middle" font-size="10" fill="#a6aec9">400 mA</text>
-  <text x="110" y="147" text-anchor="middle" font-size="10" fill="#a6aec9">máx. 100 mA</text>
+  <text class="rot" x="110" y="147" text-anchor="middle" font-size="10" fill="#a6aec9">máx. 100 mA</text>
   <text x="203" y="153" font-size="11" fill="#f2ecdd">K</text><text x="247" y="154" font-size="11" fill="#f2ecdd">R1</text><text x="247" y="322" font-size="11" fill="#f2ecdd">R2</text>${resto}`;
 }
 
@@ -133,12 +149,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const luego = (f: () => void, ms: number) => timers.push({ en: reloj + ms, f });
   const toques: Record<string, Set<number | string>> = Object.fromEntries(ks.map((k) => [k, new Set()])), candado: Record<string, boolean> = Object.fromEntries(ks.map((k) => [k, false]));
   const ap = (k: string) => toques[k]!.size > 0 || candado[k]!;
-  const ruta = (a: string, b: string) => {
-    const [m, n] = [a, b].sort() as [string, string];
-    const c = rutaCable(`t${niv}${m}-${n}`, U.pos[m]!, U.pos[n]!, Object.values(U.cen).map(([x, yy]) => [x - 28, yy - 28, x + 28, yy + 28]).concat(U.obst), U.techo, 334);
-    return a === m ? c : [...c].reverse();
-  };
-  const curva = (a: string, b: string) => { const c = ruta(a, b); return `M${U.pos[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${U.pos[b]!.join(" ")}`; };
+  const curva = (a: string, b: string) => { const c = rutaTec(niv, a, b); return `M${U.pos[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${U.pos[b]!.join(" ")}`; };
 
   function pintaTabla(vivo: number) {
     const cx = [179, 205, 231], h = [`<rect x="162" y="-26" width="174" height="150" rx="8" fill="#0e1120" stroke="#4a5580" stroke-width="2"/>`];

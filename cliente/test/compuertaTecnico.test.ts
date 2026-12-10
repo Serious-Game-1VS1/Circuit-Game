@@ -1,8 +1,8 @@
 /** Compuerta Técnico: la jugada de la pantalla la juzga el árbitro igual, la explicación de la fila que falla no regala el cableado y el tope de cables. */
 import { describe, expect, it } from "vitest";
-import { evaluarCompuertaTecnico, filaQueFalla, jugadaCompuerta, sortearCompuertaTecnico } from "../../spike/src/engine/ejercicios";
+import { bornesCompuertaTecnico, evaluarCompuertaTecnico, filaQueFalla, jugadaCompuerta, sortearCompuertaTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
-import { conectarTec, diagnosticoTecnico, TOPE_CABLES_TEC } from "../src/retos/compuertaTecnico";
+import { cajasTec, conectarTec, diagnosticoTecnico, LUGAR, rutaTec, TOPE_CABLES_TEC } from "../src/retos/compuertaTecnico";
 
 type C = [string, string][];
 const e = (n: number) => sortearCompuertaTecnico(mulberry32(3), n);
@@ -45,4 +45,20 @@ describe("cables", () => {
     for (let i = 0; i < 20; i++) conectarTec(c, "P", `X${i}`);
     expect(c.length).toBe(TOPE_CABLES_TEC);
   });
+});
+
+describe("ruta de los cables", () => {
+  const bez = (q: number[][], t: number): number[] => (q.length > 1 ? bez(q.slice(1).map((p, i) => [q[i]![0]! + (p[0]! - q[i]![0]!) * t, q[i]![1]! + (p[1]! - q[i]![1]!) * t]), t) : q[0]!);
+  /** Cajas (pulsadores, piezas, rótulos y otros bornes) que pisa el cable a–b. */
+  const pisa = (n: number, a: string, b: string) => {
+    const q = [LUGAR[n]!.pos[a]!, ...rutaTec(n, a, b), LUGAR[n]!.pos[b]!] as number[][];
+    return cajasTec(n, a, b).filter(([x0, y0, x1, y1]) => Array.from({ length: 38 }, (_, k) => bez(q, 0.025 * (k + 1))).some(([x, y]) => x! > x0! && x! < x1! && y! > y0! && y! < y1!));
+  };
+  it("en la tabla y en el paro, ningún cable tapa un borne, un pulsador ni un rótulo (NA, NC, la pila, el LED)", () => {
+    for (const n of [0, 1]) { const bs = bornesCompuertaTecnico(n);
+      for (const a of bs) for (const b of bs) if (a < b) expect(pisa(n, a, b), `N${n} ${a}-${b}`).toEqual([]); }
+  }, 60_000);
+  it("en el relé, los cables de la solución esquivan bornes, rótulos (K, R1, R2, 400 mA) y cajas", () => {
+    for (const [a, b] of [["P", "A1"], ["A2", "B1"], ["A2", "C1"], ["B2", "K"], ["C2", "K"], ["P12", "R1"], ["R2", "MOT"]] as const) expect(pisa(2, a, b), `${a}-${b}`).toEqual([]);
+  }, 60_000);
 });

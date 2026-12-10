@@ -1,6 +1,6 @@
 /** Placa Técnico en la pantalla: el CHECK (revisarExperto sin la regla del fusible menor) juzga lo mismo que el árbitro, y la 3.ª pista da la cuenta sin regalar la pieza. */
 import { describe, expect, it } from "vitest";
-import { cuentaPlacaTecnico, evaluarEjercicio, type EjPlaca } from "../../spike/src/engine/ejercicios";
+import { cuentaPlacaTecnico, evaluarEjercicio, ideaPlacaTecnico, puenteTecnico, type EjPlaca } from "../../spike/src/engine/ejercicios";
 import { revisarExperto } from "../../spike/src/engine/experto";
 import { codificar, conFijos, decodificar, FILAS_NAVE, nominal, tipoDe, valorDe, ZONAS_NAVE, type PlantillaNave } from "../../spike/src/engine/placa3";
 import { generarPartida } from "../../spike/src/engine/sorteoEjercicios";
@@ -29,11 +29,25 @@ describe("3.ª pista: la cuenta con las cifras de la partida", () => {
     const [n0, n1, n2] = pods, v = n1!.ej.volts;
     const t = pods.map(({ ej }) => cuentaPlacaTecnico(ej.plantilla as PlantillaNave, ej.volts, ej.opciones));
     expect(t[0]).toContain(`pila da ${v} V`);
-    expect(t[1]).toContain(`${String((v - 2.7).toFixed(1)).replace(".", ",")} V ÷ 0,015 A`);
+    expect(t[1]).toContain(`${String((v - 2.7).toFixed(1)).replace(".", ",")} V ÷ R`);
+    expect(t[1]).not.toMatch(/0,015|R = \d|más cercana/); // no hace la división que da la pieza
+    for (const o of n1!.ej.opciones.filter((o) => tipoDe(o) === "R")) expect(t[1]).not.toContain(valorDe(o)); // ni nombra ninguna R de la gaveta
     expect(t[2]).toContain(`${nominal(n2!.ej.opciones.find((o) => tipoDe(o) === "M")!)!.a.toFixed(2).replace(".", ",")} A`);
     expect(t[1]).not.toContain(`${valorDe(/R:\d+:1/.exec(n1!.sol)![0])} Ω`);
     expect(t[2]).not.toContain(`${valorDe(/U:[\d.]+:1/.exec(n2!.sol)![0]).replace(".", ",")} A`);
     expect(t.map((x) => /P = /.test(x))).toEqual([false, true, false]);
     expect(cuentaPlacaTecnico("tormenta", v, n0!.ej.opciones)).toMatch(/^La cuenta: el motor/);
+  });
+});
+
+describe("2.ª pista (la idea) y el puente en Técnico", () => {
+  it("en el apagón dice dónde va el capacitor, sin valores; en los otros niveles no añade nada", () => {
+    expect(ideaPlacaTecnico("nave2")).toMatch(/capacitor va en paralelo con toda la rama de la luz de emergencia .*detrás del diodo/);
+    expect(ideaPlacaTecnico("nave2")).not.toMatch(/\d/);
+    expect([ideaPlacaTecnico("nave1"), ideaPlacaTecnico("nave3")]).toEqual(["", ""]);
+  });
+  it("el puente dice por qué pieza se cambia", () => {
+    expect(puenteTecnico(1)).toMatch(/por el diodo: ponlo en esas mismas dos filas/);
+    expect(puenteTecnico(2)).toMatch(/por el fusible/);
   });
 });

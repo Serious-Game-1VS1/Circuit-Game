@@ -48,20 +48,30 @@ export const conectar = (cables: Cable[], a: string, b: string) =>
   a !== b && cables.length < TOPE_CABLES && !cables.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) ? (cables.push([a, b]), true) : false;
 
 // ------------------------------------------------------------------ dibujo
-const bez = (q: number[][], t: number) => { while (q.length > 1) q = q.slice(1).map((p, i) => [q[i]![0]! + (p[0]! - q[i]![0]!) * t, q[i]![1]! + (p[1]! - q[i]![1]!) * t]); return q[0]!; };
+/** De Casteljau sin crear arrays por paso (las mismas cuentas de antes: rutaCable lo llama cientos de miles de veces). */
+const bez = (q: number[][], t: number) => { const xs = q.map((p) => p[0]!), ys = q.map((p) => p[1]!);
+  for (let n = xs.length - 1; n > 0; n--) for (let i = 0; i < n; i++) { xs[i] = xs[i]! + (xs[i + 1]! - xs[i]!) * t; ys[i] = ys[i]! + (ys[i + 1]! - ys[i]!) * t; }
+  return [xs[0]!, ys[0]!]; };
 const RUTA = new Map<string, number[][]>();
+/** Los t de siempre (0,025 … 0,975), del centro hacia fuera: una curva que pisa una caja suele pisarla por el medio y se descarta antes. */
+const TS: number[] = []; for (let t = 0.025; t < 0.98; t += 0.025) TS.push(t);
+TS.sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5));
 /** Puntos de control de un cable p→q (en caché por `clave`): la curva de siempre si no pisa ninguna caja [x0, y0, x1, y1]; si no, la cuadrática
  * más parecida que las esquive y, si no hay, la cúbica más corta. Nunca sube de `techo` (ahí va «220 Ω») ni baja de `suelo`. También la usa el Técnico. */
 export function rutaCable(clave: string, p: readonly number[], q: readonly number[], cajas: readonly (readonly number[])[], techo = 142, suelo = 330) {
   if (!RUTA.has(clave)) {
     const dist = (u: readonly number[], v: readonly number[]) => Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!);
-    const limpio = (c: number[][]) => { for (let t = 0.025; t < 0.98; t += 0.025) { const [x, y] = bez([[...p], ...c, [...q]], t) as [number, number];
+    const limpio = (c: number[][]) => { const pts = [[...p], ...c, [...q]]; for (const t of TS) { const [x, y] = bez(pts, t) as [number, number];
       if (y < techo || y > suelo || x < 4 || x > 332 || cajas.some(([x0, y0, x1, y1]) => x > x0! && x < x1! && y > y0! && y < y1!)) return false; } return true; };
     const mx = (p[0]! + q[0]!) / 2, my = Math.max(p[1]!, q[1]!) + 28;
     let mejor: number[][] | null = null, d0 = Infinity;
     for (let dx = -96; dx <= 96; dx += 8) for (let dy = -150; dy <= 90; dy += 6) { const d = Math.hypot(dx, dy); if (d < d0 && limpio([[mx + dx, my + dy]])) { d0 = d; mejor = [[mx + dx, my + dy]]; } }
     if (!mejor) { const red: number[][] = []; for (let x = 8; x <= 328; x += 16) for (let y = techo + 4; y <= suelo; y += 12) red.push([x, y]);
-      for (const c1 of red) for (const c2 of red) { const d = dist(p, c1) + dist(c1, c2) + dist(c2, q); if (d < d0 && limpio([c1, c2])) { d0 = d; mejor = [c1, c2]; } } }
+      // de la más corta a la más larga y la primera limpia: la misma ruta que probarlas todas, pero sin mirar las largas (con más cajas tardaba ~1 s)
+      const N = red.length, D = new Float64Array(N * N);
+      red.forEach((c1, i) => red.forEach((c2, j) => { D[i * N + j] = dist(p, c1) + dist(c1, c2) + dist(c2, q); }));
+      const k = new Uint32Array(N * N).map((_, i) => i).sort((a, b) => D[a]! - D[b]! || a - b).find((i) => limpio([red[Math.floor(i / N)]!, red[i % N]!]));
+      if (k !== undefined) mejor = [red[Math.floor(k / N)]!, red[k % N]!]; }
     RUTA.set(clave, mejor ?? [[mx, my]]);
   }
   return RUTA.get(clave)!;

@@ -11,3 +11,5 @@
 .cpt #esc #motor{fill:#2d3659}
 .cpt #esc.abierta #motor{fill:var(--bien)}
 .cpt #esc #humos image{image-rendering:pixelated}
+/* «máx. 100 mA» va en el único pasillo de arriba: los cables pasan por debajo y el borde oscuro lo deja leer */
+.cpt .rot { paint-order: stroke; stroke: #0e1120; stroke-width: 3px; stroke-linejoin: round; }

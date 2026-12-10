@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CAPS_TEC, estLedTec, evaluarReparacionTecnico, iLedDe, okTau, sortearReparacionTecnico, tauDe, veces, type EjReparacionTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
-import { diagN3, jugada } from "../src/retos/reparacionTecnico";
+import { DIAG, diagN3, jugada, pistaTec } from "../src/retos/reparacionTecnico";
 
 const S = sortearReparacionTecnico(mulberry32(11), 0), e = (n: number): EjReparacionTecnico => ({ ...S, nivel: n });
 const R = (ohm: number) => ({ ohm, b: [] });
@@ -30,5 +30,16 @@ describe("diagN3", () => {
     expect(diagN3(S2, { Q: { ok: true }, R2: R(22000) })).toBe("falta");
     expect(diagN3(S2, { Q: { ok: true }, R2: R(b3) })).toBeNull();
     expect(diagN3(S2, { Q: { ok: true }, R2: R(Math.round(b3 / 3)) })).toBe("mucha");
+  });
+});
+
+describe("pistas y avisos", () => {
+  it("la pista 2 del LED usa la corriente de su ficha", () => {
+    for (const iled of [0.01, 0.015, 0.02]) expect(pistaTec({ ...S, nivel: 0, iled }, 2)).toContain(`${Math.round(iled * 1000)} mA = ${String(iled).replace(".", ",")} A`);
+    expect(pistaTec({ ...S, nivel: 0, iled: 0.02 }, 2)).not.toContain("15 mA");
+    expect(pistaTec(e(1), 1)).toContain("τ");
+  });
+  it("el capacitor al revés avisa de la polaridad sin decir hacia dónde va", () => {
+    for (const k of ["capMal", "capReves"] as const) expect(DIAG[k]).toMatch(/^Polaridad invertida/);
   });
 });

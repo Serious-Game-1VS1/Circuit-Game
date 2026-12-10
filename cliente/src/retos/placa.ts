@@ -9,7 +9,7 @@
  * valores del Experto, sin pasos ni rótulos «ON»; el juicio del Experto sin la regla del fusible menor y pistas gratis en 3 escalones.
  */
 import type * as Phaser from "phaser";
-import { cuentaPlacaTecnico, type EjPlacaVisto } from "../../../spike/src/engine/ejercicios";
+import { cuentaPlacaTecnico, ideaPlacaTecnico, type EjPlacaVisto } from "../../../spike/src/engine/ejercicios";
 import { ENCARGO, pistaExperto, porQueFallo, revisarExperto, textoQuemada, type RevisionExperto } from "../../../spike/src/engine/experto";
 import { checkGris, cumple, pasoNave, PASOS, pistaNave, puentePedido, rotura, textoPaso, type Idea, type Pista } from "../../../spike/src/engine/guiaNave";
 import {
@@ -313,7 +313,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     /** 1ª vez: qué pasa en TU placa, señalado; otra vez sin cambios: la idea, con su dibujo. */
     pista(n: number, dadas: readonly string[] = []) {
       if (T) { // la 1.ª es el diagnóstico (lo que falla ahora, marcado); luego la idea con su dibujo y la cuenta con las cifras de la partida
-        if (n <= 1) { const x = pistaAhora(); mostrarIdea(x.idea); return `La idea: ${IDEA[x.idea]}`; }
+        if (n <= 1) { const x = pistaAhora(); mostrarIdea(x.idea); return `La idea: ${IDEA[x.idea]}${ideaPlacaTecnico(cuentaDe)}`; }
         return cuentaPlacaTecnico(cuentaDe, v, e.opciones);
       }
       const x = pistaAhora();

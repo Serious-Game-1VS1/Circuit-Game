@@ -24,12 +24,33 @@ describe("sorteo de la partida", () => {
       expect(S.n3.some((R) => iBaseTec(R) > TEC.QUEMA) && S.n3.includes(22000), m).toBe(true);
       const f = corrFoco(buenas3[0]!, true, S.ifoco);
       expect(estFoco(f.ic, S.ifoco) === "encendido" && f.ic < 0.1, m).toBe(true); // Ic < 100 mA del BC547
+      expect(typeof S.cRev === "boolean" && typeof S.qRev === "boolean", m).toBe(true);
       for (let n = 0; n < 3; n++) { // el bot encuentra la buena y alguna que falla
         const e: EjReparacionTecnico = { ...S, nivel: n }, v = candidatosReparacionTecnico(e).map((c) => evaluarReparacionTecnico(e, c));
         expect(v.filter((x) => x === "correcto").length, `${m} N${n}`).toBe(1);
         expect(v.some((x) => x !== "correcto" && x !== null), `${m} N${n}`).toBe(true);
       }
     }
+  });
+});
+
+describe("correcciones de las pruebas del 9-dic", () => {
+  it("la 1.ª pieza polar entra bien o al revés según el sorteo (las dos cosas pasan) y el bot solo prueba la girada si entra al revés", () => {
+    const sem = Array.from({ length: 2000 }, (_, i) => sortea(i + 1)), cR = sem.filter((S) => S.cRev).length, qR = sem.filter((S) => S.qRev).length;
+    expect(cR > 600 && cR < 1400 && qR > 600 && qR < 1400).toBe(true);
+    for (const S of sem.slice(0, 50)) {
+      expect(candidatosReparacionTecnico({ ...S, nivel: 1 }).some((c) => c.endsWith("-"))).toBe(S.cRev);
+      expect(candidatosReparacionTecnico({ ...S, nivel: 2 }).some((c) => c.includes("EBC"))).toBe(S.qRev);
+    }
+  });
+  it("ventana del LED de 0,6 a 1,1 veces su ficha: 13 mA en un LED de 20 mA luce bien", () => {
+    expect(estLedTec(0.0133, 0.02)).toBe("encendido");
+    expect(estLedTec(0.011, 0.02)).toBe("tenue");
+    expect(estLedTec(0.022, 0.02)).toBe("encendido");
+    expect(estLedTec(0.023, 0.02)).toBe("brillante");
+  });
+  it("2000 semillas: de las 6 resistencias del cajón solo una enciende bien el LED", () => {
+    for (let s = 1; s <= 2000; s++) { const S = sortea(s); expect(S.n1.filter((R) => estLedTec(iLedDe(S.vf, R), S.iled) === "encendido").length, `semilla ${s}`).toBe(1); }
   });
 });
 

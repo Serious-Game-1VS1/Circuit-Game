@@ -116,9 +116,19 @@ export function sortearPartidaVoltajeTecnico(r: Rnd): Partida & { sol: [number, 
   };
   const inom = cargasDe(S)[2]!.inom, pares = E12.flatMap((a) => E12.map((b) => [a, b] as [number, number]));
   const buenos = pares.filter(([a, b]) => 3 / b >= 0.5 * inom && parBueno(S, a, b)), trampas = pares.filter(([a, b]) => parTrampa(S, a, b)); // divisor de verdad: por R2 pasa al menos la mitad de la corriente del módulo
-  const sol = elige(buenos), tr = elige(trampas), otro = elige(E12.filter((x) => !sol.includes(x) && !tr.includes(x)));
-  S.n3.gaveta = baraja([...sol, ...tr, otro]);
+  let sol = buenos[0]!, tr = trampas[0]!;
+  for (let k = 0; k < 200; k++) { // gaveta con como mucho 2 parejas que aprueban: si no, se aprueba probando parejas al azar
+    sol = elige(buenos); tr = elige(trampas);
+    const otro = elige(E12.filter((x) => !sol.includes(x) && !tr.includes(x)));
+    S.n3.gaveta = baraja([...sol, ...tr, otro]);
+    if (parejasValidas(S) <= 2) break;
+  }
   return { ...S, sol, trampa: tr };
+}
+/** Cuántas de las 20 parejas ordenadas (cajón R1, cajón R2) de la gaveta aprueba el árbitro. */
+export function parejasValidas(S: Partida): number {
+  const c = cargasDe(S)[2]!, g = S.n3.gaveta;
+  return g.reduce((n, a, i) => n + g.filter((b, j) => j !== i && enBandaT(c, vDiv(S, a, b))).length, 0);
 }
 
 export function sortearVoltajeTecnico(rnd: Rnd, nivel: number): EjVoltajeTecnico {

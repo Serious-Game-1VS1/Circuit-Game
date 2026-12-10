@@ -18,10 +18,11 @@ type Cables = readonly (readonly [string, string])[];
 
 /** Datos de cada nivel del boceto: pulsadores (`nc`: los normalmente cerrados), regla, relé y textos. */
 export const NIV_COMPUERTA_TECNICO = [
+  // pista 2 de N0: antes era un condicional («¿Abre solo con A? …») que se leía como diagnóstico; ahora dice qué camino sobra sin dar cables
   { nom: "TABLA DE VERDAD", p: "ABC", nc: "", rele: false, regla: ([a, b, c]: boolean[]) => !!((a && b) || c), fondo: "cabina", nota: "1 = pulsado · 0 = suelto",
     sub: "La regla ya no se dice: está en la tabla.", meta: "Cumple las 8 filas de la tabla.",
     logro: "Leíste la tabla: A y B en serie, y C en paralelo con los dos: (A y B) o C.",
-    pistas: ["Lee las filas con SÍ: la puerta abre con C sola y con A y B juntos.", "¿Abre solo con A? Entonces A tiene un camino propio y debería compartirlo con B.", "A y B van seguidos en un camino; C, en otro camino aparte hasta la resistencia."] },
+    pistas: ["Lee las filas con SÍ: la puerta abre con C sola y con A y B juntos.", "En la tabla, A sola no abre y B sola tampoco: ninguna de las dos puede tener un camino propio hasta la resistencia. C sola sí abre.", "A y B van seguidos en un camino; C, en otro camino aparte hasta la resistencia."] },
   { nom: "PARO DE EMERGENCIA", p: "ABE", nc: "E", rele: false, regla: ([a, b, e]: boolean[]) => !!((a || b) && !e), fondo: "espacio", nota: "1 = pulsado · E es NC",
     sub: "E es un paro de emergencia: conduce en reposo y corta al pulsarlo.", meta: "Cumple la tabla. E es NC: corta al pulsarlo.",
     logro: "El paro NC va en serie con todo: al pulsarlo se abre y corta cualquier camino.",

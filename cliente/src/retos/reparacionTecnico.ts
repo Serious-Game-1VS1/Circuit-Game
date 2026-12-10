@@ -28,8 +28,8 @@ export const NIV: Nivel[] = [
     huecos: [{ id: "R1", t: "R", a: [130, 224], b: [210, 224] }],
     led: [270, 190], tag: [286, 150],
     cables: [{ d: "M130 156V224", c: ROJO, g: "led" }, { d: "M210 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }],
-    pistas: ["El LED usa los voltios de su ficha; la resistencia, el resto de los 5 V.", "Ohmios = voltios que le quedan ÷ amperios (15 mA = 0,015 A).", "Lee las franjas con la TABLA: cifra, cifra y ceros."] },
-  { nom: "QUE TARDE EN APAGARSE", sub: "Al quitar el USB, el LED debe tardar de 0,5 a 1 s (τ).", tray: ["C"],
+    pistas: ["El LED usa los voltios de su ficha; la resistencia, el resto de los 5 V.", "Ohmios = voltios que le quedan ÷ amperios ({I}).", "Lee las franjas con la TABLA: cifra, cifra y ceros."] },
+  { nom: "QUE TARDE EN APAGARSE", sub: "Al quitar el USB, el LED debe tardar de 0,5 a 1 s (τ = R·C).", tray: ["C"],
     huecos: [{ id: "R1", t: "R", a: [140, 224], b: [220, 224] }, { id: "C", t: "C", a: [96, 190], b: [96, 258] }],
     led: [270, 190], tag: [286, 150],
     cables: [{ d: "M140 156V224", c: ROJO, g: "led" }, { d: "M220 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }, { d: "M96 156V190", c: ROJO, g: "cap" }, { d: "M96 258V290", c: AZUL, g: "cap" }],
@@ -48,7 +48,8 @@ export const DIAG = {
   tenue: "Brilla poco: pasa menos corriente que la de su ficha.",
   apagado: "No se ve: la resistencia frena casi toda la corriente.",
   golpe: "Se apagó de golpe: nada guardó energía para el LED.",
-  capMal: "Capacitor al revés: mira su lado −.",
+  capMal: "Polaridad invertida: el capacitor se calienta. Mira su lado −.",
+  capReves: "Polaridad invertida: el capacitor al revés no guarda carga para el LED.",
   rapido: "Se apagó muy rápido.",
   lento: "Tarda demasiado en apagarse.",
   sinQ: "Sin transistor, el foco no tiene camino hacia −.",
@@ -82,6 +83,8 @@ export function diagN3(e: EjReparacionTecnico, p: Piezas): Diag | null {
 const mA = (i: number) => Math.round(i * 1000);
 const fmA = (i: number) => i < 0.00095 ? coma(i * 1000, 2) : i < 0.00995 ? coma(i * 1000, 1) : String(mA(i));
 const numero = (x: number) => String(x).replace(".", ",");
+/** Pista `n` (desde 1) del nivel con las cifras del sorteo: la corriente es la de la ficha del LED, no un ejemplo fijo. */
+export const pistaTec = (S: EjReparacionTecnico, n: number) => NIV[S.nivel]!.pistas[Math.min(n, 3) - 1]!.replace("{I}", `${mA(S.iled)} mA = ${numero(S.iled)} A`);
 const POR = ["×1", "×10", "×100", "×1 k", "×10 k", "×100 k", "×1 M", "×10 M", "×100 M", "×1 G"];
 const T = (x: number, y: number, s: string, c: string, z = 10) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${z}" font-family="monospace" font-weight="700" fill="${c}">${s}</text>`;
 const resisSvg = (x: number, y: number, b: Bandas) => `<g transform="translate(${x} ${y})"><rect x="-23" y="-11" width="46" height="22" rx="9" fill="url(#barro)" stroke="#6d5433"/>${resistencia(b, 46, 22)}</g>`;
@@ -250,7 +253,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     fade = null; tauVisto = null; capEn = 0;
     if (!forzado && niv === 1 && piezas.R1 && lastILed > 0.0005) {
       if (piezas.C?.ok && !piezas.C.malo) fade = { t: ahora, i0: lastILed, tau: tauDe(piezas.R1.ohm, piezas.C.uf) };
-      else marca("golpe");
+      else marca(piezas.C && !piezas.C.ok ? "capReves" : "golpe"); // al revés: que diga la polaridad, no «nada guardó energía»
     }
     if (quemado.led) luego(() => { quemado.led = false; pinta(); }, 700); // LED nuevo al desenchufar
     if (quemado.q) luego(() => { quemado.q = false; delete piezas.Q; pinta(); }, 700);
@@ -270,7 +273,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     const el = document.createElement("div");
     el.className = "pintor gaveta"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", esR ? "Gaveta de resistencias" : "Gaveta de capacitores");
     el.innerHTML = `<div class="caja"></div><div class="cajones"></div>${esR ? `<div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>` : ""}<div class="fila"><button type="button" data-c>Cancelar</button></div>`;
-    el.querySelector(".caja")!.textContent = esR ? (niv === 0 ? "Elige la resistencia del LED." : "Elige la resistencia de la base.") : "Elige el capacitor: τ de 0,5 a 1 s.";
+    el.querySelector(".caja")!.textContent = esR ? (niv === 0 ? "Elige la resistencia del LED." : "Elige la resistencia de la base.") : "Elige el capacitor: τ = R·C (lo que tarda en descargarse) de 0,5 a 1 s.";
     for (const v of lista) {
       const b = document.createElement("button"); b.type = "button";
       if (esR) { const bb = bandasDe(v); b.dataset.ohm = String(v); b.setAttribute("aria-label", "Resistencia " + bb.map((c) => COLORES[c]![0]).join(", ")); b.innerHTML = `<svg viewBox="-40 -16 80 32" aria-hidden="true"><path d="M-38 0h76" stroke="#9a9a9a" stroke-width="3"/><g transform="scale(1.3)">${resisSvg(0, 0, bb)}</g></svg>`; }
@@ -278,7 +281,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
       b.onclick = () => {
         cierraGaveta();
         if (esR) piezas[h.id as "R1" | "R2"] = { ohm: v, b: bandasDe(v) };
-        else piezas.C = { uf: v, ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : false }; // la primera vez entra como la cogerías sin mirar: al revés
+        else piezas.C = { uf: v, ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : !S.cRev }; // la orientación de la 1.ª vez la da el sorteo: a veces bien, a veces al revés
         mesa.sonar("pieza"); pinta();
       };
       el.querySelector(".cajones")!.append(b);
@@ -297,7 +300,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     if (usb.conectado()) return desenchufa();
     if (h.t !== t) { mesa.sonar("rechazo"); tiembla(); return; }
     if (t === "R" || t === "C") return abrirGaveta(h);
-    piezas.Q = { ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : false }; // la primera vez entra como la cogerías sin mirar: al revés
+    piezas.Q = { ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : !S.qRev }; // la orientación de la 1.ª vez la da el sorteo: a veces bien, a veces al revés
     mesa.sonar("pieza"); pinta();
   }
   function tocaPieza(id: Hueco["id"]) {
@@ -391,9 +394,9 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     veredicto(v: Verdict) {
       if (v === "correcto" || v === "se quema") return; // lo bueno lo celebra el taller; la quemada ya se vio
       hecho = false; bienDesde = 0; pinta();
-      mesa.cartel("REVISA", "El árbitro no lo dio por bueno: revisa las piezas.");
+      mesa.cartel("REVISA", v === "mal" && niv === 1 ? DIAG.capReves : "El árbitro no lo dio por bueno: revisa las piezas.");
     },
-    pista: (n) => L.pistas[Math.min(n, L.pistas.length) - 1]!,
+    pista: (n) => pistaTec(S, n),
     diagnostico: () => ultimoTxt || null,
     nombre: L.nom, sub: L.sub,
     logro: () => ({ titulo: "¡REPARADO!", ...[ // con las cifras logradas (boceto)

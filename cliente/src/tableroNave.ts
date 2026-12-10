@@ -16,7 +16,8 @@ import {
   type Gaveta, type Hoyo, type Montaje3, type P2,
 } from "./placaNave";
 import { INTERRUPTOR } from "./sprites";
-import { corrientes3, esFijo, FILAS_NAVE as FILAS, fotoNave, LED_VISIBLE_A, nodoDe, patas, quemanNave, reservado, ZONAS, zonaFila, zonaHoyo, zonaTipo, type CuadroNave } from "../../spike/src/engine/placa3";
+import { corrientes3, esFijo, FILAS_NAVE as FILAS, fotoNave, LED_VISIBLE_A, nodoDe, patas, puenteEn, quemanNave, reservado, ZONAS, zonaFila, zonaHoyo, zonaTipo, type CuadroNave } from "../../spike/src/engine/placa3";
+import { puenteTecnico } from "../../spike/src/engine/ejercicios/placaTecnico";
 import type { Marca } from "../../spike/src/engine/guiaNave";
 import { fichaDe } from "../../spike/src/engine/experto";
 import { textoVolts } from "./vista";
@@ -357,7 +358,7 @@ export class TableroNave {
       sl.id = id;
       sl.fondo.setVisible(vis).setTexture(id && id === this.elegida ? "boton_primario" : "boton_secundario");
       sl.zona.input!.enabled = ver && vis;
-      if (sl.clave !== (id ?? "")) { sl.clave = id ?? ""; sl.dib.removeAll(true); if (id && id !== MAS) sl.dib.add(dibujoPieza(s, id).setAngle(-90)); }
+      if (sl.clave !== `${id ?? ""}|${this.tecnico}`) { sl.clave = `${id ?? ""}|${this.tecnico}`; sl.dib.removeAll(true); if (id && id !== MAS) sl.dib.add(this.tecnico && tipoDe(id) === "R" ? resistenciaBandas(s, 0, 7, 4, bandas(Number(valorDe(id)))) : dibujoPieza(s, id).setAngle(-90)); } // Técnico: las franjas se leen en la gaveta (a ×2 medían ~3 px)
       sl.dib.setVisible(vis);
       const nom = id === MAS ? `MÁS ${(this.pagina % paginas) + 1}/${paginas}` : id && tipoDe(id) !== "R" ? nombrePieza(id) : "";
       sl.nombre.setVisible(vis).setText(nom).setFontSize(nom.length > 8 ? 10 : 12).setTint(id === this.elegida ? OSCURO : PALETA.marfil); // «Interruptor», «Fusible 0,5 A»: no caben a 12 px
@@ -501,6 +502,8 @@ export class TableroNave {
     const sobreHoyo = !!hl && Math.hypot(coordHoyo(hl).x - x, coordHoyo(hl).y - y) < 9;
     if (i >= 0 && !sobreHoyo) { this.arr = { x0: x, y0: y, id: p.id, activo: false, cable: i }; return; } // el toque lo selecciona al soltar
     if (this.sel || this.selCable !== null) { this.sel = null; this.selCable = null; this.repintar(); }
+    const pt = this.tecnico && i0 >= 0 ? ([1, 2] as const).find((z) => puenteEn(this.m, z) === i0) : undefined; // Técnico: el puente fijo dice que se cambia por su pieza
+    if (pt) { this.origen = null; this.ev.aviso(puenteTecnico(pt)); return this.marcar(null); }
     if (!hl) { this.origen = null; if (tiraEn(x, y)) this.ev.aviso(this.zonas !== undefined && zonaDeY(y) >= this.zonas ? "Esa zona se abre en otro nivel." : "Ahí no se puede: usa otra fila.", true); return this.marcar(null); }
     this.arr = { x0: x, y0: y, id: p.id, activo: false, hoyo: hl };
   }
