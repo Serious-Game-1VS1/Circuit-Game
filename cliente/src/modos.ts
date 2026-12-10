@@ -16,7 +16,7 @@ export const MODOS_DE: Record<Mecanica, readonly Modo[]> = {
   compuerta: ["novato", "tecnico"],
   reparacion: ["novato", "tecnico"],
   voltaje: ["novato", "tecnico"],
-  placa: ["novato", "experto"],
+  placa: ["novato", "tecnico", "experto"], // un perfil viejo con { placa: "experto" } sigue con los tres abiertos (se guarda el máximo)
 };
 
 /** Modo máximo abierto por mecánica (campo `modos` del perfil); sin entrada = el primero. */

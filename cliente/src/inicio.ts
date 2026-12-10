@@ -214,7 +214,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   /** El modo elegido si está abierto; si no, el primero. */
   const modoDe = (m: Mecanica): Modo => { let g: Modo = "novato"; try { g = modoGuardado(almacen?.getItem(claveModo(m))); } catch { /* sin disco */ } return abiertosDe(m).includes(g) ? g : MODOS_DE[m][0]!; };
   const nombrePod = (m: Mecanica, x: Modo = modoDe(m), corto = false) => (MODOS_DE[m].length < 2 ? NOMBRE_MECANICA[m] : `${NOMBRE_MECANICA[m]} ${corto ? `${NOMBRE_MODO[x].slice(0, 3)}.` : NOMBRE_MODO[x]}`);
-  const descPod = (m: Mecanica) => (m === "placa" && modoDe(m) === "experto" ? "Placa libre, sin guía: calcula tú" : modoDe(m) === "tecnico" ? (m === "compuerta" ? "Tabla de verdad, paro y relé" : "Datos reales que cambian: calcula tú") : DESC_MECANICA[m]);
+  const descPod = (m: Mecanica) => (m === "placa" && modoDe(m) === "experto" ? "Placa libre, sin guía: calcula tú" : modoDe(m) === "tecnico" ? (m === "compuerta" ? "Tabla de verdad, paro y relé" : m === "placa" ? "Sin pasos: lee las fichas y calcula" : "Datos reales que cambian: calcula tú") : DESC_MECANICA[m]);
   const ponerModo = (m: Mecanica, v: Modo) => { try { localStorage.setItem(claveModo(m), v); } catch { /* sin disco */ } };
   /** Selectores «POD (toca)»: cada mecánica con cada modo que existe. */
   const PODS: [Mecanica, Modo][] = MECANICAS.flatMap((m) => MODOS_DE[m].map((x): [Mecanica, Modo] => [m, x]));

@@ -253,7 +253,7 @@ export class Arbiter {
   private readonly proto: boolean;
   private readonly ejercicios: boolean;
   readonly mecanica: Mecanica;
-  /** "experto" solo con la mecánica placa, "tecnico" solo con voltaje y reparacion (modoPartida); si no, "aprendiz". */
+  /** "experto" solo con la mecánica placa, "tecnico" en las cuatro (modoPartida); si no, "aprendiz". */
   readonly modo: ModoPartida;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */

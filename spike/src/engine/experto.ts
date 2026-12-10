@@ -61,24 +61,26 @@ function valores(V: number, fa: number, ma: number, ids: (r: number, u?: number)
   return out;
 }
 
-/** Un intento: pila, focos y motor; 3-4 resistencias (1-2 sirven, alguna menor y una mayor que no) y 3 fusibles (alguno se funde). null = se repite. */
-function intentar(rnd: Rnd): SorteoExperto | null {
+/** Un intento: pila, focos y motor; 3-4 resistencias (1-2 sirven, alguna menor y una mayor que no) y 3 fusibles (alguno se funde). null = se repite.
+ * `tecnico` (placa Técnico, sin la regla del fusible menor): de los 3 fusibles solo UNO aguanta al motor y protege; los otros dos se funden siempre. */
+function intentar(rnd: Rnd, tecnico: boolean): SorteoExperto | null {
   const V = pick(rnd, PILAS_EXPERTO), fa = pick(rnd, FOCO_A), ma = pick(rnd, MOTOR_A);
   const f1 = `F:${V}_${fa}:1`, f2 = `F:${V}_${fa}:2`, m = `M:${V}_${ma}:1`;
   const ids = (r: number, u = 2): IdsExperto => ({ f1, f2, m, r, u: `U:${u}:1` }); // fusible grande: no interviene al elegir R
   const c = valores(V, fa, ma, ids);
   if (!c) return null;
   const { rOk, bajas, altas, uOk, uMal } = c;
+  if (tecnico && uMal.length < 2) return null; // Técnico: hacen falta dos fusibles que se fundan siempre
   const rs = [...barajar(rnd, rOk).slice(0, 1 + Math.floor(rnd() * Math.min(2, rOk.length))), ...barajar(rnd, bajas).slice(0, 2), pick(rnd, altas)];
-  const u1 = pick(rnd, uOk), u2 = pick(rnd, uMal), us = [u1, u2, pick(rnd, FUSIBLES.filter((u) => u !== u1 && u !== u2))];
+  const u1 = pick(rnd, uOk), u2 = pick(rnd, uMal), us = [u1, u2, pick(rnd, (tecnico ? uMal : FUSIBLES).filter((u) => u !== u1 && u !== u2))];
   const rBuenas = rOk.filter((r) => rs.includes(r)), uBuenos = uOk.filter((u) => us.includes(u));
   const opciones = barajar(rnd, [f1, f2, SI, L1, D, CAP_ID, m, ...rs.map((r) => `R:${r}:1`), ...us.map((u) => `U:${u}:1`)]);
   // el fusible correcto es el menor de los ofrecidos que no se funde
   return { volts: V, opciones, ids: ids(rBuenas[0]!, Math.min(...uBuenos)), rOk: rBuenas, uOk: uBuenos };
 }
 
-export function sortearExperto(rnd: Rnd): SorteoExperto {
-  for (let i = 0; i < 200; i++) { const x = intentar(rnd); if (x) return x; }
+export function sortearExperto(rnd: Rnd, tecnico = false): SorteoExperto {
+  for (let i = 0; i < 200; i++) { const x = intentar(rnd, tecnico); if (x) return x; }
   throw new Error("sin sorteo experto válido");
 }
 

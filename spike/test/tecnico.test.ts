@@ -1,12 +1,14 @@
-/** Fontanería del modo Técnico (voltaje, reparacion y compuerta; handoff/tecnico-contrato.md): sorteo, árbitro, límite por nivel, pistas y bot. No mira el contenido de cada mecánica. */
+/** Fontanería del modo Técnico (voltaje, reparacion, compuerta y placa; handoff/tecnico-contrato.md): sorteo, árbitro, límite por nivel, pistas y bot. No mira el contenido de cada mecánica. */
 import { describe, expect, it } from "vitest";
 import { Arbiter, POD_LIMIT_MS } from "../src/arbiter/arbiter.js";
-import { candidatos, esTecnico, evaluarEjercicio, LIMITE_COMPUERTA_TECNICO_MS, LIMITE_REPARACION_TECNICO_MS, LIMITE_VOLTAJE_TECNICO_MS, modoPartida, visto } from "../src/engine/ejercicios/index.js";
+import { candidatos, esTecnico, evaluarEjercicio, LIMITE_COMPUERTA_TECNICO_MS, LIMITE_PLACA_TECNICO_MS, LIMITE_REPARACION_TECNICO_MS, LIMITE_VOLTAJE_TECNICO_MS, modoPartida, visto } from "../src/engine/ejercicios/index.js";
 import { generarPartida } from "../src/engine/sorteoEjercicios.js";
 import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../src/protocol.js";
 import { Bot } from "../src/sim/bot.js";
 
 const TEC = [["voltaje", LIMITE_VOLTAJE_TECNICO_MS], ["reparacion", LIMITE_REPARACION_TECNICO_MS], ["compuerta", LIMITE_COMPUERTA_TECNICO_MS]] as const;
+/** En el árbitro también la placa Técnico (su sorteo y su juicio: test/placa-tecnico.test.ts). */
+const TEC_ARB = [...TEC, ["placa", LIMITE_PLACA_TECNICO_MS]] as const;
 
 describe("Técnico: sorteo", () => {
   it("voltaje, reparacion y compuerta: 3 niveles Técnico, resolubles con un candidato, deterministas por semilla", () => {
@@ -22,13 +24,14 @@ describe("Técnico: sorteo", () => {
   });
   it("Novato no cambia y un modo que no existe en la mecánica es Novato", () => {
     for (const m of ["voltaje", "reparacion", "compuerta"] as const) expect(generarPartida(4, m).some((p) => esTecnico(p.zonas[0]!.ej!))).toBe(false);
-    expect(JSON.stringify(generarPartida(4, "placa", "tecnico"))).toBe(JSON.stringify(generarPartida(4, "placa")));
-    expect([modoPartida("placa", "tecnico"), modoPartida("voltaje", "experto"), modoPartida("voltaje", "tecnico"), modoPartida("reparacion", 7), modoPartida("compuerta", "tecnico")]).toEqual(["aprendiz", "aprendiz", "tecnico", "aprendiz", "tecnico"]);
+    expect(generarPartida(4, "placa").some((p) => "modo" in p.zonas[0]!.ej! && p.zonas[0]!.ej!.modo)).toBe(false);
+    expect(generarPartida(4, "placa", "tecnico").map((p) => esTecnico(p.zonas[0]!.ej!))).toEqual([false, false, false]); // la placa Técnico es EjPlaca: esPlacaTecnico
+    expect([modoPartida("placa", "tecnico"), modoPartida("voltaje", "experto"), modoPartida("voltaje", "tecnico"), modoPartida("reparacion", 7), modoPartida("compuerta", "tecnico")]).toEqual(["tecnico", "aprendiz", "tecnico", "aprendiz", "tecnico"]);
   });
 });
 
 describe("Técnico: la partida en el árbitro", () => {
-  const partida = (mecanica: "voltaje" | "reparacion" | "compuerta", modo?: "tecnico", podLimitMs?: number) => {
+  const partida = (mecanica: "voltaje" | "reparacion" | "compuerta" | "placa", modo?: "tecnico", podLimitMs?: number) => {
     const out: Record<string, ServerMsg[]> = { p1: [], p2: [] };
     const arb = new Arbiter((peer, m) => out[peer]!.push(m), { now: () => 0, ejercicios: true, mecanica, modo, semilla: 5, countdownMs: 0, ...(podLimitMs && { podLimitMs }) });
     arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
@@ -38,7 +41,7 @@ describe("Técnico: la partida en el árbitro", () => {
   };
 
   it("los dos rivales juegan el mismo sorteo; el start lleva modo y el límite del módulo (escalado si se acorta el pod)", () => {
-    for (const [m, lim] of TEC) {
+    for (const [m, lim] of TEC_ARB) {
       const { arb, out } = partida(m, "tecnico");
       expect([arb.modo, arb.pods === arb.podsB]).toEqual(["tecnico", true]);
       expect(out.p1!.find((x) => x.t === "start")).toMatchObject({ modo: "tecnico", podLimiteMs: lim[0] });
@@ -54,7 +57,7 @@ describe("Técnico: la partida en el árbitro", () => {
   });
 
   it("el bot resuelve los 3 niveles solo con lo que ve y gana", () => {
-    for (const [m] of TEC) {
+    for (const [m] of TEC_ARB) {
       const { arb, out } = partida(m, "tecnico");
       let seq = 0;
       for (let n = 0; n < 3; n++) {

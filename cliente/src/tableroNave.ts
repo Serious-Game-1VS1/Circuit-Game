@@ -132,7 +132,11 @@ export class TableroNave {
   private readonly zona: Phaser.GameObjects.Zone;
   /** Nave: zonas abiertas (las demás se ven apagadas) y puente que el paso pide cambiar. Sin nave (otras placas): sin zonas. */
   private zonas: number | undefined = 1;
-  /** Página de la gaveta (Experto). */
+  /** Placa Técnico: zonas como Novato, pero sin pasos: fichas al tocar, gavetas por páginas y sin rótulos «ON» (no se prueba a ojo). */
+  private tecnico = false;
+  /** Experto o Técnico: cada pieza enseña su ficha. */
+  private get conFichas() { return this.zonas === undefined || this.tecnico; }
+  /** Página de la gaveta (Experto y Técnico). */
   private pagina = 0;
   private puente: [Hoyo, Hoyo] | null = null;
   private readonly zonasG: Phaser.GameObjects.Graphics;
@@ -183,7 +187,7 @@ export class TableroNave {
         fantasma: () => dibujoPieza(s, slot.id!).setScale(1.2),
         sobre: (p) => { if (p) this.vista = slot.id ? this.ranuraBajo(slot.id, p) : null; this.marcar(p ? this.vista : null); },
         soltar: (p) => { const r = this.vista; this.vista = null; return this.colocar(slot.id!, p, r); },
-        tocar: () => { this.elegida = this.elegida === slot.id ? null : slot.id; this.sel = null; if (this.elegida) this.ev.aviso(this.zonas === undefined ? `${fichaDe(this.elegida)}. Toca la placa para ponerla.` : "Ahora toca la placa donde va la pieza."); this.repintar(); },
+        tocar: () => { this.elegida = this.elegida === slot.id ? null : slot.id; this.sel = null; if (this.elegida) this.ev.aviso(this.conFichas ? `${fichaDe(this.elegida)}. Toca la placa para ponerla.` : "Ahora toca la placa donde va la pieza."); this.repintar(); },
       });
       zona.on("pointerdown", () => { if (slot.id === MAS && this.c.visible) { this.pagina++; this.elegida = null; this.repintar(); } });
       return slot;
@@ -247,8 +251,8 @@ export class TableroNave {
   }
 
   /** Pinta la placa de la zona: montaje, piezas de la gaveta y si los LED lucen (zona reparada) o se quemaron. */
-  pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, nave: { /** Sin zonas: placa Experto (entera libre, sin ayudas). */ zonas?: number; puente: [Hoyo, Hoyo] | null }) {
-    this.zonas = nave.zonas; this.puente = nave.puente;
+  pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, nave: { /** Sin zonas: placa Experto (entera libre, sin ayudas). */ zonas?: number; puente: [Hoyo, Hoyo] | null; tecnico?: boolean }) {
+    this.zonas = nave.zonas; this.puente = nave.puente; this.tecnico = !!nave.tecnico;
     if (GEO.libre !== (nave.zonas === undefined)) { GEO.libre = nave.zonas === undefined; this.dibujarPlaca(); }
     if (m !== this.m) { this.inc = null; this.origen = null; this.senalada = null; this.punta = null; this.medida = null; this.selCable = null; if (this.sel && !m.piezas.some((p) => p.id === this.sel)) this.sel = null; }
     if (opciones.join() !== this.opciones.join()) { this.elegida = null; this.sel = null; this.punta = null; this.medida = null; this.gavetaActual = GAVETAS.find((g) => enGaveta(opciones, m, g.id).length)?.id ?? "R"; this.pagina = 0; } // abre la primera gaveta con piezas. Los interruptores siguen como estaban: la placa de la nave pasa de un nivel al siguiente
@@ -326,7 +330,7 @@ export class TableroNave {
       const fuga = sinPila && vivo && "FM".includes(tipoDe(p.id)); // sin pila, la carga del capacitor se va por aquí
       if (roto) this.piezasC.add(s.add.graphics().lineStyle(4, PALETA.coral).lineBetween(x - 11, d.y - 11, x + 11, d.y + 11).lineBetween(x - 11, d.y + 11, x + 11, d.y - 11));
       if (corto) this.piezasC.add(anim(s, x, d.y - 14, "humo", 2));
-      const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && this.zonas !== undefined && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
+      const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && this.zonas !== undefined && !this.tecnico && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
       if (marca) {
         const t = letras(s, 0, 0, marca, 1.5, marca === "ON" ? PALETA.salvia : PALETA.coral).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1), r = libre(x, d.y - 6, t.width, t.height, q);
         if (r) this.piezasC.add(t.setPosition(r.x, r.y)); else t.destroy();
@@ -346,7 +350,7 @@ export class TableroNave {
     // Gaveta: pestaña activa y sus piezas (las ya puestas no salen).
     const ver = this.c.visible;
     for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : PALETA.marfil); t.zona.input!.enabled = ver; }
-    const todas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual), paginas = this.zonas === undefined && todas.length > 4 ? Math.ceil(todas.length / 3) : 1;
+    const todas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual), paginas = this.conFichas && todas.length > 4 ? Math.ceil(todas.length / 3) : 1;
     const piezas = paginas > 1 ? [...todas.slice((this.pagina % paginas) * 3, (this.pagina % paginas) * 3 + 3), MAS] : todas;
     this.slots.forEach((sl, i) => {
       const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir" && this.abierta;
@@ -550,7 +554,7 @@ export class TableroNave {
   }
 
   /** Lo que dice el aviso al tocar una pieza puesta: en Experto, su ficha de laboratorio. */
-  private textoToque(id: string) { return this.zonas === undefined ? `${fichaDe(id)}.` : GIRAR[tipoDe(id)] ?? "Quitar la devuelve a la gaveta."; }
+  private textoToque(id: string) { return this.conFichas ? `${fichaDe(id)}.` : GIRAR[tipoDe(id)] ?? "Quitar la devuelve a la gaveta."; }
 
   /** Toque en un interruptor puesto: lo abre o lo cierra (y deja «Quitar» a mano). */
   private palanca(id: string) {

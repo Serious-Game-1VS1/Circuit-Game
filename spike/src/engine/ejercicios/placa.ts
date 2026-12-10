@@ -8,6 +8,7 @@
  * Veredicto: «correcto» solo si la nave funciona con el interruptor como está (todos los S puestos, cerrados) y supera TODOS los `incidentes`.
  * Modo Experto (`modo: "experto"`, engine/experto.ts): placa entera libre (sin cables fijos ni puentes: el motor NO aplica conFijos), las mismas
  * `opciones` en los 3 niveles (todas las piezas, con valores sorteados por partida y sobrantes) y juicio con `revisarExperto` (regla del fusible menor).
+ * Modo Técnico (`modo: "tecnico"`): su sorteo, juicio y candidatos están en placaTecnico.ts (ejercicios/index.ts despacha).
  */
 import {
   FILAS_NAVE, NAVE_REF, ZONAS_NAVE, codificar, conFijos, decodificar, evaluarNave, problemaNave, tipoDe, valorDe, veredictoNave, type Montaje3, type PlantillaNave, type Problema,
@@ -20,7 +21,7 @@ export type IncidentePlaca = "foco" | "apagon" | "corto" | "tormenta";
 /** Modo de la partida de placa: Aprendiz (por defecto, la guía por zonas) o Experto. */
 export type ModoPlaca = "aprendiz" | "experto";
 export const esModoPlaca = (x: unknown): x is ModoPlaca => x === "aprendiz" || x === "experto";
-export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string; /** Solo en Experto (ausente = Aprendiz). */ modo?: "experto" } & Problema;
+export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string; /** Experto o Técnico (placaTecnico.ts); ausente = Aprendiz. */ modo?: "experto" | "tecnico" } & Problema;
 export type EjPlacaVisto = Omit<EjPlaca, "solucion" | "trampas">;
 export interface JugadaPlaca { m: Montaje3; cerrados: string[] }
 
