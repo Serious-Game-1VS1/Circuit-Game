@@ -41,24 +41,25 @@ export const casosCompuerta = (nivel: number): boolean[][] => {
 /**
  * Circuito con los pulsadores `cerrados` (letras): `viva` = nodos unidos a P, `luz` = P llega a N, `camino` = tramos por los que corre
  * la corriente, orientados de + hacia la resistencia (id «c<i>» de cable o «s<k>» de pulsador → [desde, hasta]); este último solo dibuja.
+ * `desde`/`hasta` cambian la fuente y la carga (Técnico: P→K de la bobina, P12→MOT del motor; el contacto del relé es el cerrado «R»).
  */
-export function analizarCompuerta(cables: readonly (readonly [string, string])[], cerrados: Iterable<string>) {
+export function analizarCompuerta(cables: readonly (readonly [string, string])[], cerrados: Iterable<string>, desde = "P", hasta = "N") {
   const e = cables.map(([a, b], i) => ({ id: "c" + i, a, b }));
   for (const k of cerrados) e.push({ id: "s" + k, a: k + "1", b: k + "2" });
-  const viva = new Set(["P"]);
+  const viva = new Set([desde]);
   for (let c = true; c;) { c = false; for (const x of e) if (viva.has(x.a) !== viva.has(x.b)) { viva.add(x.a); viva.add(x.b); c = true; } }
   const camino = new Map<string, [string, string]>();
-  if (viva.has("N")) {
+  if (viva.has(hasta)) {
     const dfs = (u: string, vis: Set<string>, pila: [string, string, string][]) => {
-      if (u === "N") { for (const [id, f, t] of pila) if (!camino.has(id)) camino.set(id, [f, t]); return; }
+      if (u === hasta) { for (const [id, f, t] of pila) if (!camino.has(id)) camino.set(id, [f, t]); return; }
       for (const x of e) {
         const v = x.a === u ? x.b : x.b === u ? x.a : null;
         if (v && !vis.has(v)) { vis.add(v); pila.push([x.id, u, v]); dfs(v, vis, pila); pila.pop(); vis.delete(v); }
       }
     };
-    dfs("P", new Set(["P"]), []);
+    dfs(desde, new Set([desde]), []);
   }
-  return { camino, viva, luz: viva.has("N") };
+  return { camino, viva, luz: viva.has(hasta) };
 }
 
 /** Primer caso (en el orden de `casosCompuerta`) en que la puerta no hace lo que pide la regla; null si cumple todos. */
@@ -75,14 +76,18 @@ export const jugadaCompuerta = (cables: readonly (readonly [string, string])[]) 
 
 /** Jugada → cables; null si no tiene la forma (borne de otro nivel, cable de un borne a sí mismo, más de 12). `c:` = sin cables. */
 export function leerCompuerta(e: EjCompuerta, p: string): JugadaCompuerta | null {
+  return leerCables(p, bornes(e.nivel)) as JugadaCompuerta | null;
+}
+/** `c:X-Y,…` con bornes de `validos` → cables; null si no tiene la forma (también lo usa el Técnico). */
+export function leerCables(p: string, validos: readonly string[]): [string, string][] | null {
   if (!p.startsWith("c:")) return null;
   const cuerpo = p.slice(2);
   if (!cuerpo) return [];
-  const validos = bornes(e.nivel), out: JugadaCompuerta = [];
+  const out: [string, string][] = [];
   for (const c of cuerpo.split(",")) {
     const [a, b, ...resto] = c.split("-");
-    if (resto.length || !validos.includes(a as Borne) || !validos.includes(b as Borne) || a === b) return null;
-    out.push([a as Borne, b as Borne]);
+    if (resto.length || !validos.includes(a!) || !validos.includes(b!) || a === b) return null;
+    out.push([a!, b!]);
   }
   return out.length <= MAX_CABLES ? out : null;
 }

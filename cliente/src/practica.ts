@@ -13,7 +13,7 @@ export class PracticaTransport implements Transport {
   readonly arbiter: Arbiter;
   private timer?: ReturnType<typeof setInterval>;
 
-  /** `modo` "experto": placa Experto (protocolo 6); "tecnico": voltaje y reparacion Técnico; donde no existe se juega Novato. */
+  /** `modo` "experto": placa Experto (protocolo 6); "tecnico": voltaje, reparacion y compuerta Técnico; donde no existe se juega Novato. */
   constructor(mecanica: Mecanica, semilla?: number, modo: ModoPartida = "aprendiz") {
     // queueMicrotask: la respuesta llega después de enviar, como por la red.
     this.arbiter = new Arbiter((_peer, msg) => queueMicrotask(() => this.onMessage(msg, "arbitro")), { mecanica, modo, semilla, practica: true, now: ahoraJuego, ejercicios: true });

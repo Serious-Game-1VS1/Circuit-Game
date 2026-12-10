@@ -1,15 +1,15 @@
-/** Fontanería del modo Técnico (voltaje y reparacion; handoff/tecnico-contrato.md): sorteo, árbitro, límite por nivel, pistas y bot. No mira el contenido de cada mecánica. */
+/** Fontanería del modo Técnico (voltaje, reparacion y compuerta; handoff/tecnico-contrato.md): sorteo, árbitro, límite por nivel, pistas y bot. No mira el contenido de cada mecánica. */
 import { describe, expect, it } from "vitest";
 import { Arbiter, POD_LIMIT_MS } from "../src/arbiter/arbiter.js";
-import { candidatos, esTecnico, evaluarEjercicio, LIMITE_REPARACION_TECNICO_MS, LIMITE_VOLTAJE_TECNICO_MS, modoPartida, visto } from "../src/engine/ejercicios/index.js";
+import { candidatos, esTecnico, evaluarEjercicio, LIMITE_COMPUERTA_TECNICO_MS, LIMITE_REPARACION_TECNICO_MS, LIMITE_VOLTAJE_TECNICO_MS, modoPartida, visto } from "../src/engine/ejercicios/index.js";
 import { generarPartida } from "../src/engine/sorteoEjercicios.js";
 import { PROTOCOL_VERSION, type PodView, type ServerMsg } from "../src/protocol.js";
 import { Bot } from "../src/sim/bot.js";
 
-const TEC = [["voltaje", LIMITE_VOLTAJE_TECNICO_MS], ["reparacion", LIMITE_REPARACION_TECNICO_MS]] as const;
+const TEC = [["voltaje", LIMITE_VOLTAJE_TECNICO_MS], ["reparacion", LIMITE_REPARACION_TECNICO_MS], ["compuerta", LIMITE_COMPUERTA_TECNICO_MS]] as const;
 
 describe("Técnico: sorteo", () => {
-  it("voltaje y reparacion: 3 niveles Técnico, resolubles con un candidato, deterministas por semilla", () => {
+  it("voltaje, reparacion y compuerta: 3 niveles Técnico, resolubles con un candidato, deterministas por semilla", () => {
     for (const [m] of TEC) for (let s = 1; s <= 50; s++) {
       const pods = generarPartida(s, m, "tecnico");
       expect(pods.map((p) => [p.zonas[0]!.circuito, p.zonas[0]!.ej!.nivel, esTecnico(p.zonas[0]!.ej!)])).toEqual([[m, 0, true], [m, 1, true], [m, 2, true]]);
@@ -22,13 +22,13 @@ describe("Técnico: sorteo", () => {
   });
   it("Novato no cambia y un modo que no existe en la mecánica es Novato", () => {
     for (const m of ["voltaje", "reparacion", "compuerta"] as const) expect(generarPartida(4, m).some((p) => esTecnico(p.zonas[0]!.ej!))).toBe(false);
-    expect(JSON.stringify(generarPartida(4, "compuerta", "tecnico"))).toBe(JSON.stringify(generarPartida(4, "compuerta")));
-    expect([modoPartida("placa", "tecnico"), modoPartida("voltaje", "experto"), modoPartida("voltaje", "tecnico"), modoPartida("reparacion", 7)]).toEqual(["aprendiz", "aprendiz", "tecnico", "aprendiz"]);
+    expect(JSON.stringify(generarPartida(4, "placa", "tecnico"))).toBe(JSON.stringify(generarPartida(4, "placa")));
+    expect([modoPartida("placa", "tecnico"), modoPartida("voltaje", "experto"), modoPartida("voltaje", "tecnico"), modoPartida("reparacion", 7), modoPartida("compuerta", "tecnico")]).toEqual(["aprendiz", "aprendiz", "tecnico", "aprendiz", "tecnico"]);
   });
 });
 
 describe("Técnico: la partida en el árbitro", () => {
-  const partida = (mecanica: "voltaje" | "reparacion", modo?: "tecnico", podLimitMs?: number) => {
+  const partida = (mecanica: "voltaje" | "reparacion" | "compuerta", modo?: "tecnico", podLimitMs?: number) => {
     const out: Record<string, ServerMsg[]> = { p1: [], p2: [] };
     const arb = new Arbiter((peer, m) => out[peer]!.push(m), { now: () => 0, ejercicios: true, mecanica, modo, semilla: 5, countdownMs: 0, ...(podLimitMs && { podLimitMs }) });
     arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });

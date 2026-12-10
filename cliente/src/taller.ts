@@ -11,6 +11,7 @@ import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego } from "./relojJuego";
 import { compuerta } from "./retos/compuerta";
+import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
@@ -37,7 +38,7 @@ const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.que
  */
 function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene): Vista {
   switch (z.reto!.tipo) {
-    case "compuerta": return compuerta(raiz, z, mesa, escena);
+    case "compuerta": return (esTecnico(z.reto!) ? compuertaTecnico : compuerta)(raiz, z, mesa, escena);
     case "reparacion": return (esTecnico(z.reto!) ? reparacionTecnico : reparacion)(raiz, z, mesa, escena);
     case "voltaje": return (esTecnico(z.reto!) ? voltajeTecnico : voltaje)(raiz, z, mesa, escena);
     case "placa": return placa(raiz, z, mesa, escena);
@@ -218,6 +219,7 @@ export class Taller extends Phaser.Scene {
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
+    this.$("hudTabla").hidden = !!this.vista.sinTabla;
     const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = costo ? `💡<br>+${costo} s` : "💡<br>PISTA"; // Experto: el botón avisa lo que cuesta
     if (bp.innerHTML !== rotulo) { bp.innerHTML = rotulo; if (costo) bp.setAttribute("aria-label", `Pista: cuesta ${costo} s`); else bp.removeAttribute("aria-label"); }
     // la META queda siempre a la vista en la bahía

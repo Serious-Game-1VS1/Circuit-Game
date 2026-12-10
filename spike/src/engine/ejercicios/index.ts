@@ -6,7 +6,7 @@
  * Contrato de cada módulo <m>.ts: `Ej<M>` { tipo, nivel, … }, `leer<M>(e, p)` → jugada o null, `evaluar<M>(e, jugada)` → Veredicto o null,
  * `candidatos<M>(visto)` (incluye la solución), `sortear<M>(rnd, nivel)`. Jugadas: compuerta `c:…`, reparacion `r:…`, voltaje `v:`/`p:`/`k:`,
  * placa `<codificar(m)>!<cerrados>`; siempre con «#n» final opcional, que `evaluarEjercicio` quita (`sinSeq`) antes de llamar al módulo.
- * Modo TÉCNICO (voltaje y reparacion; handoff/tecnico-contrato.md): mismo `tipo` con `modo: "tecnico"`, en su propio módulo <m>Tecnico.ts.
+ * Modo TÉCNICO (voltaje, reparacion y compuerta; handoff/tecnico-contrato.md): mismo `tipo` con `modo: "tecnico"`, en su propio módulo <m>Tecnico.ts.
  */
 import { sinSeq, type Veredicto } from "./comun.js";
 import { candidatosCompuerta, evaluarCompuerta, type EjCompuerta } from "./compuerta.js";
@@ -15,6 +15,7 @@ import { candidatosReparacion, evaluarReparacion, type EjReparacion } from "./re
 import { candidatosVoltaje, evaluarVoltaje, type EjVoltaje } from "./voltaje.js";
 import { BOT_VOLTAJE_TECNICO, candidatosVoltajeTecnico, evaluarVoltajeTecnico, LIMITE_VOLTAJE_TECNICO_MS, type EjVoltajeTecnico } from "./voltajeTecnico.js";
 import { BOT_REPARACION_TECNICO, candidatosReparacionTecnico, evaluarReparacionTecnico, LIMITE_REPARACION_TECNICO_MS, type EjReparacionTecnico } from "./reparacionTecnico.js";
+import { BOT_COMPUERTA_TECNICO, candidatosCompuertaTecnico, evaluarCompuertaTecnico, LIMITE_COMPUERTA_TECNICO_MS, type EjCompuertaTecnico } from "./compuertaTecnico.js";
 import type { ModoPlaca } from "./placa.js";
 
 export * from "./comun.js";
@@ -24,6 +25,7 @@ export * from "./voltaje.js";
 export * from "./placa.js";
 export * from "./voltajeTecnico.js";
 export * from "./reparacionTecnico.js";
+export * from "./compuertaTecnico.js";
 
 export type Mecanica = "compuerta" | "reparacion" | "voltaje" | "placa";
 export const MECANICAS: readonly Mecanica[] = ["compuerta", "reparacion", "voltaje", "placa"];
@@ -31,13 +33,13 @@ export const esMecanica = (x: unknown): x is Mecanica => MECANICAS.includes(x as
 /** Niveles por partida (pods 1..3 = niveles 0..2 del ejercicio). */
 export const NIVELES_PARTIDA = 3;
 
-/** Modo de la partida en el motor y la red: "aprendiz" = Novato; "tecnico" solo en voltaje y reparacion; "experto" solo en placa. */
+/** Modo de la partida en el motor y la red: "aprendiz" = Novato; "tecnico" en voltaje, reparacion y compuerta; "experto" solo en placa. */
 export type ModoPartida = ModoPlaca | "tecnico";
-export const MODOS_MOTOR: Record<Mecanica, readonly ModoPartida[]> = { compuerta: ["aprendiz"], reparacion: ["aprendiz", "tecnico"], voltaje: ["aprendiz", "tecnico"], placa: ["aprendiz", "experto"] };
+export const MODOS_MOTOR: Record<Mecanica, readonly ModoPartida[]> = { compuerta: ["aprendiz", "tecnico"], reparacion: ["aprendiz", "tecnico"], voltaje: ["aprendiz", "tecnico"], placa: ["aprendiz", "experto"] };
 /** El modo pedido si existe en esa mecánica; si no (o es dato raro de red), "aprendiz". */
 export const modoPartida = (mecanica: Mecanica, modo: unknown): ModoPartida => (MODOS_MOTOR[mecanica].includes(modo as ModoPartida) ? (modo as ModoPartida) : "aprendiz");
 
-export type EjTecnico = EjVoltajeTecnico | EjReparacionTecnico;
+export type EjTecnico = EjVoltajeTecnico | EjReparacionTecnico | EjCompuertaTecnico;
 export type Ejercicio = EjCompuerta | EjReparacion | EjVoltaje | EjPlaca | EjTecnico;
 /** Lo que viaja al cliente: la solución y las trampas de la placa no viajan. */
 export type EjercicioVisto = EjCompuerta | EjReparacion | EjVoltaje | EjPlacaVisto | EjTecnico;
@@ -46,17 +48,17 @@ export const esTecnico = (e: EjercicioVisto): e is EjTecnico => "modo" in e && e
 /** Cuenta atrás del nivel (ms) que pide el modo Técnico, o null (vale la general del árbitro). */
 export function limiteTecnicoMs(e: EjercicioVisto): number | null {
   if (!esTecnico(e)) return null;
-  return (e.tipo === "voltaje" ? LIMITE_VOLTAJE_TECNICO_MS : LIMITE_REPARACION_TECNICO_MS)[e.nivel] ?? null;
+  return (e.tipo === "voltaje" ? LIMITE_VOLTAJE_TECNICO_MS : e.tipo === "compuerta" ? LIMITE_COMPUERTA_TECNICO_MS : LIMITE_REPARACION_TECNICO_MS)[e.nivel] ?? null;
 }
 /** Factor de lentitud del bot en Técnico (1 en los demás modos). */
-export const factorBotTecnico = (e: EjercicioVisto): number => (!esTecnico(e) ? 1 : e.tipo === "voltaje" ? BOT_VOLTAJE_TECNICO : BOT_REPARACION_TECNICO);
+export const factorBotTecnico = (e: EjercicioVisto): number => (!esTecnico(e) ? 1 : e.tipo === "voltaje" ? BOT_VOLTAJE_TECNICO : e.tipo === "compuerta" ? BOT_COMPUERTA_TECNICO : BOT_REPARACION_TECNICO);
 
 export const visto = (e: Ejercicio): EjercicioVisto => (e.tipo === "placa" ? vistoPlaca(e) : e);
 
 export function evaluarEjercicio(e: Ejercicio, jugada: string): Veredicto | null {
   const p = sinSeq(jugada);
   switch (e.tipo) {
-    case "compuerta": return evaluarCompuerta(e, p);
+    case "compuerta": return esTecnico(e) ? evaluarCompuertaTecnico(e, p) : evaluarCompuerta(e, p);
     case "reparacion": return esTecnico(e) ? evaluarReparacionTecnico(e, p) : evaluarReparacion(e, p);
     case "voltaje": return esTecnico(e) ? evaluarVoltajeTecnico(e, p) : evaluarVoltaje(e, p);
     case "placa": return evaluarPlaca(e, p);
@@ -66,7 +68,7 @@ export function evaluarEjercicio(e: Ejercicio, jugada: string): Veredicto | null
 /** Jugadas que se pueden intentar solo con lo que se ve (bot y pruebas); incluyen la solución. */
 export function candidatos(e: EjercicioVisto): string[] {
   switch (e.tipo) {
-    case "compuerta": return candidatosCompuerta(e);
+    case "compuerta": return esTecnico(e) ? candidatosCompuertaTecnico(e) : candidatosCompuerta(e);
     case "reparacion": return esTecnico(e) ? candidatosReparacionTecnico(e) : candidatosReparacion(e);
     case "voltaje": return esTecnico(e) ? candidatosVoltajeTecnico(e) : candidatosVoltaje(e);
     case "placa": return candidatosPlaca(e);

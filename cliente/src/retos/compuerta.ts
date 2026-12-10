@@ -13,7 +13,7 @@ import "./compuerta.css";
 type Compuerta = Extract<EjercicioVisto, { tipo: "compuerta" }>;
 type Cable = [string, string];
 
-const COL: Record<string, string> = { A: "#6cc8ff", B: "#e78bd0", C: "#6fd39a" }, CABLES = ["#ff5a4e", "#ffcf3d", "#4ec96f", "#4aa3ff", "#c07cff", "#ff9b3d"];
+export const COL: Record<string, string> = { A: "#6cc8ff", B: "#e78bd0", C: "#6fd39a", E: "#ff5a4e" }, CABLES = ["#ff5a4e", "#ffcf3d", "#4ec96f", "#4aa3ff", "#c07cff", "#ff9b3d"];
 /** Cables que caben en la placa (el motor acepta hasta 12). */
 export const TOPE_CABLES = 8;
 /** Bornes (viewBox 336×336). P = + de 5 V, N = entrada de la resistencia de 220 Ω. */
@@ -50,26 +50,30 @@ export const conectar = (cables: Cable[], a: string, b: string) =>
 // ------------------------------------------------------------------ dibujo
 const bez = (q: number[][], t: number) => { while (q.length > 1) q = q.slice(1).map((p, i) => [q[i]![0]! + (p[0]! - q[i]![0]!) * t, q[i]![1]! + (p[1]! - q[i]![1]!) * t]); return q[0]!; };
 const RUTA = new Map<string, number[][]>();
-/** Puntos de control de un cable a→b: la curva de siempre si no pisa ningún pulsador; si no, la cuadrática más parecida que lo esquive y,
- * si no hay, la cúbica más corta. Nunca sube de y 142 (ahí va «220 Ω»). */
-function ruta(a: string, b: string, ps: string) {
-  const [m, n] = [a, b].sort() as [string, string], clave = m + n + ps;
+/** Puntos de control de un cable p→q (en caché por `clave`): la curva de siempre si no pisa ninguna caja [x0, y0, x1, y1]; si no, la cuadrática
+ * más parecida que las esquive y, si no hay, la cúbica más corta. Nunca sube de `techo` (ahí va «220 Ω») ni baja de `suelo`. También la usa el Técnico. */
+export function rutaCable(clave: string, p: readonly number[], q: readonly number[], cajas: readonly (readonly number[])[], techo = 142, suelo = 330) {
   if (!RUTA.has(clave)) {
-    const p = POS[m]!, q = POS[n]!, cajas = [...ps].map((k) => CEN[k]!), dist = (u: number[], v: number[]) => Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!);
-    const limpio = (c: number[][]) => { for (let t = 0.025; t < 0.98; t += 0.025) { const [x, y] = bez([p, ...c, q], t) as [number, number];
-      if (y < 142 || y > 330 || x < 4 || x > 332 || cajas.some(([px, py]) => Math.abs(x - px) < 28 && Math.abs(y - py) < 28)) return false; } return true; };
-    const mx = (p[0] + q[0]) / 2, my = Math.max(p[1], q[1]) + 28;
+    const dist = (u: readonly number[], v: readonly number[]) => Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!);
+    const limpio = (c: number[][]) => { for (let t = 0.025; t < 0.98; t += 0.025) { const [x, y] = bez([[...p], ...c, [...q]], t) as [number, number];
+      if (y < techo || y > suelo || x < 4 || x > 332 || cajas.some(([x0, y0, x1, y1]) => x > x0! && x < x1! && y > y0! && y < y1!)) return false; } return true; };
+    const mx = (p[0]! + q[0]!) / 2, my = Math.max(p[1]!, q[1]!) + 28;
     let mejor: number[][] | null = null, d0 = Infinity;
     for (let dx = -96; dx <= 96; dx += 8) for (let dy = -150; dy <= 90; dy += 6) { const d = Math.hypot(dx, dy); if (d < d0 && limpio([[mx + dx, my + dy]])) { d0 = d; mejor = [[mx + dx, my + dy]]; } }
-    if (!mejor) { const red: number[][] = []; for (let x = 8; x <= 328; x += 16) for (let y = 146; y <= 330; y += 12) red.push([x, y]);
+    if (!mejor) { const red: number[][] = []; for (let x = 8; x <= 328; x += 16) for (let y = techo + 4; y <= suelo; y += 12) red.push([x, y]);
       for (const c1 of red) for (const c2 of red) { const d = dist(p, c1) + dist(c1, c2) + dist(c2, q); if (d < d0 && limpio([c1, c2])) { d0 = d; mejor = [c1, c2]; } } }
     RUTA.set(clave, mejor ?? [[mx, my]]);
   }
-  const c = RUTA.get(clave)!; return a === m ? c : [...c].reverse();
+  return RUTA.get(clave)!;
+}
+function ruta(a: string, b: string, ps: string) {
+  const [m, n] = [a, b].sort() as [string, string];
+  const c = rutaCable(m + n + ps, POS[m]!, POS[n]!, [...ps].map((k) => { const [x, y] = CEN[k]!; return [x - 28, y - 28, x + 28, y + 28]; }));
+  return a === m ? c : [...c].reverse();
 }
 const curva = (a: string, b: string, ps: string) => { const c = ruta(a, b, ps); return `M${POS[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${POS[b]!.join(" ")}`; };
-const tramo = (d: string, est: string) => `<path class="cond" d="${d}"/>` + (est ? `<path class="${est}" d="${d}"/>` : "");
-function estrellas(n: number, w: number, h: number, ox: number, oy: number) { let s = ""; for (let i = 0; i < n; i++) { const x = ox + (i * 53) % w, y = oy + (i * 37) % h, t = i % 3 ? 1 : 2; s += `<rect x="${x}" y="${y}" width="${t}" height="${t}" fill="#fff"/><rect x="${x + 80}" y="${y}" width="${t}" height="${t}" fill="#fff"/>`; } return s; }
+export const tramo = (d: string, est: string) => `<path class="cond" d="${d}"/>` + (est ? `<path class="${est}" d="${d}"/>` : "");
+export function estrellas(n: number, w: number, h: number, ox: number, oy: number) { let s = ""; for (let i = 0; i < n; i++) { const x = ox + (i * 53) % w, y = oy + (i * 37) % h, t = i % 3 ? 1 : 2; s += `<rect x="${x}" y="${y}" width="${t}" height="${t}" fill="#fff"/><rect x="${x + 80}" y="${y}" width="${t}" height="${t}" fill="#fff"/>`; } return s; }
 const astro = (k: string, x: number) => `<g class="astro" data-c="${k}" transform="translate(${x} 112)"><g class="cuerpo" shape-rendering="crispEdges">
   <rect x="-7" y="-5" width="5" height="5" fill="#9aa0b8"/><rect x="2" y="-5" width="5" height="5" fill="#9aa0b8"/>
   <rect x="-9" y="-24" width="18" height="20" fill="#e8e8f0"/><rect x="-12" y="-22" width="4" height="12" fill="#c8ccdc"/><rect x="8" y="-30" width="4" height="12" fill="#c8ccdc"/>

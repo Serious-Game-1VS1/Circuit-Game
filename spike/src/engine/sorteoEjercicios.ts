@@ -10,13 +10,14 @@ import { sortearReparacion } from "./ejercicios/reparacion.js";
 import { sortearVoltaje } from "./ejercicios/voltaje.js";
 import { sortearVoltajeTecnico } from "./ejercicios/voltajeTecnico.js";
 import { sortearReparacionTecnico } from "./ejercicios/reparacionTecnico.js";
+import { sortearCompuertaTecnico } from "./ejercicios/compuertaTecnico.js";
 import { mulberry32, ZONAS, type Pod } from "./generador.js";
 
 type Rnd = () => number;
 export function sorteaEjercicio(rnd: Rnd, mecanica: Mecanica, nivel: number, modo: ModoPartida = "aprendiz"): Ejercicio {
   const tecnico = modo === "tecnico";
   switch (mecanica) {
-    case "compuerta": return sortearCompuerta(rnd, nivel);
+    case "compuerta": return tecnico ? sortearCompuertaTecnico(rnd, nivel) : sortearCompuerta(rnd, nivel);
     case "reparacion": return tecnico ? sortearReparacionTecnico(rnd, nivel) : sortearReparacion(rnd, nivel);
     case "voltaje": return tecnico ? sortearVoltajeTecnico(rnd, nivel) : sortearVoltaje(rnd, nivel);
     case "placa": return sortearPlaca(rnd, nivel);
@@ -28,7 +29,7 @@ const voltsDe = (e: Ejercicio): number => ("volts" in e ? e.volts : e.tipo === "
 
 /**
  * `modo` "experto" solo cambia la placa: un sorteo de valores por partida, el mismo en los 3 niveles (y para los dos rivales).
- * "tecnico" (voltaje y reparacion): cada nivel recibe un `rnd` NUEVO e igual (misma semilla), para que el módulo sortee la partida entera y se quede
+ * "tecnico" (voltaje, reparacion y compuerta): cada nivel recibe un `rnd` NUEVO e igual (misma semilla), para que el módulo sortee la partida entera y se quede
  * con su nivel (cifras coherentes entre niveles); iguales para los dos rivales. Un modo que no existe en la mecánica es Novato.
  */
 export function generarPartida(semilla: number, mecanica: Mecanica, modo: ModoPartida = "aprendiz"): Pod[] {

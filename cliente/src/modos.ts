@@ -13,7 +13,7 @@ export const NOMBRE_MECANICA: Record<Mecanica, string> = { compuerta: "COMPUERTA
 
 /** Modos que existen hoy en cada mecánica, en orden de desbloqueo. Solo estos se ven en los selectores. */
 export const MODOS_DE: Record<Mecanica, readonly Modo[]> = {
-  compuerta: ["novato"],
+  compuerta: ["novato", "tecnico"],
   reparacion: ["novato", "tecnico"],
   voltaje: ["novato", "tecnico"],
   placa: ["novato", "experto"],

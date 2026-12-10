@@ -43,6 +43,8 @@ export interface Vista {
   costoPista?: number;
   /** Lo que abre el botón TABLA en lugar de la tabla de colores. */
   tabla?: { titulo: string; html: string };
+  /** Oculta el botón TABLA (compuerta Técnico: se confundía con su tabla de verdad). */
+  sinTabla?: boolean;
 }
 
 /** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */
