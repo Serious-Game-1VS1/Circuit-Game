@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { limiteTecnicoMs, modoPartida, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
+import { limiteTecnicoMs, modoPartida, MULTA_PROBAR_MS, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -120,7 +120,7 @@ export interface ArbiterOptions {
   ejercicios?: boolean;
   /** Mecánica de la partida con `ejercicios` (por defecto "compuerta"). Ambos jugadores juegan los mismos pods. */
   mecanica?: Mecanica;
-  /** Modo con `ejercicios` (por defecto "aprendiz"): "experto" solo en placa (engine/experto.ts), "tecnico" solo en voltaje y reparacion; otro = "aprendiz". */
+  /** Modo con `ejercicios` (por defecto "aprendiz"): "experto" solo en placa (engine/experto.ts), "tecnico" en las cuatro, "maestro" solo en compuerta; otro = "aprendiz". */
   modo?: ModoPartida;
 }
 
@@ -253,7 +253,7 @@ export class Arbiter {
   private readonly proto: boolean;
   private readonly ejercicios: boolean;
   readonly mecanica: Mecanica;
-  /** "experto" solo con la mecánica placa, "tecnico" en las cuatro (modoPartida); si no, "aprendiz". */
+  /** "experto" solo con la mecánica placa, "tecnico" en las cuatro, "maestro" en compuerta (modoPartida); si no, "aprendiz". */
   readonly modo: ModoPartida;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
@@ -615,6 +615,11 @@ export class Arbiter {
     s.penalUntil = Math.max(s.penalUntil, this.now() + waitMs);
     this.send(s.peer!, { t: "result", seq, t0, zona: z.zona, veredicto: v, waitMs, despachados: s.despachados, pod: this.podView(s), ...(escudo && { escudo }), ...(hayMas && { hayMas }), racha: s.penalties.racha, ...(!this.practica && { limpios: s.limpios }), ...(s.penalties.bonoEvento && { bono: s.penalties.bonoEvento }) });
     if (escudo && this.mejorasDuelo) this.send(s.peer!, { t: "mejora-activa", id: null });
+    // Maestro: cada PROBAR fallido resta MULTA_PROBAR_MS del nivel (mismo aviso que la pista cobrada del Experto); en la práctica solo cuenta el fallo
+    if (this.modo === "maestro" && v !== "correcto" && this.podLimitMs) {
+      s.podInicio -= MULTA_PROBAR_MS;
+      this.send(s.peer!, { t: "pista-cobrada", seq, t0, multaMs: MULTA_PROBAR_MS, podRestanteMs: Math.max(0, this.limitePod(s) - (this.now() - s.podInicio)) });
+    }
     this.syncRival(s, t0);
     if (this.oleadas && burned(s) >= QUEMADAS_OLEADAS) this.finish(`${QUEMADAS_OLEADAS} piezas quemadas`, s.station);
   }

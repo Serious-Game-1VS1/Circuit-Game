@@ -69,13 +69,13 @@ export const conectarTec = (cables: Cable[], a: string, b: string) =>
 
 // ------------------------------------------------------------------ dibujo
 const HUMO = [0, 1, 2, 3].map((i) => `arte/fallos/humo_negro_${i}.png`);
-/** Símbolo de contacto: la barra toca los dos puntos cuando el contacto está cerrado. */
-const simb = (x: number, yy: number, nc: boolean, cerrado: boolean, izq = false) => `<g transform="translate(${x} ${yy})"><path d="M-14 0h7M7 0h7" stroke="#a6aec9" stroke-width="2"/><circle cx="-6" r="2.5" fill="#a6aec9"/><circle cx="6" r="2.5" fill="#a6aec9"/>
+/** Símbolo de contacto (también lo usa el Maestro): la barra toca los dos puntos cuando el contacto está cerrado. */
+export const simb = (x: number, yy: number, nc: boolean, cerrado: boolean, izq = false) => `<g transform="translate(${x} ${yy})"><path d="M-14 0h7M7 0h7" stroke="#a6aec9" stroke-width="2"/><circle cx="-6" r="2.5" fill="#a6aec9"/><circle cx="6" r="2.5" fill="#a6aec9"/>
   <path d="M-9 ${cerrado ? -2.5 : -8}h18M0 ${cerrado ? -2.5 : -8}v-5" stroke="${cerrado ? "#6fd39a" : "#f2ecdd"}" stroke-width="2.5"/>
   <text x="${izq ? -17 : 17}" y="4" text-anchor="${izq ? "end" : "start"}" font-size="11" fill="${nc ? "#ff7a66" : "#a6aec9"}">${nc ? "NC" : "NA"}</text></g>`;
 
-/** Puerta a la izquierda (la de Novato, más estrecha); a la derecha va la tabla. */
-function escena(f: string, nota: string) {
+/** Puerta a la izquierda (la de Novato, más estrecha); a la derecha va la tabla. También la usa el Maestro. */
+export function escena(f: string, nota: string) {
   const hueco = f === "espacio" ? `<rect x="140" y="18" width="80" height="94" fill="#03040a"/><g class="estrellas">${estrellas(14, 80, 94, 140, 18)}</g>`
     : f === "capsula" ? `<rect x="140" y="18" width="80" height="94" fill="#163826"/><rect x="146" y="60" width="68" height="40" fill="#24583b"/><path d="M160 44h30l-8-8M190 44l-8 8" stroke="#6fd39a" stroke-width="4" fill="none"/>`
     : `<rect x="140" y="18" width="80" height="94" fill="#10264a"/><rect x="148" y="30" width="64" height="26" fill="#2f6bd6"/><path d="M152 46l10-8 10 6 12-10 12 8 10-4" stroke="#bfe0ff" stroke-width="2" fill="none"/><rect x="152" y="72" width="56" height="10" fill="#1d3a6a"/>`;

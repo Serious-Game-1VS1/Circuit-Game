@@ -1,0 +1,11 @@
+/* Compuerta MAESTRO (boceto BOCETO-COMPUERTA-MAESTRO): estilos de Novato (.cp) y Técnico (.cpt); aquí la rejilla 4×4, el informe, NA⇄NC y el contador. */
+.cpm .fila .cand{width:50px}
+.cpm .fila #pieza{flex:none;width:62px;padding:0 2px;background:var(--panel);color:var(--claro);border:3px solid #4a5580;font:700 12px/1.1 var(--texto)}
+.cpm .fila #pieza[aria-pressed=true]{border-color:var(--aviso);color:var(--aviso)}
+.cpm #esc .celda{fill:#1d2440;stroke:#2d3866;stroke-width:1.5}
+.cpm #esc .celda.vivo{stroke:#f2ecdd;stroke-width:2.5}
+.cpm #esc .celda.ok{fill:#6fd39a44}
+.cpm #esc .celda.mal{fill:#ff7a6644;stroke:var(--mal);stroke-width:2.5}
+.cpm #esc .celda.test{stroke:var(--aviso);stroke-width:3}
+.cpm #esc .renglon.antes{fill:#ff7a6618}
+.cpm #esc #cuenta{font-size:10px;fill:var(--aviso)}

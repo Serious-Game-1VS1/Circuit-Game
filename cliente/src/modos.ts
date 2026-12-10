@@ -13,7 +13,7 @@ export const NOMBRE_MECANICA: Record<Mecanica, string> = { compuerta: "COMPUERTA
 
 /** Modos que existen hoy en cada mecánica, en orden de desbloqueo. Solo estos se ven en los selectores. */
 export const MODOS_DE: Record<Mecanica, readonly Modo[]> = {
-  compuerta: ["novato", "tecnico"],
+  compuerta: ["novato", "tecnico", "maestro"], // Maestro solo aquí: se apoya en el Técnico (compuerta no tiene Experto)
   reparacion: ["novato", "tecnico"],
   voltaje: ["novato", "tecnico"],
   placa: ["novato", "tecnico", "experto"], // un perfil viejo con { placa: "experto" } sigue con los tres abiertos (se guarda el máximo)
@@ -22,8 +22,8 @@ export const MODOS_DE: Record<Mecanica, readonly Modo[]> = {
 /** Modo máximo abierto por mecánica (campo `modos` del perfil); sin entrada = el primero. */
 export type Abiertos = Partial<Record<Mecanica, Modo>>;
 
-/** Modo del motor (práctica y bot, árbitro en el navegador): "aprendiz" = Novato; Maestro aún no existe en el motor. */
-export const modoRed = (m: Modo): ModoPartida => (m === "experto" || m === "tecnico" ? m : "aprendiz");
+/** Modo del motor (práctica y bot, árbitro en el navegador): "aprendiz" = Novato; el motor pasa a Novato un modo que la mecánica no tiene. */
+export const modoRed = (m: Modo): ModoPartida => (m === "novato" ? "aprendiz" : m);
 /**
  * En línea (salas de Photon, protocolo 6) solo hay Novato en las 4 y Experto en placa: Técnico llegará con la sala genérica (después del 21-dic).
  * El menú multijugador solo ofrece estos pods.

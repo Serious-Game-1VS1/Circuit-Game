@@ -22,6 +22,8 @@ export interface Mesa {
    * Lo que cuenta, en todas las mecánicas: cada aviso rojo de error de electrónica o de procedimiento; no los de manejo (portapilas lleno…).
    */
   fallo(motivo: string, quema?: boolean): void;
+  /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
+  conReloj?: boolean;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;

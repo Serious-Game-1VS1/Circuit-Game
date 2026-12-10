@@ -35,7 +35,7 @@ export class Net {
   /** Tiempo de cada pod despachado (ms): alimenta la carrera contra tu récord. */
   public podMs: number[] = [];
   /** Última partida en solitario (práctica o contra el bot), para «OTRA VEZ» sin pasar por el menú; null en línea. */
-  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot; modo?: "experto" | "tecnico" } | null = null;
+  public ultima: { alias: string; mecanica: Mecanica; dificultad?: DificultadBot; modo?: Exclude<ModoPartida, "aprendiz"> } | null = null;
   /** Revancha abierta tras el End (árbitro con revancha): quién aceptó y hasta cuándo (reloj de `getTime`). null: no hay (árbitro viejo o apagado). */
   public revancha: { aceptan: Station[]; hasta: number } | null = null;
   public onCambio: (p: Pantalla) => void = () => {};
@@ -331,8 +331,8 @@ export class Net {
   }
 }
 
-/** `modo` solo cuenta donde existe (Experto en placa, Técnico en voltaje y reparacion); Novato no se guarda. */
-const conModo = (mecanica: Mecanica, modo: ModoPartida): { modo?: "experto" | "tecnico" } => { const m = modoPartida(mecanica, modo); return m === "aprendiz" ? {} : { modo: m }; };
+/** `modo` solo cuenta donde existe (Experto en placa, Técnico en las cuatro, Maestro en compuerta); Novato no se guarda. */
+const conModo = (mecanica: Mecanica, modo: ModoPartida): { modo?: Exclude<ModoPartida, "aprendiz"> } => { const m = modoPartida(mecanica, modo); return m === "aprendiz" ? {} : { modo: m }; };
 
 export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
 /** Clave de sessionStorage con la sala del duelo en curso (código y alias), para volver a ella al recargar. */

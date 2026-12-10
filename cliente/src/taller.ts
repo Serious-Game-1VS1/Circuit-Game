@@ -11,6 +11,7 @@ import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego } from "./relojJuego";
 import { compuerta } from "./retos/compuerta";
+import { compuertaMaestro } from "./retos/compuertaMaestro";
 import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
@@ -20,7 +21,7 @@ import { reparacion } from "./retos/reparacion";
 import { reparacionTecnico } from "./retos/reparacionTecnico";
 import { voltaje } from "./retos/voltaje";
 import { voltajeTecnico } from "./retos/voltajeTecnico";
-import { esTecnico } from "../../spike/src/engine/ejercicios";
+import { esMaestro, esTecnico } from "../../spike/src/engine/ejercicios";
 import { cargarPerfil, naveElegida } from "./perfil";
 import "./retos/retos.css";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
@@ -38,7 +39,7 @@ const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.que
  */
 function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene): Vista {
   switch (z.reto!.tipo) {
-    case "compuerta": return (esTecnico(z.reto!) ? compuertaTecnico : compuerta)(raiz, z, mesa, escena);
+    case "compuerta": return (esMaestro(z.reto!) ? compuertaMaestro : esTecnico(z.reto!) ? compuertaTecnico : compuerta)(raiz, z, mesa, escena);
     case "reparacion": return (esTecnico(z.reto!) ? reparacionTecnico : reparacion)(raiz, z, mesa, escena);
     case "voltaje": return (esTecnico(z.reto!) ? voltajeTecnico : voltaje)(raiz, z, mesa, escena);
     case "placa": return placa(raiz, z, mesa, escena);
@@ -187,6 +188,7 @@ export class Taller extends Phaser.Scene {
     return {
       probar: (jugada) => { this.cola.push(jugada); this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
+      conReloj: !this.net.estado.practica,
       sonar: (que) => sonar(que),
       cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
       quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },

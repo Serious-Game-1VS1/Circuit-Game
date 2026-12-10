@@ -6,14 +6,15 @@ const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 3, to
 const disco = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
 describe("modos", () => {
-  it("tabla: Novato y Técnico en las cuatro, Experto solo en placa (después de Técnico)", () => {
-    expect(MODOS_DE).toEqual({ compuerta: ["novato", "tecnico"], reparacion: ["novato", "tecnico"], voltaje: ["novato", "tecnico"], placa: ["novato", "tecnico", "experto"] });
+  it("tabla: Novato y Técnico en las cuatro, Experto solo en placa (después de Técnico), Maestro solo en compuerta (después de Técnico)", () => {
+    expect(MODOS_DE).toEqual({ compuerta: ["novato", "tecnico", "maestro"], reparacion: ["novato", "tecnico"], voltaje: ["novato", "tecnico"], placa: ["novato", "tecnico", "experto"] });
   });
   it("perfil nuevo: solo Novato; la clave de clase abre todos los que existen", () => {
     expect(modosAbiertos({}, "placa")).toEqual(["novato"]);
     expect(modosAbiertos({}, "placa", true)).toEqual(["novato", "tecnico", "experto"]);
     expect(modosAbiertos({}, "voltaje", true)).toEqual(["novato", "tecnico"]);
-    expect(modosAbiertos({}, "compuerta", true)).toEqual(["novato", "tecnico"]);
+    expect(modosAbiertos({}, "compuerta", true)).toEqual(["novato", "tecnico", "maestro"]);
+    expect(comoAbrir("compuerta", "maestro")).toBe("Termina TÉCNICO en COMPUERTA para abrir MAESTRO");
     expect(modosAbiertos({}, "compuerta")).toEqual(["novato"]);
     expect(comoAbrir("compuerta", "tecnico")).toBe("Termina NOVATO en COMPUERTA para abrir TÉCNICO");
     expect(comoAbrir("placa", "tecnico")).toBe("Termina NOVATO en PLACA para abrir TÉCNICO");
@@ -35,6 +36,11 @@ describe("modos", () => {
     expect(aplicarPartida(v.perfil, res({ mecanica: "voltaje", modo: "tecnico" })).perfil.modos).toEqual({ voltaje: "tecnico" }); // Técnico aún no abre nada
     const c = aplicarPartida(perfilNuevo("ana"), res({ mecanica: "compuerta" })); // terminar Novato de compuerta abre su Técnico
     expect([c.perfil.modos, c.eventos.modo]).toEqual([{ compuerta: "tecnico" }, "TÉCNICO en COMPUERTA"]);
+    const cm = aplicarPartida(c.perfil, res({ mecanica: "compuerta", modo: "tecnico" })); // y terminar su Técnico abre Maestro
+    expect([cm.perfil.modos, cm.eventos.modo]).toEqual([{ compuerta: "maestro" }, "MAESTRO en COMPUERTA"]);
+    expect(modosAbiertos(cm.perfil.modos, "compuerta")).toEqual(["novato", "tecnico", "maestro"]);
+    expect(aplicarPartida(cm.perfil, res({ mecanica: "compuerta", modo: "maestro" })).eventos.modo).toBeUndefined(); // Maestro no abre nada más
+    expect(aplicarPartida(c.perfil, res({ mecanica: "compuerta", modo: "tecnico", pods: 2 })).perfil.modos).toEqual({ compuerta: "tecnico" }); // sin terminar no abre
   });
   it("no abre si no termina, ni sin mecánica; jugar Experto no lo baja", () => {
     expect(aplicarPartida(perfilNuevo("a"), res({ pods: 2 })).perfil.modos).toEqual({});
@@ -55,14 +61,21 @@ describe("modos", () => {
     expect(cargarPerfil("viejo", d)).toMatchObject({ xp: 900, nivelDesbloqueado: 3, modos: {} });
     d.setItem("circuitsync.perfil.raro", JSON.stringify({ modos: { placa: "maestro", voltaje: "experto", nada: "experto" } }));
     expect(cargarPerfil("raro", d).modos).toEqual({});
+    // perfil de antes del Maestro de compuerta con su Técnico abierto: no pierde nada y Maestro sigue cerrado hasta terminarlo
+    guardarPerfil({ ...perfilNuevo("Teo"), modos: { compuerta: "tecnico", placa: "experto" } }, d);
+    expect(modosAbiertos(cargarPerfil("teo", d).modos, "compuerta")).toEqual(["novato", "tecnico"]);
+    expect(modosAbiertos(cargarPerfil("teo", d).modos, "placa")).toEqual(["novato", "tecnico", "experto"]);
+    expect(modosAbiertos(cargarPerfil("teo", d).modos, "compuerta", true)).toEqual(["novato", "tecnico", "maestro"]); // clave TALLER
   });
   it("red y disco: «aprendiz» de antes es Novato; solo Experto viaja distinto", () => {
     expect([modoDe("aprendiz"), modoDe(null), modoDe("experto")]).toEqual(["novato", "novato", "experto"]);
-    expect([modoRed("novato"), modoRed("experto"), modoRed("tecnico")]).toEqual(["aprendiz", "experto", "tecnico"]);
+    expect([modoRed("novato"), modoRed("experto"), modoRed("tecnico"), modoRed("maestro")]).toEqual(["aprendiz", "experto", "tecnico", "maestro"]);
+    expect(modoDe("maestro")).toBe("maestro");
   });
   it("en línea no hay Técnico: el menú multijugador lo cambia por Novato", () => {
     expect([enLinea("voltaje", "tecnico"), enLinea("reparacion", "tecnico"), enLinea("compuerta", "tecnico"), enLinea("placa", "experto"), enLinea("voltaje", "novato"), enLinea("placa", "tecnico")]).toEqual([false, false, false, true, true, false]);
     expect(modoLinea("placa", "tecnico")).toBe("aprendiz");
+    expect([enLinea("compuerta", "maestro"), modoLinea("compuerta", "maestro")]).toEqual([false, "aprendiz"]); // Maestro tampoco va en línea
     expect([modoLinea("voltaje", "tecnico"), modoLinea("placa", "experto"), modoLinea("compuerta", "novato"), modoLinea("compuerta", "tecnico")]).toEqual(["aprendiz", "experto", "aprendiz", "aprendiz"]);
   });
   it("clave de clase por dispositivo", () => {

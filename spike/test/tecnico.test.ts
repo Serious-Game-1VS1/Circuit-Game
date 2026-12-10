@@ -71,3 +71,29 @@ describe("Técnico: la partida en el árbitro", () => {
     }
   });
 });
+
+describe("Maestro de compuerta: fontanería", () => {
+  it("solo existe en compuerta; en otra mecánica es Novato y Técnico no cambia", () => {
+    expect([modoPartida("compuerta", "maestro"), modoPartida("voltaje", "maestro"), modoPartida("placa", "maestro"), modoPartida("reparacion", "maestro")]).toEqual(["maestro", "aprendiz", "aprendiz", "aprendiz"]);
+    expect(generarPartida(4, "voltaje", "maestro")).toEqual(generarPartida(4, "voltaje"));
+    expect(generarPartida(4, "compuerta", "maestro").map((p) => esTecnico(p.zonas[0]!.ej!))).toEqual([false, false, false]);
+    expect(generarPartida(4, "compuerta", "tecnico").map((p) => esTecnico(p.zonas[0]!.ej!))).toEqual([true, true, true]);
+  });
+  it("el bot resuelve los 3 niveles solo con lo que ve y gana; el start lleva modo maestro", () => {
+    const out: Record<string, ServerMsg[]> = { p1: [], p2: [] };
+    const arb = new Arbiter((peer, m) => out[peer]!.push(m), { now: () => 0, ejercicios: true, mecanica: "compuerta", modo: "maestro", semilla: 9, countdownMs: 0 });
+    arb.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION });
+    arb.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION });
+    arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); arb.tick();
+    expect(out.p1!.find((x) => x.t === "start")).toMatchObject({ modo: "maestro" });
+    let seq = 0;
+    for (let n = 0; n < 3; n++) {
+      const ult = [...out.p1!].reverse().find((x) => x.t === "start" || x.t === "despachado" || x.t === "result") as { pod: PodView };
+      const z = ult.pod.zonas[0]!;
+      arb.handle("p1", { t: "test", seq: ++seq, t0: 0, zone: z.zona, pieza: `${Bot.answer(z)}#${seq}` });
+      expect(out.p1!.at(-1), `nivel ${n}`).toMatchObject({ t: "result", veredicto: "correcto" });
+      arb.handle("p1", { t: "despachar", seq: ++seq, t0: 0 });
+    }
+    expect(arb.outcome).toMatchObject({ phase: "fin", winner: "A" });
+  });
+});

@@ -55,6 +55,8 @@
  *
  * Modo TÉCNICO (aditivo, sin subir PROTOCOL_VERSION; handoff/tecnico-contrato.md): Snapshot.modo "tecnico" en voltaje y reparacion. Solo lo usan
  *  la práctica y el bot (árbitro en el navegador); en línea no hay salas Técnico (llegará con la sala genérica, protocolo 7).
+ * Modo MAESTRO (aditivo, sin subir PROTOCOL_VERSION; solo compuerta, engine/ejercicios/compuertaMaestro.ts): Snapshot.modo "maestro"; solo práctica y bot.
+ *  Cada «test» fallido resta MULTA_PROBAR_MS (15 s) del nivel en curso y, tras el Result, el árbitro manda PistaCobrada con lo que queda (no en la práctica).
  * Protocolo 6 (PROTOCOL_VERSION = 6; handoff/placa-experto-contrato.md): modo EXPERTO de la mecánica «placa». Hello < 6 recibe Full «cliente antiguo».
  *  Snapshot suma `modo: "experto"` (ausente = Aprendiz) y el `reto` de la placa suma `modo: "experto"`; SalaInfo/SalaPublica suman `modo` (la lista
  *  muestra «placa experto»; en Photon el árbitro abre una sala libre más para ella). Cliente -> árbitro suma Pista ("pista"): el árbitro cobra
@@ -175,7 +177,7 @@ export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
 export interface Countdown { t: "countdown"; n: number }
 /** Inicio de partida o estado completo al reconectar. `limpios`: pods limpios seguidos (0-3); `sabotaje`: el que sigue activo contra ti (`ms` restantes). */
-export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración total y lo que queda del pod actual (ms); ausente en práctica/Oleadas. */ podLimiteMs?: number; podRestanteMs?: number; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Protocolo 5: la mecánica de la partida (sus 3 niveles son los 3 pods). */ mecanica?: Mecanica; /** Protocolo 6: "experto" en la placa Experto; "tecnico" (aditivo, solo práctica y bot) en voltaje y reparacion Técnico; ausente = Aprendiz. */ modo?: "experto" | "tecnico"; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
+export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración total y lo que queda del pod actual (ms); ausente en práctica/Oleadas. */ podLimiteMs?: number; podRestanteMs?: number; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Protocolo 5: la mecánica de la partida (sus 3 niveles son los 3 pods). */ mecanica?: Mecanica; /** Protocolo 6: "experto" en la placa Experto; "tecnico" y "maestro" (aditivos, solo práctica y bot) en los Técnico y en el Maestro de compuerta; ausente = Aprendiz. */ modo?: "experto" | "tecnico" | "maestro"; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
   /** Mejoras en duelo: pods limpios seguidos que dan un sabotaje (2; sin el campo, 3) y, al reconectar, la oferta pendiente y la mejora activa. */
   sabotajeLimpios?: number; oferta?: MejoraDuelo[]; mejora?: MejoraDuelo }
 /**
@@ -217,7 +219,7 @@ export interface MejoraOferta { t: "mejora-oferta"; opciones: MejoraDuelo[] }
 export interface MejoraActiva { t: "mejora-activa"; id: MejoraDuelo | null }
 /** Revancha tras el End: quién aceptó y cuánto queda de ventana; `restanteMs` 0 = revancha cerrada (la sala se cerrará). */
 export interface RevanchaEstado { t: "revancha-estado"; aceptan: Station[]; restanteMs: number }
-/** Pista cobrada (Experto): `multaMs` descontado del nivel; `podRestanteMs`: lo que queda de su cuenta atrás (ausente en la práctica, sin cuenta atrás). */
+/** Pista cobrada (Experto) o PROBAR fallido (Maestro de compuerta): `multaMs` descontado del nivel; `podRestanteMs`: lo que queda de su cuenta atrás (ausente en la práctica, sin cuenta atrás). */
 export interface PistaCobrada { t: "pista-cobrada"; seq: number; t0: number; multaMs: number; podRestanteMs?: number }
 export type ServerMsg = Welcome | Full | Lobby | Countdown | Snapshot | Result | Dispatched | Reject | Rival | End | Medida | Sabotaje | MejoraOferta | MejoraActiva | RevanchaEstado | PistaCobrada;
 
