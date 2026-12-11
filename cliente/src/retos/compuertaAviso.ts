@@ -21,8 +21,10 @@ export function avisoDeMas(nivel: number, req: boolean[], luz: boolean): string 
     : `¡Ojo, no abre! ${q}, la puerta sigue cerrada y debía abrir: falta un camino.`;
 }
 
-/** Aviso para estos cables con los pulsadores `pulsados` (letras: "A", "C"…); null si la puerta hace lo que pide la regla. */
-export function avisoCompuerta(nivel: number, cables: readonly (readonly [string, string])[], pulsados: readonly string[]): string | null {
+/** Aviso para estos cables con los pulsadores `pulsados` (letras: "A", "C"…); null si la puerta hace lo que pide la regla
+ *  o si `pulsados` no es exactamente el caso en curso `caso` (así no avisa de pasos intermedios ni revela qué otras combinaciones abren). */
+export function avisoCompuerta(nivel: number, cables: readonly (readonly [string, string])[], pulsados: readonly string[], caso: readonly boolean[] | null | undefined): string | null {
   const req = [...NIV_COMPUERTA[nivel]!.p].map((k) => pulsados.includes(k));
+  if (!caso || req.some((x, i) => x !== caso[i])) return null;
   return avisoDeMas(nivel, req, analizarCompuerta(cables, pulsados).luz);
 }

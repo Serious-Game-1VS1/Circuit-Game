@@ -45,6 +45,9 @@ export const OPCIONES_RELOJ: readonly (readonly [ModoReloj, string])[] = [
   ["normal", "Normal (11 s)"], ["mas", "Más tiempo (22 s)"], ["sin", "Sin reloj: yo llamo a los astronautas"],
 ];
 
+/** Texto hablado de los segundos que quedan, con el singular bien dicho (aria-valuetext de la nave). */
+export const quedanSegundos = (s: number) => s === 1 ? "queda 1 segundo" : `quedan unos ${s} segundos`;
+
 /** Valor elegido en el panel → modo guardado; un valor que no es un modo no cambia nada. Devuelve el modo vigente. */
 export function elegirReloj(v: string): ModoReloj {
   if (MODOS.includes(v as ModoReloj)) fijarModoReloj(v as ModoReloj);

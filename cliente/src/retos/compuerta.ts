@@ -11,7 +11,7 @@
 import { analizarCompuerta, debeAbrir, jugadaCompuerta, NIV_COMPUERTA, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { cargarArchivo, sonar, sonarArchivo } from "../audio";
-import { duracionReloj } from "../accesibilidad";
+import { duracionReloj, quedanSegundos } from "../accesibilidad";
 import { ESTADOS, fotograma, type EstadoAstro } from "./astronautas";
 import { avisoCompuerta, lista, quien } from "./compuertaAviso";
 import { casosDePagina, paginas, paginaVisible, POR_PAGINA, textoPagina } from "./compuertaTira";
@@ -302,8 +302,8 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
 
   function pinta() {
     const { camino, viva, luz } = analizarCompuerta(cables, pulsados()), modo = ciclo.modo, cab = modo === "cablear";
-    // aviso «abre de más / no abre» con los pulsadores de ahora: solo informa (ni intento, ni envío); se dice una vez por cambio
-    const aviso = modo === "probar" ? avisoCompuerta(niv, cables, pulsados()) : null;
+    // aviso «abre de más / no abre» solo con los pulsadores del caso en curso: solo informa (ni intento, ni envío); se dice una vez por cambio
+    const aviso = modo === "probar" ? avisoCompuerta(niv, cables, pulsados(), ciclo.sit?.req) : null;
     if (aviso !== ojo) { ojo = aviso; if (ojo) anunciar(ojo); }
     let h = tramoN("M34 152V144", luz ? "corre" : "tension") + tramoN("M316 150V172", luz ? "corre" : "") + tramoN("M316 208V236", luz ? "corre" : "") + tramoN("M316 270V322H34V286", luz ? "corre" : "");
     for (const k of ks) {
@@ -337,8 +337,11 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     for (const [i, k] of ks.entries()) { const b = $("cand" + k); b.setAttribute("aria-pressed", String(fijo[k])); b.setAttribute("aria-label", etiquetaCandado(k, fijo[k]!)); b.classList.toggle("toca", prueba && ap(k) !== sit!.req[i]); }
     // el botón de abajo: PARAR al cablear (sin reloj, «¡YA ESTÁ!»), SALTAR la llegada o la pausa del ✓, estado del caso en la prueba, VOLVER A CABLEAR tras un fallo
     const salta = modo === "llegada" || modo === "pausa", rel = ciclo.conReloj;
-    boton.hidden = modo === "hecho" || modo === "asoma";
-    boton.disabled = !(cab || salta || modo === "fallo");
+    // un botón que se oculta o desactiva suelta el foco a <body>: se lleva al primer candado (el siguiente control de la prueba)
+    const oculto = modo === "hecho" || modo === "asoma", apagado = !(cab || salta || modo === "fallo");
+    if ((oculto || apagado) && document.activeElement === boton) $("cand" + ks[0]).focus();
+    boton.hidden = oculto;
+    boton.disabled = apagado;
     boton.className = cab ? "ya" : salta ? "salta" : modo === "fallo" ? "vuelve" : "";
     boton.textContent = cab ? (rel ? "⏹ PARAR" : "¡YA ESTÁ!") : modo === "fallo" ? "VOLVER A CABLEAR" : modo === "llegada" ? "LLEGAN… ⏭" : modo === "pausa" ? "✓ ¡BIEN! ⏭" : sit ? `${ciclo.hechas + 1}/${ciclo.total} · ${textoCaso(niv, sit.req)}` : "PROBANDO…";
     const etq = cab ? (rel ? "Parar el reloj y llamar ya a los astronautas para probar el circuito" : "¡Ya está! Llamar a los astronautas para probar el circuito")
@@ -383,7 +386,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     r.classList.toggle("ojo", !!ojo);
     const via = $("llVia"); // la nave es el único cronómetro: progressbar sin aria-live (no se anuncia cada segundo)
     via.setAttribute("aria-valuemax", String(dur ? Math.round(dur / 1000) : 0)); via.setAttribute("aria-valuenow", String(cab && dur ? s : 0));
-    via.setAttribute("aria-valuetext", cab && dur ? (ciclo.pausado ? "reloj en pausa" : `quedan unos ${s} segundos`) : "los astronautas llegaron");
+    via.setAttribute("aria-valuetext", cab && dur ? (ciclo.pausado ? "reloj en pausa" : quedanSegundos(s)) : "los astronautas llegaron");
     $("llTxt").textContent = ojo ? ojo : modo === "asoma" ? "Falta completar el circuito: sigue cableando." : !cab ? (modo === "llegada" ? "¡Los astronautas llegaron!" : "Probando el circuito tal como está.")
       : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : ciclo.pausado ? "Reloj en pausa mientras conectas." : "Los astronautas están por llegar (o pulsa PARAR)";
   }

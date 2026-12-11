@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alCambiarReloj, duracionReloj, elegirReloj, fijarModoReloj, OPCIONES_RELOJ, modoReloj, reiniciarAccesibilidad, relojDeAprender, siguienteModoReloj } from "../src/accesibilidad";
+import { alCambiarReloj, duracionReloj, elegirReloj, fijarModoReloj, OPCIONES_RELOJ, modoReloj, quedanSegundos, reiniciarAccesibilidad, relojDeAprender, siguienteModoReloj } from "../src/accesibilidad";
 
 let m: Map<string, string>;
 beforeEach(() => {
@@ -87,5 +87,11 @@ describe("modo del reloj", () => {
     quitar();
     fijarModoReloj("normal");
     expect([a.mock.calls.length, b.mock.calls.length]).toEqual([1, 2]);
+  });
+});
+
+describe("quedanSegundos (aria-valuetext de la nave)", () => {
+  it("singular con 1 s y plural en el resto", () => {
+    expect([1, 2, 11].map(quedanSegundos)).toEqual(["queda 1 segundo", "quedan unos 2 segundos", "quedan unos 11 segundos"]);
   });
 });
