@@ -92,6 +92,29 @@ export function leerCables(p: string, validos: readonly string[]): [string, stri
   return out.length <= MAX_CABLES ? out : null;
 }
 
+/** Largo máximo del sufijo de telemetría (más largo: se descarta entero; la jugada sigue valiendo). */
+export const MAX_TELEMETRIA = 64;
+/**
+ * Telemetría para el docente al final de la jugada Novato: `c:<cables>|caso=<bits A,B[,C]>|tipo=<mas|menos>|asomos=<N>[#n]`.
+ * Devuelve la jugada sin los `|…` (el veredicto sale SOLO de los cables) y los campos válidos en orden fijo; claves desconocidas,
+ * repetidas o valores inválidos se ignoran sin rechazar nada. Sin `|` devuelve la jugada tal cual.
+ */
+export function telemetriaCompuerta(nivel: number, jugada: string): { jugada: string; campos: string[] } {
+  const seq = /#\d{1,6}$/.exec(jugada)?.[0] ?? "";
+  const cuerpo = jugada.slice(0, jugada.length - seq.length);
+  const i = cuerpo.indexOf("|");
+  if (i < 0) return { jugada, campos: [] };
+  const sufijo = cuerpo.slice(i + 1);
+  const validos: Record<string, RegExp> = { caso: new RegExp(`^[01]{${pulsadores(nivel).length}}$`), tipo: /^(mas|menos)$/, asomos: /^\d{1,4}$/ };
+  const vistos = new Map<string, string>();
+  if (sufijo.length <= MAX_TELEMETRIA) for (const kv of sufijo.split("|")) {
+    const k = kv.slice(0, kv.indexOf("=")), v = kv.slice(kv.indexOf("=") + 1);
+    // hasOwn: «constructor=…» no llega al prototipo
+    if (kv.includes("=") && Object.hasOwn(validos, k) && validos[k]!.test(v) && !vistos.has(k)) vistos.set(k, k === "asomos" ? String(Number(v)) : v);
+  }
+  return { jugada: cuerpo.slice(0, i) + seq, campos: ["caso", "tipo", "asomos"].filter((k) => vistos.has(k)).map((k) => `${k}=${vistos.get(k)}`) };
+}
+
 export function evaluarCompuerta(e: EjCompuerta, jugada: string): Veredicto | null {
   const c = leerCompuerta(e, jugada);
   if (!c) return null;

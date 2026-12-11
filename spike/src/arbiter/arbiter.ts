@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { limiteTecnicoMs, MEDIDA_EXTRA_MS, modoPartida, MULTA_PROBAR_MS, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
+import { limiteTecnicoMs, MEDIDA_EXTRA_MS, modoPartida, MULTA_PROBAR_MS, telemetriaCompuerta, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -28,8 +28,13 @@ export const PLACA_EXTRA = 0.5;
 export const PLACA_EXTRA_EXPERTO = 4 / 3;
 /** Experto: lo que cuesta una pista. Se descuenta del nivel en curso (su cronómetro retrocede): menos cuenta atrás en 1v1 y bot, y más tiempo del nivel en la práctica. */
 export const PISTA_MS = 30_000;
-/** Compuerta Novato: el cliente manda la jugada al acabar la prueba animada (~6-12 s) y el árbitro no la ve; sin este margen el límite vencía en plena prueba. */
-export const PRUEBA_COMPUERTA_MS = 12_000;
+/**
+ * Compuerta Novato: el cliente manda la jugada al acabar la prueba animada y el árbitro no la ve; sin margen el límite vencía en plena prueba.
+ * Margen OCULTO: solo lo usa `tick` para el vencimiento; al cliente (HUD, bot) se anuncia el límite sin él, para que no se gaste cableando.
+ */
+export const PRUEBA_COMPUERTA_MS = 12_000; // ESCLUSA y ALARMA: 4 casos
+/** CABINA: 8 casos × (900 + 800 ms) + 1,4 s ≈ 14 s sin saltar nada y 25-30 s con dedos reales. */
+export const PRUEBA_CABINA_MS = 30_000;
 export const RECONNECT_MS = 300_000; // 5 min para volver a una partida en marcha (mismo alias)
 /** Lo que cuesta medir con el multímetro: ~1 s en todos los modos (práctica, tutorial, oleadas, 1v1 y bot); el freno a medirlo todo es el CHECK fallido (2/4/8 s), no medir. */
 export const MEDIR_MS = 1000;
@@ -332,12 +337,20 @@ export class Arbiter {
 
   /** Límite del pod actual del asiento (ms): el general más PLACA_EXTRA por cada zona de placa; 0 = sin cuenta atrás. */
   private limitePod(s: Seat): number {
-    const pod = (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
+    const pod = this.podActual(s);
     const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3" || z.ej).length : 0;
     const tec = this.podLimitMs && pod?.zonas[0]?.ej ? limiteTecnicoMs(pod.zonas[0].ej) : null; // Técnico: el límite de su módulo, escalado si se acorta el pod
     if (tec) return Math.round((this.podLimitMs * tec) / POD_LIMIT_MS);
-    const prueba = this.podLimitMs && pod?.zonas[0]?.ej?.tipo === "compuerta" ? PRUEBA_COMPUERTA_MS : 0; // solo Novato: Técnico/Maestro salieron arriba
-    return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas)) + prueba;
+    return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas));
+  }
+  /** Margen oculto de la prueba animada (solo compuerta Novato, solo para el vencimiento en `tick`); 0 en el resto. */
+  private margenPrueba(s: Seat): number {
+    const ej = this.podActual(s)?.zonas[0]?.ej;
+    if (!this.podLimitMs || ej?.tipo !== "compuerta" || limiteTecnicoMs(ej) !== null) return 0; // Técnico/Maestro: sin margen
+    return ej.nivel >= 2 ? PRUEBA_CABINA_MS : PRUEBA_COMPUERTA_MS;
+  }
+  private podActual(s: Seat): Pod | undefined {
+    return (s.station === "B" ? this.podsB : this.pods)[s.despachados]; // sin podAt: crearía un pod 6 al terminar y la partida no acabaría
   }
   private podAt(s: Seat, i: number): Pod {
     const pods = s.station === "B" ? this.podsB : this.pods;
@@ -438,7 +451,7 @@ export class Arbiter {
       return;
     }
     // Al vencer el tiempo del pod: si ya está reparado entero cuenta como despachado (el «despachar» del cliente puede llegar tarde); si no, se va enojado.
-    if (this.podLimitMs) for (const s of this.seats) if (this.phase === "jugando" && t - s.podInicio >= this.limitePod(s)) this.dispatch(s, 0, 0, s.repaired.size < this.podAt(s, s.despachados).zonas.length);
+    if (this.podLimitMs) for (const s of this.seats) if (this.phase === "jugando" && t - s.podInicio >= this.limitePod(s) + this.margenPrueba(s)) this.dispatch(s, 0, 0, s.repaired.size < this.podAt(s, s.despachados).zonas.length);
     for (const s of this.seats) this.syncRival(s);
   }
 
@@ -582,6 +595,8 @@ export class Arbiter {
     if (s.repaired.has(z.zona)) return reject("zona no válida", "Esa zona ya está reparada.");
     if (pieza === null) return reject("pieza no válida", "Falta indicar la pieza.");
     if (z.ej && FALLO_VISTO.test(pieza)) return this.falloVisto(s, z, pieza);
+    let telemetria: string[] = []; // solo para el CSV docente: el veredicto sale de la jugada sin sufijo
+    if (z.ej?.tipo === "compuerta" && limiteTecnicoMs(z.ej) === null) ({ jugada: pieza, campos: telemetria } = telemetriaCompuerta(z.ej.nivel, pieza));
     if (!piezaValida(z, pieza)) return reject("pieza no válida", "Esa pieza no está en la gaveta de esta zona.");
 
     const check = s.penalties.canTest(z.zona, s.lastPieza.get(z.zona) !== pieza);
@@ -589,7 +604,7 @@ export class Arbiter {
     s.lastPieza.set(z.zona, pieza);
 
     const v = evaluar(z, pieza);
-    const pieces = [["led", "cabina", "protegido"].includes(z.circuito) ? `R=${pieza}` : z.circuito === "divisor" ? `R2=${pieza}` : `${z.circuito}=${pieza}`];
+    const pieces = [["led", "cabina", "protegido"].includes(z.circuito) ? `R=${pieza}` : z.circuito === "divisor" ? `R2=${pieza}` : `${z.circuito}=${pieza}`, ...telemetria];
     let waitMs = 0, escudo = false, hayMas = false;
     if (v === "correcto") {
       // Falla encadenada: acertar la primera no repara la zona; sale la segunda y se vuelve a elegir pieza (sin castigo extra).

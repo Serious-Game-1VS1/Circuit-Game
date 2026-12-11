@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Arbiter, MATCH_LIMIT_MS, PLACA_EXTRA, POD_LIMIT_MS, PRUEBA_COMPUERTA_MS, RECONNECT_MS } from "../src/arbiter/arbiter.js";
-import { LIMITE_COMPUERTA_MAESTRO_MS, LIMITE_COMPUERTA_TECNICO_MS, type Mecanica, type ModoPartida } from "../src/engine/ejercicios/index.js";
+import { Arbiter, MATCH_LIMIT_MS, PLACA_EXTRA, POD_LIMIT_MS, PRUEBA_CABINA_MS, PRUEBA_COMPUERTA_MS, RECONNECT_MS } from "../src/arbiter/arbiter.js";
+import { LIMITE_COMPUERTA_MAESTRO_MS, LIMITE_COMPUERTA_TECNICO_MS, telemetriaCompuerta, type Mecanica, type ModoPartida } from "../src/engine/ejercicios/index.js";
 import { generarPartida } from "../src/engine/sorteoEjercicios.js";
 import { encadena, generar, generarOleada } from "../src/engine/generador.js";
 import { ENUNCIADOS } from "../src/engine/placa3.js";
@@ -862,14 +862,62 @@ describe("compuerta Novato: margen de la prueba animada (PRUEBA_COMPUERTA_MS)", 
     return (last("p1", "start") as { podLimiteMs: number; pod: PodView });
   };
   const ANTIGUO = Math.round(POD_LIMIT_MS * (1 + PLACA_EXTRA)); // 135 s
-  it("no se va enojado en el límite antiguo + 1 ms; sí al cumplirse el límite + 12 s", () => {
-    expect(partida("compuerta", "aprendiz").podLimiteMs).toBe(ANTIGUO + PRUEBA_COMPUERTA_MS);
-    t = ANTIGUO + 1; arb.tick();
-    expect(last("p1", "despachado")).toBeUndefined();
-    t = ANTIGUO + PRUEBA_COMPUERTA_MS - 1; arb.tick();
-    expect(last("p1", "despachado")).toBeUndefined();
-    t = ANTIGUO + PRUEBA_COMPUERTA_MS; arb.tick();
-    expect(last("p1", "despachado")).toMatchObject({ enojado: true, despachados: 1 });
+  it("margen oculto por nivel: ESCLUSA y ALARMA +12 s, CABINA +30 s; al cliente se anuncian 135 s", () => {
+    expect(partida("compuerta", "aprendiz").podLimiteMs).toBe(ANTIGUO);
+    expect(last("p1", "start")).toMatchObject({ podLimiteMs: ANTIGUO, podRestanteMs: ANTIGUO });
+    expect(last("p2", "start")).toMatchObject({ podLimiteMs: ANTIGUO }); // 1v1 simétrico
+    let inicio = 0;
+    for (const [nivel, margen] of [[0, PRUEBA_COMPUERTA_MS], [1, PRUEBA_COMPUERTA_MS], [2, PRUEBA_CABINA_MS]] as const) {
+      t = inicio + ANTIGUO + 1; arb.tick();
+      expect(sent("p1").filter((m) => m.t === "despachado")).toHaveLength(nivel);
+      t = inicio + ANTIGUO + margen - 1; arb.tick();
+      expect(sent("p1").filter((m) => m.t === "despachado")).toHaveLength(nivel);
+      t = inicio + ANTIGUO + margen; arb.tick();
+      if (arb.phase !== "jugando") break;
+      const d = last("p1", "despachado") as { enojado?: boolean; despachados: number; podLimiteMs: number };
+      expect([d.enojado, d.despachados, d.podLimiteMs]).toEqual([true, nivel + 1, ANTIGUO]); // el pod nuevo también se anuncia sin margen
+      inicio = t;
+    }
+    expect(arb.phase).toBe("fin");
+    expect(PRUEBA_COMPUERTA_MS).toBe(12_000);
+    expect(PRUEBA_CABINA_MS).toBe(30_000);
+  });
+  it("jugada con sufijo de telemetría: mismo veredicto que sin él y los campos válidos quedan en el CSV", () => {
+    const st = partida("compuerta", "aprendiz");
+    const zona = st.pod.zonas[0]!.zona;
+    const sol = generarPartida(5, "compuerta", "aprendiz")[0]!.zonas[0]!.solucion;
+    test("p1", zona, "c:P-N|caso=10|tipo=mas|asomos=03#1", 1);
+    expect(last("p1", "result")).toMatchObject({ veredicto: "mal" });
+    test("p2", zona, "c:P-N#1", 1); // cliente viejo: igual que hoy
+    expect(last("p2", "result")).toMatchObject({ veredicto: "mal" });
+    t += 10_000;
+    // basura: clave desconocida, valores inválidos, prototipo, repetida: se ignoran y la jugada se juzga solo por los cables
+    test("p1", zona, `${sol}|caso=111|tipo=raro|asomos=-1|constructor=x|__proto__=1|=|zz#2`, 2);
+    expect(last("p1", "result")).toMatchObject({ veredicto: "correcto" });
+    t += 10_000;
+    test("p2", zona, `c:P-N|tipo=menos|tipo=mas|${"x".repeat(80)}#2`, 2); // sufijo demasiado largo: se descarta entero, sin rechazo
+    expect(last("p2", "result")).toMatchObject({ veredicto: "mal" });
+    t += 10_000;
+    test("p2", zona, "c:P-N|tipo=menos#3", 3);
+    expect(last("p2", "result")).toMatchObject({ veredicto: "mal" });
+    t += 10_000;
+    test("p2", zona, `${sol}|tipo=mas#4`, 4); // el sufijo no fuerza nada: un acierto sigue siendo acierto
+    expect(last("p2", "result")).toMatchObject({ veredicto: "correcto" });
+    const piezas = arb.toCsv().split("\r\n").filter((l) => /;fallo;|;ok;/.test(l)).map((l) => `${l.split(";")[0]} ${l.split(";")[3]}`);
+    expect(piezas).toEqual([
+      "A compuerta=c:P-N#1|caso=10|tipo=mas|asomos=3",
+      `A compuerta=${sol}#2`,
+      "B compuerta=c:P-N#1",
+      "B compuerta=c:P-N#2",
+      "B compuerta=c:P-N#3|tipo=menos",
+      `B compuerta=${sol}#4|tipo=mas`,
+    ]);
+  });
+  it("en CABINA el caso lleva 3 dígitos; con 2 se ignora", () => {
+    expect(telemetriaCompuerta(2, "c:P-N|caso=101|tipo=menos#9")).toEqual({ jugada: "c:P-N#9", campos: ["caso=101", "tipo=menos"] });
+    expect(telemetriaCompuerta(2, "c:P-N|caso=10")).toEqual({ jugada: "c:P-N", campos: [] });
+    expect(telemetriaCompuerta(0, "c:P-N#3")).toEqual({ jugada: "c:P-N#3", campos: [] });
+    expect(telemetriaCompuerta(0, "c:|asomos=0")).toEqual({ jugada: "c:", campos: ["asomos=0"] });
   });
   it("una jugada correcta dentro de los 12 s extra cuenta como acierto", () => {
     const st = partida("compuerta", "aprendiz");
