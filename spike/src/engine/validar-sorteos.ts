@@ -47,7 +47,7 @@ for (const { nombre, nivel, demo, diag = false } of casos) {
   console.log(`${nombre}: ${ok}/${N} sorteos válidos (${((performance.now() - t) / 1000).toFixed(1)} s)`);
 }
 // Partida de una mecánica (protocolo 5): 3 pods (niveles 0, 1, 2), cada solución sale "correcto" y está entre los candidatos (bot), determinista.
-// también el modo Técnico (las cuatro; la placa con N/10 partidas) y el Maestro de compuerta; la placa Experto la valida test/experto.test.ts
+// también el modo Técnico (las cuatro; la placa con N/10 partidas) y los Maestro de compuerta y placa; la placa Experto la valida test/experto.test.ts
 for (const [mecanica, modo] of soloDemo ? [] : MECANICAS.flatMap((m) => MODOS_MOTOR[m].filter((x) => x !== "experto").map((x) => [m, x] as const))) {
   const t = performance.now(), n = mecanica === "placa" ? Math.ceil(N / 10) : N, nombre = `${mecanica}${modo === "aprendiz" ? "" : ` ${modo}`}`; // la placa sortea problemas reales: más lenta
   let ok = 0;

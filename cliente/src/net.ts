@@ -258,13 +258,14 @@ export class Net {
   }
 
   /** Placa Experto: pide una pista (el árbitro cobra 30 s del nivel). Devuelve lo cobrado o, si no la da, el texto del porqué. */
-  public pedirPista(): Promise<PistaCobrada | string> {
+  /** Pista del Experto (30 s) o, con `medida` (placa Maestro), una medida del multímetro de más (10 s). */
+  public pedirPista(medida = false): Promise<PistaCobrada | string> {
     this.pistaPedida?.fin("Pista cancelada.");
     return new Promise((fin) => {
       const seq = ++this.seq, timer = setTimeout(() => cerrar("Sin respuesta del árbitro: vuelve a pedir la pista."), 5000);
       const cerrar = (r: PistaCobrada | string) => { clearTimeout(timer); if (this.pistaPedida?.seq === seq) this.pistaPedida = undefined; fin(r); };
       this.pistaPedida = { seq, fin: cerrar };
-      this.enviar({ t: "pista", seq, t0: this.getTime() });
+      this.enviar({ t: "pista", seq, t0: this.getTime(), ...(medida && { medida }) });
     });
   }
 

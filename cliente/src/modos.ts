@@ -13,10 +13,10 @@ export const NOMBRE_MECANICA: Record<Mecanica, string> = { compuerta: "COMPUERTA
 
 /** Modos que existen hoy en cada mecánica, en orden de desbloqueo. Solo estos se ven en los selectores. */
 export const MODOS_DE: Record<Mecanica, readonly Modo[]> = {
-  compuerta: ["novato", "tecnico", "maestro"], // Maestro solo aquí: se apoya en el Técnico (compuerta no tiene Experto)
+  compuerta: ["novato", "tecnico", "maestro"], // Maestro se apoya en el Técnico (compuerta no tiene Experto)
   reparacion: ["novato", "tecnico"],
   voltaje: ["novato", "tecnico"],
-  placa: ["novato", "tecnico", "experto"], // un perfil viejo con { placa: "experto" } sigue con los tres abiertos (se guarda el máximo)
+  placa: ["novato", "tecnico", "experto", "maestro"], // un perfil viejo con { placa: "experto" } sigue con esos tres abiertos (se guarda el máximo); Maestro se abre al terminar Experto
 };
 
 /** Modo máximo abierto por mecánica (campo `modos` del perfil); sin entrada = el primero. */

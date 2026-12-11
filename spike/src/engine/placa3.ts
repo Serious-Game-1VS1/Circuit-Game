@@ -650,6 +650,8 @@ export function medirPlaca3(z: { volts: number; ajustable?: boolean; plantilla?:
  * de 13 mA a 2 mA en unos 4 s. Sin diodo, los focos (45 Ω en paralelo, 0,2 s de constante) vacían el capacitor en unos 0,3 s.
  */
 export const CAP_ID = "C:4700uF:1", CAP_F = 4700e-6;
+/** Faradios del capacitor por su id («C:10000uF:1», modo Maestro); sin cifra válida, CAP_F. n / 1e6 (no n * 1e-6) da justo 4700e-6: las demás partidas no cambian. */
+export const capF = (id?: string): number => { const n = id ? Number(valorDe(id).replace("uF", "")) : NaN; return n > 0 ? n / 1e6 : CAP_F; };
 /** Corriente desde la que el LED de emergencia se ve encendido, y segundos que debe aguantar tras el corte. */
 export const LED_VISIBLE_A = 0.002, AGUANTE_S = 3;
 /** Paso del transitorio (s). El capacitor entra como fuente `vc` con dt/C en serie (Euler implícito: estable con cualquier carga). */
@@ -673,12 +675,12 @@ export interface EstadoNave {
 }
 /** Corrientes (A, con signo de la primera pata a la otra; ver corrientes3) en un instante. `quemados`: fusibles que se funden ahora.
  * `icap`: corriente que entrega el capacitor; `vcap`: tensión entre sus patas (+ menos −; negativa = al revés). */
-export interface FotoNave { corto: boolean; piezas: Record<string, number>; cables: number[]; quemados: string[]; icap: number; vcap: number }
+export interface FotoNave { corto: boolean; piezas: Record<string, number>; cables: number[]; quemados: string[]; icap: number; vcap: number; /** Corriente que entrega la pila (A); 0 sin pila (modo Maestro: la ficha del encargo). */ ipila?: number }
 
 export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNave {
   const parts: Part[] = e.sinPila ? [] : [{ kind: "battery", a: 1, b: 0, volts }];
   const de = new Map<string, number>();
-  let cap: { i: number; a: number; b: number } | undefined, libre = 2 + 2 * FILAS_NAVE; // nodo interno del capacitor
+  let cap: { i: number; a: number; b: number; id: string } | undefined, libre = 2 + 2 * FILAS_NAVE; // nodo interno del capacitor
   for (const p of m.piezas) {
     const [a, b] = patas(p).map((h) => indice(nodoDe(h))) as [number, number], t = tipoDe(p.id), poner = (x: Part) => { de.set(p.id, parts.length); parts.push(x); };
     if (t === "R") poner({ kind: "resistor", a, b, ohms: Number(valorDe(p.id)) });
@@ -688,8 +690,8 @@ export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNa
     else if (t === "L" || t === "D") poner(t === "L" ? { kind: "led", a, b, color: valorDe(p.id) as ColorLed } : { kind: "diode", a, b });
     else if (t === "S") { if (!e.abiertos?.includes(p.id)) poner({ kind: "wire", a, b }); }
     else if (t === "C") {
-      if (!cap) cap = { i: -1, a, b };
-      if (e.vc !== undefined && cap.i < 0) { const x = libre++; cap.i = parts.length; poner({ kind: "battery", a, b: x, volts: Math.max(e.vc, 1e-3) }); parts.push({ kind: "resistor", a: x, b, ohms: DT_NAVE / CAP_F - R_INTERNA }); }
+      if (!cap) cap = { i: -1, a, b, id: p.id };
+      if (e.vc !== undefined && cap.i < 0) { const x = libre++; cap.i = parts.length; poner({ kind: "battery", a, b: x, volts: Math.max(e.vc, 1e-3) }); parts.push({ kind: "resistor", a: x, b, ohms: DT_NAVE / capF(cap.id) - R_INTERNA }); }
     }
   }
   const cab = m.cables.map(([x, y]) => parts.push({ kind: "wire", a: indice(nodoDe(x)), b: indice(nodoDe(y)) }) - 1);
@@ -702,7 +704,7 @@ export function fotoNave(m: Montaje3, volts: number, e: EstadoNave = {}): FotoNa
     if (x?.blown) quemados.push(p.id);
   }
   const icap = cap && cap.i >= 0 ? r.parts[cap.i]!.amps : 0, vcap = e.vc ?? (cap ? (r.nodes[cap.a] ?? 0) - (r.nodes[cap.b] ?? 0) : 0);
-  return { corto: false, piezas, cables: cab.map((k) => r.parts[k]!.amps), quemados, icap, vcap };
+  return { corto: false, piezas, cables: cab.map((k) => r.parts[k]!.amps), quemados, icap, vcap, ipila: e.sinPila ? 0 : Math.abs(r.parts[0]!.amps) };
 }
 
 /** Potencia de las resistencias del kit (1/4 W): con más del doble se queman. */
@@ -730,13 +732,13 @@ export interface CuadroNave extends FotoNave { t: number; e: EstadoNave }
 export function simularNave(m: Montaje3, volts: number, guion: { hasta: number; e: EstadoNave }[]): CuadroNave[] {
   const f0 = fotoNave(m, volts, guion[0]?.e);
   let vc = m.piezas.some((p) => tipoDe(p.id) === "C") && !f0.corto && f0.vcap > -1 ? Math.max(0, f0.vcap) : undefined;
-  const fundidos = new Set<string>(), out: CuadroNave[] = [];
+  const fundidos = new Set<string>(), out: CuadroNave[] = [], F = capF(m.piezas.find((p) => tipoDe(p.id) === "C")?.id);
   let k = 0;
   for (const g of guion) for (; k * DT_NAVE < g.hasta - 1e-9; k++) {
     const e: EstadoNave = { ...g.e, fusibles: [...fundidos], ...(vc !== undefined && { vc }) }, f = fotoNave(m, volts, e);
     for (const q of f.quemados) fundidos.add(q);
     out.push({ ...f, t: Math.round(k * DT_NAVE * 10) / 10, e });
-    if (vc !== undefined && !f.corto) vc = Math.max(0, vc - (f.icap * DT_NAVE) / CAP_F);
+    if (vc !== undefined && !f.corto) vc = Math.max(0, vc - (f.icap * DT_NAVE) / F);
   }
   return out;
 }

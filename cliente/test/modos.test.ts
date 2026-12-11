@@ -6,12 +6,12 @@ const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 3, to
 const disco = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
 describe("modos", () => {
-  it("tabla: Novato y Técnico en las cuatro, Experto solo en placa (después de Técnico), Maestro solo en compuerta (después de Técnico)", () => {
-    expect(MODOS_DE).toEqual({ compuerta: ["novato", "tecnico", "maestro"], reparacion: ["novato", "tecnico"], voltaje: ["novato", "tecnico"], placa: ["novato", "tecnico", "experto"] });
+  it("tabla: Novato y Técnico en las cuatro, Experto solo en placa (después de Técnico), Maestro en compuerta (después de Técnico) y en placa (después de Experto)", () => {
+    expect(MODOS_DE).toEqual({ compuerta: ["novato", "tecnico", "maestro"], reparacion: ["novato", "tecnico"], voltaje: ["novato", "tecnico"], placa: ["novato", "tecnico", "experto", "maestro"] });
   });
   it("perfil nuevo: solo Novato; la clave de clase abre todos los que existen", () => {
     expect(modosAbiertos({}, "placa")).toEqual(["novato"]);
-    expect(modosAbiertos({}, "placa", true)).toEqual(["novato", "tecnico", "experto"]);
+    expect(modosAbiertos({}, "placa", true)).toEqual(["novato", "tecnico", "experto", "maestro"]);
     expect(modosAbiertos({}, "voltaje", true)).toEqual(["novato", "tecnico"]);
     expect(modosAbiertos({}, "compuerta", true)).toEqual(["novato", "tecnico", "maestro"]);
     expect(comoAbrir("compuerta", "maestro")).toBe("Termina TÉCNICO en COMPUERTA para abrir MAESTRO");
@@ -19,6 +19,17 @@ describe("modos", () => {
     expect(comoAbrir("compuerta", "tecnico")).toBe("Termina NOVATO en COMPUERTA para abrir TÉCNICO");
     expect(comoAbrir("placa", "tecnico")).toBe("Termina NOVATO en PLACA para abrir TÉCNICO");
     expect(comoAbrir("placa", "experto")).toBe("Termina TÉCNICO en PLACA para abrir EXPERTO");
+    expect(comoAbrir("placa", "maestro")).toBe("Termina EXPERTO en PLACA para abrir MAESTRO");
+  });
+  it("placa: cadena de 4 modos, Novato → Técnico → Experto → Maestro", () => {
+    let p = perfilNuevo("eva");
+    const abiertos: string[][] = [];
+    for (const modo of ["novato", "tecnico", "experto"] as const) { p = aplicarPartida(p, res({ modo })).perfil; abiertos.push([...modosAbiertos(p.modos, "placa")]); }
+    expect(abiertos).toEqual([["novato", "tecnico"], ["novato", "tecnico", "experto"], ["novato", "tecnico", "experto", "maestro"]]);
+    expect(aplicarPartida(perfilNuevo("eva"), res()).perfil.modos).toEqual({ placa: "tecnico" });
+    expect(aplicarPartida(p, res({ modo: "maestro" })).eventos.modo).toBeUndefined(); // Maestro no abre nada más
+    expect(aplicarPartida(p, res({ modo: "experto" })).perfil.modos).toEqual({ placa: "maestro" }); // ni lo baja
+    expect([modoRed("maestro"), enLinea("placa", "maestro"), modoLinea("placa", "maestro")]).toEqual(["maestro", false, "aprendiz"]); // solo solitario, práctica y bot
   });
   it("terminar los 3 niveles abre el siguiente de esa mecánica, una vez y sin tocar las otras", () => {
     const a = aplicarPartida(perfilNuevo("ana"), res()); // placa: Novato → Técnico → Experto
@@ -47,19 +58,21 @@ describe("modos", () => {
     expect(aplicarPartida(perfilNuevo("a"), res({ mecanica: undefined })).perfil.modos).toEqual({});
     expect(modoQueAbre({ placa: "experto" }, "placa", "novato")).toBeNull();
     expect(modoQueAbre({ placa: "experto" }, "placa", "tecnico")).toBeNull();
-    expect(modoQueAbre({}, "placa", "experto")).toBeNull();
+    expect(modoQueAbre({}, "placa", "experto")).toBe("maestro"); // terminar Experto abre Maestro (con la clave TALLER se juega sin tenerlo abierto), como el Técnico de compuerta
   });
   it("se guarda y se carga; lo viejo o raro se ignora", () => {
     const d = disco();
     guardarPerfil({ ...perfilNuevo("Leo"), xp: 450, modos: { placa: "experto" } }, d);
     expect(cargarPerfil("leo", d)).toMatchObject({ xp: 450, modos: { placa: "experto" } });
-    // perfil de antes de la placa Técnico con Experto abierto: no pierde nada y Técnico queda abierto también
+    // perfil de antes de la placa Técnico con Experto abierto: no pierde nada y Técnico queda abierto también; Maestro, cerrado hasta terminar Experto
     expect(modosAbiertos(cargarPerfil("leo", d).modos, "placa")).toEqual(["novato", "tecnico", "experto"]);
+    expect(modoQueAbre(cargarPerfil("leo", d).modos, "placa", "experto")).toBe("maestro");
+    expect(modosAbiertos(cargarPerfil("leo", d).modos, "placa", true)).toContain("maestro"); // clave TALLER
     guardarPerfil({ ...perfilNuevo("Ana"), modos: { placa: "tecnico" } }, d);
     expect(cargarPerfil("ana", d).modos).toEqual({ placa: "tecnico" });
     d.setItem("circuitsync.perfil.viejo", JSON.stringify({ xp: 900, nivelDesbloqueado: 3 }));
     expect(cargarPerfil("viejo", d)).toMatchObject({ xp: 900, nivelDesbloqueado: 3, modos: {} });
-    d.setItem("circuitsync.perfil.raro", JSON.stringify({ modos: { placa: "maestro", voltaje: "experto", nada: "experto" } }));
+    d.setItem("circuitsync.perfil.raro", JSON.stringify({ modos: { placa: "rey", voltaje: "experto", nada: "experto" } }));
     expect(cargarPerfil("raro", d).modos).toEqual({});
     // perfil de antes del Maestro de compuerta con su Técnico abierto: no pierde nada y Maestro sigue cerrado hasta terminarlo
     guardarPerfil({ ...perfilNuevo("Teo"), modos: { compuerta: "tecnico", placa: "experto" } }, d);

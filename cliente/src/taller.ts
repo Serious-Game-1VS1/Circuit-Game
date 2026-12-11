@@ -189,6 +189,7 @@ export class Taller extends Phaser.Scene {
       probar: (jugada) => { this.cola.push(jugada); this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
       conReloj: !this.net.estado.practica,
+      cobrar: async () => { const r = await this.net.pedirPista(true); return typeof r === "string" ? r : null; },
       sonar: (que) => sonar(que),
       cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
       quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },

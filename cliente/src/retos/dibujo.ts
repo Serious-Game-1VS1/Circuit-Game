@@ -24,6 +24,8 @@ export interface Mesa {
   fallo(motivo: string, quema?: boolean): void;
   /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
   conReloj?: boolean;
+  /** Placa Maestro: el árbitro cobra una medida de más (10 s del nivel). null = cobrada; texto = por qué no. */
+  cobrar?(): Promise<string | null>;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;

@@ -4,7 +4,7 @@ import { QUITA_PIEZA, SIN_HUECO, medir, piezaPuesta } from "../engine/medir.js";
 import { evaluar, piezaValida } from "../engine/pods.js";
 import { ENUNCIADOS, PLANTILLAS_N3, type Plantilla } from "../engine/placa3.js";
 import { generarProto } from "../engine/proto.js";
-import { limiteTecnicoMs, modoPartida, MULTA_PROBAR_MS, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
+import { limiteTecnicoMs, MEDIDA_EXTRA_MS, modoPartida, MULTA_PROBAR_MS, visto, type Mecanica, type ModoPartida } from "../engine/ejercicios/index.js";
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
@@ -120,7 +120,7 @@ export interface ArbiterOptions {
   ejercicios?: boolean;
   /** Mecánica de la partida con `ejercicios` (por defecto "compuerta"). Ambos jugadores juegan los mismos pods. */
   mecanica?: Mecanica;
-  /** Modo con `ejercicios` (por defecto "aprendiz"): "experto" solo en placa (engine/experto.ts), "tecnico" en las cuatro, "maestro" solo en compuerta; otro = "aprendiz". */
+  /** Modo con `ejercicios` (por defecto "aprendiz"): "experto" solo en placa (engine/experto.ts), "tecnico" en las cuatro, "maestro" en compuerta y placa; otro = "aprendiz". */
   modo?: ModoPartida;
 }
 
@@ -253,7 +253,7 @@ export class Arbiter {
   private readonly proto: boolean;
   private readonly ejercicios: boolean;
   readonly mecanica: Mecanica;
-  /** "experto" solo con la mecánica placa, "tecnico" en las cuatro, "maestro" en compuerta (modoPartida); si no, "aprendiz". */
+  /** "experto" solo con la mecánica placa, "tecnico" en las cuatro, "maestro" en compuerta y placa (modoPartida); si no, "aprendiz". */
   readonly modo: ModoPartida;
   private readonly sinCadena: boolean;
   /** Mejora «Escudo» (solo práctica): absorbe la próxima quemada. */
@@ -374,7 +374,7 @@ export class Arbiter {
     if (m?.t === "despachar") return this.dispatch(s, seq, t0);
     if (m?.t === "medir") return this.measure(s, m, seq, t0);
     if (m?.t === "elegir-mejora") return this.elegirMejora(s, m.id, seq, t0);
-    if (m?.t === "pista") return this.pista(s, seq, t0);
+    if (m?.t === "pista") return this.pista(s, seq, t0, m.medida === true);
     if (m?.t === "test") {
       // Compatibilidad: un cliente sin `pieza` manda `ohms`.
       return this.test(s, m.zone, typeof m.pieza === "string" ? m.pieza : typeof m.ohms === "number" ? String(m.ohms) : null, seq, t0);
@@ -615,8 +615,9 @@ export class Arbiter {
     s.penalUntil = Math.max(s.penalUntil, this.now() + waitMs);
     this.send(s.peer!, { t: "result", seq, t0, zona: z.zona, veredicto: v, waitMs, despachados: s.despachados, pod: this.podView(s), ...(escudo && { escudo }), ...(hayMas && { hayMas }), racha: s.penalties.racha, ...(!this.practica && { limpios: s.limpios }), ...(s.penalties.bonoEvento && { bono: s.penalties.bonoEvento }) });
     if (escudo && this.mejorasDuelo) this.send(s.peer!, { t: "mejora-activa", id: null });
-    // Maestro: cada PROBAR fallido resta MULTA_PROBAR_MS del nivel (mismo aviso que la pista cobrada del Experto); en la práctica solo cuenta el fallo
-    if (this.modo === "maestro" && v !== "correcto" && this.podLimitMs) {
+    // Maestro de compuerta: cada PROBAR fallido resta MULTA_PROBAR_MS del nivel (mismo aviso que la pista cobrada del Experto); en la práctica solo cuenta el fallo.
+    // La placa Maestro no: su freno es la espera del CHECK fallido y las medidas de más.
+    if (this.modo === "maestro" && this.mecanica === "compuerta" && v !== "correcto" && this.podLimitMs) {
       s.podInicio -= MULTA_PROBAR_MS;
       this.send(s.peer!, { t: "pista-cobrada", seq, t0, multaMs: MULTA_PROBAR_MS, podRestanteMs: Math.max(0, this.limitePod(s) - (this.now() - s.podInicio)) });
     }
@@ -635,15 +636,20 @@ export class Arbiter {
     s.podFallos++; if (!this.mejorasDuelo) s.limpios = 0;
   }
 
-  /** Experto: el jugador abrió una pista. Cuesta PISTA_MS del nivel en curso; con menos de eso por delante en la cuenta atrás, no se da. */
-  private pista(s: Seat, seq: number, t0: number): void {
+  /**
+   * Experto y placa Maestro: el jugador abrió una pista. Cuesta PISTA_MS del nivel en curso; con menos de eso por delante en la cuenta atrás, no se da.
+   * `medida` (solo placa Maestro): una medida del multímetro de más, que cuesta MEDIDA_EXTRA_MS (la cuenta de las gratis la lleva el cliente: solo le resta).
+   */
+  private pista(s: Seat, seq: number, t0: number, medida = false): void {
     const reject = (reason: string, detalle: string) => this.send(s.peer!, { t: "reject", seq, t0, reason, waitMs: 0, detalle });
     if (this.phase !== "jugando") return reject("la partida no está en juego", DETALLE_FUERA_DE_JUEGO);
-    if (this.modo !== "experto") return reject("pista no válida", "Las pistas con coste son del modo Experto.");
+    const placaMaestro = this.modo === "maestro" && this.mecanica === "placa";
+    if (this.modo !== "experto" && !placaMaestro) return reject("pista no válida", "Las pistas con coste son del modo Experto.");
+    const multa = medida && placaMaestro ? MEDIDA_EXTRA_MS : PISTA_MS;
     const resta = () => this.limitePod(s) - (this.now() - s.podInicio);
-    if (this.podLimitMs && resta() <= PISTA_MS) return reject("sin tiempo", `Te quedan menos de ${PISTA_MS / 1000} s: no alcanza para una pista.`);
-    s.podInicio -= PISTA_MS;
-    this.send(s.peer!, { t: "pista-cobrada", seq, t0, multaMs: PISTA_MS, ...(this.podLimitMs && { podRestanteMs: resta() }) });
+    if (this.podLimitMs && resta() <= multa) return reject("sin tiempo", `Te quedan menos de ${multa / 1000} s: no alcanza para ${medida ? "otra medida" : "una pista"}.`);
+    s.podInicio -= multa;
+    this.send(s.peer!, { t: "pista-cobrada", seq, t0, multaMs: multa, ...(this.podLimitMs && { podRestanteMs: resta() }) });
   }
 
   /**

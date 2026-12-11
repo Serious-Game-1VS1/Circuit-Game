@@ -214,7 +214,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   /** El modo elegido si está abierto; si no, el primero. */
   const modoDe = (m: Mecanica): Modo => { let g: Modo = "novato"; try { g = modoGuardado(almacen?.getItem(claveModo(m))); } catch { /* sin disco */ } return abiertosDe(m).includes(g) ? g : MODOS_DE[m][0]!; };
   const nombrePod = (m: Mecanica, x: Modo = modoDe(m), corto = false) => (MODOS_DE[m].length < 2 ? NOMBRE_MECANICA[m] : `${NOMBRE_MECANICA[m]} ${corto ? `${NOMBRE_MODO[x].slice(0, 3)}.` : NOMBRE_MODO[x]}`);
-  const descPod = (m: Mecanica) => (m === "placa" && modoDe(m) === "experto" ? "Placa libre, sin guía: calcula tú" : modoDe(m) === "maestro" ? "4 entradas, averías y enclavamiento" : modoDe(m) === "tecnico" ? (m === "compuerta" ? "Tabla de verdad, paro y relé" : m === "placa" ? "Sin pasos: lee las fichas y calcula" : "Datos reales que cambian: calcula tú") : DESC_MECANICA[m]);
+  const descPod = (m: Mecanica) => (m === "placa" && modoDe(m) === "experto" ? "Placa libre, sin guía: calcula tú" : modoDe(m) === "maestro" ? (m === "placa" ? "Averías y encargos: mide y diseña" : "4 entradas, averías y enclavamiento") : modoDe(m) === "tecnico" ? (m === "compuerta" ? "Tabla de verdad, paro y relé" : m === "placa" ? "Sin pasos: lee las fichas y calcula" : "Datos reales que cambian: calcula tú") : DESC_MECANICA[m]);
   const ponerModo = (m: Mecanica, v: Modo) => { try { localStorage.setItem(claveModo(m), v); } catch { /* sin disco */ } };
   /** Selectores «POD (toca)»: cada mecánica con cada modo que existe. */
   const PODS: [Mecanica, Modo][] = MECANICAS.flatMap((m) => MODOS_DE[m].map((x): [Mecanica, Modo] => [m, x]));
@@ -326,8 +326,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   const cNiv = fila(210, MECS, elegirMec);
   // Modo de la mecánica elegida: un botón por modo que existe (modos.ts); con uno solo no hay selector. Los cerrados llevan candado y dicen cómo abrirlos.
   const cModo = MECANICAS.flatMap((mm) => (MODOS_DE[mm].length < 2 ? [] : MODOS_DE[mm].map((v, k, t) => {
-    const w = 296 / t.length - 8, x = W / 2 + (k - (t.length - 1) / 2) * (w + 8), y = 332; // shortcut: con 4 modos (w 66) los nombres no caben; entonces rejilla 2x2, tras boceto
-    const m = marco(s, x, y, "boton_secundario", w, 36, 4), l = letras(s, x, y, NOMBRE_MODO[v], 2, PALETA.marfil).setOrigin(0.5);
+    const w = 296 / t.length - 8, x = W / 2 + (k - (t.length - 1) / 2) * (w + 8), y = 332;
+    // shortcut: con 4 modos (placa, w 66) los nombres enteros no caben a 360 px: van abreviados («EXP.»); el nombre entero sale en el pod elegido. Rejilla 2x2 si se pide, tras boceto.
+    const m = marco(s, x, y, "boton_secundario", w, 36, 4), l = letras(s, x, y, t.length > 3 ? `${NOMBRE_MODO[v].slice(0, 3)}.` : NOMBRE_MODO[v], 2, PALETA.marfil).setOrigin(0.5);
     const candado = s.add.image(x + w / 2 - 12, y, "icono_candado").setScale(1.5);
     const z = s.add.zone(x, y, w, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       const no = cerrado(mm, v);

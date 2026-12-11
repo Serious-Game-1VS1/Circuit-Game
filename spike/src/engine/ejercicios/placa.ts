@@ -8,21 +8,24 @@
  * Veredicto: «correcto» solo si la nave funciona con el interruptor como está (todos los S puestos, cerrados) y supera TODOS los `incidentes`.
  * Modo Experto (`modo: "experto"`, engine/experto.ts): placa entera libre (sin cables fijos ni puentes: el motor NO aplica conFijos), las mismas
  * `opciones` en los 3 niveles (todas las piezas, con valores sorteados por partida y sobrantes) y juicio con `revisarExperto` (regla del fusible menor).
- * Modo Técnico (`modo: "tecnico"`): su sorteo, juicio y candidatos están en placaTecnico.ts (ejercicios/index.ts despacha).
+ * Modo Técnico (`modo: "tecnico"`): su sorteo, juicio y candidatos están en placaTecnico.ts (ejercicios/index.ts despacha). Maestro (`modo: "maestro"`): placaMaestro.ts.
  */
 import {
   FILAS_NAVE, NAVE_REF, ZONAS_NAVE, codificar, conFijos, decodificar, evaluarNave, problemaNave, tipoDe, valorDe, veredictoNave, type Montaje3, type PlantillaNave, type Problema,
 } from "../placa3.js";
 import { referencia, revisarExperto, type SorteoExperto } from "../experto.js";
 import type { Rnd, Veredicto } from "./comun.js";
+import type { Ficha, SecretoMaestro } from "./placaMaestro.js";
 
 /** Incidente que el montaje debe superar: se funde un foco, apagón, el motor hace corto y la tormenta (los tres seguidos). */
 export type IncidentePlaca = "foco" | "apagon" | "corto" | "tormenta";
 /** Modo de la partida de placa: Aprendiz (por defecto, la guía por zonas) o Experto. */
 export type ModoPlaca = "aprendiz" | "experto";
 export const esModoPlaca = (x: unknown): x is ModoPlaca => x === "aprendiz" || x === "experto";
-export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string; /** Experto o Técnico (placaTecnico.ts); ausente = Aprendiz. */ modo?: "experto" | "tecnico" } & Problema;
-export type EjPlacaVisto = Omit<EjPlaca, "solucion" | "trampas">;
+export type EjPlaca = { tipo: "placa"; nivel: number; incidentes: IncidentePlaca[]; base: string; /** Experto, Técnico (placaTecnico.ts) o Maestro (placaMaestro.ts); ausente = Aprendiz. */ modo?: "experto" | "tecnico" | "maestro";
+  /** Maestro: medidas gratis del nivel, averías sembradas (N1-N2), la ficha del encargo (N3) y lo que no viaja (lo bueno de la nave averiada). */
+  medidas?: number; averias?: number; ficha?: Ficha; secreto?: SecretoMaestro } & Problema;
+export type EjPlacaVisto = Omit<EjPlaca, "solucion" | "trampas" | "secreto">;
 export interface JugadaPlaca { m: Montaje3; cerrados: string[] }
 
 export const PLANTILLA_NIVEL: readonly PlantillaNave[] = ["nave1", "nave2", "nave3"];
@@ -32,7 +35,7 @@ export const PLANTILLA_INCIDENTE: Record<IncidentePlaca, PlantillaNave> = { foco
 /** Montaje con el que arranca el nivel `n` si no hay uno aprobado: la referencia del nivel anterior con los cables fijos del nivel. */
 export const baseNivel = (n: number): Montaje3 => (n <= 0 ? { piezas: [], cables: [] } : conFijos(NAVE_REF[PLANTILLA_NIVEL[n - 1]!], ZONAS_NAVE[PLANTILLA_NIVEL[n]!]));
 
-export const vistoPlaca = ({ solucion: _s, trampas: _t, ...v }: EjPlaca): EjPlacaVisto => ({ ...v, opciones: [...v.opciones], incidentes: [...v.incidentes] });
+export const vistoPlaca = ({ solucion: _s, trampas: _t, secreto: _x, ...v }: EjPlaca): EjPlacaVisto => ({ ...v, opciones: [...v.opciones], incidentes: [...v.incidentes] });
 
 export function leerPlaca(e: EjPlacaVisto, p: string): JugadaPlaca | null {
   const i = p.indexOf("!");
