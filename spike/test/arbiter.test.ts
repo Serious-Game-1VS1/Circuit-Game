@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Arbiter, MATCH_LIMIT_MS, PLACA_EXTRA, RECONNECT_MS } from "../src/arbiter/arbiter.js";
+import { Arbiter, MATCH_LIMIT_MS, PLACA_EXTRA, POD_LIMIT_MS, PRUEBA_COMPUERTA_MS, RECONNECT_MS } from "../src/arbiter/arbiter.js";
+import { LIMITE_COMPUERTA_MAESTRO_MS, LIMITE_COMPUERTA_TECNICO_MS, type Mecanica, type ModoPartida } from "../src/engine/ejercicios/index.js";
+import { generarPartida } from "../src/engine/sorteoEjercicios.js";
 import { encadena, generar, generarOleada } from "../src/engine/generador.js";
 import { ENUNCIADOS } from "../src/engine/placa3.js";
 import { evaluar, jugadas } from "../src/engine/pods.js";
@@ -850,5 +852,37 @@ describe("ciclo de poderes en duelo (mejorasDuelo): cada LIMPIOS_POR_PODER pods 
     expect(all("p1", "mejora-oferta")).toHaveLength(0);
     expect(all("p2", "sabotaje")).toHaveLength(0);
     expect(Object.keys(last("p2", "rival")!).sort()).toEqual(["alias", "despachados", "estado", "t", "t0"]);
+  });
+});
+
+describe("compuerta Novato: margen de la prueba animada (PRUEBA_COMPUERTA_MS)", () => {
+  const partida = (mecanica: Mecanica, modo: ModoPartida) => {
+    arb = new Arbiter((to, m) => out.push({ to, m }), { now: () => t, ejercicios: true, mecanica, modo, semilla: 5, countdownMs: 0 });
+    lobby(); arb.handle("p1", { t: "ready" }); arb.handle("p2", { t: "ready" }); arb.tick();
+    return (last("p1", "start") as { podLimiteMs: number; pod: PodView });
+  };
+  const ANTIGUO = Math.round(POD_LIMIT_MS * (1 + PLACA_EXTRA)); // 135 s
+  it("no se va enojado en el límite antiguo + 1 ms; sí al cumplirse el límite + 12 s", () => {
+    expect(partida("compuerta", "aprendiz").podLimiteMs).toBe(ANTIGUO + PRUEBA_COMPUERTA_MS);
+    t = ANTIGUO + 1; arb.tick();
+    expect(last("p1", "despachado")).toBeUndefined();
+    t = ANTIGUO + PRUEBA_COMPUERTA_MS - 1; arb.tick();
+    expect(last("p1", "despachado")).toBeUndefined();
+    t = ANTIGUO + PRUEBA_COMPUERTA_MS; arb.tick();
+    expect(last("p1", "despachado")).toMatchObject({ enojado: true, despachados: 1 });
+  });
+  it("una jugada correcta dentro de los 12 s extra cuenta como acierto", () => {
+    const st = partida("compuerta", "aprendiz");
+    t = ANTIGUO + 6_000; arb.tick();
+    test("p1", st.pod.zonas[0]!.zona, generarPartida(5, "compuerta", "aprendiz")[0]!.zonas[0]!.solucion);
+    expect(last("p1", "result")).toMatchObject({ veredicto: "correcto" });
+    despachar("p1");
+    const d = last("p1", "despachado") as { enojado?: boolean; despachados: number };
+    expect([d.enojado, d.despachados]).toEqual([undefined, 1]);
+  });
+  it("Técnico y Maestro de compuerta y los otros pods Novato mantienen su límite", () => {
+    expect(partida("compuerta", "tecnico").podLimiteMs).toBe(LIMITE_COMPUERTA_TECNICO_MS[0]);
+    out = []; expect(partida("compuerta", "maestro").podLimiteMs).toBe(LIMITE_COMPUERTA_MAESTRO_MS[0]);
+    for (const m of ["voltaje", "reparacion"] as const) { out = []; expect(partida(m, "aprendiz").podLimiteMs).toBe(ANTIGUO); }
   });
 });

@@ -28,6 +28,8 @@ export const PLACA_EXTRA = 0.5;
 export const PLACA_EXTRA_EXPERTO = 4 / 3;
 /** Experto: lo que cuesta una pista. Se descuenta del nivel en curso (su cronómetro retrocede): menos cuenta atrás en 1v1 y bot, y más tiempo del nivel en la práctica. */
 export const PISTA_MS = 30_000;
+/** Compuerta Novato: el cliente manda la jugada al acabar la prueba animada (~6-12 s) y el árbitro no la ve; sin este margen el límite vencía en plena prueba. */
+export const PRUEBA_COMPUERTA_MS = 12_000;
 export const RECONNECT_MS = 300_000; // 5 min para volver a una partida en marcha (mismo alias)
 /** Lo que cuesta medir con el multímetro: ~1 s en todos los modos (práctica, tutorial, oleadas, 1v1 y bot); el freno a medirlo todo es el CHECK fallido (2/4/8 s), no medir. */
 export const MEDIR_MS = 1000;
@@ -334,7 +336,8 @@ export class Arbiter {
     const placas = this.podLimitMs && pod ? pod.zonas.filter((z) => z.circuito === "placa3" || z.ej).length : 0;
     const tec = this.podLimitMs && pod?.zonas[0]?.ej ? limiteTecnicoMs(pod.zonas[0].ej) : null; // Técnico: el límite de su módulo, escalado si se acorta el pod
     if (tec) return Math.round((this.podLimitMs * tec) / POD_LIMIT_MS);
-    return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas));
+    const prueba = this.podLimitMs && pod?.zonas[0]?.ej?.tipo === "compuerta" ? PRUEBA_COMPUERTA_MS : 0; // solo Novato: Técnico/Maestro salieron arriba
+    return Math.round(this.podLimitMs * (1 + (this.modo === "experto" ? PLACA_EXTRA_EXPERTO : PLACA_EXTRA) * placas)) + prueba;
   }
   private podAt(s: Seat, i: number): Pod {
     const pods = s.station === "B" ? this.podsB : this.pods;
