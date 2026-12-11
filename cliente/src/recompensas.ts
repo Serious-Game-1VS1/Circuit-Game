@@ -114,17 +114,18 @@ function panelResumen(s: Phaser.Scene, r: Resumen, seguir: () => void) {
     const l = letras(s, x, y, t, 2, color).setFontSize(px).setMaxWidth(ancho); raiz.add(l); return l;
   };
   txt(W / 2, 16, "LO QUE PRACTICASTE", 20, AMBAR).setOrigin(0.5, 0);
-  let y = 52;
+  let y = 52, puestas = 0;
   for (const f of r.filas.slice(0, FILAS_RESUMEN)) {
     const [rotulo, color] = ESTADO[f.estado];
-    const marca = txt(28, y + 8, rotulo, 12, color), nombre = txt(28, y + 24, f.nombre, 12, PALETA.marfil, 304);
-    const detalle = txt(28, y + 28 + nombre.height, f.detalle, 12, GRIS, 304);
-    const h = 36 + nombre.height + detalle.height;
+    const marca = txt(28, y + 7, rotulo, 14, color), nombre = txt(28, y + 27, f.nombre, 14, PALETA.marfil, 304);
+    const detalle = txt(28, y + 31 + nombre.height, f.detalle, 14, GRIS, 304);
+    const h = 40 + nombre.height + detalle.height;
+    if (y + h > 574) { [marca, nombre, detalle].forEach((t) => t.destroy()); break; } // con letra de 14 px no caben todas: la que no cabe pasa a «y N conceptos más»
     raiz.addAt(marco(s, W / 2, y + h / 2, "panel_oscuro", 328, h, 2), raiz.getIndex(marca));
-    y += h + 4;
+    y += h + 4; puestas++;
   }
-  const sobran = r.filas.length - FILAS_RESUMEN;
-  if (sobran > 0) txt(W / 2, y, `y ${sobran} conceptos más`, 12, GRIS).setOrigin(0.5, 0);
+  const sobran = r.filas.length - puestas;
+  if (sobran > 0) txt(W / 2, y, `y ${sobran} conceptos más`, 14, GRIS).setOrigin(0.5, 0);
   if (!r.filas.length) txt(W / 2, 80, "Esta vez no probaste ningún circuito.", 16).setOrigin(0.5, 0).setCenterAlign();
   const dom = s.game.domContainer, antes = dom?.style.display ?? "";
   if (dom) dom.style.display = "none";

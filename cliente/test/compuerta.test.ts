@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { debeAbrir, evaluarEjercicio, fallaCompuerta, jugadaCompuerta } from "../../spike/src/engine/ejercicios";
 import { duracionReloj, fijarModoReloj, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 import { analizarCompuerta, NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
-import { avisoDeMas, borneCerca, Ciclo, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
+import { avisoDeMas, borneCerca, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, PAUSA_BORNE_MS, PAUSA_CABLE_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
 
 describe("compuerta (lógica pura de la pantalla)", () => {
   it("la cola tiene los 2^k casos; con 8, los 4 primeros (A suelto) mezclan abre y no abre", () => {
@@ -36,20 +36,34 @@ describe("compuerta (lógica pura de la pantalla)", () => {
     expect(textoCaso(1, [false, false])).toBe("SUELTA TODO → CERRADA");
     expect(textoCaso(2, [true, false, true])).toBe("PULSA A Y C → ABIERTA");
     // ESCLUSA
-    expect(diagnostico(0, [true, false], true)).toBe("Con solo A pulsado, la compuerta se abrió y debía seguir cerrada: hay un camino de + a la resistencia que no pasa por B.");
-    expect(diagnostico(0, [false, false], true)).toMatch(/no pasa por A ni por B\.$/);
-    expect(diagnostico(0, [true, true], false)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A y por B.");
+    expect(diagnostico(0, [true, false], true, true)).toBe("Con solo A pulsado, la compuerta se abrió y debía seguir cerrada: hay un camino de + a la resistencia que no pasa por B.");
+    expect(diagnostico(0, [false, false], true, true)).toMatch(/no pasa por A ni por B\.$/);
+    expect(diagnostico(0, [true, true], false, true)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A y por B.");
     // ALARMA: con los dos pulsados basta uno (antes decía «pase solo por A y B»)
-    expect(diagnostico(1, [true, true], false)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A o por B (con uno basta).");
-    expect(diagnostico(1, [false, true], false)).toMatch(/^Con solo B pulsado, .*que pase por B\.$/);
-    expect(diagnostico(1, [false, false], true)).toMatch(/^Sin pulsar nada, la compuerta se abrió .*no pasa por A ni por B\.$/);
+    expect(diagnostico(1, [true, true], false, true)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A o por B (con uno basta).");
+    expect(diagnostico(1, [false, true], false, true)).toMatch(/^Con solo B pulsado, .*que pase por B\.$/);
+    expect(diagnostico(1, [false, false], true, true)).toMatch(/^Sin pulsar nada, la compuerta se abrió .*no pasa por A ni por B\.$/);
     // CABINA: culpa a C si abrió sin C, y a los pilotos si abrió solo con C (antes culpaba a B sin motivo)
-    expect(diagnostico(2, [true, false, false], true)).toMatch(/no pasa por C\.$/);
-    expect(diagnostico(2, [true, true, false], true)).toMatch(/no pasa por C\.$/);
-    expect(diagnostico(2, [false, false, true], true)).toMatch(/no pasa por A ni por B\.$/);
-    expect(diagnostico(2, [true, true, true], false)).toMatch(/que pase por C y por A o por B \(con un piloto basta\)\.$/);
-    expect(diagnostico(2, [false, true, true], false)).toMatch(/^Con solo B y C pulsados, .*que pase por B y por C\.$/);
-    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) expect(diagnostico(n, r, l)).not.toMatch(/[AB][12]|cable/); // nunca dice dónde cablear
+    expect(diagnostico(2, [true, false, false], true, true)).toMatch(/no pasa por C\.$/);
+    expect(diagnostico(2, [true, true, false], true, true)).toMatch(/no pasa por C\.$/);
+    expect(diagnostico(2, [false, false, true], true, true)).toMatch(/no pasa por A ni por B\.$/);
+    expect(diagnostico(2, [true, true, true], false, true)).toMatch(/que pase por C y por A o por B \(con un piloto basta\)\.$/);
+    expect(diagnostico(2, [false, true, true], false, true)).toMatch(/^Con solo B y C pulsados, .*que pase por B y por C\.$/);
+    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) for (const rep of [false, true]) expect(diagnostico(n, r, l, rep)).not.toMatch(/[AB][12]|cable/); // nunca dice dónde cablear
+  });
+  it("diagnóstico escalonado: la 1.ª vez que falla un caso solo dice qué mirar; el camino, si el mismo caso vuelve a fallar", () => {
+    expect(diagnostico(0, [true, false], true)).toBe("Con solo A pulsado, la compuerta se abrió y debía seguir cerrada: mira por dónde llega la corriente a la resistencia en ese caso.");
+    expect(diagnostico(2, [true, true, true], false)).toBe("Con A, B y C pulsados, la compuerta no abrió y debía abrir: mira dónde se corta la corriente antes de llegar a la resistencia en ese caso.");
+    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) expect(diagnostico(n, r, l)).not.toMatch(/camino|pase por|no pasa por|basta/);
+  });
+  it("el caso avisa «(suelta …)» si pide soltar un pulsador que sigue pulsado; cabe en el botón", () => {
+    expect(textoCaso(2, [false, true, true], [true, true, false])).toBe("PULSA B Y C (suelta A) → ABIERTA");
+    expect(textoCaso(2, [true, false, false], [true, true, true])).toBe("PULSA A (suelta B y C) → CERRADA");
+    expect(textoCaso(2, [false, true, true], [false, true, false])).toBe("PULSA B Y C → ABIERTA"); // falta pulsar, nada que soltar
+    expect(textoCaso(1, [false, false], [true, true])).toBe("SUELTA TODO → CERRADA");
+    let peor = 0;
+    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) peor = Math.max(peor, `8/8 · ${textoCaso(n, r, r.map(() => true))}`.length);
+    expect(peor).toBeLessThanOrEqual(38); // «8/8 · PULSA A (suelta B y C) → CERRADA»: 3 líneas de 14 px en el botón a 390 px
   });
   it("tocar y tocar: varios cables al mismo borne, nunca un borne consigo mismo", () => {
     // P→A1, P→B1 y A2→N, B2→N solo con toques (nivel ALARMA)
@@ -93,7 +107,7 @@ describe("compuerta: ciclo del intento", () => {
     pasa(60000);
     expect(c.modo).toBe("cablear"); // sin reloj nunca llegan solos
   });
-  it("el reloj se para mientras se arrastra un cable o hay un borne elegido", () => {
+  it("el reloj se para mientras se arrastra un cable", () => {
     const { c, pasa } = montar(0, SOL[0]!);
     pasa(4000);
     expect(c.restante).toBe(7000);
@@ -101,6 +115,56 @@ describe("compuerta: ciclo del intento", () => {
     expect(c.restante).toBe(7000);
     expect(ev).toEqual([{ t: "pausa", on: true }]);
     expect(pasa(100)).toEqual([{ t: "pausa", on: false }]);
+  });
+  it("pausa corta tras poner o quitar un cable: entre cable y cable el reloj no se agota", () => {
+    const { c, pasa } = montar(0, SOL[0]!);
+    pasa(2000);
+    c.toca();
+    const ev = pasa(PAUSA_CABLE_MS);
+    expect(c.restante).toBe(9000);
+    expect(ev).toEqual([{ t: "pausa", on: true }]);
+    expect(pasa(100)).toEqual([{ t: "pausa", on: false }]);
+    expect(c.restante).toBe(8900);
+    // cablear seguido (un cable cada 2 s durante 30 s): el reloj nunca llega a 0
+    for (let i = 0; i < 15; i++) { c.toca(); pasa(2000); }
+    expect(c.modo).toBe("cablear");
+    expect(c.restante).toBe(8900);
+  });
+  it("un borne elegido para el reloj solo PAUSA_BORNE_MS: sin tocar nada, el reloj sigue y termina", () => {
+    const { c } = montar(0, SOL[0]!), ev = [];
+    for (let t = 0; t < PAUSA_BORNE_MS; t += 100) ev.push(...c.avanza(100, [false, false], false, true));
+    expect(c.restante).toBe(11000);
+    expect(c.pausado).toBe(true);
+    for (let t = 0; t < 11000; t += 100) ev.push(...c.avanza(100, [false, false], false, true)); // el borne sigue elegido, pero nadie toca
+    expect(ev).toContainEqual({ t: "pausa", on: false });
+    expect(ev.at(-1)).toEqual({ t: "llegan", antes: false });
+    expect(c.modo).toBe("llegada");
+  });
+  it("elegir otro borne (soltar y elegir) renueva la pausa; PARAR sigue funcionando en pausa", () => {
+    const { c } = montar(0, SOL[0]!);
+    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
+    c.avanza(100, [false, false], false, false); // borne soltado: corre
+    expect(c.restante).toBe(10900);
+    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
+    expect([c.restante, c.pausado]).toEqual([10900, true]);
+    c.toca();
+    expect(c.ya().map((e) => e.t)).toEqual(["llegan", "caso"]);
+  });
+  it("sin reloj la pausa no cambia nada (no hay eventos de reloj)", () => {
+    const { c } = montar(0, SOL[0]!, () => null);
+    c.toca();
+    expect(c.avanza(100, [false, false], true, true)).toEqual([]);
+    expect(c.pausado).toBe(false);
+  });
+  it("cuenta los asomos del nivel y los fallos de cada caso", () => {
+    const cables: [string, string][] = [["P", "A1"]], { c, pasa } = montar(0, cables);
+    c.ya(); pasa(ASOMA_MS); c.ya(); pasa(ASOMA_MS);
+    expect(c.asomos).toBe(2);
+    cables.push(["A2", "N"]); // abre solo con A: falla el 1.er caso que pida B
+    c.ya();
+    for (let i = 0; i < 8 && c.modo !== "fallo"; i++) { pasa(HOLD_MS); if (c.modo === "pausa") c.salta(); }
+    expect(c.modo).toBe("fallo");
+    expect(c.veces[c.fallo!.req.map(Number).join("")]).toBe(1);
   });
   it("llegada con el circuito INCOMPLETO: no es un intento (no manda, no hay fallo) y el reloj vuelve a empezar con los cables", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, enviados, pasa } = montar(0, cables);
@@ -114,6 +178,32 @@ describe("compuerta: ciclo del intento", () => {
     expect(enviados).toEqual([]);
     expect(c.fallo).toBeNull();
     expect(cables).toEqual([["P", "A1"]]);
+  });
+  it("mientras se asoman se puede cablear (el cartel dice «sigue cableando»); en la prueba, no", () => {
+    expect((["cablear", "asoma", "llegada", "probar", "pausa", "fallo", "hecho"] as const).filter(cableable)).toEqual(["cablear", "asoma"]);
+  });
+  it("un cable puesto durante el vistazo se queda y sigue parando el reloj al reiniciarse (asomos no cambia)", () => {
+    const cables: [string, string][] = [["P", "A1"]], { c, pasa } = montar(0, cables);
+    pasa(11000);
+    expect(c.modo).toBe("asoma");
+    cables.push(["A2", "B1"]); c.toca(); // lo que hace la vista al poner un cable
+    expect(pasa(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
+    expect([c.modo, c.restante, c.asomos, cables.length]).toEqual(["cablear", 11000, 1, 2]);
+    pasa(500);
+    expect([c.pausado, c.restante]).toEqual([true, 11000]);
+  });
+  it("el borne elegido sobrevive al vistazo y al reinicio del reloj: lo vuelve a parar hasta PAUSA_BORNE_MS", () => {
+    const { c } = montar(0, [["P", "A1"]]), paso = (ms: number) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, [false, false], false, true)); return ev; };
+    expect(paso(11000 + PAUSA_BORNE_MS).at(-1)).toEqual({ t: "asoma" }); // el borne paró el reloj PAUSA_BORNE_MS y luego siguió
+    expect(paso(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
+    paso(PAUSA_BORNE_MS - 200);
+    expect([c.pausado, c.restante]).toEqual([true, 11000]);
+    paso(400);
+    expect(c.pausado).toBe(false);
+  });
+  it("la leyenda de la tira explica la salida en ≤ 50 caracteres", () => {
+    expect(LEYENDA.length).toBeLessThanOrEqual(50);
+    expect(LEYENDA).toMatch(/1 pulsado.*0 suelto.*salida.*1 abierta.*0 cerrada/);
   });
   it("PARAR con el circuito completo: llegan ya y el 1.er caso empieza sin la espera de llegada; nunca con la prueba empezada", () => {
     const { c, pasa, enviados } = montar(0, SOL[0]!);

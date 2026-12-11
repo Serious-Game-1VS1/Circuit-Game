@@ -1,16 +1,16 @@
 /** Vocabulario fijo de la compuerta Novato: el pulsador está pulsado/suelto; la puerta, abierta/cerrada (nunca al revés). */
 import { describe, expect, it } from "vitest";
 import { NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
-import { avisoDeMas, colaPrueba, diagnostico, quien, textoCaso } from "../src/retos/compuerta";
+import { avisoDeMas, colaPrueba, diagnostico, LEYENDA, quien, textoCaso } from "../src/retos/compuerta";
 
 /** Todos los textos de Novato que se pueden importar sin DOM: los de cada nivel y cada caso. */
 function textos(): string[] {
-  const t: string[] = [];
+  const t: string[] = [LEYENDA];
   for (const [n, nv] of NIV_COMPUERTA.entries()) {
     t.push(nv.nom, nv.sub, nv.logro, nv.meta, ...nv.pistas);
     for (const r of colaPrueba(n)) {
-      t.push(textoCaso(n, r), quien(n, r), quien(n, r, false));
-      for (const luz of [true, false]) t.push(diagnostico(n, r, luz), avisoDeMas(n, r, luz) ?? "");
+      t.push(textoCaso(n, r), textoCaso(n, r, r.map(() => true)), quien(n, r), quien(n, r, false));
+      for (const luz of [true, false]) t.push(diagnostico(n, r, luz), diagnostico(n, r, luz, true), avisoDeMas(n, r, luz) ?? "");
     }
   }
   return t.filter(Boolean);
@@ -44,6 +44,6 @@ describe("compuerta Novato: vocabulario fijo", () => {
     for (const m of bien) expect(PROHIBIDO.some(([re]) => re.test(m)), m).toBe(false);
   });
   it("la puerta y el pulsador usan su propio verbo en el caso del botón", () => {
-    for (const n of [0, 1, 2]) for (const r of colaPrueba(n)) expect(textoCaso(n, r)).toMatch(/^(PULSA .+|SUELTA TODO) → (ABIERTA|CERRADA)$/);
+    for (const n of [0, 1, 2]) for (const r of colaPrueba(n)) for (const p of [[], r.map(() => true)]) expect(textoCaso(n, r, p)).toMatch(/^(PULSA [^(]+( \(suelta [^)]+\))?|SUELTA TODO) → (ABIERTA|CERRADA)$/);
   });
 });

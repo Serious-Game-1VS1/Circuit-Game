@@ -224,6 +224,7 @@ export class Taller extends Phaser.Scene {
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
+    this.$("hudTabla").textContent = this.vista.tabla ? "MEDIR" : "COLORES"; // el botón dice lo que abre (voltaje: cómo medir)
     this.$("hudTabla").hidden = !!this.vista.sinTabla;
     const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = costo ? `💡<br>+${costo} s` : "💡<br>PISTA"; // Experto: el botón avisa lo que cuesta
     if (bp.innerHTML !== rotulo) { bp.innerHTML = rotulo; if (costo) bp.setAttribute("aria-label", `Pista: cuesta ${costo} s`); else bp.removeAttribute("aria-label"); }

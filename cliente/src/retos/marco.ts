@@ -19,7 +19,7 @@ export const naveRival = (alias: string | undefined, bot: boolean) => bot || !al
 export const MARCO = `
 <header>
   <div class="barra"><button id="hudSalir">SALIR</button><button id="hudSon" aria-label="Sonido"></button>
-    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><b id="hudTitulo"></b></span><button id="hudPista">💡<br>PISTA</button><button id="hudTabla" aria-label="Tabla de colores">TABLA</button></div>
+    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><b id="hudTitulo"></b></span><button id="hudPista">💡<br>PISTA</button><button id="hudTabla" aria-label="Tabla de colores">COLORES</button></div>
   <div class="carriles">
     <div class="car"><label id="hudTu"></label><div class="pista"><img id="hudNaveTu" alt=""></div></div>
     <div class="car rival"><label id="hudRival"></label><div class="pista"><img id="hudNaveRival" alt=""></div></div>

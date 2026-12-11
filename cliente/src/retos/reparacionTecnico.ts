@@ -28,7 +28,7 @@ export const NIV: Nivel[] = [
     huecos: [{ id: "R1", t: "R", a: [130, 224], b: [210, 224] }],
     led: [270, 190], tag: [286, 150],
     cables: [{ d: "M130 156V224", c: ROJO, g: "led" }, { d: "M210 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }],
-    pistas: ["El LED usa los voltios de su ficha; la resistencia, el resto de los 5 V.", "Ohmios = voltios que le quedan ÷ amperios ({I}).", "Lee las franjas con la TABLA: cifra, cifra y ceros."] },
+    pistas: ["El LED usa los voltios de su ficha; la resistencia, el resto de los 5 V.", "Ohmios = voltios que le quedan ÷ amperios ({I}).", "Lee las franjas con COLORES: cifra, cifra y ceros."] },
   { nom: "QUE TARDE EN APAGARSE", sub: "Al quitar el USB, el LED debe tardar de 0,5 a 1 s (τ = R·C).", tray: ["C"],
     huecos: [{ id: "R1", t: "R", a: [140, 224], b: [220, 224] }, { id: "C", t: "C", a: [96, 190], b: [96, 258] }],
     led: [270, 190], tag: [286, 150],
