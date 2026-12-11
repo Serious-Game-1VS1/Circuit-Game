@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { End } from "../../spike/src/protocol";
-import { alternarSilencio, desbloquear, eventosDe, medallaDe, reiniciar, setVolumen, silenciado, sonar, SONIDOS, volumen, type Evento } from "../src/audio";
+import { alternarSilencio, cargarArchivo, desbloquear, eventosDe, medallaDe, reiniciar, setVolumen, silenciado, sonar, SONIDOS, volumen, type Evento } from "../src/audio";
 import { BPM, escenaDe, pasoDe, ponerMusica, tensa, turbinaOff, turbinaOn } from "../src/musica";
 import { inicial, reducir, type Pantalla } from "../src/pantalla";
 
@@ -101,12 +101,25 @@ function falso(estado = "suspended") {
     createPeriodicWave = (...a: unknown[]) => { pulsoCreado(...a); return {}; };
     createBiquadFilter = () => ({ frequency: param(), connect: vi.fn(), type: "" });
     createOscillator = () => ({ frequency: param(), connect: vi.fn(), start: empieza, stop: vi.fn(), type: "", setPeriodicWave: vi.fn() });
+    decodeAudioData = vi.fn(async (d: ArrayBuffer) => ({ d }));
     createBuffer = (_c: number, len: number) => { buffers(); return { length: len, getChannelData: () => new Float32Array(len) }; };
     createBufferSource = () => ({ connect: vi.fn(), start: empieza, stop: vi.fn(), buffer: null });
   }
   vi.stubGlobal("AudioContext", Falso);
   return { empieza, pulsoCreado, compresor, gains, buffers, ctx: () => Falso.ultimo };
 }
+
+describe("archivos de sonido", () => {
+  it("un fallo de descarga no queda cacheado: el siguiente sonido reintenta", async () => {
+    falso("running"); desbloquear();
+    const f = vi.fn().mockRejectedValueOnce(new Error("red")).mockResolvedValue({ arrayBuffer: async () => new ArrayBuffer(1) });
+    vi.stubGlobal("fetch", f);
+    expect(await cargarArchivo("a.wav")).toBeUndefined();
+    expect(await cargarArchivo("a.wav")).toBeDefined();
+    await cargarArchivo("a.wav"); // ya cargado: no vuelve a descargar
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("audio y silencio", () => {
   it("suspendido no suena ni acumula notas", () => {

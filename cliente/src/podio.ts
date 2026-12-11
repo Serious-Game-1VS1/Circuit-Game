@@ -10,8 +10,8 @@ import type { Eventos } from "./perfil";
 
 export const TXT = {
   decidido: "Ganó {alias}.",
-  regla: "Gana quien complete primero\nlos 3 niveles. Si nadie lo logra,\ngana quien complete más.", // 3 líneas de ≤ 33 letras (las que caben a escala 2): no llegan a la nave del podio
-  decididoEmpate: "Empate: mismos niveles y mismos quemados.",
+  regla: "Gana quien complete más niveles;\nsi empatan, quien queme menos.\nLos puntos no deciden.", // 3 líneas de ≤ 33 letras (las que caben a escala 2): no llegan a la nave del podio
+  decididoEmpate: "Empate: mismos niveles y mismas quemadas (los puntos no deciden).",
   porQueAbandono: "{rival} abandonó la partida. ¡Ganas!",
   porQue5: "{alias} completó los 3 niveles primero.",
   porQueMas: "{alias} completó más niveles.",

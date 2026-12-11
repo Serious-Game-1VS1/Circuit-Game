@@ -4,6 +4,7 @@
  */
 import * as Phaser from "phaser";
 import { cargarArte } from "./arte";
+import { relojDeAprender } from "./accesibilidad";
 import { alternarSilencio, desbloquear, silenciado, sonar } from "./audio";
 import { anotarPista, anotarTanteo } from "./dominio";
 import type { Net } from "./net";
@@ -68,6 +69,7 @@ export class Taller extends Phaser.Scene {
 
   create() {
     this.clave = ""; this.vista = undefined; this.despacharEn = 0;
+    if (!this.net.estado.practica) relojDeAprender(false); // bot y 1 vs 1: el reloj de la compuerta es el normal para todos
     this.add.rectangle(180, 320, 360, 640, PALETA.noche);
     this.abrir();
     // recargar o cerrar a mitad de partida la pierde: el navegador pregunta antes (en el móvil, un cambio de app no dispara esto)

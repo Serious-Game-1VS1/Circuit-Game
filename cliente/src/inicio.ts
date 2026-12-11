@@ -4,6 +4,8 @@
  * práctica llaman a `net` como siempre. Textos de perfil en perfil.ts (bienvenida, NOMBRE_MECANICA).
  */
 import { abrirTest } from "./testPantalla";
+import { abrirAjusteReloj } from "./ajusteReloj";
+import { relojDeAprender } from "./accesibilidad";
 import { VERSION, actualizarSiHayNueva } from "./version";
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
@@ -361,7 +363,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     conNave(() => void net.jugarSolo(quien, mec, dif, modoRed(modoDe(mec))), true);
   }, 2.5));
   // la misma práctica de APRENDER, con el pod elegido arriba: quien entra a jugar también la encuentra
-  solo.add(boton(W / 2, 514, 296, 32, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoRed(modoDe(mec))), true, true), 2));
+  solo.add(boton(W / 2, 514, 296, 32, "PRACTICAR SIN RELOJ", false, () => conNave(() => { relojDeAprender(false); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true), 2));
   solo.add(boton(W / 2, 552, 296, 32, "VOLVER", false, () => abrir(modos), 2));
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
@@ -427,8 +429,10 @@ export function menu(s: Phaser.Scene, net: Net) {
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => void net.practicar(jugar(), mec, modoRed(modoDe(mec))), true, true)));
-  aprender.add(boton(W / 2, 466, 296, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
+  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR SIN RELOJ", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
+  // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre 11 s.
+  aprender.add(boton(123, 466, 182, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
+  aprender.add(boton(274, 466, 108, 40, "RELOJ", false, abrirAjusteReloj, 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
 
