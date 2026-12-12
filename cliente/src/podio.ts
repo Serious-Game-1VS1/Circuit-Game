@@ -11,7 +11,10 @@ import type { Eventos } from "./perfil";
 export const TXT = {
   decidido: "Ganó {alias}.",
   regla: "Gana quien complete más niveles;\nsi empatan, quien queme menos.\nLos puntos no deciden.", // 3 líneas de ≤ 33 letras (las que caben a escala 2): no llegan a la nave del podio
+  /** En la compuerta no se quema nada: la misma regla del árbitro, dicha sin quemadas (con los mismos niveles, empate). */
+  reglaCompuerta: "Gana quien complete más niveles;\ncon los mismos, es empate.\nLos puntos no deciden.",
   decididoEmpate: "Empate: mismos niveles y mismas quemadas (los puntos no deciden).",
+  empateCompuerta: "Empate: mismos niveles (los puntos no deciden).",
   porQueAbandono: "{rival} abandonó la partida. ¡Ganas!",
   porQue5: "{alias} completó los 3 niveles primero.",
   porQueMas: "{alias} completó más niveles.",
@@ -74,7 +77,7 @@ export const CONCEPTO: Record<Familia | FamiliaVieja, string> = {
   linterna: "Medir voltajes para hallar la pieza dañada",
   armar: "Armar en la protoboard un camino completo de + a −",
   voltaje: "Ajustar el voltaje y comprobarlo con el multímetro", medir: "Medir voltajes para hallar la pieza dañada",
-  compuerta: "Pulsadores en serie (los dos) y en paralelo (cualquiera)",
+  compuerta: "Pulsadores en serie (Y), en paralelo (O) y combinados: (A o B) y C",
   reparacion: "La resistencia protege el LED; el capacitor guarda carga y el transistor conmuta",
   placa: "Conectar en la protoboard solo lo que pide el problema", // mismo concepto que placa3: sus estrellas siguen valiendo
 };
@@ -126,9 +129,9 @@ const TU = {
 };
 
 /** Por qué ganó (o empate), con los mismos desempates del árbitro. Con `yo`, un solo mensaje en segunda persona. */
-export function decision(e: End, yo?: Station): string {
+export function decision(e: End, yo?: Station, compuerta = false): string {
   const g = e.winner && e.score[e.winner];
-  if (!e.winner || !g) return TXT.decididoEmpate;
+  if (!e.winner || !g) return compuerta ? TXT.empateCompuerta : TXT.decididoEmpate;
   const r = e.score[otra(e.winner)];
   // «cinco» (todos los niveles) solo si el GANADOR cerró los 3 sin perder ninguno; con pods perdidos el árbitro decide por pods reparados y quemadas (arbiter `finish`).
   const cinco = e.reason === `${NIVELES_PARTIDA} pods despachados` && resueltos(e, e.winner) >= NIVELES_PARTIDA;

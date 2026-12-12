@@ -277,8 +277,11 @@ describe("compuerta: ciclo del intento", () => {
     expect(c.fallo!.luz).toBe(true);
     pasa(30000);
     expect(enviados).toHaveLength(1);
+    expect(Object.values(c.marcas)).toContain("mal");
     expect(c.volver()).toBe(true);
     expect(c.modo).toBe("cablear");
+    expect(c.marcas).toEqual({}); // las fichas pierden su ✓/✗
+    expect(c.fallo).not.toBeNull(); // el diagnóstico de PISTA lo sigue usando
     expect(c.restante).toBe(11000);
     expect(cables).toEqual([["P", "N"]]);
     pasa(9000);

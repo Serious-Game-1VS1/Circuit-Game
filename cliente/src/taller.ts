@@ -10,7 +10,7 @@ import { anotarPista, anotarTanteo } from "./dominio";
 import type { Net } from "./net";
 import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
-import { ahoraJuego } from "./relojJuego";
+import { ahoraJuego, pasoCuadro } from "./relojJuego";
 import { compuerta } from "./retos/compuerta";
 import { compuertaMaestro } from "./retos/compuertaMaestro";
 import { compuertaTecnico } from "./retos/compuertaTecnico";
@@ -31,6 +31,8 @@ import type { Verdict, ZonaView } from "../../spike/src/protocol";
 const EXITO_MS = 2600;
 /** Si una jugada no recibe respuesta en este tiempo, se vuelve a mandar. */
 const SIN_RESPUESTA_MS = 5000;
+/** Segundos del límite del nivel con los que sale el aviso «queda poco». */
+const AVISO_LIMITE_S = 20;
 
 const veredictoDe = (v: Lamparas): Verdict => (v.cortocircuito ? "corto" : v.quemado ? "se quema" : v.mal ? "mal" : v.aguja ?? "mal");
 
@@ -52,6 +54,10 @@ export class Taller extends Phaser.Scene {
   private vista?: Vista;
   private clave = "";
   private podDesde = 0;
+  private ultimoCuadro = 0;
+  private bloqueoHasta = 0;
+  /** El aviso de «queda poco» del límite del nivel ya salió en este nivel. */
+  private avisoLimite = false;
   private despacharEn = 0;
   private pistas = 0;
   /** Pistas ya dadas en este pod (la lista del aviso). */
@@ -113,13 +119,13 @@ export class Taller extends Phaser.Scene {
     if (!z || z.reparada || !this.vista) return;
     const d = this.vista.diagnostico?.(); // primero qué falla ahora; después las pistas del nivel
     if (otra) {
-      if (!this.dadas.length) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
       const t = d && !this.dadas.includes(d) ? d : this.vista.pista(++this.pistas);
-      if (!this.dadas.includes(t)) this.dadas.push(t); // las últimas se repiten: no se apilan
+      // cada pista nueva cuenta (antes solo la primera del nivel: «1 pista» con 3 vistas); las últimas se repiten: no se apilan ni cuentan
+      if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
     } else if (d && this.dadas.at(-1) !== d) this.dadas = [...this.dadas.filter((t) => t !== d), d]; // al reabrir, la del estado actual (no la vieja)
     this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
-    aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
-    // con diagnóstico, la última (lo que falla ahora) va primero
+    // con diagnóstico, la última (lo que falla ahora) va primero; `reversed` numera hacia atrás para que cada pista conserve su número
+    aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
     aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
     aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
@@ -150,9 +156,8 @@ export class Taller extends Phaser.Scene {
       if (clave !== this.clave || !this.vista || this.zona?.reparada) return; // el nivel cambió mientras tanto
       if (typeof r === "string") return this.avisoPagadas(r);
       if (r.podRestanteMs === undefined) this.podDesde -= r.multaMs; // práctica (sin cuenta atrás): el tiempo del nivel sube lo cobrado
-      if (!hay) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
       const t = this.vista.pista(++this.pistas, this.dadas);
-      if (!this.dadas.includes(t)) this.dadas.push(t);
+      if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
       this.avisoPagadas();
       aviso.scrollTop = aviso.scrollHeight;
     };
@@ -183,7 +188,8 @@ export class Taller extends Phaser.Scene {
     c.className = `cartel ${tipo}${fijo ? " fijo" : ""}`; c.hidden = false;
     c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
-    if (!fijo) this.time.delayedCall(tipo === "bien" ? EXITO_MS : 2400, () => { if (c.dataset.n === marca) c.hidden = true; });
+    // tiempo real (no cuadros de Phaser): con el navegador a pocos fps, «NIVEL 2 DE 3» o «FALTA COMPLETAR» se quedaban encima de lo nuevo
+    if (!fijo) window.setTimeout(() => { if (c.dataset.n === marca) c.hidden = true; }, tipo === "bien" ? EXITO_MS : 2400);
   }
 
   private mesaDe(z: ZonaView): Mesa {
@@ -196,6 +202,7 @@ export class Taller extends Phaser.Scene {
       cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
       quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },
       pistaNueva: () => this.$("hudPista").classList.add("nueva"),
+      cerrarPistas: () => { this.$("hudAviso").hidden = true; },
       // sin cola ni espera: el árbitro lo anota sin responder (no hay veredicto que esperar) y aquí se suma al resumen de la partida
       fallo: (motivo, quema = false) => {
         if (this.clave !== `${this.net.estado.pod?.numero}-${z.zona}` || z.reparada) return;
@@ -232,7 +239,11 @@ export class Taller extends Phaser.Scene {
     const texto = this.$("hudTexto"), nombre = this.vista.nombre ?? NOMBRE[e.tipo];
     texto.textContent = `NIVEL ${p.pod!.numero} · ${nombre}`;
     if (this.vista.meta) texto.append(Object.assign(document.createElement("small"), { textContent: this.vista.meta }));
-    this.cartel(`NIVEL ${p.pod!.numero} DE ${p.total}`, `${enojado ? "Se acabó el tiempo del nivel anterior. " : ""}${this.vista.sub ?? nombre}`, "info");
+    this.avisoLimite = false;
+    if (enojado) { // nivel perdido por tiempo: cartel que queda hasta tocarlo y 1,5 s sin toques al tablero nuevo
+      this.bloqueoHasta = ahoraJuego() + 1500;
+      this.cartel("¡SE ACABÓ EL TIEMPO!", `El nivel ${p.pod!.numero - 1} quedó sin superar. Ahora vas al nivel ${p.pod!.numero} de ${p.total}: ${nombre}.`, "fallo");
+    } else this.cartel(`NIVEL ${p.pod!.numero} DE ${p.total}`, this.vista.sub ?? nombre, "info");
   }
 
   pintar(p: Pantalla) {
@@ -273,18 +284,28 @@ export class Taller extends Phaser.Scene {
     if (!nr.src.endsWith(src)) nr.src = src;
     this.$("hudNaveRival").parentElement!.parentElement!.hidden = p.practica;
     this.$("hudTiempo").style.visibility = p.podLimite ? "visible" : "hidden";
+    // el límite del nivel, con nombre y número (antes solo una barra verde que nadie sabía qué era) y un aviso cuando queda poco
+    const quedan = Math.max(0, Math.ceil((p.podHasta - ahora) / 1000));
+    poner("hudLimite", p.podLimite ? (quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
+    if (p.podLimite && quedan > 0 && quedan <= AVISO_LIMITE_S && !this.avisoLimite && !this.despacharEn) {
+      this.avisoLimite = true;
+      this.cartel("¡QUEDA POCO PARA ESTE NIVEL!", `Quedan ${quedan} s. Si se acaban, pasas al nivel siguiente sin superar este.`, "info");
+    }
     const barra = this.$("hudBarra");
     barra.style.width = `${resta * 100}%`; barra.style.background = resta > 0.5 ? "var(--bien)" : resta > 0.2 ? "var(--aviso)" : "var(--mal)";
   }
 
-  update(_t: number, delta: number) {
+  update() {
     const p = this.net.estado, z = this.zona;
     if (!this.raiz || p.fase !== "taller" || !p.pod || !z || `${p.pod.numero}-${z.zona}` !== this.clave) return;
     const ahora = ahoraJuego();
     this.vaciar();
     const abierta = !this.$("hudCapa").hidden;
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
-    if (!abierta) this.vista!.cuadro(Math.min(delta / 1000, 0.1), performance.now()); // TABLA y SALIR pausan el reto
+    this.$("hudCuerpo").inert ||= ahora < this.bloqueoHasta; // tras perder un nivel por tiempo, los toques que iban al tablero anterior no caen en el nuevo
+    const paso = pasoCuadro(this.ultimoCuadro, ahora); this.ultimoCuadro = ahora; // tiempo real: el reloj del reto no se atrasa frente al árbitro
+    const leyendo = !this.$("hudAviso").hidden; // con las PISTAS abiertas el reto no corre (leerlas no gasta los 11 s); el límite del nivel, sí
+    if (!abierta) this.vista!.cuadro(leyendo ? 0 : paso / 1000, performance.now()); // TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
       this.net.despachar();

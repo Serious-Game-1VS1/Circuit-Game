@@ -8,8 +8,8 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos header,.retos main,.retos .bahia,.retos .tiempo{width:100%;max-width:420px;flex:none}
 .retos header,.retos main{padding:0 12px}
 .retos header{padding-top:6px;display:flex;flex-direction:column;gap:3px}
-.retos .barra{display:flex;align-items:center;gap:6px}
-.retos .barra button{flex:none;min-height:44px;margin:0;padding:0 9px;font-size:14px;background:var(--panel);color:var(--claro);border:1px solid #4a5580}
+.retos .barra{display:flex;align-items:center;gap:4px}
+.retos .barra button{flex:none;min-height:44px;margin:0;padding:0 5px;font-size:14px;background:var(--panel);color:var(--claro);border:1px solid #4a5580}
 .retos .barra #hudSon{min-width:44px}
 .retos .barra #hudPista{position:relative;padding:0 6px;font-size:10px;line-height:1.1}
 /* diagnóstico nuevo: punto rojo que late hasta abrir las pistas */
@@ -18,7 +18,9 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .reloj{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
 .retos .reloj img{width:22px;height:22px;image-rendering:pixelated}
 .retos .reloj b{font:700 20px var(--titulo);color:var(--aviso);white-space:nowrap}
-.retos .reloj.sin-reloj img{display:none}
+.retos .reloj .t{display:flex;flex-direction:column;align-items:center;line-height:1}
+.retos .reloj small{font:700 10px var(--texto);color:var(--claro)}
+.retos .reloj.sin-reloj img,.retos .reloj.sin-reloj small{display:none}
 .retos .reloj.sin-reloj b{font-size:18px}
 .retos .carriles{display:flex;flex-direction:column;gap:4px;padding-bottom:5px}
 .retos .car{display:flex;align-items:center;gap:6px;height:21px;font:700 11px var(--texto);color:#6cc8ff;white-space:nowrap}
@@ -40,7 +42,8 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .aviso div{display:flex;gap:8px}
 .retos .aviso button{flex:1;min-height:44px;margin:0;font-size:14px}
 .retos .aviso button.otro{background:var(--panel);color:var(--claro)}
-.retos .tiempo{height:4px;background:var(--panel)}
+.retos .tiempo{position:relative;height:16px;background:var(--panel)}
+.retos .tiempo span{position:absolute;inset:0;font:700 11px/16px var(--texto);color:var(--claro);text-align:center;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
 .retos .tiempo i{display:block;height:100%;background:var(--bien)}
 .retos main{flex:1;min-height:0;overflow:hidden;padding-top:8px;padding-bottom:12px}
 .retos section{display:flex;flex-direction:column;gap:7px;height:100%}

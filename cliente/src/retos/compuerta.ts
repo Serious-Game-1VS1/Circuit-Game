@@ -168,7 +168,7 @@ export class Ciclo {
     this.marcas[clave(s.req)] = "mal"; this.modo = "fallo"; this.fallo = { req: s.req, luz }; this.c.enviar(); return { t: "fallo" };
   }
   /** VOLVER A CABLEAR tras un fallo (los cables se quedan) o el árbitro no dio por buena la prueba completa. */
-  volver() { if (this.modo !== "fallo" && this.modo !== "hecho") return false; this.modo = "cablear"; this.sit = null; this.reinicia(); return true; }
+  volver() { if (this.modo !== "fallo" && this.modo !== "hecho") return false; this.modo = "cablear"; this.sit = null; this.marcas = {}; this.reinicia(); return true; } // fichas sin ✓/✗; `fallo` se queda para el diagnóstico
 }
 
 /** Añade el cable a–b si no está, no es un bucle y cabe. */
@@ -302,7 +302,7 @@ function tira(niv: number) {
   const ficha = (r: number) => { const req = k.map((_, i) => !!((r >> (n - 1 - i)) & 1)), a = debeAbrir(niv, req);
     return `<div class="tc" data-k="${clave(req)}" role="listitem" aria-label="${quien(niv, req, false)}: puerta ${a ? "abierta" : "cerrada"}"><span class="pt">${req.map((x, i) => `<i class="${x ? "on" : ""}" style="--c:${COL[k[i]!]}" data-v="${+x}">${k[i]}</i>`).join("")}</span>${candado(a)}<span class="d" aria-hidden="true">${+a}</span><span class="mk"></span></div>`; };
   const pags = Array.from({ length: np }, (_, p) => `<div class="pag" role="list" aria-label="Regla de la puerta: ${np > 1 ? textoPagina(casos, p).toLowerCase() : "un caso por ficha"}"${p ? " inert aria-hidden=\"true\"" : ""}>${casosDePagina(casos, p).map(ficha).join("")}</div>`).join("");
-  return `<div class="vent"><div class="pista" id="pista">${pags}</div></div>` + (np > 1 ? `<span class="pgs" aria-hidden="true">${Array.from({ length: np }, (_, p) => `<i${p ? "" : ' class="on"'}></i>`).join("")}</span>` : "");
+  return `<div class="vent"><div class="pista" id="pista">${pags}</div></div>` + (np > 1 ? `<span class="pgs" id="pgs" role="button" tabindex="0" aria-label="Ver la otra página de casos">${Array.from({ length: np }, (_, p) => `<i${p ? "" : ' class="on"'}></i>`).join("")}</span>` : "");
 }
 
 // ------------------------------------------------------------------ vista
@@ -316,8 +316,10 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="${etiquetaCandado(k, false)}"><svg class="dedo" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="1" width="4" height="9" rx="2" fill="currentColor"/><rect x="3" y="7" width="10" height="8" rx="3" fill="currentColor"/></svg>${k}</button>`).join("")}<button id="probar"></button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), boton = $<HTMLButtonElement>("probar");
 
-  let cables: Cable[] = [], sel: string | null = null, arrastre: { b: string; id: number } | null = null, quitar = 0, perdidos = 0, t = 0, ojo: string | null = null, pag = 0;
-  const ciclo = new Ciclo(niv, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, enviar: () => mesa.probar(jugadaCompuerta(cables) + sufijoCompuerta(ciclo.fallo, ciclo.asomos)) }, () => duracionReloj(niv));
+  let cables: Cable[] = [], sel: string | null = null, arrastre: { b: string; id: number } | null = null, quitar = 0, perdidos = 0, t = 0, ojo: string | null = null, pag = 0, pagElegida = 0;
+  // el ajuste se lee una vez por nivel: si cambiara a mitad (otra pestaña con el mismo almacenamiento), el reloj y los carteles no se contradicen
+  const dur = duracionReloj(niv);
+  const ciclo = new Ciclo(niv, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, enviar: () => mesa.probar(jugadaCompuerta(cables) + sufijoCompuerta(ciclo.fallo, ciclo.asomos)) }, () => dur);
   let timers: { en: number; f: () => void }[] = [];
   const luego = (f: () => void, ms: number) => timers.push({ en: t + ms, f });
   const toques: Record<string, Set<number | string>> = { A: new Set(), B: new Set(), C: new Set() }, fijo: Record<string, boolean> = { A: false, B: false, C: false };
@@ -343,14 +345,14 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       h += `<path class="cable borde" d="${d}"/><path class="cable" stroke="${CABLES[i % CABLES.length]}" d="${d}"/>` + (dir ? `<path class="corre fondo" d="${d}"/><path class="corre" d="${d}"/>` : viva.has(a) ? `<path class="tension" d="${d}"/>` : "")
         + `<path class="toca${quitar === 1 && cab ? " brilla" : ""}" data-cable="${i}" d="${d}" tabindex="0" role="button" aria-label="Cable de ${nomB(a)} a ${nomB(b)}: Enter o Supr para quitarlo"/>`;
     });
-    if (quitar === 1 && cab && cables.length) { // una sola vez, tras el primer fallo
-      const y = ps.length > 2 ? 300 : 296;
-      h += `<g class="quitar"><rect x="140" y="${y}" width="112" height="19" rx="5"/><text x="196" y="${y + 14}" text-anchor="middle">Toca para quitar</text></g>`;
-    }
+    if (quitar === 1 && cab && cables.length) // una sola vez, tras el primer fallo; se coloca junto al último cable (abajo)
+      h += `<g class="quitar"><rect x="-56" y="6" width="112" height="19" rx="5"/><text x="0" y="20" text-anchor="middle">Toca para quitar</text></g>`;
     if (!cables.length && niv === 0 && cab) h += `<path class="guia hueco" d="${curva("P", "A1", ps)}"/>`;
     // reconstruir con innerHTML quita el foco del teclado: se devuelve al borne o cable equivalente
     const foco = (document.activeElement as SVGElement | null)?.dataset, qf = foco?.b ? `[data-b="${foco.b}"]` : foco?.cable ? `[data-cable="${foco.cable}"]` : "";
     $("cond").innerHTML = h;
+    const qg = $("cond").querySelector(".quitar"), pc = $("cond").querySelector<SVGPathElement>(`[data-cable="${cables.length - 1}"]`);
+    if (qg && pc) { const m = pc.getPointAtLength(pc.getTotalLength() / 2); qg.setAttribute("transform", `translate(${Math.min(274, Math.max(62, m.x))} ${Math.min(305, m.y)})`); }
     $("bornes").innerHTML =["P", "N", ...ks.flatMap((k) => [k + "1", k + "2"])].map((b) => { const [x, y] = POS[b]!;
       return `<g class="borne${sel === b ? " sel" : ""}" data-b="${b}" tabindex="0" role="button" aria-pressed="${sel === b}" aria-label="Borne ${bor(b)}${sel === b ? ", elegido: elige otro borne para unirlos" : ""}"><circle class="hit" cx="${x}" cy="${y}" r="30"/><circle class="b" cx="${x}" cy="${y}" r="8"/><circle cx="${x}" cy="${y}" r="3" fill="#05070f"/>${b === "P" ? `<circle cx="34" cy="144" r="11" fill="none" stroke="#ff5a4e" stroke-width="2"/>` : ""}</g>`; }).join("");
     if (qf && !esc.contains(document.activeElement)) (esc.querySelector<SVGElement>(qf) ?? esc.querySelector<SVGElement>("[data-b]"))?.focus();
@@ -389,7 +391,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       f.querySelector(".mk")!.textContent = m === "ok" ? "✓" : m === "mal" ? "✗" : "";
     }
     // carrusel: la página pasa cuando empieza el 1.er caso de la siguiente (tras la pausa del ✓, PAUSA_MS)
-    const casos = 1 << ks.length, pv = paginaVisible(casos, modo, sit?.req);
+    const casos = 1 << ks.length, pv = paginaVisible(casos, modo, sit?.req, pagElegida);
     if (pv !== pag) {
       pag = pv; $("pista").style.setProperty("--pag", String(pv));
       raiz.querySelectorAll<HTMLElement>("#pista .pag").forEach((g, i) => { g.inert = i !== pv; if (i !== pv) g.setAttribute("aria-hidden", "true"); else g.removeAttribute("aria-hidden"); });
@@ -397,9 +399,9 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       anunciar(`${textoPagina(casos, pv)}. ${$("anuncia").textContent}`);
     }
     const c = $("cartelf"), f = modo === "fallo" ? ciclo.fallo : null; c.hidden = !f;
-    if (f) c.innerHTML = `<b class="tit">¡LA COMPUERTA FALLÓ!</b><div class="txt">${quien(niv, f.req)}, la puerta debía quedar ${f.luz ? "cerrada y se abrió" : "abierta y se quedó cerrada"}.</div><div class="esp"><span>Esperado ${chip(!f.luz)}</span><span>Obtuvo ${chip(f.luz)}</span></div><div class="vuelve">Al volver a cablear, los cables se quedan${ciclo.conReloj ? " y el reloj empieza otra vez" : ""}.</div>`;
+    if (f) c.innerHTML = `<b class="tit">¡LA COMPUERTA FALLÓ!</b><div class="txt">${quien(niv, f.req)}, la puerta debía quedar ${f.luz ? "cerrada y se abrió" : "abierta y se quedó cerrada"}.</div><div class="esp"><span>Esperado ${chip(!f.luz)}</span><span>Resultado ${chip(f.luz)}</span></div><div class="vuelve">Al volver a cablear, los cables se quedan${ciclo.conReloj ? " y el reloj empieza otra vez" : ""}.</div>`;
     const p = $("perd"); p.hidden = !(espacio && perdidos > 0);
-    if (perdidos) { p.textContent = `Perdidos ×${perdidos}`; p.setAttribute("aria-label", `Astronautas perdidos: ${perdidos}`); }
+    if (perdidos) { p.textContent = `Astronautas perdidos: ${perdidos}`; p.setAttribute("aria-label", `Astronautas perdidos: ${perdidos}`); }
     pinta();
   }
   function pintaReloj() {
@@ -432,7 +434,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       else if (e.t === "llegan") {
         arrastre = null; sel = null; $("temp").setAttribute("d", "");
         if (quitar === 1) quitar = 2;
-        mesa.quitarFallo(); esc.classList.add("entran"); sonar("listo");
+        mesa.quitarFallo(); mesa.cerrarPistas?.(); esc.classList.add("entran"); sonar("listo");
         anunciar(e.antes ? "Llamaste a los astronautas. Empieza la prueba ya." : "Los astronautas llegaron. Se prueba el circuito tal como está.");
         luego(() => esc.classList.remove("entran"), LLEGADA_MS);
       } else if (e.t === "caso") { // tras PARAR el 1.er caso llega en el mismo paso: se dice todo junto (aria-live solo lee el último texto)
@@ -484,6 +486,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     timers = []; varaHasta = 0; esc.classList.remove(...CLASES_VOLVER);
     for (const a of esc.querySelectorAll(".astro.sale")) a.classList.remove("sale");
     for (const k of ks) fijo[k] = false; // candados sueltos: la puerta en vivo se recalcula sin nada pulsado
+    perdidos = 0; // intento nuevo: sin «Perdidos ×N» del anterior
     if (!quitar) quitar = 1;
     relojDicho(); pintaSit();
   }
@@ -554,10 +557,21 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     if (d.b) { tocaBorne(d.b, true); esc.querySelector<SVGElement>(`[data-b="${d.b}"]`)?.focus(); }
   });
   esc.addEventListener("keyup", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k) { toques[k]!.delete("tecla"); pinta(); } });
-  for (const k of ks) $("cand" + k).onclick = () => { fijo[k] = !fijo[k]; sonar(fijo[k] ? "elegir" : "clic"); pinta(); };
+  // el keyup llega a otro elemento si el foco se va con Espacio pulsado (Tab, clic, otra ventana): al perder el foco se suelta
+  esc.addEventListener("focusout", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k && toques[k]!.delete("tecla")) pinta(); });
+  // CABINA: al cablear, tocar la tira (o sus puntos) pasa a la otra página de casos; en la prueba la página la marca el caso
+  const pgs = raiz.querySelector<HTMLElement>("#pgs");
+  if (pgs) {
+    const pasaPagina = () => { const m = ciclo.modo; if (m === "cablear" || m === "asoma" || m === "llegada") { pagElegida = pag ? 0 : 1; pintaSit(); } };
+    $("tira").addEventListener("click", pasaPagina);
+    pgs.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pasaPagina(); } });
+  }
+  for (const k of ks) $("cand" + k).onclick =() => { fijo[k] = !fijo[k]; sonar(fijo[k] ? "elegir" : "clic"); pinta(); };
   boton.onclick = () => { if (ciclo.modo === "fallo") volver(); else eventos(ciclo.modo === "cablear" ? ciclo.ya() : ciclo.salta()); };
-  // sin alCambiarReloj: el ajuste solo cambia en APRENDER antes de jugar; reinicia() lee dur() en cada intento
+  // el ajuste del reloj solo cambia en APRENDER antes de jugar; reinicia() lee dur() en cada intento
   pintaSit(); relojDicho();
+  // nivel nuevo: el reto anterior se borró con el foco dentro; se lleva al borne + (por donde empieza el cableado)
+  if (!document.activeElement || document.activeElement === document.body) esc.querySelector<SVGElement>("[data-b]")?.focus({ preventScroll: true });
 
   return {
     cuadro(dt, ahora) {

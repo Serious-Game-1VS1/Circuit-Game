@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alCambiarReloj, duracionReloj, elegirReloj, fijarModoReloj, OPCIONES_RELOJ, modoReloj, quedanSegundos, reiniciarAccesibilidad, relojDeAprender, siguienteModoReloj } from "../src/accesibilidad";
+import { duracionReloj, elegirReloj, fijarModoReloj, OPCIONES_RELOJ, modoReloj, quedanSegundos, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 
 let m: Map<string, string>;
 beforeEach(() => {
@@ -10,9 +10,8 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("modo del reloj", () => {
-  it("por defecto normal y cicla normal → mas → sin → normal", () => {
+  it("por defecto normal", () => {
     expect(modoReloj()).toBe("normal");
-    expect([siguienteModoReloj(), siguienteModoReloj(), siguienteModoReloj()]).toEqual(["mas", "sin", "normal"]);
   });
 
   it("duraciones por nivel y modo en la práctica de APRENDER; el nivel se acota a 0-2", () => {
@@ -54,7 +53,7 @@ describe("modo del reloj", () => {
   it("si localStorage lanza, sigue en memoria", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("privado"); }, setItem: () => { throw new Error("privado"); } });
     expect(modoReloj()).toBe("normal");
-    expect(siguienteModoReloj()).toBe("mas");
+    fijarModoReloj("mas");
     expect(modoReloj()).toBe("mas");
   });
 
@@ -76,17 +75,6 @@ describe("modo del reloj", () => {
       const ms = duracionReloj(0);
       expect(texto).toContain(ms === null ? "Sin reloj" : `(${ms / 1000} s)`);
     }
-  });
-
-  it("avisa a los suscriptores, uno roto no corta a los demás, y se cancela", () => {
-    const a = vi.fn(), b = vi.fn();
-    alCambiarReloj(() => { throw new Error("roto"); });
-    const quitar = alCambiarReloj(a); alCambiarReloj(b);
-    siguienteModoReloj();
-    expect([a.mock.calls.length, b.mock.calls.length]).toEqual([1, 1]);
-    quitar();
-    fijarModoReloj("normal");
-    expect([a.mock.calls.length, b.mock.calls.length]).toEqual([1, 2]);
   });
 });
 

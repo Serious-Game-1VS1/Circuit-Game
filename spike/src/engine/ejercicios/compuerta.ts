@@ -18,11 +18,11 @@ export const NIV_COMPUERTA = [
     meta: "Abre solo con A y B a la vez.",
     pistas: ["Debe abrir solo si A y B están pulsados a la vez.", "¿Abre con uno solo? Entonces la corriente tiene otro camino.", "Al soltar cualquiera de los dos, el camino debe cortarse."] },
   { nom: "ALARMA", sub: "Hay humo: la salida debe abrir con cualquiera.", p: "AB", regla: ([a, b]: boolean[]) => !!(a || b), fondo: "capsula",
-    logro: "En paralelo basta un pulsador: cada uno abre su propio camino.",
+    logro: "En paralelo basta un pulsador: cada uno cierra su propio camino.",
     meta: "Abre con A, con B o con los dos.",
     pistas: ["Aquí basta un pulsador para abrir.", "¿Hacen falta los dos? Entonces la corriente los cruza seguidos.", "Cada pulsador necesita su propio camino hasta la resistencia."] },
   { nom: "CABINA", sub: "Un piloto (A o B) y el ingeniero (C).", p: "ABC", regla: ([a, b, c]: boolean[]) => !!((a || b) && c), fondo: "cabina",
-    logro: "A y B en paralelo, y los dos en serie con C: (A o B) y C.",
+    logro: "A y B en paralelo, y ese conjunto en serie con C: (A o B) y C.",
     meta: "Abre con C y un piloto: A o B.",
     pistas: ["Abre si pulsa un piloto (A o B) y además el ingeniero (C).", "¿Abre sin C? Entonces hay un camino que no cruza C.", "¿Hacen falta A y B a la vez? Un solo piloto debería bastar."] },
 ] as const;

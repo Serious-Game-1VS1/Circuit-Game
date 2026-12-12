@@ -25,6 +25,7 @@ describe("aplicarPartida", () => {
     const a = aplicarPartida(perfilNuevo("ana"), res({ puntos: 100, pods: 1 }));
     expect(ids(a)).toEqual(["primer-pod", "sin-quemadas"]);
     expect(ids(aplicarPartida(a.perfil, res({ puntos: 100, pods: 1 })))).toEqual([]);
+    expect(ids(aplicarPartida(perfilNuevo("ana"), res({ puntos: 100, pods: 1, mecanica: "compuerta" })))).toEqual(["primer-pod"]); // en la compuerta no hay nada que quemar
   });
   it("racha limpia, ganador y constante", () => {
     expect(ids(aplicarPartida(perfilNuevo("a"), res({ pods: 3, limpios: 3, quemadas: 1, gano: true })))).toEqual(["primer-pod", "racha-limpia", "ganador"]);

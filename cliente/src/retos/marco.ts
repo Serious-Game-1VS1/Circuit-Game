@@ -19,7 +19,7 @@ export const naveRival = (alias: string | undefined, bot: boolean) => bot || !al
 export const MARCO = `
 <header>
   <div class="barra"><button id="hudSalir">SALIR</button><button id="hudSon" aria-label="Sonido"></button>
-    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><b id="hudTitulo"></b></span><button id="hudPista">💡<br>PISTA</button><button id="hudTabla" aria-label="Tabla de colores">COLORES</button></div>
+    <span class="reloj"><img src="arte/ui/icono_reloj.png" alt=""><span class="t"><small>Partida</small><b id="hudTitulo"></b></span></span><button id="hudPista">💡<br>PISTA</button><button id="hudTabla" aria-label="Tabla de colores">COLORES</button></div>
   <div class="carriles">
     <div class="car"><label id="hudTu"></label><div class="pista"><img id="hudNaveTu" alt=""></div></div>
     <div class="car rival"><label id="hudRival"></label><div class="pista"><img id="hudNaveRival" alt=""></div></div>
@@ -31,7 +31,7 @@ export const MARCO = `
   <p class="objetivo" id="hudTexto"></p>
 </div>
 <div class="aviso" id="hudAviso" role="status" hidden></div>
-<div class="tiempo" id="hudTiempo"><i id="hudBarra"></i></div>
+<div class="tiempo" id="hudTiempo" role="timer" aria-label="Tiempo del nivel"><i id="hudBarra"></i><span id="hudLimite"></span></div>
 <main id="hudCuerpo"></main>
 <div class="cartel" id="hudCartel" hidden></div>
 <div class="capa" id="hudCapa" hidden></div>`;

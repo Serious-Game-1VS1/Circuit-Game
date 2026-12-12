@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluar, PIEZAS } from "../../spike/src/engine/pods";
 import type { Circuito, Verdict } from "../../spike/src/protocol";
-import { aPixel, botonesGaveta, conHueco, GAVETA, pestanas, CARTEL, LEYENDA_ZONAS, reparadas, retrasoCola, RETO, rotuloConsumo, textoOpcion, textoVolts, vistaDeVeredicto } from "../src/vista";
+import { aPixel, botonesGaveta, CONSEJOS, conHueco, GAVETA, pestanas, CARTEL, LEYENDA_ZONAS, reparadas, retrasoCola, RETO, rotuloConsumo, textoOpcion, textoVolts, vistaDeVeredicto } from "../src/vista";
 
 const CIRCUITOS: Circuito[] = ["led", "cabina", "luces", "interruptor", "fusible"];
 const VEREDICTOS: Verdict[] = ["poco", "correcto", "demasiado", "se quema", "corto"];
@@ -75,6 +75,8 @@ describe("aPixel", () => {
     expect(aPixel("el riel + y el riel − hará corto")).toBe("el riel + y el riel - hará corto");
     expect(aPixel("Elige un fusible (A = lo que aguanta)")).toBe("Elige un fusible (A es lo que aguanta)");
     expect(aPixel("I = V ÷ Ω")).toBe("I es V/Ω"); // la fuente no trae «=» ni «÷»
+    expect(aPixel("brilla con la polaridad correcta; el USB da 5 V.")).toBe("brilla con la polaridad correcta. el USB da 5 V."); // ni «;»: punto, no coma
+    for (const c of CONSEJOS) expect(c.length, c).toBeLessThanOrEqual(52); // 2 líneas en el bocadillo del menú: con 3 tapaba APRENDER y LOGROS
   });
 });
 

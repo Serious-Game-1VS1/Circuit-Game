@@ -133,9 +133,12 @@ import { TXT, tarjetasRecompensa } from "../src/podio";
 describe("tarjetas de recompensas y regla del podio", () => {
   const base = { xp: 80, insignias: [], rango: null, habilidades: [], naves: [] };
   it("la regla cabe en 3 líneas de 33 letras (escala 2 en 360 px: así no la tapa la nave del podio)", () => {
-    const l = TXT.regla.split("\n");
-    expect(l).toHaveLength(3);
-    expect(Math.max(...l.map((x) => x.length))).toBeLessThanOrEqual(33);
+    for (const r of [TXT.regla, TXT.reglaCompuerta]) {
+      const l = r.split("\n");
+      expect(l).toHaveLength(3);
+      expect(Math.max(...l.map((x) => x.length))).toBeLessThanOrEqual(33);
+    }
+    expect(TXT.reglaCompuerta).not.toMatch(/quem/); // en la compuerta no se quema nada
   });
   it("sin novedades hay una tarjeta; las insignias van al final y destacadas", () => {
     expect(tarjetasRecompensa(base)).toHaveLength(1);

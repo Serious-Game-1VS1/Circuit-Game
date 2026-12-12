@@ -21,6 +21,12 @@ describe("tira de la compuerta en carrusel de 4", () => {
     expect(paginaVisible(8, "hecho", null)).toBe(1);
     expect(paginaVisible(4, "hecho", null)).toBe(0);
   });
+  it("al cablear se ve la página que eligió el jugador; en la prueba manda el caso", () => {
+    expect(paginaVisible(8, "cablear", null, 1)).toBe(1);
+    expect(paginaVisible(8, "asoma", null, 1)).toBe(1);
+    expect(paginaVisible(4, "cablear", null, 1)).toBe(0); // con una sola página no hay otra
+    expect(paginaVisible(8, "probar", [false, false, true], 1)).toBe(0);
+  });
   it("la prueba completa cada página antes de pasar a la siguiente, sin repetir casos", () => {
     for (let s = 0; s < 30; s++) for (const n of [0, 1, 2]) {
       const c = colaPrueba(n), pags = c.map((r) => paginaDeCaso(indiceCaso(r)));

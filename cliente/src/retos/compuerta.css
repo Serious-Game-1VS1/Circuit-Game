@@ -56,6 +56,7 @@
 .cp #esc .humo{opacity:0;transition:opacity .3s,transform .6s;transform-box:fill-box;transform-origin:center}
 .cp #esc.humea .humo{opacity:.85}
 .cp #esc.choca.humea .humo{transform:scale(2.2)}
+.cp #esc .quitar{pointer-events:none}
 .cp #esc .quitar rect{fill:#14182bee;stroke:var(--aviso);stroke-width:2}
 .cp #esc .quitar text{fill:var(--aviso);font-size:12px;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.cp #esc .corre,.cp #esc .estrellas,.retos:has(.cp)::before{animation:none}}

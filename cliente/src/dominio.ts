@@ -92,7 +92,9 @@ export function resumen(d: Dominio, sinTiempo: Circuito[] = []): Resumen {
     const { aciertos: a = 0, fallos: f = 0, pistas: p = 0 } = d[k] ?? {};
     if (!a && !f && !p && !tarde.has(k)) return [];
     const estado: Estado = !a || f > a || tarde.has(k) ? "repasar" : "logrado";
-    const detalle = [cuenta(a, "reparada", "reparadas"), cuenta(f, "fallo", "fallos"), ...(p ? [cuenta(p, "pista", "pistas")] : []), ...(tarde.has(k) ? ["sin tiempo"] : [])].join(", ");
+    // en la compuerta no se repara nada: se superan niveles
+    const hecho = k === "compuerta" ? cuenta(a, "nivel superado", "niveles superados") : cuenta(a, "reparada", "reparadas");
+    const detalle = [hecho, cuenta(f, "fallo", "fallos"), ...(p ? [cuenta(p, "pista", "pistas")] : []), ...(tarde.has(k) ? ["sin tiempo"] : [])].join(", ");
     return [{ nombre: nombreDe(k), estado, detalle }];
   }).sort((x, y) => ORDEN.indexOf(x.estado) - ORDEN.indexOf(y.estado));
   return { filas };

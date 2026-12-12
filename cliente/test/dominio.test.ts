@@ -29,6 +29,7 @@ describe("evidencia por concepto", () => {
     expect(r.filas[0]!.detalle).toBe("1 reparada, 2 fallos");
     expect(r.filas[1]!.detalle).toBe("0 reparadas, 0 fallos, sin tiempo");
     expect(r.filas[3]!.detalle).toBe("1 reparada, 0 fallos, 1 pista");
+    expect(resumen({ compuerta: c(3, 0) }).filas[0]!.detalle).toBe("3 niveles superados, 0 fallos");
   });
   it("el perfil guarda las pistas e ignora los datos viejos de predicción", () => {
     const disco = new Map<string, string>(), alm = { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => void disco.set(k, v) };

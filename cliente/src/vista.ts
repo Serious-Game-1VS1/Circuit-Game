@@ -105,7 +105,8 @@ export const LEYENDA_ZONAS = "Rojo: falla. Verde: lista. Cian: tú.";
  * La fuente pixel no trae º, •, —, −, =, ÷, «», … ni ✔: se cambian por glifos que sí tiene.
  * «=» pasa a « es » (antes «:», que se leía como otra cosa). Si añades glifos a arte/ui/fuente_pixel.*, quita su línea de aquí.
  */
-export const aPixel = (t: string) => t.replace(/;/g, ",").replace(/º/g, "").replace(/[•—−]/g, "-").replace(/ ?= ?/g, " es ").replace(/ ?÷ ?/g, "/").replace(/[«»]/g, '"').replace(/…/g, "...").replace(/ ?✔/g, "");
+// la fuente no trae «;»: va punto (con coma unía dos oraciones; todo sale en mayúsculas)
+export const aPixel = (t: string) => t.replace(/;/g, ".").replace(/º/g, "").replace(/[•—−]/g, "-").replace(/ ?= ?/g, " es ").replace(/ ?÷ ?/g, "/").replace(/[«»]/g, '"').replace(/…/g, "...").replace(/ ?✔/g, "");
 
 /** La fuente pixel dibuja todo en mayúsculas y «MA» sería megaamperio: la «m» y la «k» de las unidades van con sus glifos propios. */
 export const unidades = (t: string) => t.replace(/(?<!\p{L})mA(?!\p{L})/gu, "\uE000A").replace(/kΩ/g, "\uE001Ω").replace(/(\d ?)k(?!\p{L})/gu, "$1\uE001");
@@ -197,7 +198,7 @@ export const CONSEJOS = [
   "Mide con el multímetro antes de cambiar piezas.",
   "Un LED sin resistencia se quema: protégelo.",
   "El capacitor guarda carga y la suelta poco a poco.",
-  "El LED solo brilla con la polaridad correcta; el USB da 5 V.",
+  "El LED brilla solo en un sentido. El USB da 5 V.", // ≤ 2 líneas en el bocadillo del menú (con 3 tapaba APRENDER y LOGROS)
 ];
 
 /** Retraso (ms) con que entra la nave `i` de la cola: escalonado de 250 ms al iniciar la partida; después entra de inmediato. */

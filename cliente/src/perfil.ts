@@ -54,7 +54,7 @@ export interface Insignia { id: string; nombre: string; descripcion: string; cum
 /** `cumple` recibe el perfil ya actualizado con la partida. Una insignia se gana una sola vez. */
 export const INSIGNIAS: readonly Insignia[] = [
   { id: "primer-pod", nombre: "Primer nivel", descripcion: "Completa tu primer nivel", cumple: (p) => p.pods >= 1 },
-  { id: "sin-quemadas", nombre: "Sin quemadas", descripcion: "Partida con pods y sin quemar piezas", cumple: (_, r) => r.pods >= 1 && r.quemadas === 0 },
+  { id: "sin-quemadas", nombre: "Sin quemadas", descripcion: "Partida con pods y sin quemar piezas", cumple: (_, r) => r.pods >= 1 && r.quemadas === 0 && r.mecanica !== "compuerta" }, // en la compuerta nada se quema: no se regala
   { id: "racha-limpia", nombre: "Racha limpia", descripcion: "3 niveles limpios en una partida", cumple: (_, r) => r.limpios >= 3 },
   { id: "ganador", nombre: "Ganador", descripcion: "Gana un duelo", cumple: (_, r) => r.gano },
   { id: "constante", nombre: "Constante", descripcion: "Juega 5 partidas", cumple: (p) => p.partidas >= 5 },

@@ -57,7 +57,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
   // Silencio: 32x32 visibles, zona táctil 44x44.
-  const SX = W - 50, SY = 46;
+  const SX = W - 50, SY = 26; // por encima de la placa del título: a 46 la zona táctil tapaba el LED
   // Bajo los paneles (D-): encima de ellos parecía el botón de cerrar.
   s.add.rectangle(SX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
   const iconoSil = s.add.graphics().setDepth(D - 2);
@@ -105,7 +105,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = primario ? PALETA.noche : PALETA.marfil) => {
     const m = marco(s, x, y, primario ? "boton_primario" : "boton_secundario", w, h, 4);
     const l = letras(s, x, y, t, k, color).setOrigin(0.5);
-    const z = s.add.zone(x, y, w, Math.max(h, 44)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil >= 44 px
+    const z = s.add.zone(x, y, w, Math.max(h, 48)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil 48: a 360 px de ancho con la barra del navegador FIT escala ~0,9 y quedan ~44 px reales
     return [m, l, z];
   };
   boton(W / 2, 476, 328, 56, "JUGAR", true, () => abrir(modos));
@@ -123,7 +123,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, PALETA.noche, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
   // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
-  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 262, sinCuerpo: true });
+  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 292, sinCuerpo: true }); // 292: casi todo consejo cabe en 2 líneas (con 3 el bocadillo pisaba APRENDER y LOGROS)
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
   const rota = window.setInterval(() => { if (!chispa.cont.active) return; mi++; hablar(); }, 6000);
@@ -331,7 +331,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     const w = 296 / t.length - 8, x = W / 2 + (k - (t.length - 1) / 2) * (w + 8), y = 332;
     // shortcut: con 4 modos (placa, w 66) los nombres enteros no caben a 360 px: van abreviados («EXP.»); el nombre entero sale en el pod elegido. Rejilla 2x2 si se pide, tras boceto.
     const m = marco(s, x, y, "boton_secundario", w, 36, 4), l = letras(s, x, y, t.length > 3 ? `${NOMBRE_MODO[v].slice(0, 3)}.` : NOMBRE_MODO[v], 2, PALETA.marfil).setOrigin(0.5);
-    const candado = s.add.image(x + w / 2 - 12, y, "icono_candado").setScale(1.5);
+    const candado = s.add.image(x + w / 2 - 6, y - 14, "icono_candado").setScale(1.5); // en la esquina: encima del texto tapaba la «O» de MAESTRO
     const z = s.add.zone(x, y, w, 36).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => {
       const no = cerrado(mm, v);
       if (no) return void aviso.setText(`${no}.`).setTint(ROJO);
@@ -364,7 +364,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   }, 2.5));
   // la misma práctica de APRENDER, con el pod elegido arriba: quien entra a jugar también la encuentra
   solo.add(boton(W / 2, 514, 296, 32, "PRACTICAR", false, () => conNave(() => { relojDeAprender(false); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true), 2));
-  solo.add(boton(W / 2, 552, 296, 32, "VOLVER", false, () => abrir(modos), 2));
+  solo.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => abrir(modos), 2)); // 556: su zona de 48 ya no pisa el borde de PRACTICAR
 
   const privacidad = panel(30, 560, "PRIVACIDAD");
   let pag = 0;
@@ -424,14 +424,14 @@ export function menu(s: Phaser.Scene, net: Net) {
     const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
     const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
     const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
-    const z = s.add.zone(x, y, 56, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
+    const z = s.add.zone(x, y, 56, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
     aprender.add([m, dibujo, candado, z]);
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
   aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
   // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre 11 s.
-  aprender.add(boton(123, 466, 182, 40, "TABLA DE COLORES", false, () => tablaColores(s, () => {}), 2));
+  aprender.add(boton(123, 466, 182, 40, "COLORES", false, () => tablaColores(s, () => {}), 2));
   aprender.add(boton(274, 466, 108, 40, "RELOJ", false, abrirAjusteReloj, 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
@@ -449,8 +449,9 @@ export function menu(s: Phaser.Scene, net: Net) {
     xp.setText(r.siguiente ? `${r.n}/${r.m} XP` : `${pf.xp} XP`);
     barra.width = Math.max(2, 292 * (r.siguiente ? r.n / r.m : 1));
     insignias.setText(`INSIGNIAS ${pf.insignias.length}/${INSIGNIAS.length}`);
-    iconoN2.setTexture("icono_pasa");
-    nivel2.setText("TODOS LOS NIVELES ABIERTOS").setTint(VERDE);
+    const modosAbiertos = PODS.filter(([m, x]) => !cerrado(m, x)).length, todos = modosAbiertos === PODS.length; // decía «todos abiertos» con Maestro cerrado
+    iconoN2.setTexture(todos ? "icono_pasa" : "icono_candado");
+    nivel2.setText(`MODOS ABIERTOS ${modosAbiertos}/${PODS.length}`).setTint(todos ? VERDE : PALETA.marfil);
     const mia = naveElegida(pf), abiertas = navesDesbloqueadas(pf);
     nave.play(`${chasis(mia)}_reparado`);
     hangar.forEach((h, k) => {
