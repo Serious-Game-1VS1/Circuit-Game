@@ -9,16 +9,18 @@ const mitad = (q: number[][]) => { const p = Array.from({ length: 201 }, (_, i) 
   return p[l.findIndex((x) => x >= l.at(-1)! / 2)]!; };
 describe("cables de la compuerta Novato", () => {
   it("ningún cable pasa por encima de un borne que no es suyo (en CABINA parecía conectado a C)", () => {
+    const malos: string[] = [];
     for (const { p: ps } of NIV_COMPUERTA) {
       const bs = ["P", "N", ...[...ps].flatMap((k) => [k + "1", k + "2"])];
       for (const a of bs) for (const b of bs) {
         if (a >= b) continue;
         const pts = [POS[a]!, ...ruta(a, b, ps), POS[b]!];
         for (let t = 0.05; t < 0.96; t += 0.05) { const [x, y] = bez(pts, t);
-          for (const o of bs) if (o !== a && o !== b) expect(Math.hypot(x! - POS[o]![0], y! - POS[o]![1]), `${ps} ${a}-${b} pasa por ${o}`).toBeGreaterThan(10); }
+          for (const o of bs) if (o !== a && o !== b && Math.hypot(x! - POS[o]![0], y! - POS[o]![1]) <= 10) malos.push(`${ps} ${a}-${b} pasa por ${o}`); }
       }
     }
-  });
+    expect(malos).toEqual([]);
+  }, 20_000); // calcula todas las rutas posibles (~2 s solo, más de 5 s con la suite entera)
   it("tocar el centro de cada cable de una CABINA cableada quita ese cable (no el último dibujado), y cerca de un borne gana el borne", () => {
     const montajes: [string, string][][] = [
       [["P", "A1"], ["P", "B1"], ["A2", "C1"], ["B2", "C1"], ["C2", "N"]],

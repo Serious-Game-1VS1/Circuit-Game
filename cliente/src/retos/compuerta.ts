@@ -83,13 +83,13 @@ export const CLASES_VOLVER = ["alarma", "choca", "succion", "lanza", "llega", "c
 export const LEYENDA = "1 pulsado, 0 suelto · salida: 1 abierta, 0 cerrada";
 export const completo = (nivel: number, cables: readonly (readonly [string, string])[]) => analizarCompuerta(cables, pulsDe(nivel)).luz;
 /** Qué falta en un circuito incompleto. No nombra pulsadores sin cable (uno en paralelo no hace falta): dice hasta qué pulsadores llega
- *  cada lado (con todos pulsados), que es lo que hay que unir; o, si + o la resistencia no tienen cable, eso. */
+ *  cada lado (con todos pulsados), sin decir qué unir (en ALARMA y CABINA unirlos en serie estaría mal); o, si + o la resistencia no tienen cable, eso. */
 export function faltaCompuerta(nivel: number, cables: readonly (readonly [string, string])[]): string {
   const ks = pulsDe(nivel), y = (l: string[]) => l.join(", ").replace(/, ([^,]*)$/, " y $1");
   const llega = (d: string, h: string) => { const v = analizarCompuerta(cables, ks, d, h).viva; return ks.filter((k) => v.has(k + "1") || v.has(k + "2")); };
   const sin = ["P", "N"].filter((k) => !cables.some((c) => c.includes(k))).map((k) => (k === "P" ? "+" : "la resistencia"));
   const dP = llega("P", "N"), dN = llega("N", "P");
-  return `Falta un camino de + a la resistencia que pase por los pulsadores${sin.length ? ` (sin cable: ${y(sin)})` : ""}.${!sin.length && dP.length && dN.length ? ` Desde + llegas hasta ${y(dP)}; desde la resistencia, hasta ${y(dN)}: falta unirlos.` : ""}`;
+  return `Falta un camino de + a la resistencia que pase por los pulsadores${sin.length ? ` (sin cable: ${y(sin)})` : ""}.${!sin.length && dP.length && dN.length ? ` Por ahora, desde + llegas hasta ${y(dP)} y desde la resistencia, hasta ${y(dN)}.` : ""}`;
 }
 
 export type Modo = "cablear" | "asoma" | "llegada" | "probar" | "pausa" | "fallo" | "hecho";

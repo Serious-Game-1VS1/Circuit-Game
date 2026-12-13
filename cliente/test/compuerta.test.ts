@@ -96,9 +96,10 @@ function montar(nivel: number, cables: [string, string][], dur: () => number | n
 }
 describe("compuerta: qué falta en un circuito incompleto", () => {
   it("no exige el pulsador en paralelo: dice qué lados hay que unir, en los 3 niveles", () => {
-    // CABINA: + a A y C a la resistencia; B (en paralelo con A) no hace falta, falta unir A con C
-    expect(faltaCompuerta(2, [["P", "A1"], ["C2", "N"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores. Desde + llegas hasta A; desde la resistencia, hasta C: falta unirlos.");
-    expect(faltaCompuerta(0, [["P", "A1"], ["B2", "N"]])).toMatch(/hasta A; desde la resistencia, hasta B: falta unirlos\.$/);
+    // CABINA: + a A y C a la resistencia; B (en paralelo con A) no hace falta; dice hasta dónde llega cada lado, sin decir qué unir
+    expect(faltaCompuerta(2, [["P", "A1"], ["C2", "N"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores. Por ahora, desde + llegas hasta A y desde la resistencia, hasta C.");
+    expect(faltaCompuerta(0, [["P", "A1"], ["B2", "N"]])).toMatch(/hasta A y desde la resistencia, hasta B\.$/);
+    for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["B2", "N"]])).not.toMatch(/un[ei]/i); // no sugiere qué unir: en ALARMA y CABINA, A con B en serie estaría mal
     expect(faltaCompuerta(1, [["P", "A1"], ["P", "B1"], ["A2", "B2"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: la resistencia).");
     expect(faltaCompuerta(2, [])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: + y la resistencia).");
     for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["A2", "N"]].slice(0, 1) as [string, string][])).not.toMatch(/sin cable: .*[ABC]/);
