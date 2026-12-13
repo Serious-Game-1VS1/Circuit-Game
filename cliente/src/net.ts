@@ -16,6 +16,7 @@ import { despachable, inicial, normalizarCodigo, reducir, terminada, validarEntr
 const REINTENTOS = 60; // 60 × 5 s = 5 min: la ventana de reconexión del árbitro (RECONNECT_MS)
 const PAUSA_MS = 5000;
 const PAUSA_ABANDONO_MS = 150;
+const ESPERA_WELCOME_MS = 5000; // el welcome tarda ~0,2 s (p95 Photon): sin él, la sala a la que se vuelve ya no tiene árbitro
 const dormir = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface Config {
@@ -43,6 +44,8 @@ export class Net {
   /** Pista pedida al árbitro (placa Experto) que espera su «pista-cobrada» o su rechazo. */
   private pistaPedida?: { seq: number; fin: (r: PistaCobrada | string) => void };
   private saliendo = false;
+  /** Reentrando tras recargar (`volverASala`) hasta el primer mensaje que no sea `welcome`. */
+  private volviendo = false;
   private listando?: Promise<{ salas: SalaInfo[]; motivo?: string }>;
   private sala?: { codigo: string; alias: string };
   /** Duelo 1v1 en línea (ni práctica ni bot). */
@@ -150,7 +153,14 @@ export class Net {
   public async volverASala(): Promise<void> {
     let s: { codigo?: unknown; alias?: unknown } | null = null;
     try { s = JSON.parse(sessionStorage.getItem(SALA_GUARDADA) ?? "null"); sessionStorage.removeItem(SALA_GUARDADA); } catch { return; }
-    if (typeof s?.codigo === "string" && typeof s.alias === "string") await this.entrar(s.codigo, s.alias);
+    if (typeof s?.codigo !== "string" || typeof s.alias !== "string") return;
+    this.volviendo = true;
+    await this.entrar(s.codigo, s.alias);
+    const sala = this.sala;
+    if (!sala) { this.volviendo = false; return; } // el join falló: entrar() ya avisó
+    // Carrera: el rival sale y el árbitro deja la sala justo mientras se vuelve. El join entra a la sala Photon sin árbitro, nadie contesta el hello
+    // y no llega End, cierre ni error: sin welcome a tiempo, la sala se da por terminada (al menú y se suelta, si no figura «jugando 2/2»).
+    setTimeout(() => { if (this.sala === sala && !this.estado.station) { this.volviendo = false; void this.salir(); } }, ESPERA_WELCOME_MS);
   }
 
   /**
@@ -288,6 +298,11 @@ export class Net {
 
     // Rechazo del árbitro (alias en uso, sala completa…): se suelta la sala. Dentro de ella el siguiente Entrar fallaba (Photon no deja unirse dos veces) y el hueco seguía ocupado.
     if (msgObj.t === "full" && this.transport === this.duelo) { this.sala = undefined; try { sessionStorage.removeItem(SALA_GUARDADA); } catch { /* sin sessionStorage */ } void this.transport.close().catch(() => {}); }
+    // Fin del duelo (podio, abandono, anulada): recargar ya no reentra. Si al volver tras recargar lo primero es el End, la sala ya terminó: al menú.
+    if (msgObj.t === "end" && this.transport === this.duelo) { try { sessionStorage.removeItem(SALA_GUARDADA); } catch { /* sin sessionStorage */ } }
+    const recienVuelto = this.volviendo && msgObj.t !== "welcome";
+    if (recienVuelto) this.volviendo = false;
+    if (recienVuelto && msgObj.t === "end") return void this.salir();
     if (msgObj.t === "revancha-estado") return this.estadoRevancha(message as RevanchaEstado);
     if (msgObj.t === "start" && this.revancha) this.reiniciarPartida(); // tras una revancha es una partida nueva
     const estadoActual = this.estado ?? inicial();

@@ -205,6 +205,78 @@ describe("cliente conectado al árbitro", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("al terminar el duelo se olvida la sala guardada; volver a una sala terminada o que rechaza deja en el menú", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    try {
+      await empezar();
+      for (let i = 0; i < 5; i++) reparar(ana);
+      expect(ana.estado.fase).toBe("carrera");
+      expect(guardado.size).toBe(0); // recargar en el podio ya no reentra
+
+      const sala = JSON.stringify({ codigo: CODE, alias: "ana" });
+      guardado.set("circuitsync.sala", sala); // estado viejo (cliente anterior) de una sala ya terminada
+      arb.leave("p1");
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      expect(vuelta.estado.fase).toBe("entrar");
+      expect(guardado.size).toBe(0);
+
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: "ZZZ999", alias: "ana" })); // sala que ya no existe (join rechaza)
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala();
+      expect(otra.estado.fase).toBe("entrar");
+      expect(guardado.size).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("carrera de la reentrada: el rival abandona y el árbitro se va mientras vuelvo; sin welcome, al menú y se olvida la sala", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    vi.useFakeTimers();
+    try {
+      await empezar();
+      arb.leave("p1"); // ana recarga
+      const sale = beto.abandonar(); await vi.advanceTimersByTimeAsync(200); await sale; // beto sale ~1 s después: End por abandono y serve.ts cierra la sala (el árbitro deja la sala Photon)
+      // Photon: el join entra a la sala vacía de árbitro; el hello ya no lo atiende nadie y no llega End, cierre ni error.
+      class SinArbitro extends Mem { override send() {} closes = 0; override async close() { this.closes++; } }
+      const t3 = new SinArbitro("p3");
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: CODE, alias: "ana" }));
+      const vuelta = new Net(t3, () => t);
+      await vuelta.volverASala();
+      expect(vuelta.codigo).toBe(CODE); // sigue esperando la bienvenida
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(vuelta.estado.fase).toBe("entrar");
+      expect(vuelta.codigo).toBe("");
+      expect(guardado.size).toBe(0); // recargar otra vez ya no reentra
+      expect(t3.closes).toBe(1); // suelta la sala Photon (si no, figura «jugando 2/2» y la lista sale vacía)
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it("la espera de la bienvenida no corta la reconexión legítima ni deja `volviendo` si el join falla", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    vi.useFakeTimers();
+    try {
+      await empezar();
+      arb.leave("p2");
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(vuelta.estado).toMatchObject({ fase: "taller", station: "B", alias: "beto" });
+      expect(guardado.size).toBe(1);
+
+      for (let i = 0; i < 5; i++) reparar(ana);
+      arb.leave("p1"); // ana gana y cierra la pestaña
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: "ZZZ999", alias: "ana" }));
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala(); // join rechaza: entrar() avisa
+      expect(otra.estado.aviso).toBe("No hay una sala abierta con ese código");
+      await otra.entrar(CODE, "ana"); // entrar a mano después: el End que llega es el resultado, no una sala muerta
+      expect(otra.estado).toMatchObject({ fase: "carrera", fin: { titulo: "¡Ganaste!" } });
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
   it("nivel 2: pods de 1 a 4 zonas con todos los circuitos; pestañas, gaveta e indicador por zona", async () => {
     arb = new Arbiter((peer, m) => peers.get(peer)?.onMessage(copia(m), "0"), { now: () => t, semilla: 7, nivel: 2 });
     await empezar();
