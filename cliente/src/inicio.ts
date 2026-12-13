@@ -401,10 +401,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   const infoElegir = letras(s, W / 2, 322, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   const filasElegir = NAVES.map((n, k) => {
     const y = 84 + k * 46;
-    const m = marco(s, W / 2, y, "boton_secundario", 296, 42, 4);
+    const m = marco(s, W / 2, y, "boton_secundario", 296, 44, 4);
     const dibujo = s.add.image(60, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
-    const nombre = letras(s, 96, y - 10, n.nombre.toUpperCase(), 2, PALETA.marfil);
-    const estado = letras(s, 96, y + 4, "", 1.5, GRIS);
+    const nombre = letras(s, 96, y - 15, n.nombre.toUpperCase(), 2, PALETA.marfil);
+    const estado = letras(s, 96, y + 1, "", 1.5, GRIS); // 1,5 sube a 2 (MIN_K): en y+4 tocaba el borde de abajo
     const candado = s.add.image(310, y, "icono_candado").setScale(1.5);
     const z = s.add.zone(W / 2, y, 296, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
     elegir.add([m, dibujo, nombre, estado, candado, z]);

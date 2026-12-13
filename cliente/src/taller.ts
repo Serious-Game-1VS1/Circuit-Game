@@ -194,7 +194,7 @@ export class Taller extends Phaser.Scene {
     c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
     // tiempo real (no cuadros de Phaser): con el navegador a pocos fps, «NIVEL 2 DE 3» o «FALTA COMPLETAR» se quedaban encima de lo nuevo
-    if (!fijo) window.setTimeout(() => { if (c.dataset.n === marca) c.hidden = true; }, tipo === "bien" ? EXITO_MS : 2400);
+    if (!fijo) window.setTimeout(() => { if (c.dataset.n === marca) c.hidden = true; }, tipo === "bien" ? EXITO_MS : Math.min(8000, Math.max(2400, detalle.length * 55))); // los largos («Falta completar…») se leen enteros
   }
 
   private mesaDe(z: ZonaView): Mesa {
@@ -293,7 +293,9 @@ export class Taller extends Phaser.Scene {
     // el límite del nivel, con nombre y número (antes solo una barra verde que nadie sabía qué era) y un aviso cuando queda poco
     const quedan = Math.max(0, Math.ceil((p.podHasta - ahora) / 1000));
     // en 0 el árbitro aún espera unos segundos ocultos (margen de una prueba en curso): se dice que se cierra, sin prometer tiempo
-    poner("hudLimite", p.podLimite ? (quedan === 0 ? "¡Se acabó el tiempo! Cerrando el nivel…" : quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
+    const cierra = Math.max(0, Math.ceil((p.podHasta + (this.vista?.margen ?? 0) - ahora) / 1000)); // fin real: el límite más el margen oculto del árbitro
+    const enPrueba = p.podLimite && quedan === 0 ? this.vista?.agotado?.() : undefined; // compuerta: bloquea el cableado y dice si queda una prueba por acabar
+    poner("hudLimite", p.podLimite ? (quedan === 0 ? (enPrueba ? `Tiempo agotado: la prueba debe acabar en ${cierra} s` : enPrueba === false ? `Tiempo agotado: el nivel se cierra en ${cierra} s` : "¡Se acabó el tiempo! Cerrando el nivel…") : quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
     if (p.podLimite && quedan > 0 && quedan <= AVISO_LIMITE_S && !this.avisoLimite && !this.despacharEn) {
       this.avisoLimite = true;
       this.cartel("¡QUEDA POCO PARA ESTE NIVEL!", `Quedan ${quedan} s. Si se acaban, pasas al nivel siguiente sin superar este.`, "info");

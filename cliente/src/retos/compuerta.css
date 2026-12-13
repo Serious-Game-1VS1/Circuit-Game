@@ -17,6 +17,7 @@
 .cp #esc .cond{fill:none;stroke:#6d7699;stroke-width:3;stroke-linecap:round}
 .cp #esc .cable{fill:none;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 2px 0 #000)}
 .cp #esc .toca{fill:none;stroke:#0000;stroke-width:22;cursor:pointer}
+.cp #esc{-webkit-tap-highlight-color:transparent} /* en el móvil, un toque fuera de un borne o cable pintaba un marco blanco alrededor de la placa */ /* Novato: a 360×640 un trazo de 22 eran ~13 px; los bornes (encima) y los pulsadores siguen ganando el toque */
 .cp #esc .toca.brilla{stroke:#fff4;animation:cp-pide .7s ease-in-out infinite}
 .cp #esc .corre{fill:none;stroke:#ffe27a;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:5 9;animation:retos-marcha .45s linear infinite;pointer-events:none}
 .cp #esc .tension{fill:none;stroke:#ff9b3d;stroke-width:2;opacity:.75;pointer-events:none}
@@ -97,7 +98,7 @@
 .cpn .tc .pt{display:flex;gap:2px}
 .cpn .tc .pt i{width:19px;height:19px;border-radius:50%;border:1.5px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--texto);font-style:normal;text-align:center;color:#a6aec9}
 .cpn .tc .pt i.on{background:var(--c);border-color:var(--c);color:#05070f}
-.cpn .tc svg{width:18px;height:18px;display:block}
+.cpn .tc svg{width:24px;height:24px;display:block}
 .cpn .tc .mk{position:absolute;right:1px;top:-4px;font:700 14px var(--texto)}
 /* 1/0 durante el cartel de nivel superado (.uno): pulsado = 1, suelto = 0; puerta abierta = 1, cerrada = 0 */
 .cpn .tc .d{display:none}
@@ -123,7 +124,12 @@
 .cpn .llegada.ojo{border-left-color:var(--aviso)}
 .cpn .llegada.ojo .via{display:none}
 .cpn .llegada.ojo .txt{font-size:12px;line-height:1.2}
+.cpn .fila .cand .dedo{width:24px;height:24px;transition:transform .08s}
+.cpn .fila .cand[aria-pressed=true] .dedo{transform:translateY(2px)} /* fijo: la mano baja 2 px, además del color */
 .cpn .fila #probar{font-size:16px}
+.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px}
+.cpn .fila #probar.corta:disabled{opacity:.45;color:var(--aviso);background:var(--panel);border:3px solid var(--aviso)} /* 0,7 s: un doble toque no corta la prueba recién empezada */
+.cpn .llegada .txt.orden{font:700 14px/1.15 var(--titulo);color:var(--aviso);white-space:pre-line}
 .cpn .fila #probar:disabled{line-height:1.1;font-size:14px}
 .cpn .fila #probar[hidden]{display:none}
 .cpn .fila #probar.ya{background:var(--aviso)}

@@ -38,6 +38,10 @@ export interface Vista {
   pista(n: number, dadas?: readonly string[]): string;
   /** Con coste: ¿hay una pista que no esté en `dadas`? Si no, no se ofrece ni se cobra. */
   quedaPista?(dadas: readonly string[]): boolean;
+  /** Se acabó el tiempo del nivel (el árbitro aún espera su margen oculto): bloquea el cableado; true si hay una prueba en curso que puede acabar. */
+  agotado?(): boolean;
+  /** Margen oculto del árbitro tras el 0 del nivel (ms), para la cuenta atrás de la barra. */
+  margen?: number;
   /** Qué falla ahora mismo, sin dar la respuesta: va antes que las pistas del nivel. */
   diagnostico?(): string | null | undefined;
   /** Bahía: «NIVEL n · nombre» (por defecto el de la mecánica) y debajo la META, siempre visible. */

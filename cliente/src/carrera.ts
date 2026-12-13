@@ -223,7 +223,8 @@ export class Podio extends Phaser.Scene {
     else this.add.image(W / 2, 40, cartel).setScale(3);
     const comp = p.mecanica === "compuerta"; // allí nada se quema: la regla no habla de quemadas
     const motivo = texto2(this, W / 2, 76, decision(e, yo ?? undefined, comp), 48);
-    texto(this, W / 2, Math.max(112, motivo.y + motivo.height + 4), comp ? TXT.reglaCompuerta : TXT.regla, 2, PALETA.marfil); // 3 líneas cortas: acaban antes del casco de la nave del podio
+    // 3 líneas cortas justo bajo el motivo (antes desde y=112: la última quedaba bajo el casco de la nave)
+    texto(this, W / 2, Math.max(96, motivo.y + motivo.height + 4), comp ? TXT.reglaCompuerta : TXT.regla, 2, PALETA.marfil);
     if (e.winner === yo && yo) confeti(this);
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
@@ -261,7 +262,7 @@ export class Podio extends Phaser.Scene {
     const etiquetas = botones.map(([tex, t, x, fn]) => {
       marco(this, x, 604, tex, 160, 52);
       toque(this, x, 604, 160, 52, fn);
-      return texto(this, x, 604 - 8, t, 2, PALETA.noche).setDropShadow(0, 0, 0, 0);
+      return texto(this, x, 604 - 8, t, 2, tex === "boton_secundario" ? PALETA.marfil : PALETA.noche).setDropShadow(0, 0, 0, 0); // MENÚ: oscuro sobre el azul no se leía
     });
     this.rev = { boton: etiquetas[0]!, centro: texto(this, W / 2, 562, "", 1.5) };
     this.pintar();

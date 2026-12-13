@@ -140,7 +140,7 @@ describe("compuerta: ciclo del intento", () => {
     expect(ev.at(-1)).toEqual({ t: "llegan", antes: false });
     expect(c.modo).toBe("llegada");
   });
-  it("soltar y volver a elegir un borne no renueva la pausa; tras poner un cable sí; PARAR sigue funcionando en pausa", () => {
+  it("soltar y volver a elegir un borne no renueva la pausa; tras poner un cable sí; ¡YA ESTÁ! sigue funcionando en pausa", () => {
     const { c } = montar(0, SOL[0]!);
     for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
     c.avanza(100, [false, false], false, false); // borne soltado: corre
@@ -151,6 +151,20 @@ describe("compuerta: ciclo del intento", () => {
     for (let t = 0; t < 3600; t += 100) c.avanza(100, [false, false], false, true); // pasada la del cable (3 s), sigue la del borne
     expect([c.restante, c.pausado]).toEqual([8800, true]);
     expect(c.ya().map((e) => e.t)).toEqual(["llegan", "caso"]);
+  });
+  it("poner y quitar el mismo cable no para el reloj sin fin: solo la primera vez", () => {
+    const { c, pasa } = montar(0, SOL[0]!);
+    for (let i = 0; i < 4; i++) { c.toca("A1-P"); pasa(2000); }
+    expect(c.restante).toBe(6000); // 8 s: solo los 3 primeros parados
+  });
+  it("un corto que abre sin pulsar nada se explica siempre con «sin pulsar nada», sea cual sea el orden de la prueba", () => {
+    for (let i = 0; i < 20; i++) {
+      const { c, pasa } = montar(0, [["P", "A1"], ["A2", "B1"], ["B2", "N"], ["B2", "A1"]]);
+      c.ya();
+      expect(c.sit?.req).toEqual([false, false]); // el primer caso que se pide ya es «sin pulsar nada»
+      for (let k = 0; k < 10 && c.modo !== "fallo"; k++) pasa(1000);
+      expect(c.fallo).toEqual({ req: [false, false], luz: true });
+    }
   });
   it("sin reloj la pausa no cambia nada (no hay eventos de reloj)", () => {
     const { c } = montar(0, SOL[0]!, () => null);
@@ -207,7 +221,7 @@ describe("compuerta: ciclo del intento", () => {
     expect(LEYENDA.length).toBeLessThanOrEqual(50);
     expect(LEYENDA).toMatch(/1 pulsado.*0 suelto.*salida.*1 abierta.*0 cerrada/);
   });
-  it("PARAR con el circuito completo: llegan ya y el 1.er caso empieza sin la espera de llegada; nunca con la prueba empezada", () => {
+  it("¡YA ESTÁ! con el circuito completo: llegan ya y el 1.er caso empieza sin la espera de llegada; nunca con la prueba empezada", () => {
     const { c, pasa, enviados } = montar(0, SOL[0]!);
     pasa(3000);
     expect(c.ya()).toEqual([{ t: "llegan", antes: true }, { t: "caso" }]);
@@ -216,12 +230,29 @@ describe("compuerta: ciclo del intento", () => {
     expect(c.ya()).toEqual([]);
     expect(enviados).toEqual([]); // nada se manda al llamar: solo al fallar un caso o ganar
   });
-  it("PARAR con el circuito incompleto: no es un intento (se asoman, nada se manda, el reloj vuelve a empezar)", () => {
+  it("¡YA ESTÁ! con el circuito incompleto: no es un intento (se asoman, nada se manda, el reloj vuelve a empezar)", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, pasa, enviados } = montar(0, cables);
     pasa(4000);
     expect(c.ya()).toEqual([{ t: "asoma", antes: true }]);
     expect(pasa(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
     expect([c.modo, c.restante, c.fallo, enviados, cables]).toEqual(["cablear", 11000, null, [], [["P", "A1"]]]);
+  });
+  it("CORTAR Y CABLEAR: solo probando; vuelve a cablear con reloj nuevo; manda la jugada (fallo de verdad) solo si el circuito falla algún caso; una sola vez", () => {
+    // circuito mal: en paralelo donde va en serie (ESCLUSA); con A sola abre de más
+    const mal = montar(0, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]]);
+    expect(mal.c.corta()).toBeNull(); // cableando no hay prueba que cortar
+    mal.pasa(11000 + LLEGADA_MS); // llegan solos y empieza el 1.er caso
+    expect(mal.c.modo).toBe("probar");
+    mal.pasa(300); // a medio caso
+    expect(mal.c.corta()).toBe(true);
+    expect([mal.c.modo, mal.c.restante, mal.c.sit, mal.enviados.length, mal.c.fallo?.req, mal.c.veces["01"]]).toEqual(["cablear", 11000, null, 1, [false, true], 1]);
+    expect(mal.c.corta()).toBeNull(); // un segundo toque no cuenta otro fallo
+    expect(mal.enviados.length).toBe(1);
+    // circuito correcto: no se manda nada (la vista lo anota como fallo visto «x:cortar»)
+    const bien = montar(0, SOL[0]!);
+    bien.pasa(11000 + LLEGADA_MS);
+    expect(bien.c.corta()).toBe(false);
+    expect([bien.c.modo, bien.enviados, bien.c.fallo]).toEqual(["cablear", [], null]);
   });
   it("sin reloj: solo el botón llama a los astronautas (no llegan solos); con el circuito sin cerrar solo se asoman", () => {
     const sin = montar(0, [["P", "A1"]], () => null);
@@ -307,7 +338,7 @@ describe("compuerta: aviso y vocabulario", () => {
   it("el aviso no es un intento: Ciclo no manda nada ni marca fallo mientras se pulsa otra combinación", () => {
     const mal: [string, string][] = [["P", "A1"], ["A1", "N"], ["A2", "C1"], ["C2", "N"], ["P", "B1"], ["B2", "C1"]]; // conduce siempre
     const { c, enviados, pasa } = montar(2, mal, () => null);
-    c.ya(); // PARAR: el 1.er caso empieza ya
+    c.ya(); // ¡YA ESTÁ!: el 1.er caso empieza ya
     const otro = c.sit!.req.map((x) => !x);
     expect(avisoDeMas(2, otro, true) ?? avisoDeMas(2, c.sit!.req, true)).not.toBeNull();
     pasa(5000, otro);

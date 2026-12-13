@@ -14,7 +14,7 @@ export const TXT = {
   /** En la compuerta no se quema nada: la misma regla del árbitro, dicha sin quemadas (con los mismos niveles, empate). */
   reglaCompuerta: "Gana quien complete más niveles;\ncon los mismos, es empate.\nLos puntos no deciden.",
   decididoEmpate: "Empate: mismos niveles y mismas quemadas (los puntos no deciden).",
-  empateCompuerta: "Empate: mismos niveles (los puntos no deciden).",
+  empateCompuerta: "Empate: mismos niveles.", // la regla de debajo ya dice que los puntos no deciden
   porQueAbandono: "{rival} abandonó la partida. ¡Ganas!",
   porQue5: "{alias} completó los 3 niveles primero.",
   porQueMas: "{alias} completó más niveles.",
