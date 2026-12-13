@@ -349,6 +349,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     },
     quedaPista(dadas: readonly string[]) {
       if (MA) return dadas.length < 3;
+      if (T) return !dadas.includes(cuentaPlacaTecnico(cuentaDe, v, e.opciones)); // la cuenta es la última; el diagnóstico nuevo lo mira el taller
       const x = pistaAhora();
       return !dadas.includes(x.texto) || !dadas.includes(`La idea: ${IDEA[x.idea]}`);
     },

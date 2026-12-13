@@ -126,7 +126,8 @@ export class Taller extends Phaser.Scene {
     this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
     // con diagnóstico, la última (lo que falla ahora) va primero; `reversed` numera hacia atrás para que cada pista conserve su número
     // la siguiente que daría OTRA PISTA; si ya está dada, no quedan más (vuelve a haberla si cambia el diagnóstico)
-    const hay = !this.dadas.includes(d && !this.dadas.includes(d) ? d : this.vista.pista(this.pistas + 1));
+    // preguntar no pide: pista() puede dibujar en la placa (la idea), así que se usa quedaPista si la vista la tiene
+    const hay = (!!d && !this.dadas.includes(d)) || (this.vista.quedaPista?.(this.dadas) ?? !this.dadas.includes(this.vista.pista(this.pistas + 1)));
     aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra"${hay ? "" : " disabled"}>${hay ? "OTRA PISTA" : "NO HAY MÁS PISTAS"}</button><button id="hudEntendido">ENTENDIDO</button></div>`;
     aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
@@ -313,7 +314,8 @@ export class Taller extends Phaser.Scene {
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
     this.$("hudCuerpo").inert ||= ahora < this.bloqueoHasta; // tras perder un nivel por tiempo, los toques que iban al tablero anterior no caen en el nuevo
     const paso = pasoCuadro(this.ultimoCuadro, ahora); this.ultimoCuadro = ahora; // tiempo real: el reloj del reto no se atrasa frente al árbitro
-    const leyendo = !this.$("hudAviso").hidden; // con las PISTAS abiertas el reto no corre (leerlas no gasta los 11 s); el límite del nivel, sí
+    // compuerta Novato (la única con `margen`): con las PISTAS abiertas su reloj de 11 s no corre; el límite del nivel, sí. Los demás retos siguen
+    const leyendo = !this.$("hudAviso").hidden && !!this.vista!.margen;
     if (!abierta) this.vista!.cuadro(leyendo ? 0 : paso / 1000, performance.now()); // TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
