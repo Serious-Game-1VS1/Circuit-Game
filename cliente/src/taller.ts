@@ -103,7 +103,7 @@ export class Taller extends Phaser.Scene {
       sonar("clic");
       const t = this.vista?.tabla; // la mecánica puede traer su propia tabla (voltaje: cómo medir)
       if (t) this.modal(t.titulo, t.html);
-      else creaTabla(this.modal("TABLA DE COLORES", `<p>Franja 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
+      else creaTabla(this.modal("TABLA DE COLORES", `<p>Franjas 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
     };
     // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez, o con un diagnóstico nuevo, da una); no pausa el reto
     this.$("hudPista").onclick = (ev) => { sonar("clic"); if (this.vista?.costoPista) return this.avisoPagadas(); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
@@ -125,7 +125,9 @@ export class Taller extends Phaser.Scene {
     } else if (d && this.dadas.at(-1) !== d) this.dadas = [...this.dadas.filter((t) => t !== d), d]; // al reabrir, la del estado actual (no la vieja)
     this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
     // con diagnóstico, la última (lo que falla ahora) va primero; `reversed` numera hacia atrás para que cada pista conserve su número
-    aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra">OTRA PISTA</button><button id="hudEntendido">ENTENDIDO</button></div>`;
+    // la siguiente que daría OTRA PISTA; si ya está dada, no quedan más (vuelve a haberla si cambia el diagnóstico)
+    const hay = !this.dadas.includes(d && !this.dadas.includes(d) ? d : this.vista.pista(this.pistas + 1));
+    aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra"${hay ? "" : " disabled"}>${hay ? "OTRA PISTA" : "NO HAY MÁS PISTAS"}</button><button id="hudEntendido">ENTENDIDO</button></div>`;
     aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
     aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
@@ -186,6 +188,9 @@ export class Taller extends Phaser.Scene {
     c.innerHTML = `${titulo}<small></small>${nota ? "<small></small>" : ""}`;
     [detalle, nota].forEach((t, k) => { if (t) c.querySelectorAll("small")[k]!.textContent = t; });
     c.className = `cartel ${tipo}${fijo ? " fijo" : ""}`; c.hidden = false;
+    // compuerta Novato: el cartel empieza en la franja de llegada (encima de la puerta), nunca más abajo: a 360×640 tapaba los bornes de arriba
+    const ll = this.$("hudCuerpo").querySelector<HTMLElement>(".cpn #llegada:not([hidden])");
+    c.style.top = ll && c.offsetParent ? `${ll.getBoundingClientRect().top - c.offsetParent.getBoundingClientRect().top}px` : "";
     c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
     // tiempo real (no cuadros de Phaser): con el navegador a pocos fps, «NIVEL 2 DE 3» o «FALTA COMPLETAR» se quedaban encima de lo nuevo
@@ -203,6 +208,7 @@ export class Taller extends Phaser.Scene {
       quitarFallo: () => { const c = this.$("hudCartel"); if (c.classList.contains("fallo")) c.hidden = true; },
       pistaNueva: () => this.$("hudPista").classList.add("nueva"),
       cerrarPistas: () => { this.$("hudAviso").hidden = true; },
+      quitarAviso: () => { const c = this.$("hudCartel"); if (!c.classList.contains("fijo")) c.hidden = true; },
       // sin cola ni espera: el árbitro lo anota sin responder (no hay veredicto que esperar) y aquí se suma al resumen de la partida
       fallo: (motivo, quema = false) => {
         if (this.clave !== `${this.net.estado.pod?.numero}-${z.zona}` || z.reparada) return;
@@ -286,7 +292,8 @@ export class Taller extends Phaser.Scene {
     this.$("hudTiempo").style.visibility = p.podLimite ? "visible" : "hidden";
     // el límite del nivel, con nombre y número (antes solo una barra verde que nadie sabía qué era) y un aviso cuando queda poco
     const quedan = Math.max(0, Math.ceil((p.podHasta - ahora) / 1000));
-    poner("hudLimite", p.podLimite ? (quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
+    // en 0 el árbitro aún espera unos segundos ocultos (margen de una prueba en curso): se dice que se cierra, sin prometer tiempo
+    poner("hudLimite", p.podLimite ? (quedan === 0 ? "¡Se acabó el tiempo! Cerrando el nivel…" : quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
     if (p.podLimite && quedan > 0 && quedan <= AVISO_LIMITE_S && !this.avisoLimite && !this.despacharEn) {
       this.avisoLimite = true;
       this.cartel("¡QUEDA POCO PARA ESTE NIVEL!", `Quedan ${quedan} s. Si se acaban, pasas al nivel siguiente sin superar este.`, "info");

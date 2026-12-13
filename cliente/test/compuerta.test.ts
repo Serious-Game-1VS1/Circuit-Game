@@ -140,14 +140,16 @@ describe("compuerta: ciclo del intento", () => {
     expect(ev.at(-1)).toEqual({ t: "llegan", antes: false });
     expect(c.modo).toBe("llegada");
   });
-  it("elegir otro borne (soltar y elegir) renueva la pausa; PARAR sigue funcionando en pausa", () => {
+  it("soltar y volver a elegir un borne no renueva la pausa; tras poner un cable sí; PARAR sigue funcionando en pausa", () => {
     const { c } = montar(0, SOL[0]!);
     for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
     c.avanza(100, [false, false], false, false); // borne soltado: corre
     expect(c.restante).toBe(10900);
-    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
-    expect([c.restante, c.pausado]).toEqual([10900, true]);
-    c.toca();
+    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true); // reelegido sin cable: corre
+    expect([c.restante, c.pausado]).toEqual([8800, false]); // solo quedaba lo que faltaba de los 4 s primeros
+    c.toca(); c.avanza(100, [false, false], false, false);
+    for (let t = 0; t < 3600; t += 100) c.avanza(100, [false, false], false, true); // pasada la del cable (3 s), sigue la del borne
+    expect([c.restante, c.pausado]).toEqual([8800, true]);
     expect(c.ya().map((e) => e.t)).toEqual(["llegan", "caso"]);
   });
   it("sin reloj la pausa no cambia nada (no hay eventos de reloj)", () => {
@@ -170,7 +172,7 @@ describe("compuerta: ciclo del intento", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, enviados, pasa } = montar(0, cables);
     expect(completo(0, cables)).toBe(false);
     const ev = pasa(11000);
-    expect(ev.at(-1)).toEqual({ t: "asoma" });
+    expect(ev.at(-1)).toEqual({ t: "asoma", antes: false });
     expect(c.modo).toBe("asoma");
     expect(pasa(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
     expect(c.modo).toBe("cablear");
@@ -194,7 +196,7 @@ describe("compuerta: ciclo del intento", () => {
   });
   it("el borne elegido sobrevive al vistazo y al reinicio del reloj: lo vuelve a parar hasta PAUSA_BORNE_MS", () => {
     const { c } = montar(0, [["P", "A1"]]), paso = (ms: number) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, [false, false], false, true)); return ev; };
-    expect(paso(11000 + PAUSA_BORNE_MS).at(-1)).toEqual({ t: "asoma" }); // el borne paró el reloj PAUSA_BORNE_MS y luego siguió
+    expect(paso(11000 + PAUSA_BORNE_MS).at(-1)).toEqual({ t: "asoma", antes: false }); // el borne paró el reloj PAUSA_BORNE_MS y luego siguió
     expect(paso(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
     paso(PAUSA_BORNE_MS - 200);
     expect([c.pausado, c.restante]).toEqual([true, 11000]);
@@ -217,7 +219,7 @@ describe("compuerta: ciclo del intento", () => {
   it("PARAR con el circuito incompleto: no es un intento (se asoman, nada se manda, el reloj vuelve a empezar)", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, pasa, enviados } = montar(0, cables);
     pasa(4000);
-    expect(c.ya()).toEqual([{ t: "asoma" }]);
+    expect(c.ya()).toEqual([{ t: "asoma", antes: true }]);
     expect(pasa(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
     expect([c.modo, c.restante, c.fallo, enviados, cables]).toEqual(["cablear", 11000, null, [], [["P", "A1"]]]);
   });
@@ -225,7 +227,7 @@ describe("compuerta: ciclo del intento", () => {
     const sin = montar(0, [["P", "A1"]], () => null);
     sin.pasa(60000);
     expect(sin.c.modo).toBe("cablear");
-    expect(sin.c.ya()).toEqual([{ t: "asoma" }]);
+    expect(sin.c.ya()).toEqual([{ t: "asoma", antes: true }]);
     expect(sin.enviados).toEqual([]);
     const ok = montar(0, SOL[0]!, () => null);
     expect(ok.c.ya().map((e) => e.t)).toEqual(["llegan", "caso"]);

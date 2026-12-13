@@ -58,7 +58,7 @@ describe("carrera final y podio", () => {
       ["2.º", "ana", "—", 1, true],
     ]);
     // Una sola frase: el circuito más fallado y sus pods en orden.
-    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (nivel 1 y 3)\n- Una resistencia mayor frena más la corriente");
+    expect(p.repasar).toBe("- El fusible debe aguantar un poco más que el consumo (niveles 1 y 3)\n- Una resistencia mayor frena más la corriente");
     expect(podio(END, "A", [{ circuito: "luces", pod: 4 }]).repasar).toContain("Sin tiempo (nivel 4): practica Luces en paralelo");
     expect(p.podLento).toBe("Tu nivel más lento fue el 2 (1:35).");
     expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });

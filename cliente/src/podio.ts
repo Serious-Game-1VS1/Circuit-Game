@@ -147,6 +147,7 @@ export const recortar = (l: string[], max = 2) => (l.length > max ? [...l.slice(
 export interface Fila { puntos: number; puesto: string; alias: string; gana: boolean; tiempo: string; pods: number; limpios: number; /** Pods que se fueron enojados (tiempo agotado): no cuentan como resueltos ni dan puntos ni llama. */ perdidos: number; quemados: number; yo: boolean }
 
 /** Filas del podio (ganador primero) y «qué repasar» del jugador `yo`. */
+const niveles = (p: number[]) => `${p.length > 1 ? "niveles" : "nivel"} ${lista(p)}`;
 /** «Qué repasar»: un concepto por línea (fallados primero, luego los que se quedaron sin tiempo), con sus pods. */
 export function lineasRepaso(fallados: { circuito: Familia; pods?: number[] }[], sinTiempo: { circuito: Familia; pod: number }[], max = 3): string {
   const m = new Map<string, { pods: Set<number>; tarde?: Familia }>();
@@ -155,7 +156,7 @@ export function lineasRepaso(fallados: { circuito: Familia; pods?: number[] }[],
   const l = [...m].map(([frase, c]) => ({ frase, pods: [...c.pods].sort((a, b) => a - b), tarde: c.tarde }));
   if (l.length === 1 && !l[0]!.tarde) return l[0]!.pods.length ? `${l[0]!.frase}: repasa ${l[0]!.pods.length > 1 ? "los niveles" : "el nivel"} ${lista(l[0]!.pods)}` : l[0]!.frase;
   // Quedarse sin tiempo no es haber fallado el concepto: se dice qué practicar, sin atribuirle un error.
-  const lineas = l.slice(0, max).map((c) => (c.tarde ? `Sin tiempo (nivel ${lista(c.pods)}): practica ${HABILIDAD[c.tarde]}` : `${c.frase}${c.pods.length ? ` (nivel ${lista(c.pods)})` : ""}`)).map((t) => (l.length > 1 ? `- ${t}` : t));
+  const lineas = l.slice(0, max).map((c) => (c.tarde ? `Sin tiempo (${niveles(c.pods)}): practica ${HABILIDAD[c.tarde]}` : `${c.frase}${c.pods.length ? ` (${niveles(c.pods)})` : ""}`)).map((t) => (l.length > 1 ? `- ${t}` : t));
   return [...lineas, ...(l.length > max ? [`y ${l.length - max} más`] : [])].join("\n");
 }
 

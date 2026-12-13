@@ -19,6 +19,8 @@ export interface Mesa {
   pistaNueva(): void;
   /** Cierra el aviso de PISTAS (abierto, el reto no corre): la compuerta lo cierra al empezar la prueba. */
   cerrarPistas?(): void;
+  /** Quita el cartel que se va solo ("bien"/"info") si sigue a la vista; los fijos se quedan. */
+  quitarAviso?(): void;
   /**
    * El jugador acaba de ver un aviso rojo de error que no pasó por el árbitro: cuenta 1 fallo (`quema`: además, una pieza quemada).
    * Lo que cuenta, en todas las mecánicas: cada aviso rojo de error de electrónica o de procedimiento; no los de manejo (portapilas lleno…).
