@@ -127,7 +127,7 @@
 .cpn .fila .cand .dedo{width:24px;height:24px;transition:transform .08s}
 .cpn .fila .cand[aria-pressed=true] .dedo{transform:translateY(2px)} /* fijo: la mano baja 2 px, además del color */
 .cpn .fila #probar{font-size:16px}
-.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px}
+.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px;line-height:1.15;white-space:pre-line} /* 2.ª línea: avisa antes de tocar que cuenta como fallo */
 .cpn .fila #probar.corta:disabled{opacity:.45;color:var(--aviso);background:var(--panel);border:3px solid var(--aviso)} /* 0,7 s: un doble toque no corta la prueba recién empezada */
 .cpn .llegada .txt.orden{font:700 14px/1.15 var(--titulo);color:var(--aviso);white-space:pre-line}
 .cpn .fila #probar:disabled{line-height:1.1;font-size:14px}

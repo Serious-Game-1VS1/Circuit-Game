@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { debeAbrir, evaluarEjercicio, fallaCompuerta, jugadaCompuerta } from "../../spike/src/engine/ejercicios";
 import { duracionReloj, fijarModoReloj, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 import { analizarCompuerta, NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
-import { avisoDeMas, borneCerca, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, PAUSA_BORNE_MS, PAUSA_CABLE_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
+import { avisoDeMas, borneCerca, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, PAUSA_BORNE_MS, PAUSA_CABLE_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
 
 describe("compuerta (lógica pura de la pantalla)", () => {
   it("la cola tiene los 2^k casos; con 8, los 4 primeros (A suelto) mezclan abre y no abre", () => {
@@ -94,7 +94,16 @@ function montar(nivel: number, cables: [string, string][], dur: () => number | n
   const pasa = (ms: number, p?: boolean[], quieto = false) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, p ?? c.sit?.req ?? ks.map(() => false), quieto)); return ev; };
   return { c, enviados, pasa, ks };
 }
-describe("compuerta: ciclo del intento", () => {
+describe("compuerta: qué falta en un circuito incompleto", () => {
+  it("no exige el pulsador en paralelo: dice qué lados hay que unir, en los 3 niveles", () => {
+    // CABINA: + a A y C a la resistencia; B (en paralelo con A) no hace falta, falta unir A con C
+    expect(faltaCompuerta(2, [["P", "A1"], ["C2", "N"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores. Desde + llegas hasta A; desde la resistencia, hasta C: falta unirlos.");
+    expect(faltaCompuerta(0, [["P", "A1"], ["B2", "N"]])).toMatch(/hasta A; desde la resistencia, hasta B: falta unirlos\.$/);
+    expect(faltaCompuerta(1, [["P", "A1"], ["P", "B1"], ["A2", "B2"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: la resistencia).");
+    expect(faltaCompuerta(2, [])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: + y la resistencia).");
+    for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["A2", "N"]].slice(0, 1) as [string, string][])).not.toMatch(/sin cable: .*[ABC]/);
+  });
+});describe("compuerta: ciclo del intento", () => {
   afterEach(() => reiniciarAccesibilidad());
   it("reloj: normal 11 s en los 3 niveles; en la práctica de APRENDER, «más» 22 s y «sin» no hay reloj", () => {
     expect([0, 1, 2].map((n) => new Ciclo(n, { luz: () => false, enviar: () => {} }, () => duracionReloj(n)).restante)).toEqual([11000, 11000, 11000]);

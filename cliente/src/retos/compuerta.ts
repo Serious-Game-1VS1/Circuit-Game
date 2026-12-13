@@ -82,6 +82,15 @@ export const CLASES_VOLVER = ["alarma", "choca", "succion", "lanza", "llega", "c
 /** Leyenda de la tira en 1/0 (cartel de nivel superado): el último dígito de cada ficha, en negrita, es la salida (≤ 50 caracteres). */
 export const LEYENDA = "1 pulsado, 0 suelto · salida: 1 abierta, 0 cerrada";
 export const completo = (nivel: number, cables: readonly (readonly [string, string])[]) => analizarCompuerta(cables, pulsDe(nivel)).luz;
+/** Qué falta en un circuito incompleto. No nombra pulsadores sin cable (uno en paralelo no hace falta): dice hasta qué pulsadores llega
+ *  cada lado (con todos pulsados), que es lo que hay que unir; o, si + o la resistencia no tienen cable, eso. */
+export function faltaCompuerta(nivel: number, cables: readonly (readonly [string, string])[]): string {
+  const ks = pulsDe(nivel), y = (l: string[]) => l.join(", ").replace(/, ([^,]*)$/, " y $1");
+  const llega = (d: string, h: string) => { const v = analizarCompuerta(cables, ks, d, h).viva; return ks.filter((k) => v.has(k + "1") || v.has(k + "2")); };
+  const sin = ["P", "N"].filter((k) => !cables.some((c) => c.includes(k))).map((k) => (k === "P" ? "+" : "la resistencia"));
+  const dP = llega("P", "N"), dN = llega("N", "P");
+  return `Falta un camino de + a la resistencia que pase por los pulsadores${sin.length ? ` (sin cable: ${y(sin)})` : ""}.${!sin.length && dP.length && dN.length ? ` Desde + llegas hasta ${y(dP)}; desde la resistencia, hasta ${y(dN)}: falta unirlos.` : ""}`;
+}
 
 export type Modo = "cablear" | "asoma" | "llegada" | "probar" | "pausa" | "fallo" | "hecho";
 /** ¿Se puede cablear (poner/quitar cables, elegir bornes)? También mientras se asoman: el cartel dice «sigue cableando». */
@@ -435,7 +444,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     boton.hidden = oculto;
     boton.disabled = apagado;
     boton.className = cab ? "ya" : salta ? "salta" : modo === "fallo" ? "vuelve" : corta ? "corta" : "";
-    boton.textContent = cab ? "¡YA ESTÁ!" : modo === "fallo" ? "VOLVER A CABLEAR" : modo === "llegada" ? "LLEGAN… ⏭" : modo === "pausa" ? "✓ ¡BIEN! ⏭" : corta ? "✂ CORTAR Y CABLEAR" : sit ? ordenCaso() : "PROBANDO…";
+    boton.textContent = cab ? "¡YA ESTÁ!" : modo === "fallo" ? "VOLVER A CABLEAR" : modo === "llegada" ? "LLEGAN… ⏭" : modo === "pausa" ? "✓ ¡BIEN! ⏭" : corta ? "✂ CORTAR Y CABLEAR\n(cuenta como fallo)" : sit ? ordenCaso() : "PROBANDO…";
     const etq = cab ? "¡Ya está! Llamar a los astronautas para probar el circuito"
       : modo === "llegada" ? "Saltar la llegada y empezar la prueba" : modo === "pausa" ? "Saltar la pausa e ir al siguiente caso" : corta ? "Cortar la prueba y volver a cablear: cuenta como un fallo" : "";
     if (etq) boton.setAttribute("aria-label", etq); else boton.removeAttribute("aria-label");
@@ -493,9 +502,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       else if (e.t === "asoma") { // no es un intento: ni árbitro, ni pista, ni fallo, ni perdidos; el borne elegido y el arrastre siguen
         esc.classList.add("asoma"); sonar("clic");
         const otra = ciclo.conReloj ? " El reloj de los astronautas vuelve a empezar." : ""; // sin reloj no hay nada que reiniciar
-        // qué falta: el camino de + a la resistencia y, si los hay, los bornes y pulsadores que no tienen ningún cable
-        const sin = ["P", ...ks, "N"].filter((k) => !cables.some((c) => c.some((b) => b === k || b === k + "1" || b === k + "2"))).map((k) => (k === "P" ? "+" : k === "N" ? "la resistencia" : k));
-        const falta = `Falta un camino de + a la resistencia que pase por los pulsadores${sin.length ? ` (sin cable: ${sin.join(", ").replace(/, ([^,]*)$/, " y $1")})` : ""}.`;
+        const falta = faltaCompuerta(niv, cables);
         const que = e.antes ? "Probaste el circuito, pero está incompleto." : "Los astronautas se asomaron, pero el circuito está incompleto.";
         mesa.cartel("FALTA COMPLETAR EL CIRCUITO", `${falta}${otra}`, "info"); faltaVisible = true;
         anunciar(`${que} ${falta} Sigue cableando.${otra}`);
