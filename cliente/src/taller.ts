@@ -17,14 +17,14 @@ import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { tripulacion, type Tripulacion } from "./retos/accidentes";
-import { enunciado, logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
+import { enunciado, logro, MARCO, moverNave, naveSrc, NOMBRE } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
 import { reparacionTecnico } from "./retos/reparacionTecnico";
 import { voltaje } from "./retos/voltaje";
 import { voltajeTecnico } from "./retos/voltajeTecnico";
 import { esMaestro, esTecnico } from "../../spike/src/engine/ejercicios";
-import { cargarPerfil, naveElegida } from "./perfil";
+import { naveDeCarrera, naveRival } from "./perfil";
 import "./retos/retos.css";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
 
@@ -111,7 +111,7 @@ export class Taller extends Phaser.Scene {
     // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez, o con un diagnóstico nuevo, da una); no pausa el reto
     this.$("hudPista").onclick = (ev) => { sonar("clic"); if (this.vista?.costoPista) return this.avisoPagadas(); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
     const alias = this.net.estado.alias;
-    const mia = naveElegida(cargarPerfil(alias || "Aprendiz"));
+    const mia = naveDeCarrera(alias || "Aprendiz", true);
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
     this.$<HTMLImageElement>("hudNaveTu").src = naveSrc(mia, "carrera_0");
   }
@@ -207,6 +207,7 @@ export class Taller extends Phaser.Scene {
       probar: (jugada) => { this.cola.push(jugada); this.vaciar(); },
       espera: () => Math.max(0, Math.ceil((this.net.estado.esperaHasta - ahoraJuego()) / 1000)),
       conReloj: !this.net.estado.practica,
+      quedaMs: () => { const p = this.net.estado; return p.podLimite ? p.podHasta - ahoraJuego() : Infinity; },
       cobrar: async () => { const r = await this.net.pedirPista(true); return typeof r === "string" ? r : null; },
       sonar: (que) => sonar(que),
       cartel: (titulo, detalle, tipo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.cartel(titulo, detalle, tipo); },
@@ -295,7 +296,7 @@ export class Taller extends Phaser.Scene {
     poner("hudRival", p.practica ? "PRÁCTICA" : p.rival?.estado === "sin-conexion" ? "SIN CONEXIÓN" : textoRival(p.rival, p.total, this.net.botDificultad));
     moverNave(this.$("hudNaveTu"), hechos, p.total);
     moverNave(this.$("hudNaveRival"), p.rival?.despachados ?? 0, p.total);
-    const nr = this.$<HTMLImageElement>("hudNaveRival"), src = naveSrc(naveRival(p.rival?.alias, !!this.net.botDificultad), "carrera_0");
+    const nr = this.$<HTMLImageElement>("hudNaveRival"), src = naveSrc(naveRival(p.rival?.alias, naveDeCarrera(this.net.estado.alias || "Aprendiz"), !!this.net.botDificultad), "carrera_0");
     if (!nr.src.endsWith(src)) nr.src = src;
     this.$("hudNaveRival").parentElement!.parentElement!.hidden = p.practica;
     this.$("hudTiempo").style.visibility = p.podLimite ? "visible" : "hidden";

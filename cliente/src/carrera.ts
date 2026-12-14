@@ -4,7 +4,7 @@
  * Sprites del kit (arte/carrera, arte/pods/*_carrera_*, arte/ui/cartel_*). Escala 2 en la carrera.
  */
 import { PALETA, CSS } from "./paleta";
-import { cargarPerfil, naveElegida, naveRival } from "./perfil";
+import { naveDeCarrera, naveRival } from "./perfil";
 import { panelRecompensas, tomarFantasma, tomarPendiente } from "./recompensas";
 import * as Phaser from "phaser";
 import type { Station } from "../../spike/src/protocol";
@@ -16,6 +16,12 @@ import { COLOR_RIVAL, COLOR_TU } from "./colores";
 import { ahoraJuego } from "./relojJuego";
 import { volverAJugar } from "./inicio";
 import { chasisCarril, CHASIS, contraRecord, decision, f, mmss, podio, TXT } from "./podio";
+
+/** Nave que se ve en el carril o el podio: la mía es la de la partida (no la que se desbloquee al acabar); la del rival, nunca igual a la mía. */
+const naveDe = (net: Net, s: Station, yo: Station | undefined) => {
+  const mia = naveDeCarrera(net.estado.alias || "Aprendiz");
+  return s === yo ? mia : naveRival(net.estado.end?.score[s]?.alias, mia, !!net.botDificultad);
+};
 
 const W = 360, H = 640;
 /** x de la línea de meta en la carrera. */
@@ -123,7 +129,7 @@ export class Carrera extends Phaser.Scene {
     } else {
       const carriles: Station[] = [yo, yo === "A" ? "B" : "A"];
       lanes = carriles.map((s) => {
-        const c = e.carrera?.[s], sc = e.score[s], mia = !sc ? 0 : s === yo ? naveElegida(cargarPerfil(sc.alias)) : naveRival(sc.alias);
+        const c = e.carrera?.[s], sc = e.score[s], mia = !sc ? 0 : naveDe(this.net, s, yo);
         return { id: s, ch: chasisCarril(c?.pod ?? 1, mia), llamas: c?.llamas ?? 0, etq: `${s === yo ? "TÚ" : "RIVAL"}: ${sc?.alias ?? "-"}\n${f(TXT.podLuce, { n: c?.pod ?? 1 })}`, color: s === yo ? COLOR_TU : COLOR_RIVAL, gana: e.winner === null || s === e.winner };
       });
       sub = decision(e, yo); ayuda = TXT.carreraAyuda; gane = e.winner === yo;
@@ -231,7 +237,7 @@ export class Podio extends Phaser.Scene {
     const quien = e.winner ?? yo ?? "A";
     this.add.image(W / 2, 290, "podio").setOrigin(0.5, 1).setScale(3);
     // El jugador ve su mejor nave desbloqueada; la del rival sigue el pod que corrió (sprites del kit).
-    const sq = e.score[quien], mia = !sq ? 0 : quien === yo ? naveElegida(cargarPerfil(sq.alias)) : naveRival(sq.alias);
+    const sq = e.score[quien], mia = !sq ? 0 : naveDe(this.net, quien, yo);
     const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, mia);
     this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
 

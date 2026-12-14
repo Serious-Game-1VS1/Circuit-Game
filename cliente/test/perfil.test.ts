@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mecanicaElegida, naveRival, NOMBRE_MECANICA, perfilNuevo, registrarTotal, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
+import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mecanicaElegida, naveDeCarrera, naveRival, NOMBRE_MECANICA, perfilNuevo, registrarTotal, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const ids = (r: ReturnType<typeof aplicarPartida>) => r.eventos.insignias.map((i) => i.id);
@@ -172,6 +172,19 @@ describe("bienvenida del menú", () => {
 
 describe("nave del rival", () => {
   it("sale del alias: estable y entre 1 y 5", () => {
-    for (const a of ["Bot", "Ana", "x", "Rival 2"]) { const n = naveRival(a); expect(n).toBe(naveRival(` ${a.toUpperCase()} `)); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+    for (const a of ["Bot", "Ana", "x", "Rival 2"]) { const n = naveRival(a, 0); expect(n).toBe(naveRival(` ${a.toUpperCase()} `, 0)); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+  });
+  it("nunca es la misma que la tuya (bot o persona)", () => {
+    for (const mia of [1, 2, 3, 4, 5]) {
+      expect(naveRival(undefined, mia, true)).not.toBe(mia);
+      for (const a of ["Bot", "Ana", "x", "Rival 2", "Lucía", "zz"]) { const n = naveRival(a, mia); expect(n).not.toBe(mia); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+    }
+  });
+  it("la carrera muestra la nave con la que corriste, aunque al acabar se desbloquee otra", () => {
+    guardarPerfil(perfilNuevo("corre"), null);
+    expect(naveDeCarrera("corre", true)).toBe(1);
+    guardarPerfil({ ...perfilNuevo("corre"), xp: 999_999 }, null); // la partida subió de rango: se abre una nave mejor
+    expect(naveDeCarrera("corre")).toBe(1);
+    expect(naveDeCarrera("corre", true)).toBeGreaterThan(1); // la siguiente partida ya sale con la nueva
   });
 });

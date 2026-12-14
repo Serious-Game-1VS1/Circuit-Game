@@ -4,6 +4,10 @@
  */
 import type { Verdict } from "../../../spike/src/protocol";
 
+/** Placa: ¿hay que mandar ya un CHECK correcto? Sí si al nivel le queda menos que lo que dura su animación (cota: 0,35 s por cuadro y 1,3 s al final) más 3 s de red. */
+export const adelantarCheck = (quedaMs: number, rs: readonly ({ cuadros: readonly unknown[] } | null)[]) =>
+  quedaMs < rs.reduce((s, r) => s + (r ? r.cuadros.length * 350 + 1300 : 0), 0) + 3000;
+
 /** Lo que una pantalla le pide a la partida. */
 export interface Mesa {
   /** Manda la jugada al árbitro en cuanto no haya espera. */
@@ -28,6 +32,8 @@ export interface Mesa {
   fallo(motivo: string, quema?: boolean): void;
   /** Aviso en vivo (no cuenta como fallo): los astronautas de la bahía hacen su accidente, si tiene (retos/accidentes.ts). Solo adorno. */
   accidente?(motivo: string): void;
+  /** Milisegundos que le quedan al nivel (Infinity sin cuenta atrás). */
+  quedaMs?(): number;
   /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
   conReloj?: boolean;
   /** Placa Maestro: el árbitro cobra una medida de más (10 s del nivel). null = cobrada; texto = por qué no. */

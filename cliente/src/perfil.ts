@@ -109,8 +109,18 @@ export const navesDesbloqueadas = (p: Perfil): number[] => {
 /** La nave que usa el alumno: la que eligió si la tiene abierta; si no, la mejor desbloqueada. */
 export const naveElegida = (p: Perfil) => { const a = navesDesbloqueadas(p); return p.nave && a.includes(p.nave) ? p.nave : Math.max(...a); };
 
-/** Nave (1-5) del rival, derivada de su alias: la misma en ambos clientes sin mensaje de red. */
-export const naveRival = (alias: string) => 1 + [...alias.trim().toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % NAVES.length;
+/** Nave con la que corre la partida en curso: la carrera y el podio la muestran aunque al acabar se desbloquee otra. `empieza`: la fija (al entrar al taller). */
+let enCarrera: { alias: string; nave: number } | undefined;
+export function naveDeCarrera(alias: string, empieza = false): number {
+  if (empieza || enCarrera?.alias !== alias) enCarrera = { alias, nave: naveElegida(cargarPerfil(alias)) };
+  return enCarrera.nave;
+}
+
+/** Nave (1-5) del rival: la del bot es fija; en línea sale del alias (sin mensaje de red). Nunca la misma que `mia`: si coincide, la siguiente. */
+export const naveRival = (alias: string | undefined, mia: number, bot = false) => {
+  const n = bot || !alias ? 3 : 1 + [...alias.trim().toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % NAVES.length;
+  return n === mia ? n % NAVES.length + 1 : n;
+};
 
 export interface Eventos { /** Solo práctica: lo aprendido por concepto, antes de las recompensas. */ resumen?: Resumen; xp: number; insignias: Insignia[]; rango: string | null; habilidades: Cambio[]; naves: string[]; /** Modo recién abierto: «EXPERTO en PLACA». */ modo?: string; nivel2?: boolean; nivel3?: boolean }
 

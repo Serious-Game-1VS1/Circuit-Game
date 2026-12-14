@@ -459,7 +459,7 @@ export function menu(s: Phaser.Scene, net: Net) {
       h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
     });
     infoNave.setText(`Tu nave: ${NAVES[mia - 1]!.nombre}`);
-    const riv = rivalBot ? naveRival("Bot") : 0;
+    const riv = rivalBot ? naveRival("Bot", mia, true) : 0;
     filasElegir.forEach((h, k) => {
       const abierta = abiertas.includes(k + 1);
       h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);

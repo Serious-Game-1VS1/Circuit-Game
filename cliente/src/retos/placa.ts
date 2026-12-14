@@ -19,14 +19,17 @@ import {
   codificar, conFijos, decodificar, ENUNCIADOS, FILAS_NAVE, medirPlaca3, R_MAX_W, revisarNave, tipoDe, valorDe, ZONAS_NAVE,
   type CuadroNave, type Montaje3, type PlantillaNave, type RevisionNave,
 } from "../../../spike/src/engine/placa3";
-import type { ZonaView } from "../../../spike/src/protocol";
+import type { Verdict, ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import { altoIdea, dibujarIdea, IDEA } from "../ideaNave";
 import { PALETA } from "../paleta";
 import { ALTO3, ANCHO3, coordHoyo, VACIO, X0 } from "../placaNave";
 import { TableroNave } from "../tableroNave";
-import { coma, type Mesa, type Vista } from "./dibujo";
+import { adelantarCheck, coma, type Mesa, type Vista } from "./dibujo";
 import "./placa.css";
+
+/** Enunciado de Novato distinto del de spike (ENUNCIADOS viaja al árbitro y se busca por texto: no se toca). Nivel 1: los focos deben ser independientes. */
+const META_NOVATO: Partial<Record<PlantillaNave, string>> = { nave1: "Enciende los 2 focos con el interruptor: si uno se funde, el otro sigue" };
 
 const NOMBRE = ["LUCES", "APAGÓN", "ARRANQUE"];
 /** Maestro: la META de cada nivel y lo aprendido (con las medidas y los cambios del nivel). */
@@ -210,6 +213,17 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     aviso(r && "voltios" in r ? `El multímetro marca ${coma(r.voltios, 2)} V entre esos dos puntos.${extra}` : "Ahí no se puede medir.");
   }
 
+  /** CHECK correcto con poco tiempo: la jugada sale ya y la animación sigue (si no, acertar a tiempo perdía por tiempo). El veredicto espera a que acabe. */
+  let adelantada = false, pendiente: Verdict | null = null;
+  const jugada = () => `${codificar(m)}!${m.piezas.filter((q) => tipoDe(q.id) === "S").map((q) => q.id).join(",")}`;
+  const adelantar = (...rs: (RevisionNave | RevisionExperto | null)[]) => { if (adelantarCheck(mesa.quedaMs?.() ?? Infinity, rs)) { adelantada = true; mesa.probar(jugada()); } };
+  /** Fin de la animación de un CHECK correcto: manda la jugada, o aplica el veredicto que ya llegó si se adelantó. */
+  const enviar = () => {
+    t.incidente(null);
+    if (!adelantada) return mesa.probar(jugada());
+    if (pendiente) { const v = pendiente; pendiente = null; adelantada = false; veredicto(v); }
+  };
+
   /** Reproduce los cuadros del incidente (0,1 s cada uno; cámara lenta tras el corte o el corto) y el último se queda 1,3 s. */
   function animar(r: RevisionNave | RevisionExperto, fin: () => void) {
     animando = true;
@@ -250,11 +264,13 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     };
     const r = rev(p);
     if (!r.cuadros.length) return fallo(r, p); // ya falla con la nave normal
+    const tor0 = r.falla || !e.incidentes.includes("tormenta") ? null : rev("tormenta");
+    if (!r.falla && !tor0?.falla && !(MA && e.ficha && fallaFicha(m, v, e.ficha))) adelantar(r, tor0);
     animar(r, () => {
       if (r.falla) return fallo(r, p);
       const tor = e.incidentes.includes("tormenta") ? rev("tormenta") : null;
       if (!tor?.falla && MA && e.ficha) { const ff = fallaFicha(m, v, e.ficha); if (ff) { t.incidente(null); fallaVista = ff; mesa.fallo(ff); return mesa.cartel("NO CUMPLE LA FICHA", porQueMaestro(ff)!); } }
-      if (!tor?.falla) { t.incidente(null); return mesa.probar(`${codificar(m)}!${m.piezas.filter((q) => tipoDe(q.id) === "S").map((q) => q.id).join(",")}`); }
+      if (!tor?.falla) return enviar();
       aviso("Prueba: la tormenta, los tres incidentes seguidos.");
       animar(tor, () => fallo(tor, "tormenta"));
     });
@@ -284,9 +300,9 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       tocaSeguir = r.cuadros.length > 0;
       pintar(); t.resaltar(x.marca);
     };
-    const enviar = () => { t.incidente(null); mesa.probar(`${codificar(m)}!${m.piezas.filter((q) => tipoDe(q.id) === "S").map((q) => q.id).join(",")}`); };
     const r = revisarNave(p, m, v);
     if (!r.cuadros.length) return fallo(r, p); // ya falla sin incidente
+    if (!r.falla && k === pasos.length - 1 && !(e.incidentes.includes("tormenta") && revisarNave("tormenta", m, v).falla)) adelantar(r);
     animar(r, () => {
       if (r.falla) return fallo(r, p);
       if (k < pasos.length - 1) { confirmados.add(k); aviso(`¡Paso ${k + 1} listo!`); return pintar(); }
@@ -310,9 +326,9 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   if (!sigue && (e.nivel || MA)) t.cerrarTodos(); // la base llega funcionando: con el interruptor encendido
   encaja(); refresco();
 
-  return {
-    cuadro() { encaja(); refresco(); },
-    veredicto(ver) {
+  function veredicto(ver: Verdict) {
+      if (adelantada && animando) { pendiente = ver; return; } // CHECK adelantado: se aplica al acabar la animación
+      adelantada = false;
       if (ver !== "correcto") { // no debería pasar: el árbitro juzga lo mismo que se acaba de ver
         if (MA) { fallaVista = "piezaBuena"; return mesa.cartel("TODAVÍA NO", porQueMaestro("piezaBuena")!); } // Maestro: la nave aguantó; lo único que el árbitro mira y la pantalla no sabe
         if (L) return mesa.cartel("TODAVÍA NO", porQueFallo(m, v, rev(p), ops));
@@ -326,7 +342,10 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       // cierre del nivel 3: los tres golpes seguidos sobre la placa aprobada; al acabar, sigue sola (o antes, si tocan el cartel)
       aviso("¡Llega la tormenta!");
       animar(L ? rev("tormenta") : revisarNave("tormenta", m, v), () => { aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
-    },
+  }
+  return {
+    cuadro() { encaja(); refresco(); },
+    veredicto,
     /** Lo que falla AHORA (la PISTA lo muestra primero): se señala en la placa. En Experto no hay: la pista se paga y no se renueva sola. */
     diagnostico() {
       if (X) return undefined;
@@ -353,7 +372,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       const x = pistaAhora();
       return !dadas.includes(x.texto) || !dadas.includes(`La idea: ${IDEA[x.idea]}`);
     },
-    ...(MA ? { nombre: `${NOMBRE_MAESTRO[e.nivel] ?? "PLACA"} · MAESTRO`, meta: META_MA(e), sub: `${META_MA(e)} Tienes ${gratis} medidas gratis (MEDIR); cada una de más cuesta 10 s.`, costoPista: 30 } : T ? { nombre: `${NOMBRE[e.nivel] ?? "PLACA"} · TÉCNICO`, meta: `${ENCARGO[p]}.`, sub: `${ENCARGO[p]}.` } : X ? { nombre: `${NOMBRE[e.nivel] ?? "PLACA"} · EXPERTO`, meta: `${ENCARGO[p]}.`, sub: `${ENCARGO[p]}.`, costoPista: 30 } : { nombre: NOMBRE[e.nivel] ?? "PLACA", meta: `${ENUNCIADOS[p]}.`, sub: `${ENUNCIADOS[p]}.` }),
+    ...(MA ? { nombre: `${NOMBRE_MAESTRO[e.nivel] ?? "PLACA"} · MAESTRO`, meta: META_MA(e), sub: `${META_MA(e)} Tienes ${gratis} medidas gratis (MEDIR); cada una de más cuesta 10 s.`, costoPista: 30 } : T ? { nombre: `${NOMBRE[e.nivel] ?? "PLACA"} · TÉCNICO`, meta: `${ENCARGO[p]}.`, sub: `${ENCARGO[p]}.` } : X ? { nombre: `${NOMBRE[e.nivel] ?? "PLACA"} · EXPERTO`, meta: `${ENCARGO[p]}.`, sub: `${ENCARGO[p]}.`, costoPista: 30 } : { nombre: NOMBRE[e.nivel] ?? "PLACA", meta: `${META_NOVATO[p] ?? ENUNCIADOS[p]}.`, sub: `${META_NOVATO[p] ?? ENUNCIADOS[p]}.` }),
     logro: () => ({ titulo: "¡NIVEL SUPERADO!", texto: MA ? LOGRO_MA[e.nivel]!(medidas, cambios(m, base0)) : LOGRO[p], ...(!MA && e.incidentes.includes("tormenta") && { nota: "Ahora la tormenta: mira tu placa. Toca para seguir." }) }),
   };
 }

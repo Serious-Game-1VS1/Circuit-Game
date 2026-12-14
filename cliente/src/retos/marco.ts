@@ -16,8 +16,6 @@ export const enunciado = (v: { meta?: string; sub?: string }) => v.meta ?? v.sub
 const NAVES = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "pod5_raya"];
 /** Sprite de la nave n (1-5): `carrera_0` para el carril, `reparado_0` para la bahía. */
 export const naveSrc = (n: number, k: "carrera_0" | "reparado_0") => `arte/pods/${NAVES[(n - 1) % 5]}/${NAVES[(n - 1) % 5]}_${k}.png`;
-/** Nave del rival: la del bot es fija; en línea sale del alias (sin mensaje nuevo). */
-export const naveRival = (alias: string | undefined, bot: boolean) => bot || !alias ? 3 : 1 + [...alias].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 5, 0);
 
 export const MARCO = `
 <header>
