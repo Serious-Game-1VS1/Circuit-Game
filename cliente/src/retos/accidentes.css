@@ -1,0 +1,51 @@
+/* Accidentes de los astronautas (accidentes.ts): capa de adorno dentro de la bahía, bajo el enunciado (.objetivo, z 3) y sin salir de ella. */
+.retos .tripu{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none}
+.retos .tripu img{position:absolute;bottom:30px;width:45px;height:45px;image-rendering:pixelated;transition:filter .6s}
+.retos .tripu .a1{left:calc(56% - 34px)}
+.retos .tripu .a2{left:14px}
+/* placa: bahía de 58 px, un astronauta a 3× delante de la nave (la cabina), a la derecha del enunciado (que acaba a 92 px del borde) */
+.retos .tripu-placa .a1{left:auto;right:40px;bottom:4px;width:45px;height:45px}
+/* luz de la bahía: cambia despacio, sin destellos */
+.retos .tripu .sombra{position:absolute;inset:0;background:#03040a;opacity:0;transition:opacity .7s,background .7s}
+.retos .tripu.oscuro .sombra{opacity:.72}
+.retos .tripu.oscuro img{filter:brightness(.55)}
+.retos .tripu.tenue .sombra,.retos .tripu.fundida .sombra{opacity:.4}
+.retos .tripu.brilla .sombra{background:#fff3c0;opacity:.25}
+/* voltaje: la lámpara del techo es la carga del banco; solo se ve durante el accidente. El cable pasa tras el enunciado y la bombilla
+   cuelga justo debajo (--techo lo pone accidentes.ts), entre los dos astronautas */
+.retos .tripu .lampara{display:none;position:absolute;left:calc(30% - 9px);top:0;width:18px}
+.retos .tripu.on:not(.chispa,.pot) .lampara{display:block}
+.retos .tripu .lampara i{display:block;margin:0 auto;width:2px;height:var(--techo,32px);background:#626a88}
+.retos .tripu .lampara b{display:block;width:18px;height:15px;background:#ffe9a8;border:2px solid #140f1f;border-radius:6px 6px 3px 3px;transition:background .6s}
+.retos .tripu .lampara em{position:absolute;left:50%;top:calc(var(--techo,32px) + 15px);width:150px;height:110px;transform:translateX(-50%);background:radial-gradient(closest-side,#ffe9a888,#ffe9a800);opacity:.45;transition:opacity .8s,transform .8s}
+.retos .tripu.brilla .lampara b{background:#fffbe8}
+.retos .tripu.brilla .lampara em{opacity:.95;transform:translateX(-50%) scale(1.5)}
+.retos .tripu.tenue .lampara b{background:#9a7a3a}
+.retos .tripu.tenue .lampara em{opacity:.12}
+.retos .tripu:is(.oscuro,.fundida) .lampara b{background:#2a2f45;border-color:#8a93b8}
+.retos .tripu:is(.oscuro,.fundida) .lampara em{opacity:0}
+/* humo sobre el astronauta */
+.retos .tripu .humo{position:absolute;left:calc(56% - 30px);bottom:70px;width:26px;height:26px;opacity:0;transition:opacity .5s}
+.retos .tripu-placa .humo{left:auto;right:52px;bottom:34px;width:18px;height:18px}
+.retos .tripu .humo svg{display:block;width:100%;height:100%}
+.retos .tripu.humea .humo{opacity:1}
+.retos .tripu.humea .humo svg{animation:tripuHumo 3.2s ease-out infinite}
+@keyframes tripuHumo{from{transform:translateY(4px)}to{transform:translateY(-10px);opacity:.2}}
+@media (max-height:700px){.retos .tripu:not(.tripu-placa) img{bottom:24px}.retos .tripu:not(.tripu-placa) .humo{bottom:62px}}
+@media (prefers-reduced-motion:reduce){.retos .tripu,.retos .tripu *{animation:none!important;transition:none!important}}
+/* chispazo y quema: la pieza que falla (multímetro, pila, transistor, foco, LED o resistencia) en el suelo junto al astronauta, con chispa lenta (2 por segundo, sin destellos rápidos) y su humo */
+.retos .tripu .pieza{display:none;position:absolute;left:calc(56% - 66px);bottom:30px;width:22px;height:30px}
+.retos .tripu-placa .pieza{left:auto;right:12px;bottom:4px;width:18px;height:26px}
+.retos .tripu.chispa .pieza{display:block}
+.retos .tripu .pieza b{display:contents}
+.retos .tripu .pieza svg{display:block;width:100%;height:100%}
+.retos .tripu .pieza i{position:absolute;right:-10px;top:-10px;width:18px;height:18px;animation:tripuChispa 1s steps(1) infinite}
+@keyframes tripuChispa{50%{opacity:0}}
+.retos .tripu.chispa .humo{left:calc(56% - 70px);bottom:62px}
+.retos .tripu-placa.chispa .humo{left:auto;right:8px;bottom:30px}
+@media (max-height:700px){.retos .tripu:not(.tripu-placa) .pieza{bottom:24px}.retos .tripu.chispa:not(.tripu-placa) .humo{bottom:56px}}
+/* pot: la perilla quemada (potenciómetro), sin chispa, solo humo */
+.retos .tripu.pot .pieza i{display:none}
+.retos .tripu.pot .pieza{display:block}
+.retos .tripu.pot .humo{left:calc(56% - 70px);bottom:62px}
+@media (max-height:700px){.retos .tripu.pot .humo{bottom:56px}}

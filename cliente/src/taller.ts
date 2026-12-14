@@ -16,7 +16,8 @@ import { compuertaMaestro } from "./retos/compuertaMaestro";
 import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
-import { logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
+import { tripulacion, type Tripulacion } from "./retos/accidentes";
+import { enunciado, logro, MARCO, moverNave, naveRival, naveSrc, NOMBRE } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
 import { reparacionTecnico } from "./retos/reparacionTecnico";
@@ -52,6 +53,8 @@ function crear(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser.Scene)
 export class Taller extends Phaser.Scene {
   private raiz?: HTMLDivElement;
   private vista?: Vista;
+  /** Astronautas de la bahía (voltaje, placa, reparación): accidentes de adorno. */
+  private tripu?: Tripulacion | null;
   private clave = "";
   private podDesde = 0;
   private ultimoCuadro = 0;
@@ -81,7 +84,7 @@ export class Taller extends Phaser.Scene {
     // recargar o cerrar a mitad de partida la pierde: el navegador pregunta antes (en el móvil, un cambio de app no dispara esto)
     const avisa = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", avisa);
-    this.events.once("shutdown", () => { window.removeEventListener("beforeunload", avisa); this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; });
+    this.events.once("shutdown", () => { window.removeEventListener("beforeunload", avisa); this.tripu?.quitar(); this.tripu = undefined; this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; });
     this.pintar(this.net.estado);
   }
 
@@ -131,6 +134,7 @@ export class Taller extends Phaser.Scene {
     aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra"${hay ? "" : " disabled"}>${hay ? "OTRA PISTA" : "NO HAY MÁS PISTAS"}</button><button id="hudEntendido">ENTENDIDO</button></div>`;
     aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     aviso.hidden = false;
+    if (this.vista.margen) this.$("hudCuerpo").inert = true; // ya, sin esperar al cuadro de update(): un toque rápido no cablea con el reloj parado
     aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
     aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
     aviso.scrollTop = d !== undefined ? 0 : aviso.scrollHeight;
@@ -215,7 +219,9 @@ export class Taller extends Phaser.Scene {
         if (this.clave !== `${this.net.estado.pod?.numero}-${z.zona}` || z.reparada) return;
         this.net.dominio = anotarTanteo(this.net.dominio, z.circuito);
         this.net.probar(z.zona, `x${quema ? "!" : ":"}${motivo}#${++this.envios % 1_000_000}`);
+        this.tripu?.accidente(motivo); // adorno: después de contar, sin esperar a nada
       },
+      accidente: (motivo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}` && !z.reparada) this.tripu?.accidente(motivo); },
     };
   }
 
@@ -237,6 +243,7 @@ export class Taller extends Phaser.Scene {
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
+    this.tripu?.quitar(); this.tripu = tripulacion(this.raiz!.querySelector<HTMLElement>(".bahia")!, e.tipo);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
     this.$("hudTabla").textContent = this.vista.tabla ? "MEDIR" : "COLORES"; // el botón dice lo que abre (voltaje: cómo medir)
     this.$("hudTabla").hidden = !!this.vista.sinTabla;
@@ -245,7 +252,8 @@ export class Taller extends Phaser.Scene {
     // la META queda siempre a la vista en la bahía
     const texto = this.$("hudTexto"), nombre = this.vista.nombre ?? NOMBRE[e.tipo];
     texto.textContent = `NIVEL ${p.pod!.numero} · ${nombre}`;
-    if (this.vista.meta) texto.append(Object.assign(document.createElement("small"), { textContent: this.vista.meta }));
+    const meta = enunciado(this.vista);
+    if (meta) texto.append(Object.assign(document.createElement("small"), { textContent: meta }));
     this.avisoLimite = false;
     if (enojado) { // nivel perdido por tiempo: cartel que queda hasta tocarlo y 1,5 s sin toques al tablero nuevo
       this.bloqueoHasta = ahoraJuego() + 1500;
@@ -314,8 +322,10 @@ export class Taller extends Phaser.Scene {
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
     this.$("hudCuerpo").inert ||= ahora < this.bloqueoHasta; // tras perder un nivel por tiempo, los toques que iban al tablero anterior no caen en el nuevo
     const paso = pasoCuadro(this.ultimoCuadro, ahora); this.ultimoCuadro = ahora; // tiempo real: el reloj del reto no se atrasa frente al árbitro
-    // compuerta Novato (la única con `margen`): con las PISTAS abiertas su reloj de 11 s no corre; el límite del nivel, sí. Los demás retos siguen
+    // compuerta Novato (la única con `margen`): con las PISTAS abiertas su reloj de astronautas no corre; el límite del nivel, sí. Los demás retos siguen
     const leyendo = !this.$("hudAviso").hidden && !!this.vista!.margen;
+    this.$("hudCuerpo").inert ||= leyendo; // ese reloj parado es solo para leer: no se cablea con él quieto
+
     if (!abierta) this.vista!.cuadro(leyendo ? 0 : paso / 1000, performance.now()); // TABLA y SALIR pausan el reto
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»

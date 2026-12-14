@@ -430,7 +430,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   aprender.add(infoNave);
   aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
-  // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre 11 s.
+  // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre el normal (11/14/20 s).
   aprender.add(boton(123, 466, 182, 40, "COLORES", false, () => tablaColores(s, () => {}), 2));
   aprender.add(boton(274, 466, 108, 40, "RELOJ", false, abrirAjusteReloj, 2));
   if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));

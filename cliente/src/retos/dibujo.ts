@@ -26,6 +26,8 @@ export interface Mesa {
    * Lo que cuenta, en todas las mecánicas: cada aviso rojo de error de electrónica o de procedimiento; no los de manejo (portapilas lleno…).
    */
   fallo(motivo: string, quema?: boolean): void;
+  /** Aviso en vivo (no cuenta como fallo): los astronautas de la bahía hacen su accidente, si tiene (retos/accidentes.ts). Solo adorno. */
+  accidente?(motivo: string): void;
   /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
   conReloj?: boolean;
   /** Placa Maestro: el árbitro cobra una medida de más (10 s del nivel). null = cobrada; texto = por qué no. */

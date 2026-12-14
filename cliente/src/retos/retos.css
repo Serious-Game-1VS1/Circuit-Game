@@ -34,7 +34,7 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .bahia .nave{position:absolute;right:6px;bottom:26px;width:150px;image-rendering:pixelated}
 .retos .objetivo{position:absolute;left:8px;top:6px;padding:2px 6px;background:#14182bcc;font:700 12px var(--titulo);color:var(--aviso);z-index:3}
 /* pistas como en la versión desplegada: botón pequeño en la barra y aviso arriba con la lista de las ya dadas */
-.retos .aviso{position:absolute;left:50%;top:96px;transform:translateX(-50%);width:min(340px,94%);max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px 10px;background:#14182bf7;border:3px solid var(--aviso);z-index:26;box-shadow:3px 3px #0008}
+.retos .aviso{position:absolute;left:50%;transform:translateX(-50%);width:min(340px,94%);max-height:min(60vh,calc(100% - 268px));overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px 10px;background:#14182bf7;border:3px solid var(--aviso);z-index:26;box-shadow:3px 3px #0008}
 .retos .aviso h2{font-size:14px;text-align:center}
 .retos .aviso ol{padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--gris)}
 .retos .aviso li:last-child{color:var(--claro)}
@@ -100,16 +100,19 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 .retos .tabla.mult em{opacity:1;font-weight:700}
 .retos .plano{width:100%;max-height:74px;display:block;border-radius:10px;background:#f3efe2}
 .retos .fantasma{position:fixed;z-index:30;width:90px;pointer-events:none;transform:translate(-50%,-80%);opacity:.9}
-.retos .cartel{position:absolute;left:50%;top:96px;transform:translateX(-50%);width:min(300px,92%);padding:6px 10px;text-align:center;background:#14182bf2;border:3px solid var(--aviso);border-radius:12px;font:700 16px var(--titulo);color:var(--aviso);pointer-events:none;z-index:25}
+.retos .cartel{position:absolute;left:50%;transform:translateX(-50%);width:min(300px,92%);padding:6px 10px;text-align:center;background:#14182bf2;border:3px solid var(--aviso);border-radius:12px;font:700 16px var(--titulo);color:var(--aviso);pointer-events:none;z-index:25}
 .retos .cartel small{display:block;margin-top:2px;font:400 12px var(--texto);color:var(--claro)}
 .retos .cartel.bien{border-color:var(--bien);color:var(--bien);}
-/* META del nivel bajo el nombre, siempre visible; el aviso de fallo queda hasta tocarlo y baja para no taparla (bocetos 8-dic) */
+/* META del nivel bajo el nombre, siempre visible; el aviso de fallo queda hasta tocarlo (bocetos 8-dic) */
 .retos .objetivo small{display:block;font:400 12px var(--texto);color:var(--claro)}
-.retos .cartel.fallo{top:150px;border-color:var(--mal);color:var(--mal)}
+.retos .cartel.fallo{border-color:var(--mal);color:var(--mal)}
 /* fijo: el de fallo y el de nivel superado con nota; queda hasta tocarlo */
 .retos .cartel.fijo{pointer-events:auto;cursor:pointer;padding-right:26px}
 .retos .cartel.fijo::after{content:"✕";position:absolute;top:4px;right:8px;font-size:14px;color:var(--claro)}
 .retos .cartel small + small{margin-top:4px;color:var(--aviso)}
+/* carteles y PISTAS empiezan bajo la bahía: el enunciado queda siempre a la vista (la compuerta y la placa ponen el suyo) */
+.retos .cartel,.retos .cartel.fallo,.retos .aviso{top:258px}
+@media (max-height:700px){.retos .cartel,.retos .cartel.fallo,.retos .aviso{top:232px}}
 .retos .capa{position:absolute;inset:0;z-index:28;display:flex;align-items:center;justify-content:center;padding:16px;background:#14182bf5;overflow-y:auto}
 .retos .capa>div{width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;text-align:center}
 .retos .capa .tabla button{pointer-events:none}

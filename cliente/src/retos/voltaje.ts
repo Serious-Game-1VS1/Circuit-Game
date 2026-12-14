@@ -144,7 +144,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv) : d; };
 
   const cartel = (titulo: string, detalle: string, _tipo: "fallo") => mesa.cartel(titulo, detalle); // el de fallo queda fijo hasta tocarlo
-  const marcaPista = (k: string | null) => { if (!k || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); };
+  const marcaPista = (k: string | null) => { if (!k || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); mesa.accidente?.(k); };
 
   raiz.innerHTML = `<section class="vt"><svg class="escena" viewBox="0 0 336 300" tabindex="0" aria-label="Banco de pruebas: flechas giran la perilla; V, O y A ponen el dial del multímetro en DCV, OFF o mA; P quita o pone el puente">
     <pattern id="vtAgujeros" width="12" height="12" patternUnits="userSpaceOnUse"><rect x="5" y="5" width="2" height="2" fill="#262f55"/></pattern>

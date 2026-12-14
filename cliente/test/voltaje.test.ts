@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltaje, FUSIBLE } from "../../spike/src/engine/ejercicios";
 import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, verifica, type Estado } from "../src/retos/voltaje";
+import { enunciado } from "../src/retos/marco";
 
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
 function midoTodo(E: Estado) {
@@ -96,5 +97,12 @@ describe("voltaje Novato N1: pista por tramos de V/V_nominal, aguja y mA junto a
     E.puente = false;
     const m = medicion(E); expect(Math.abs(m.lect! - m.iL * 1000)).toBeLessThan(0.3);
     expect(diagnostico(E, m)).not.toBe("aPuente");
+  });
+});
+
+describe("enunciado fijo", () => {
+  it("usa la META y, si el reto no la trae, el sub del cartel de nivel", () => {
+    expect(enunciado({ meta: "meta", sub: "sub" })).toBe("meta");
+    expect(enunciado({ sub: "sub" })).toBe("sub");
   });
 });

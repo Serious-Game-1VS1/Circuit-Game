@@ -253,7 +253,7 @@ export function candidatosPlacaMaestro(e: EjPlacaVisto): string[] {
 // ------------------------------------------------------------------ Textos (fichas y pistas: dicen dónde mirar y qué leer, nunca qué pieza cambiar)
 const coma = (n: number, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toString().replace(".", ",");
 export function textoFicha(f: Ficha): string {
-  return `La pila da como máximo ${coma(f.imax)} A. En el apagón, el LED debe seguir visible ${f.aguante} s. El fusible, el menor que aguante.`;
+  return `Pila máx. ${coma(f.imax)} A. LED: ${f.aguante} s en el apagón. Fusible: el menor que aguante.`;
 }
 export function porQueMaestro(falla: string): string | null {
   switch (falla) {

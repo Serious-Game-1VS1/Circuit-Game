@@ -70,6 +70,7 @@ describe("placa Experto: la partida", () => {
     const q = quemanNave(led, V)[0]!;
     expect(q.id).toBe("L:rojo:1");
     expect(textoQuemada(led, V, q)).toMatch(/LED se quemó.*aguanta 30 mA/); // el mismo límite que la ficha y que quemanNave
+    expect(textoQuemada(led, V, { id: q.id, amps: 20 })).toMatch(/Le pasaban más de 1 A y aguanta 30 mA/); // LED directo a la pila: no «20000 mA»
     const grande = x.opciones.filter((o) => tipoDe(o) === "U").sort((a, b) => Number(valorDe(b)) - Number(valorDe(a)))[0]!;
     if (grande !== x.ids.u) {
       const m = referencia("nave3", { ...x.ids, u: grande });

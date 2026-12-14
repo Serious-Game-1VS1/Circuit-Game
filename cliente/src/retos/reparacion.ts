@@ -145,7 +145,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   function marca(k: Diag | null) {
     if (!k) return;
     if (ultimo !== k) { ultimo = k; mesa.pistaNueva(); }
-    if (avisado !== k) { avisado = k; mesa.cartel(TITULO[k] ?? "REVISA", DIAG[k]); if (k !== "quemado" && k !== "qQuemado") mesa.fallo(k, k === "capMal"); } // las quemadas las cuenta quema()
+    if (avisado !== k) { avisado = k; mesa.accidente?.(k); mesa.cartel(TITULO[k] ?? "REVISA", DIAG[k]); if (k !== "quemado" && k !== "qQuemado") mesa.fallo(k, k === "capMal"); } // las quemadas las cuenta quema()
   }
 
   // ------------------------------------------------------------------ dibujo

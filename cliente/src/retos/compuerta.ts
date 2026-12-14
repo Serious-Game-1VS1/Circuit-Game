@@ -1,7 +1,7 @@
 /**
  * Mecánica «compuerta», modo Novato (boceto propuestas/BOCETO-COMPUERTA-v3.html): cables entre bornes (arrastrar o tocar y tocar) y
  * pulsadores que se mantienen con los dedos o con el candado. Sin botón PROBAR: un reloj por nivel (accesibilidad.ts: normal, más tiempo
- * o sin reloj; 11 s) trae a los astronautas y el circuito se prueba tal como esté; sin reloj, «¡YA ESTÁ!» los llama. En partida (bot o 1v1),
+ * o sin reloj; normal 11/14/20 s según el nivel) trae a los astronautas y el circuito se prueba tal como esté; sin reloj, «¡YA ESTÁ!» los llama. En partida (bot o 1v1),
  * durante la prueba, «CORTAR Y CABLEAR» vuelve a cablear con los cables puestos y cuenta como fallo (variante A, BOCETO-COMPUERTA-v4.html).
  * El mismo botón salta la espera tras un acierto, y un toque en la escena acaba la comedia de un fallo (nunca cambia un resultado).
  * Si al llegar no hay camino de + a la resistencia ni pulsando todo, no es un intento: se asoman, avisan y el reloj vuelve a empezar.
@@ -31,11 +31,9 @@ export const TOPE_CABLES = 8;
 export const POS: Record<string, [number, number]> = { P: [34, 144], N: [316, 150], A1: [92, 186], A2: [188, 186], B1: [92, 270], B2: [188, 270], C1: [252, 178], C2: [252, 278] };
 const CEN: Record<string, [number, number, number]> = { A: [140, 186, 0], B: [140, 270, 0], C: [252, 228, 1] }; // 1 = pulsador vertical
 /** Mantener justo los pulsadores pedidos; pausa tras un acierto; entrada de la cuadrilla; vistazo con el circuito sin cerrar. */
+/** Cables de la solución de cada nivel (ESCLUSA, ALARMA, CABINA): con menos, al llegar a su hora solo se asoman (test/compuerta.test.ts). */
+export const CABLES_NIVEL = [3, 4, 5] as const;
 export const HOLD_MS = 900, PAUSA_MS = 800, LLEGADA_MS = 1400, ASOMA_MS = 1600;
-/** Reloj quieto tras poner un cable nuevo (entre cable y cable no se agota mientras el alumno toca la placa). */
-export const PAUSA_CABLE_MS = 3000;
-/** Un borne elegido para el reloj como mucho este tiempo sin otra actividad (antes lo congelaba sin límite). */
-export const PAUSA_BORNE_MS = 4000;
 const GRITO = "sonidos/grito.mp3";
 
 // ------------------------------------------------------------------ lógica pura (test/compuerta.test.ts)
@@ -95,32 +93,32 @@ export function faltaCompuerta(nivel: number, cables: readonly (readonly [string
 export type Modo = "cablear" | "asoma" | "llegada" | "probar" | "pausa" | "fallo" | "hecho";
 /** ¿Se puede cablear (poner/quitar cables, elegir bornes)? También mientras se asoman: el cartel dice «sigue cableando». */
 export const cableable = (m: Modo) => m === "cablear" || m === "asoma";
-export type EventoCiclo = { t: "seg"; s: number } | { t: "pausa"; on: boolean } | { t: "asoma"; antes: boolean } | { t: "vuelve" } | { t: "llegan"; antes: boolean } | { t: "caso" } | { t: "acierto" } | { t: "fallo" } | { t: "gana" };
+export type EventoCiclo = { t: "seg"; s: number } | { t: "asoma"; antes: boolean } | { t: "vuelve" } | { t: "llegan"; antes: boolean } | { t: "caso" } | { t: "acierto" } | { t: "fallo" } | { t: "gana" };
 export interface Circuito {
   /** ¿Se abre la puerta con estos pulsadores (en el orden del nivel) y los cables de ahora? */
   luz(req: boolean[]): boolean;
   /** Manda la jugada al árbitro (solo al fallar un caso o al acertarlos todos). */
   enviar(): void;
+  /** Cables puestos ahora (sin ella, no se cuentan). */
+  cables?(): number;
 }
 /**
  * Ciclo de un intento, sin DOM: reloj → llegada → casos a mano → fallo (se manda) o victoria (se manda).
- * `dur()` = ms del reloj o null sin reloj (solo el botón «¡YA ESTÁ!»). El reloj se para mientras se arrastra un cable, PAUSA_CABLE_MS tras
- * poner uno nuevo (`toca()`) y con un borne elegido hasta PAUSA_BORNE_MS; pasado eso sin tocar nada, sigue.
+ * `dur()` = ms del reloj o null sin reloj (solo el botón «¡YA ESTÁ!»). El reloj sigue mientras se cablea (poner, quitar, arrastrar, elegir bornes);
+ * solo lo paran desde fuera las pausas de leer (taller.ts no llama a `avanza` con PISTAS, TABLA o SALIR abiertas).
  */
 export class Ciclo {
-  modo: Modo = "cablear"; restante = Infinity; pausado = false;
+  modo: Modo = "cablear"; restante = Infinity;
   cola: boolean[][] = []; sit: { req: boolean[]; hold: number } | null = null;
   hechas = 0; total = 0; marcas: Record<string, "ok" | "mal"> = {}; fallo: { req: boolean[]; luz: boolean } | null = null;
   /** Veces que el circuito quedó incompleto al llegar (modo asoma) en este nivel; viaja al docente con la jugada. */
   asomos = 0;
   /** Fallos de cada caso (por `clave`) en este nivel: el diagnóstico solo concreta el camino si el mismo caso vuelve a fallar. */
   veces: Record<string, number> = {};
-  private espera = 0; private ms = 0; private cableHasta = 0; private borneHasta = 0; private elegido = false; private borneGastado = false; private puestos = new Set<string>();
+  private espera = 0;
   constructor(readonly nivel: number, private c: Circuito, readonly dur: () => number | null, private rnd = Math.random) { this.reinicia(); }
   /** Reloj desde el principio (otro intento o cambio de modo de accesibilidad). */
-  reinicia() { this.restante = this.dur() ?? Infinity; this.pausado = false; this.cableHasta = this.borneHasta = 0; this.elegido = false; this.borneGastado = false; this.puestos.clear(); }
-  /** `par`: el cable puesto; uno ya puesto antes con este reloj no vuelve a pararlo (poner y quitar el mismo cable no lo para sin fin). */
-  toca(par?: string) { if (par) { if (this.puestos.has(par)) return; this.puestos.add(par); } this.cableHasta = this.ms + PAUSA_CABLE_MS; this.borneGastado = false; }
+  reinicia() { this.restante = this.dur() ?? Infinity; }
   get conReloj() { return this.dur() !== null; }
   /** «¡YA ESTÁ!» (sin reloj): solo cableando, llama ya a los astronautas y el primer caso empieza sin la espera de llegada.
    *  Con el circuito incompleto solo se asoman (no es un intento). */
@@ -134,24 +132,16 @@ export class Ciclo {
     if (this.modo !== "llegada" && this.modo !== "pausa") return [];
     this.modo = "probar"; return [this.siguiente()];
   }
-  /** `arrastre`: un cable a medio arrastrar (pausa mientras dure); `elegido`: hay un borne elegido (pausa hasta PAUSA_BORNE_MS desde que se eligió). */
-  avanza(dt: number, pulsados: boolean[], arrastre = false, elegido = false): EventoCiclo[] {
-    const ev: EventoCiclo[] = [], ahora = this.ms; this.ms += dt;
-    // soltar y volver a elegir un borne no renueva la pausa: solo vuelve tras poner un cable nuevo (o con reloj nuevo)
-    if (elegido && !this.elegido && !this.borneGastado) { this.borneHasta = ahora + PAUSA_BORNE_MS; this.borneGastado = true; }
-    this.elegido = elegido;
+  avanza(dt: number, pulsados: boolean[]): EventoCiclo[] {
+    const ev: EventoCiclo[] = [];
     if (this.modo === "cablear") {
       if (!this.conReloj) return ev;
-      const quieto = arrastre || ahora < this.cableHasta || (elegido && ahora < this.borneHasta);
-      if (quieto !== this.pausado) { this.pausado = quieto; ev.push({ t: "pausa", on: quieto }); }
-      if (quieto) return ev;
       const antes = Math.ceil(this.restante / 1000); this.restante -= dt;
       const s = Math.ceil(this.restante / 1000);
       if (s !== antes && s > 0) ev.push({ t: "seg", s });
       if (this.restante <= 0) ev.push(this.llegan(false));
     } else if (this.modo === "asoma") {
-      // lo cableado durante el vistazo sigue parando el reloj (PAUSA_CABLE_MS); el borne elegido vuelve a pararlo al reiniciarse
-      if ((this.espera -= dt) <= 0) { const c = this.cableHasta; this.modo = "cablear"; this.reinicia(); this.cableHasta = c; ev.push({ t: "vuelve" }); }
+      if ((this.espera -= dt) <= 0) { this.modo = "cablear"; this.reinicia(); ev.push({ t: "vuelve" }); }
     } else if (this.modo === "llegada" || this.modo === "pausa") {
       if ((this.espera -= dt) <= 0) { this.modo = "probar"; ev.push(this.siguiente()); }
     } else if (this.modo === "probar" && this.sit) {
@@ -163,8 +153,9 @@ export class Ciclo {
   }
   /** Llegan los astronautas (a su hora o llamados). Con el circuito incompleto no es un intento: se asoman y el reloj vuelve a empezar. */
   private llegan(antes: boolean): EventoCiclo {
-    this.pausado = false;
-    if (!this.c.luz(pulsDe(this.nivel).map(() => true))) { this.modo = "asoma"; this.espera = ASOMA_MS; this.asomos++; return { t: "asoma", antes }; }
+    // a su hora y con menos cables de los que lleva el nivel, tampoco es un intento aunque ya cierre: solo cuenta cables, no dice si está bien
+    const pocos = !antes && (this.c.cables?.() ?? Infinity) < CABLES_NIVEL[this.nivel]!;
+    if (pocos || !this.c.luz(pulsDe(this.nivel).map(() => true))) { this.modo = "asoma"; this.espera = ASOMA_MS; this.asomos++; return { t: "asoma", antes }; }
     this.modo = "llegada"; this.espera = LLEGADA_MS;
     this.cola = colaPrueba(this.nivel, this.rnd);
     // un puente que abre sin pulsar nada falla ya en el primer caso: antes pedía «PULSA A», avisaba «con solo A» y culpaba a «sin pulsar nada»
@@ -383,11 +374,11 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="${etiquetaCandado(k, false)}">${pixel("dedo", "dedo")}${k}</button>`).join("")}<button id="probar"></button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), boton = $<HTMLButtonElement>("probar");
 
-  let cables: Cable[] = [], sel: string | null = null, arrastre: { b: string; id: number } | null = null, quitar = 0, perdidos = 0, t = 0, ojo: string | null = null, pag = 0, pagElegida = 0, agotado = false, faltaVisible = false;
+  let cables: Cable[] = [], sel: string | null = null, arrastre: { b: string; id: number } | null = null, quitar = 0, perdidos = 0, t = 0, ojo: string | null = null, pag = 0, pagElegida = 0, agotado = false, faltaVisible = false, pocos = false;
   const tonos: number[] = []; // color de cada cable (paralelo a `cables`): no cambia al quitar otro
   // el ajuste se lee una vez por nivel: si cambiara a mitad (otra pestaña con el mismo almacenamiento), el reloj y los carteles no se contradicen
   const dur = duracionReloj(niv);
-  const ciclo = new Ciclo(niv, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, enviar: () => mesa.probar(jugadaCompuerta(cables) + sufijoCompuerta(ciclo.fallo, ciclo.asomos)) }, () => dur);
+  const ciclo = new Ciclo(niv, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, cables: () => cables.length, enviar: () => mesa.probar(jugadaCompuerta(cables) + sufijoCompuerta(ciclo.fallo, ciclo.asomos)) }, () => dur);
   let timers: { en: number; f: () => void }[] = [];
   const luego = (f: () => void, ms: number) => timers.push({ en: t + ms, f });
   const toques: Record<string, Set<number | string>> = { A: new Set(), B: new Set(), C: new Set() }, fijo: Record<string, boolean> = { A: false, B: false, C: false };
@@ -483,15 +474,14 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     const f = cab && dur ? Math.max(0, ciclo.restante) / dur : 0, s = Math.max(0, Math.ceil(ciclo.restante / 1000));
     r.style.setProperty("--p", String(1 - f));
     r.classList.toggle("sin", cab && !dur);
-    r.classList.toggle("ya", cab && !!dur && ciclo.restante <= 3000 && !ciclo.pausado);
-    r.classList.toggle("quieta", cab && ciclo.pausado);
+    r.classList.toggle("ya", cab && !!dur && ciclo.restante <= 3000);
     r.classList.toggle("ojo", !!ojo);
     const via = $("llVia"); // la nave es el único cronómetro: progressbar sin aria-live (no se anuncia cada segundo)
     via.setAttribute("aria-valuemax", String(dur ? Math.round(dur / 1000) : 0)); via.setAttribute("aria-valuenow", String(cab && dur ? s : 0));
-    via.setAttribute("aria-valuetext", cab && dur ? (ciclo.pausado ? "reloj en pausa" : quedanSegundos(s)) : "los astronautas llegaron");
+    via.setAttribute("aria-valuetext", cab && dur ? quedanSegundos(s) : "los astronautas llegaron");
     const orden = puedeCortar(); $("llTxt").classList.toggle("orden", orden); // con CORTAR abajo, la orden del caso va aquí (y el aviso «abre de más» debajo)
-    $("llTxt").textContent = orden ? ordenCaso() + (ojo ? "\n" + ojo : "") : agotado && (cab || modo === "asoma") ?"Se acabó el tiempo del nivel: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? "Falta completar el circuito: sigue cableando." : !cab ? (modo === "llegada" ? "¡Los astronautas llegaron!" : "Probando el circuito tal como está.")
-      : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : ciclo.pausado ? "Los astronautas esperan unos segundos mientras conectas." : "Los astronautas llegan solos y prueban";
+    $("llTxt").textContent = orden ? ordenCaso() + (ojo ? "\n" + ojo : "") : agotado && (cab || modo === "asoma") ?"Se acabó el tiempo del nivel: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? (pocos ? "Faltan cables: sigue cableando." : "Falta completar el circuito: sigue cableando.") : !cab ? (modo === "llegada" ? "¡Los astronautas llegaron!" : "Probando el circuito tal como está.")
+      : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : "Los astronautas llegan solos y prueban";
   }
   const relojDicho = () => { const d = ciclo.dur(); anunciar(d ? `Los astronautas llegan solos en ${Math.round(d / 1000)} segundos y prueban el circuito.` : "Sin reloj: pulsa ¡Ya está! cuando el circuito esté listo."); };
 
@@ -501,10 +491,11 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       if (e.t === "seg") { if (e.s === 5 || e.s <= 3) anunciar(`${e.s} segundo${e.s > 1 ? "s" : ""}.`); if (e.s <= 3) sonar("tic3"); }
       else if (e.t === "asoma") { // no es un intento: ni árbitro, ni pista, ni fallo, ni perdidos; el borne elegido y el arrastre siguen
         esc.classList.add("asoma"); sonar("clic");
-        const otra = ciclo.conReloj ? " El reloj de los astronautas vuelve a empezar." : ""; // sin reloj no hay nada que reiniciar
-        const falta = faltaCompuerta(niv, cables);
-        const que = e.antes ? "Probaste el circuito, pero está incompleto." : "Los astronautas se asomaron, pero el circuito está incompleto.";
-        mesa.cartel("FALTA COMPLETAR EL CIRCUITO", `${falta}${otra}`, "info"); faltaVisible = true;
+        const otra = ciclo.conReloj && !agotado ? " El reloj de los astronautas vuelve a empezar." : ""; // sin reloj (o sin tiempo de nivel) no hay nada que reiniciar
+        pocos = completo(niv, cables); // cierra, pero con menos cables de los del nivel: cartel corto que no tape el reloj de la nave
+        const falta = pocos ? `La prueba empieza con ${CABLES_NIVEL[niv]} cables puestos.` : faltaCompuerta(niv, cables);
+        const que = pocos ? "Los astronautas se asomaron, pero faltan cables." : e.antes ? "Probaste el circuito, pero está incompleto." : "Los astronautas se asomaron, pero el circuito está incompleto.";
+        mesa.cartel(pocos ? "FALTAN CABLES" : "FALTA COMPLETAR EL CIRCUITO", pocos ? falta : `${falta}${otra}`, "info"); faltaVisible = true;
         anunciar(`${que} ${falta} Sigue cableando.${otra}`);
       } else if (e.t === "vuelve") { esc.classList.remove("asoma"); relojDicho(); } // el cartel de falta sigue hasta leerse (va sobre la franja de llegada: no tapa la placa ni el botón)
       else if (e.t === "llegan") {
@@ -521,8 +512,8 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       else if (e.t === "fallo") falla();
       else if (e.t === "gana") { sonar("correcto"); anunciar(`¡Compuerta lista! Los ${ciclo.total} casos se cumplen.`); }
     }
-    // «seg» y «pausa» solo mueven el reloj (la pausa la dice aria-valuetext, sin pisar la confirmación del borne o el cable)
-    if (ev.some((e) => e.t !== "seg" && e.t !== "pausa")) pintaSit(); else if (ev.length) pintaReloj();
+    // «seg» solo mueve el reloj (sin pisar la confirmación del borne o el cable)
+    if (ev.some((e) => e.t !== "seg")) pintaSit(); else if (ev.length) pintaReloj();
   }
   /** 1.º la explicación (cartel, ficha roja); 0,7 s después la alarma y, en ESCLUSA si se abrió, la caja y el astronauta salen al espacio. */
   function falla() {
@@ -575,7 +566,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
         : c.contains("alarma") || c.contains("choca") ? "scared" : c.contains("bien") ? "celebrate" : im.closest(".astro")?.classList.contains("pr") ? "press" : "idle";
       const s = ESTADOS[st];
       if (im.dataset.s !== st) { im.dataset.s = st; im.dataset.t = String(ahora); }
-      let i = quieto ? s.rm : Math.floor((ahora - +im.dataset.t!) * s.fps / 1000);
+      let i = quieto ? s.rm : Math.floor(Math.max(0, ahora - +im.dataset.t!) * s.fps / 1000);
       i = s.once ? Math.min(i, s.fr.length - 1) : i % s.fr.length;
       const fr = s.fr[i]!, lift = quieto || st === "fall" ? 0 : fr.lift ?? 0, u = fotograma(COL[im.dataset.l!]!, st, i);
       if (im.getAttribute("href") !== u) im.setAttribute("href", u);
@@ -590,7 +581,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
   const bornes = ["P", "N", ...ks.flatMap((k) => [k + "1", k + "2"])], cerca = (x: number, y: number) => borneCerca(bornes, POS, x, y);
   // el cartel «Falta completar» dice qué piezas no tienen cable: al cambiar los cables queda viejo y se quita
   const cartelViejo = () => { if (faltaVisible) { faltaVisible = false; mesa.quitarAviso?.(); } };
-  const conecta = (a: string, b: string) => { const ok = conectar(cables, a, b); if (ok) { cartelViejo(); const libre = CABLES.findIndex((_, c) => !tonos.includes(c)); tonos.push(libre < 0 ? tonos.length : libre); sonar("cable"); ciclo.toca([a, b].sort().join("-")); } return ok; };
+  const conecta = (a: string, b: string) => { const ok = conectar(cables, a, b); if (ok) { cartelViejo(); const libre = CABLES.findIndex((_, c) => !tonos.includes(c)); tonos.push(libre < 0 ? tonos.length : libre); sonar("cable"); } return ok; };
   const quita = (i: number) => { cartelViejo(); cables.splice(i, 1); tonos.splice(i, 1); sel = null; if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
   const tocaBorne = (b: string, voz = false) => { const r = tocarBorne(sel, b); sel = r.sel;
     if (r.une) { const ok = conecta(...r.une); if (voz) anunciar(ok ? `Cable puesto de ${nomB(r.une[0])} a ${nomB(r.une[1])}.` : "No se pudo unir."); }
@@ -668,7 +659,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       const ya = timers.filter((x) => x.en <= t); timers = timers.filter((x) => x.en > t); ya.forEach((x) => x.f());
       if (varaHasta && t >= varaHasta) { varaHasta = 0; esc.classList.remove("varado"); }
       // sin tiempo de nivel, el reloj de los astronautas no sigue (no saldría «Falta completar» ni una prueba que no da tiempo a acabar)
-      const antes = ciclo.restante, ev = agotado && cableable(ciclo.modo) ? [] : ciclo.avanza(dt * 1000, ks.map(ap), !!arrastre, !!sel);
+      const antes = ciclo.restante, ev = agotado && cableable(ciclo.modo) ? [] : ciclo.avanza(dt * 1000, ks.map(ap));
       eventos(ev);
       // sin tiempo de nivel, la prueba en curso no espera la llegada ni la pausa del ✓ (como SALTAR): así le alcanza el margen del árbitro
       if (agotado && (ciclo.modo === "llegada" || ciclo.modo === "pausa")) eventos(ciclo.salta());

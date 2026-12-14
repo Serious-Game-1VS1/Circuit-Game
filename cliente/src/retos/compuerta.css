@@ -81,7 +81,6 @@
 .cpn .llegada.ya .via{color:#ff5a4e}
 .cpn .llegada.ya .via .nave3{filter:drop-shadow(0 0 5px currentColor)}
 .cpn .llegada.ya .nave3{animation:cp-tiembla .18s ease-in-out infinite alternate}
-.cpn .llegada.quieta{border-left-color:var(--gris)}
 .cpn .llegada.sin{border-left-color:var(--gris)}
 .cpn .llegada.sin .via{display:none}
 @keyframes cp-tiembla{to{transform:translateY(-2px)}}

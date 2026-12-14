@@ -48,7 +48,7 @@ describe("aviso «abre de más / no abre» (compuertaAviso)", () => {
     const c = new Ciclo(2, { luz: (req) => analizarCompuerta(REAL, letras(2, req)).luz, enviar: () => { enviados++; } }, () => null, () => 0.5);
     c.ya(); // ¡YA ESTÁ!: el 1.er caso empieza ya
     const otro = c.sit!.req.map((x) => !x);
-    for (let i = 0; i < 50; i++) c.avanza(100, otro, false);
+    for (let i = 0; i < 50; i++) c.avanza(100, otro);
     expect([enviados, c.fallo, c.modo]).toEqual([0, null, "probar"]);
   });
 });

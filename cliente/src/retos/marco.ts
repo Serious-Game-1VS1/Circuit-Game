@@ -10,6 +10,9 @@ export const logro = (e: EjercicioVisto): string => ({
   placa: "Las cargas van de + a − pasando por la resistencia y la luz.",
 })[e.tipo];
 
+/** El enunciado que queda fijo en la bahía: la META o, si el reto no trae una, el `sub` del cartel de nivel. */
+export const enunciado = (v: { meta?: string; sub?: string }) => v.meta ?? v.sub;
+
 const NAVES = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "pod5_raya"];
 /** Sprite de la nave n (1-5): `carrera_0` para el carril, `reparado_0` para la bahía. */
 export const naveSrc = (n: number, k: "carrera_0" | "reparado_0") => `arte/pods/${NAVES[(n - 1) % 5]}/${NAVES[(n - 1) % 5]}_${k}.png`;

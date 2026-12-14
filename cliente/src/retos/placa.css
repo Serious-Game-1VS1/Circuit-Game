@@ -8,8 +8,8 @@
 .retos.con-lienzo .bahia .placa{display:none}
 .retos.con-lienzo .bahia .nave{width:84px;right:4px;bottom:2px}
 .retos.con-lienzo .objetivo{right:92px}
-/* los carteles suben: debajo taparían la zona LUCES, que es donde hay que mirar */
-.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:50px}
+/* carteles y PISTAS bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo,.retos.con-lienzo .aviso{top:180px}
 .retos .pl{gap:4px}
 .retos .pl .hueco{flex:1 1 0;min-height:0}
 .retos .pl .pie{display:flex;gap:6px;align-items:center;min-height:50px}

@@ -1,7 +1,9 @@
 /** Accesibilidad: el reloj de la compuerta (normal, más tiempo o sin reloj). Se guarda en localStorage; si falla, en memoria. */
 export type ModoReloj = "normal" | "mas" | "sin";
 
-const CLAVE = "circuitsync-reloj", MODOS: ModoReloj[] = ["normal", "mas", "sin"], NORMAL_MS = 11000;
+const CLAVE = "circuitsync-reloj", MODOS: ModoReloj[] = ["normal", "mas", "sin"];
+/** Reloj normal de cada nivel (ESCLUSA 3 cables, ALARMA 4, CABINA 5: a ~2 s por cable en un teléfono, 11 s no alcanzaban en CABINA). */
+export const RELOJ_NIVEL_MS = [11000, 14000, 20000] as const;
 let memoria: ModoReloj | undefined;
 
 export function modoReloj(): ModoReloj {
@@ -16,19 +18,21 @@ export function fijarModoReloj(m: ModoReloj): void {
 }
 
 let enAprender = false;
-/** Solo la práctica lanzada desde APRENDER usa el modo guardado; JUGAR (bot, 1 vs 1 y su práctica) va siempre a 11 s, por justicia. */
+/** Solo la práctica lanzada desde APRENDER usa el modo guardado; JUGAR (bot, 1 vs 1 y su práctica) va siempre al normal, por justicia. */
 export function relojDeAprender(v: boolean): void { enAprender = v; }
 
-/** Milisegundos hasta que llegan los astronautas (igual en los 3 niveles); null = sin reloj. Fuera de APRENDER, siempre el normal. */
-export function duracionReloj(_nivel: number): number | null {
+/** Milisegundos hasta que llegan los astronautas en ese nivel (acotado a 0-2); «más» es el doble; null = sin reloj. Fuera de APRENDER, siempre el normal. */
+export function duracionReloj(nivel: number): number | null {
   const m = enAprender ? modoReloj() : "normal";
   if (m === "sin") return null;
-  return m === "mas" ? NORMAL_MS * 2 : NORMAL_MS;
+  const base = RELOJ_NIVEL_MS[Math.max(0, Math.min(2, Math.trunc(nivel) || 0))]!;
+  return m === "mas" ? base * 2 : base;
 }
+const segundos = (k: number) => RELOJ_NIVEL_MS.map((ms) => (ms * k) / 1000).join(", ").replace(/, (\d+)$/, " y $1") + " s";
 
 /** Las opciones del ajuste de APRENDER (ajusteReloj.ts), en orden. */
 export const OPCIONES_RELOJ: readonly (readonly [ModoReloj, string])[] = [
-  ["normal", "Normal (11 s)"], ["mas", "Más tiempo (22 s)"], ["sin", "Sin reloj: yo llamo a los astronautas"],
+  ["normal", `Normal (${segundos(1)})`], ["mas", `Más tiempo (${segundos(2)})`], ["sin", "Sin reloj: yo llamo a los astronautas"],
 ];
 
 /** Texto hablado de los segundos que quedan, con el singular bien dicho (aria-valuetext de la nave). */

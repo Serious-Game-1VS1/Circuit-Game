@@ -3,10 +3,11 @@
  * contorno #140f1f, cabeza del color de la letra, visor oscuro con cara luminosa y antena. Cada fotograma se pinta en un canvas y se usa
  * como data URI en un <image> de la escena SVG (3 unidades por píxel). Con movimiento reducido cada estado queda en un fotograma fijo (`rm`).
  */
+import { ANTENA, CARAS, COLORES_ACC, EFECTOS, ESTADOS_ACC, type Antena } from "./posesAccidente";
 const N = 15;
 type Px = [number, number, number];
-type Pose = { o?: number; lg?: keyof typeof LEG; aL?: keyof typeof ARMS; aR?: keyof typeof ARMS; f?: keyof typeof FB; fx?: string; lift?: number; shx?: number };
-export type EstadoAstro = "idle" | "walk" | "press" | "scared" | "out" | "float" | "fall" | "celebrate";
+type Pose = { o?: number; lg?: keyof typeof LEG; aL?: keyof typeof ARMS; aR?: keyof typeof ARMS; f?: keyof typeof FB; fx?: string | readonly string[]; lift?: number; shx?: number };
+export type EstadoAstro = "idle" | "walk" | "press" | "scared" | "out" | "float" | "fall" | "celebrate" | keyof typeof ESTADOS_ACC;
 
 const rgb = (h: string): Px => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const mezcla = (h: string, t: number, a: number) => "#" + rgb(h).map((c) => Math.round(c + (t - c) * a).toString(16).padStart(2, "0")).join("");
@@ -14,7 +15,7 @@ const PALS = new Map<string, Record<string, Px>>();
 function paleta(c: string) {
   if (!PALS.has(c)) {
     const raw: Record<string, string> = { o: "#140f1f", k: "#140f1f", W: "#ffffff", w: "#e8e8f0", s: "#c8ccdc", d: "#8a93b8", D: "#626a88", L: mezcla(c, 255, 0.45), l: c, m: mezcla(c, 0, 0.4),
-      n: "#10264a", N: "#2d5a9c", y: "#ffcf5c", Y: "#fff6c0", a: "#6cc8ff", e: "#ff7a66", g: "#6fd39a", q: "#ff9fb0" };
+      n: "#10264a", N: "#2d5a9c", y: "#ffcf5c", Y: "#fff6c0", a: "#6cc8ff", e: "#ff7a66", g: "#6fd39a", q: "#ff9fb0", ...COLORES_ACC };
     PALS.set(c, Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, rgb(v)])));
   }
   return PALS.get(c)!;
@@ -37,6 +38,7 @@ const FB = {
   float: [".........", ".WW...WW.", ".WW...WW.", "...WWW...", "..W...W.."],
   celebrate: [".........", "..W...W..", ".W.W.W.W.", "q.WWWWW.q", "...WWW..."],
   falling: [".WWW.WWW.", ".WkW.WkW.", ".WWW.WWW.", "...WWW...", "...WWW..."],
+  ...CARAS, // accidentes de la bahía (posesAccidente.ts)
 };
 const LEG = {
   stand: [[4, 13], [5, 13], [6, 13], [8, 13], [9, 13], [10, 13]],
@@ -65,18 +67,20 @@ function dibuja(g: string[][], p: Required<Pick<Pose, "o" | "lg" | "aL" | "aR" |
   for (const [dx, dy, c] of ARMS[p.aL]) P(g, SX + dx, SY + dy, CM[c]!);
   for (const [dx, dy, c] of ARMS[p.aR]) P(g, 14 - SX - dx, SY + dy, CM[c]!);
 }
-function efectos(g: string[][], p: Pose) {
-  const put = (l: [number, number, string][]) => l.forEach(([x, y, c]) => P(g, x, y, c)), gy = SY + (p.aR === "press2" ? 1 : 0);
+function efectos(g: string[][], p: Pose, ant?: Antena) {
+  const put = (l: readonly (readonly [number, number, string])[]) => l.forEach(([x, y, c]) => P(g, x, y, c)), gy = SY + (p.aR === "press2" ? 1 : 0);
   const fx: Record<string, [number, number, string][]> = {
     sweat0: [[14, 2, "a"], [14, 3, "a"]], sweat1: [[14, 3, "a"], [14, 4, "a"], [14, 5, "a"]],
     spark0: [[14, gy - 1, "y"], [14, gy + 1, "y"]], spark1: [[14, gy, "Y"], [13, gy - 1, "y"]],
     stars0: [[1, 1, "Y"], [0, 2, "Y"], [1, 2, "W"], [2, 2, "Y"], [1, 3, "Y"], [13, 5, "Y"]], stars1: [[13, 1, "Y"], [12, 2, "Y"], [13, 2, "W"], [14, 2, "Y"], [13, 3, "Y"], [1, 5, "Y"]],
     stars2: [[1, 2, "Y"], [13, 2, "Y"], [0, 5, "y"], [14, 4, "y"]],
   };
-  if (p.fx) put(fx[p.fx] ?? []);
+  const ex = EFECTOS(p.o ?? 0);
+  for (const n of [p.fx ?? []].flat()) put(fx[n] ?? ex[n] ?? []);
+  if (ant) put(ANTENA[ant](1 + (p.o ?? 0)));
 }
 /** Estados: fps, rm = fotograma con movimiento reducido, once = se reproduce una vez (el reemplazo cae y se queda de pie). */
-export const ESTADOS: Record<EstadoAstro, { fps: number; rm: number; once?: boolean; fr: Pose[] }> = {
+export const ESTADOS: Record<EstadoAstro, { fps: number; rm: number; once?: boolean; fr: readonly Pose[] }> = {
   idle: { fps: 3, rm: 0, fr: [{ o: 0 }, { o: 1 }, { o: 1 }, { o: 0, f: "blink" }] },
   walk: { fps: 6, rm: 1, fr: [{ o: 0, lg: "liftL", aL: "short", aR: "down" }, { o: 1, lg: "stand" }, { o: 0, lg: "liftR", aL: "down", aR: "short" }, { o: 1, lg: "stand" }] },
   press: { fps: 4, rm: 0, fr: [{ aR: "point", f: "press" }, { aR: "press2", f: "press", fx: "spark0" }, { aR: "press2", f: "press", fx: "spark1" }, { aR: "point", f: "press" }] },
@@ -85,15 +89,16 @@ export const ESTADOS: Record<EstadoAstro, { fps: number; rm: number; once?: bool
   float: { fps: 3, rm: 0, fr: [{ lg: "dangle", aR: "upA", f: "float", lift: 0 }, { lg: "tuck", aR: "upB", f: "float", lift: 1 }, { lg: "dangle", aR: "upA", f: "float", lift: 2 }, { lg: "tuck", aR: "upB", f: "float", lift: 1 }] },
   fall: { fps: 5, rm: 4, once: true, fr: [{ lg: "spread", aL: "upA", aR: "upB", f: "falling" }, { lg: "spread", aL: "upB", aR: "upA", f: "falling" }, { lg: "spread", aL: "upA", aR: "upB", f: "falling" }, { o: 1, lg: "stand" }, { o: 0, lg: "stand" }] },
   celebrate: { fps: 4, rm: 1, fr: [{ o: 1, f: "celebrate" }, { lg: "air", aL: "upA", aR: "upA", f: "celebrate", fx: "stars0", lift: 2 }, { lg: "air", aL: "upB", aR: "upB", f: "celebrate", fx: "stars1", lift: 3 }, { lg: "air", aL: "upA", aR: "upA", f: "celebrate", fx: "stars2", lift: 2 }, { o: 1, f: "celebrate" }] },
+  ...ESTADOS_ACC,
 };
 const cache = new Map<string, string>();
 /** Data URI del fotograma `i` del estado, con la cabeza del color `c` (un canvas por fotograma, en caché). */
-export function fotograma(c: string, estado: EstadoAstro, i: number): string {
-  const clave = c + estado + i;
+export function fotograma(c: string, estado: EstadoAstro, i: number, ant?: Antena): string {
+  const clave = c + estado + i + (ant ?? "");
   if (!cache.has(clave)) {
     const pose = ESTADOS[estado].fr[i]!, g = Array.from({ length: N }, () => Array<string>(N).fill("."));
     dibuja(g, { o: 0, lg: "stand", aL: "down", aR: "down", f: "idle", ...pose });
-    const og = contorno(g); efectos(og, pose);
+    const og = contorno(g); efectos(og, pose, ant);
     const cv = document.createElement("canvas"); cv.width = cv.height = N;
     const ctx = cv.getContext("2d"); if (!ctx) return "";
     const img = ctx.createImageData(N, N), pal = paleta(c);

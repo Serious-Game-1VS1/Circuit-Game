@@ -40,7 +40,7 @@ describe("placa Maestro: pantalla y árbitro", () => {
   });
   it("la META del encargo y las 3 pistas: dónde medir, qué leer, protecciones; en N3 las cuentas", () => {
     const [n1, , n3] = pods.map((x) => visto(x.ej) as EjPlacaVisto);
-    expect(textoFicha(n3!.ficha!)).toMatch(/^La pila da como máximo \d+(,\d+)? A\. En el apagón, el LED debe seguir visible \d+ s\. El fusible, el menor que aguante\.$/);
+    expect(textoFicha(n3!.ficha!)).toMatch(/^Pila máx\. \d+(,\d+)? A\. LED: \d+ s en el apagón\. Fusible: el menor que aguante\.$/);
     const p1 = [1, 2, 3].map((k) => pistaMaestro(n1!, mont(n1!, n1!.base), k, "focos"));
     expect(p1[0]).toMatch(/zona de LUCES/);
     expect(p1[1]).toContain(`pila de ${n1!.volts} V`);

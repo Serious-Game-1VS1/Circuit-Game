@@ -172,12 +172,14 @@ export function porQueFallo(m: Montaje3, v: number, r: RevisionExperto, opciones
   }
 }
 
+const mucho = (a: number) => a > 1 ? "más de 1 A" : ma(a); // directo a la pila salen miles de mA: una cifra exacta confunde
+
 /** Frase de una pieza que se quema EN VIVO (una entrada de `quemanNave`, que es quien decide qué se quema). `m`: el montaje antes de quitarla. */
 export function textoQuemada(m: Montaje3, v: number, q: { id: string; amps: number }, abiertos: readonly string[] = []): string {
   const t = tipoDe(q.id);
   if (t === "U") { const i = corrienteFusible(m, v, q.id, abiertos); return `¡Se fundió el fusible de ${coma(Number(valorDe(q.id)))} A! Le pasaban ${i === Infinity ? "muchos amperios: hacía corto" : amp(i)}. Quítalo y pon otro.`; }
-  if (t === "L") return `¡El LED se quemó! Le pasaban ${ma(q.amps)} y aguanta 30 mA. Quítalo y pon otro.`;
-  return `¡La resistencia de ${valorDe(q.id)} Ω se quemó! Le pasaban ${ma(q.amps)}: se calentó de más. Quítala y pon otra.`;
+  if (t === "L") return `¡El LED se quemó! Le pasaban ${mucho(q.amps)} y aguanta 30 mA. Quítalo y pon otro.`;
+  return `¡La resistencia de ${valorDe(q.id)} Ω se quemó! Le pasaban ${mucho(q.amps)}: se calentó de más. Quítala y pon otra.`;
 }
 
 /**

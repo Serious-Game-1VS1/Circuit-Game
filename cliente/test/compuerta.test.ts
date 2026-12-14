@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { debeAbrir, evaluarEjercicio, fallaCompuerta, jugadaCompuerta } from "../../spike/src/engine/ejercicios";
 import { duracionReloj, fijarModoReloj, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 import { analizarCompuerta, NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
-import { avisoDeMas, borneCerca, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, PAUSA_BORNE_MS, PAUSA_CABLE_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
+import { candidatosCompuerta } from "../../spike/src/engine/ejercicios/compuerta";
+import { avisoDeMas, borneCerca, CABLES_NIVEL, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
 
 describe("compuerta (lógica pura de la pantalla)", () => {
   it("la cola tiene los 2^k casos; con 8, los 4 primeros (A suelto) mezclan abre y no abre", () => {
@@ -89,9 +90,9 @@ describe("compuerta (lógica pura de la pantalla)", () => {
 const SOL: [string, string][][] = [[["P", "A1"], ["A2", "B1"], ["B2", "N"]], [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]], [["P", "A1"], ["P", "B1"], ["A2", "C1"], ["B2", "C1"], ["C2", "N"]]];
 function montar(nivel: number, cables: [string, string][], dur: () => number | null = () => duracionReloj(nivel)) {
   const ks = [...NIV_COMPUERTA[nivel]!.p], enviados: string[] = [];
-  const c = new Ciclo(nivel, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, enviar: () => enviados.push(cables.map((x) => x.join("-")).join(",")) }, dur);
+  const c = new Ciclo(nivel, { luz: (req) => analizarCompuerta(cables, ks.filter((_, i) => req[i])).luz, cables: () => cables.length, enviar: () => enviados.push(cables.map((x) => x.join("-")).join(",")) }, dur);
   /** Avanza ms en pasos de 100 con los pulsadores de `p` (o, si no se da, justo los que pide el caso). */
-  const pasa = (ms: number, p?: boolean[], quieto = false) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, p ?? c.sit?.req ?? ks.map(() => false), quieto)); return ev; };
+  const pasa = (ms: number, p?: boolean[]) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, p ?? c.sit?.req ?? ks.map(() => false))); return ev; };
   return { c, enviados, pasa, ks };
 }
 describe("compuerta: qué falta en un circuito incompleto", () => {
@@ -106,66 +107,35 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
   });
 });describe("compuerta: ciclo del intento", () => {
   afterEach(() => reiniciarAccesibilidad());
-  it("reloj: normal 11 s en los 3 niveles; en la práctica de APRENDER, «más» 22 s y «sin» no hay reloj", () => {
-    expect([0, 1, 2].map((n) => new Ciclo(n, { luz: () => false, enviar: () => {} }, () => duracionReloj(n)).restante)).toEqual([11000, 11000, 11000]);
+  it("reloj: normal 11/14/20 s (ESCLUSA/ALARMA/CABINA); en la práctica de APRENDER, «más» el doble y «sin» no hay reloj", () => {
+    expect([0, 1, 2].map((n) => new Ciclo(n, { luz: () => false, enviar: () => {} }, () => duracionReloj(n)).restante)).toEqual([11000, 14000, 20000]);
     relojDeAprender(true);
     fijarModoReloj("mas");
-    expect([0, 1, 2].map((n) => duracionReloj(n))).toEqual([22000, 22000, 22000]);
+    expect([0, 1, 2].map((n) => duracionReloj(n))).toEqual([22000, 28000, 40000]);
     fijarModoReloj("sin");
     const { c, pasa } = montar(0, SOL[0]!);
     expect(c.conReloj).toBe(false);
     pasa(60000);
     expect(c.modo).toBe("cablear"); // sin reloj nunca llegan solos
   });
-  it("el reloj se para mientras se arrastra un cable", () => {
+  it("a su hora con menos cables que la solución solo se asoman, aunque una rama ya cierre (ALARMA y CABINA)", () => {
+    expect(CABLES_NIVEL).toEqual([0, 1, 2].map((n) => candidatosCompuerta({ nivel: n } as never)[0]!.split(",").length));
+    for (const [n, medio] of [[1, [["P", "A1"], ["A2", "N"]]], [2, [["P", "A1"], ["A2", "C1"], ["C2", "N"]]]] as [number, [string, string][]][]) {
+      const { c, pasa, enviados } = montar(n, medio);
+      expect(completo(n, medio)).toBe(true); // la rama de A ya abre la puerta
+      expect(pasa(duracionReloj(n)!).at(-1)).toEqual({ t: "asoma", antes: false });
+      pasa(ASOMA_MS);
+      expect([c.modo, c.restante, enviados.length]).toEqual(["cablear", duracionReloj(n), 0]); // sin prueba ni árbitro; el reloj vuelve a empezar
+    }
+    const { pasa } = montar(1, SOL[1]!.slice(0, 3).concat([["A2", "B2"]])); // con todos los cables (aunque mal) se prueba como siempre
+    expect(pasa(duracionReloj(1)!).at(-1)).toEqual({ t: "llegan", antes: false });
+  });
+  it("cablear no para el reloj: sigue corriendo y los astronautas llegan a los 11 s aunque se esté cableando", () => {
     const { c, pasa } = montar(0, SOL[0]!);
-    pasa(4000);
+    const ev = pasa(4000);
     expect(c.restante).toBe(7000);
-    const ev = pasa(5000, [false, false], true);
-    expect(c.restante).toBe(7000);
-    expect(ev).toEqual([{ t: "pausa", on: true }]);
-    expect(pasa(100)).toEqual([{ t: "pausa", on: false }]);
-  });
-  it("pausa corta tras poner o quitar un cable: entre cable y cable el reloj no se agota", () => {
-    const { c, pasa } = montar(0, SOL[0]!);
-    pasa(2000);
-    c.toca();
-    const ev = pasa(PAUSA_CABLE_MS);
-    expect(c.restante).toBe(9000);
-    expect(ev).toEqual([{ t: "pausa", on: true }]);
-    expect(pasa(100)).toEqual([{ t: "pausa", on: false }]);
-    expect(c.restante).toBe(8900);
-    // cablear seguido (un cable cada 2 s durante 30 s): el reloj nunca llega a 0
-    for (let i = 0; i < 15; i++) { c.toca(); pasa(2000); }
-    expect(c.modo).toBe("cablear");
-    expect(c.restante).toBe(8900);
-  });
-  it("un borne elegido para el reloj solo PAUSA_BORNE_MS: sin tocar nada, el reloj sigue y termina", () => {
-    const { c } = montar(0, SOL[0]!), ev = [];
-    for (let t = 0; t < PAUSA_BORNE_MS; t += 100) ev.push(...c.avanza(100, [false, false], false, true));
-    expect(c.restante).toBe(11000);
-    expect(c.pausado).toBe(true);
-    for (let t = 0; t < 11000; t += 100) ev.push(...c.avanza(100, [false, false], false, true)); // el borne sigue elegido, pero nadie toca
-    expect(ev).toContainEqual({ t: "pausa", on: false });
-    expect(ev.at(-1)).toEqual({ t: "llegan", antes: false });
-    expect(c.modo).toBe("llegada");
-  });
-  it("soltar y volver a elegir un borne no renueva la pausa; tras poner un cable sí; ¡YA ESTÁ! sigue funcionando en pausa", () => {
-    const { c } = montar(0, SOL[0]!);
-    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true);
-    c.avanza(100, [false, false], false, false); // borne soltado: corre
-    expect(c.restante).toBe(10900);
-    for (let t = 0; t < 3000; t += 100) c.avanza(100, [false, false], false, true); // reelegido sin cable: corre
-    expect([c.restante, c.pausado]).toEqual([8800, false]); // solo quedaba lo que faltaba de los 4 s primeros
-    c.toca(); c.avanza(100, [false, false], false, false);
-    for (let t = 0; t < 3600; t += 100) c.avanza(100, [false, false], false, true); // pasada la del cable (3 s), sigue la del borne
-    expect([c.restante, c.pausado]).toEqual([8800, true]);
-    expect(c.ya().map((e) => e.t)).toEqual(["llegan", "caso"]);
-  });
-  it("poner y quitar el mismo cable no para el reloj sin fin: solo la primera vez", () => {
-    const { c, pasa } = montar(0, SOL[0]!);
-    for (let i = 0; i < 4; i++) { c.toca("A1-P"); pasa(2000); }
-    expect(c.restante).toBe(6000); // 8 s: solo los 3 primeros parados
+    expect(ev.map((e) => e.t)).toEqual(["seg", "seg", "seg", "seg"]);
+    expect(pasa(7000).at(-1)).toEqual({ t: "llegan", antes: false });
   });
   it("un corto que abre sin pulsar nada se explica siempre con «sin pulsar nada», sea cual sea el orden de la prueba", () => {
     for (let i = 0; i < 20; i++) {
@@ -175,12 +145,6 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
       for (let k = 0; k < 10 && c.modo !== "fallo"; k++) pasa(1000);
       expect(c.fallo).toEqual({ req: [false, false], luz: true });
     }
-  });
-  it("sin reloj la pausa no cambia nada (no hay eventos de reloj)", () => {
-    const { c } = montar(0, SOL[0]!, () => null);
-    c.toca();
-    expect(c.avanza(100, [false, false], true, true)).toEqual([]);
-    expect(c.pausado).toBe(false);
   });
   it("cuenta los asomos del nivel y los fallos de cada caso", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, pasa } = montar(0, cables);
@@ -208,24 +172,15 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
   it("mientras se asoman se puede cablear (el cartel dice «sigue cableando»); en la prueba, no", () => {
     expect((["cablear", "asoma", "llegada", "probar", "pausa", "fallo", "hecho"] as const).filter(cableable)).toEqual(["cablear", "asoma"]);
   });
-  it("un cable puesto durante el vistazo se queda y sigue parando el reloj al reiniciarse (asomos no cambia)", () => {
+  it("un cable puesto durante el vistazo se queda y el reloj vuelve a correr entero (asomos no cambia)", () => {
     const cables: [string, string][] = [["P", "A1"]], { c, pasa } = montar(0, cables);
     pasa(11000);
     expect(c.modo).toBe("asoma");
-    cables.push(["A2", "B1"]); c.toca(); // lo que hace la vista al poner un cable
+    cables.push(["A2", "B1"]); // lo que hace la vista al poner un cable
     expect(pasa(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
     expect([c.modo, c.restante, c.asomos, cables.length]).toEqual(["cablear", 11000, 1, 2]);
     pasa(500);
-    expect([c.pausado, c.restante]).toEqual([true, 11000]);
-  });
-  it("el borne elegido sobrevive al vistazo y al reinicio del reloj: lo vuelve a parar hasta PAUSA_BORNE_MS", () => {
-    const { c } = montar(0, [["P", "A1"]]), paso = (ms: number) => { const ev = []; for (let t = 0; t < ms; t += 100) ev.push(...c.avanza(100, [false, false], false, true)); return ev; };
-    expect(paso(11000 + PAUSA_BORNE_MS).at(-1)).toEqual({ t: "asoma", antes: false }); // el borne paró el reloj PAUSA_BORNE_MS y luego siguió
-    expect(paso(ASOMA_MS).at(-1)).toEqual({ t: "vuelve" });
-    paso(PAUSA_BORNE_MS - 200);
-    expect([c.pausado, c.restante]).toEqual([true, 11000]);
-    paso(400);
-    expect(c.pausado).toBe(false);
+    expect(c.restante).toBe(10500);
   });
   it("la leyenda de la tira explica la salida en ≤ 50 caracteres", () => {
     expect(LEYENDA.length).toBeLessThanOrEqual(50);
@@ -275,7 +230,7 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
   });
   it("el reloj a 0 sigue llamando solo (con la espera de llegada, que el botón puede saltar)", () => {
     const { c, pasa } = montar(1, SOL[1]!);
-    expect(pasa(11000).at(-1)).toEqual({ t: "llegan", antes: false });
+    expect(pasa(duracionReloj(1)!).at(-1)).toEqual({ t: "llegan", antes: false });
     expect(c.modo).toBe("llegada");
     expect(c.salta()).toEqual([{ t: "caso" }]);
     expect(c.modo).toBe("probar");
@@ -288,8 +243,8 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
         const c = new Ciclo(2, { luz: (req) => analizarCompuerta(cables, ["A", "B", "C"].filter((_, i) => req[i])).luz, enviar: () => { enviados++; } }, () => 11000, () => 0.3);
         c.ya();
         for (let i = 0; i < 20 && c.modo === "probar"; i++) {
-          for (let t = 0; t < HOLD_MS; t += 100) c.avanza(100, c.sit!.req, false);
-          if ((c.modo as string) === "pausa") { if (saltar) c.salta(); else for (let t = 0; t < PAUSA_MS; t += 100) c.avanza(100, [false, false, false], false); }
+          for (let t = 0; t < HOLD_MS; t += 100) c.avanza(100, c.sit!.req);
+          if ((c.modo as string) === "pausa") { if (saltar) c.salta(); else for (let t = 0; t < PAUSA_MS; t += 100) c.avanza(100, [false, false, false]); }
         }
         return [c.modo, c.marcas, c.fallo, enviados];
       });
@@ -313,10 +268,11 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
     }
   });
   it("un fallo se manda una vez; VOLVER A CABLEAR conserva los cables y reinicia el reloj; nada se manda mientras se cablea", () => {
-    const cables: [string, string][] = [["P", "N"]], { c, enviados, pasa } = montar(0, cables);
+    const cables: [string, string][] = [["P", "N"], ["P", "A1"], ["A2", "B1"]], { c, enviados, pasa } = montar(0, cables); // 3 cables: los de ESCLUSA
     pasa(11000); pasa(LLEGADA_MS);
+    expect(c.modo).not.toBe("asoma"); // con los 3 cables de ESCLUSA se prueba
     while (c.modo !== "fallo") { pasa(HOLD_MS); if (c.modo === "pausa") pasa(PAUSA_MS); }
-    expect(enviados).toEqual(["P-N"]);
+    expect(enviados).toEqual(["P-N,P-A1,A2-B1"]);
     expect(c.fallo!.luz).toBe(true);
     pasa(30000);
     expect(enviados).toHaveLength(1);
@@ -326,7 +282,7 @@ describe("compuerta: qué falta en un circuito incompleto", () => {
     expect(c.marcas).toEqual({}); // las fichas pierden su ✓/✗
     expect(c.fallo).not.toBeNull(); // el diagnóstico de PISTA lo sigue usando
     expect(c.restante).toBe(11000);
-    expect(cables).toEqual([["P", "N"]]);
+    expect(cables).toEqual([["P", "N"], ["P", "A1"], ["A2", "B1"]]);
     pasa(9000);
     expect(enviados).toHaveLength(1);
   });

@@ -16,19 +16,19 @@ describe("modo del reloj", () => {
 
   it("duraciones por nivel y modo en la práctica de APRENDER; el nivel se acota a 0-2", () => {
     relojDeAprender(true);
-    expect([0, 1, 2].map(duracionReloj)).toEqual([11000, 11000, 11000]);
-    expect([duracionReloj(-3), duracionReloj(9)]).toEqual([11000, 11000]);
+    expect([0, 1, 2].map(duracionReloj)).toEqual([11000, 14000, 20000]); // ESCLUSA, ALARMA, CABINA
+    expect([duracionReloj(-3), duracionReloj(9)]).toEqual([11000, 20000]);
     fijarModoReloj("mas");
-    expect([0, 1, 2].map(duracionReloj)).toEqual([22000, 22000, 22000]);
+    expect([0, 1, 2].map(duracionReloj)).toEqual([22000, 28000, 40000]); // el doble del normal de cada nivel
     fijarModoReloj("sin");
     expect(duracionReloj(1)).toBeNull();
   });
 
-  it("en JUGAR (fuera de APRENDER) siempre 11 s, con cualquier modo guardado, sin borrarlo", () => {
+  it("en JUGAR (fuera de APRENDER) siempre el normal de cada nivel, con cualquier modo guardado, sin borrarlo", () => {
     for (const modo of ["normal", "mas", "sin"] as const) {
       fijarModoReloj(modo);
       relojDeAprender(false);
-      expect([0, 1, 2].map(duracionReloj)).toEqual([11000, 11000, 11000]);
+      expect([0, 1, 2].map(duracionReloj)).toEqual([11000, 14000, 20000]);
       expect(modoReloj()).toBe(modo);
     }
     relojDeAprender(true);
@@ -72,8 +72,8 @@ describe("modo del reloj", () => {
     relojDeAprender(true);
     for (const [v, texto] of OPCIONES_RELOJ) {
       elegirReloj(v);
-      const ms = duracionReloj(0);
-      expect(texto).toContain(ms === null ? "Sin reloj" : `(${ms / 1000} s)`);
+      const ms = [0, 1, 2].map(duracionReloj);
+      expect(texto).toContain(ms[0] === null ? "Sin reloj" : `(${ms[0]! / 1000}, ${ms[1]! / 1000} y ${ms[2]! / 1000} s)`);
     }
   });
 });
