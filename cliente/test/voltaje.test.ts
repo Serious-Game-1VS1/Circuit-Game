@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltaje, FUSIBLE } from "../../spike/src/engine/ejercicios";
-import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, verifica, type Estado } from "../src/retos/voltaje";
+import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, sostenido, verifica, type Estado } from "../src/retos/voltaje";
 import { enunciado } from "../src/retos/marco";
 
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
@@ -97,6 +97,79 @@ describe("voltaje Novato N1: pista por tramos de V/V_nominal, aguja y mA junto a
     E.puente = false;
     const m = medicion(E); expect(Math.abs(m.lect! - m.iL * 1000)).toBeLessThan(0.3);
     expect(diagnostico(E, m)).not.toBe("aPuente");
+  });
+});
+
+/** Deja el banco quieto `seg` segundos, como el alumno que se queda pensando, y devuelve lo que se contó. */
+function espera(E: Estado, cambio: Partial<Estado> = {}, enGesto = false, seg = 10) {
+  Object.assign(E, cambio, { toco: true });
+  const cuenta: string[] = [];
+  for (let k = 0; k < seg * 16; k++) { const r = medicion(E); verifica(E, r); const m = sostenido(E, r, 1 / 16, enGesto); if (m) cuenta.push(m); }
+  return cuenta;
+}
+const CARGA = { modo: "V", sonda: { r: "F1", k: "F2" }, puente: true } as const, SERIE = { modo: "A", sonda: { r: "P1", k: "P2" }, puente: false } as const;
+/** A medio pasar de voltaje a corriente (dial sin girar o puente sin quitar): se tarda unos segundos, no más. */
+const paso = (E: Estado, cambio: Partial<Estado>) => espera(E, cambio, false, 4);
+const ajusta = (E: Estado, t: number) => girar(E, t - E.traw);
+
+describe("diagnósticos erróneos que cuentan como fallo", () => {
+  it("jugar bien los 3 niveles, con pausas y medidas de comprobación, no cuenta nada", () => {
+    const n1 = nuevoEstado(0);
+    expect(espera(n1, CARGA)).toEqual([]); // fuente sin tocar: 0 V
+    girar(n1, 5.4 / 12);
+    expect(espera(n1)).toEqual([]); // casi: afinando
+    expect(espera(n1, { sonda: { r: "S+", k: "S-" } })).toEqual([]); // comprueba la fuente
+    girar(n1, 0.6 / 12);
+    expect(espera(n1, CARGA)).toEqual([]);
+    expect(espera(n1, { puente: false })).toEqual([]);
+    expect(paso(n1, { sonda: { r: "P1", k: "P2" } })).toEqual([]);
+    expect(espera(n1, SERIE)).toEqual([]);
+    expect(medido(n1)).toBe(true);
+    // corriente primero: al volver a poner el puente el multímetro sigue en mA, y luego en DCV con el hueco abierto
+    const i = nuevoEstado(0); girar(i, 0.5);
+    expect(paso(i, { ...SERIE, puente: true })).toEqual([]);
+    for (const c of [SERIE, { puente: true }, { puente: false, modo: "V" } as const, CARGA]) expect(espera(i, c)).toEqual([]);
+
+    const n2 = nuevoEstado(1);
+    for (const slots of [["+", null, null, null], ["+", "+", null, null], ["+", "+", "0", null], ["+", "+", "0", "+"]] as const) expect(espera(n2, { ...CARGA, slots: [...slots] })).toEqual([]);
+    expect(espera(n2, { sonda: { r: "C1", k: "S+" } })).toEqual([]); // pila por pila, aunque marque negativo
+    expect(espera(n2, CARGA)).toEqual([]);
+    expect(espera(n2, SERIE)).toEqual([]);
+    expect(medido(n2)).toBe(true);
+
+    for (const [a, b] of [["men", "mas"], ["mas", "men"]] as const) {
+      const n3 = nuevoEstado(2);
+      Object.assign(n3, CARGA);
+      expect(espera(n3, { cab: { A: null, W: "sal", B: b } })).toEqual([]); // a medio cablear
+      expect(espera(n3, { cab: { A: a, W: "sal", B: b }, puente: false, sonda: { r: "P1", k: "F2" } })).toEqual([]); // salida sin el módulo
+      ajusta(n3, a === "men" ? 0.33 : 0.67);
+      expect(espera(n3)).toEqual([]);
+      expect(espera(n3, CARGA)).toEqual([]); // conecta el módulo y ve caer el voltaje
+      for (let k = 0; k <= 100 && n3.fV === null; k++) { ajusta(n3, a === "men" ? k / 100 : 1 - k / 100); verifica(n3, medicion(n3)); }
+      expect(n3.fV).not.toBeNull();
+      expect(espera(n3)).toEqual([]);
+      expect(espera(n3, SERIE)).toEqual([]);
+      expect(medido(n3)).toBe(true);
+    }
+  });
+  it("cuenta una vez, tras unos segundos quieto, el voltaje, las pilas, el divisor y las puntas mal puestas", () => {
+    const n1 = nuevoEstado(0); girar(n1, 4 / 12);
+    expect(espera(n1, CARGA, true)).toEqual([]); // girando o arrastrando no cuenta
+    expect(espera(n1)).toEqual(["vBajo"]);
+    girar(n1, 0.2 / 12); expect(espera(n1)).toEqual([]);
+    girar(n1, 3 / 12); expect(espera(n1)).toEqual(["vAlto"]);
+    expect(espera(n1, { sonda: { r: "F2", k: "F1" } })).toEqual(["negativo"]);
+    expect(espera(n1, { ...SERIE, modo: "V" })).toEqual(["vSerie"]);
+    expect(espera(n1, { ...SERIE, puente: true })).toEqual(["aPuente"]);
+
+    expect(espera(nuevoEstado(1), { ...CARGA, slots: ["+", "+", "0", "0"] })).toEqual(["pilas"]);
+
+    const n3 = nuevoEstado(2);
+    expect(espera(n3, { ...CARGA, cab: { A: "men", W: "mas", B: "sal" } })).not.toEqual([]);
+    const v = nuevoEstado(2);
+    Object.assign(v, CARGA, { cab: { A: "men", W: "sal", B: "mas" } });
+    ajusta(v, 0.3);
+    expect(espera(v)).toEqual(["vBajo"]);
   });
 });
 

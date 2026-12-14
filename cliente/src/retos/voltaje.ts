@@ -70,9 +70,11 @@ type Punta = "r" | "k";
 export interface Estado extends Montaje {
   vraw: number; traw: number; modo: Modo; fusOk: boolean; sonda: Record<Punta, string | null>; calor: number;
   fV: string | null; fI: string | null; lecV: number; lecI: number; sinCarga: boolean; pop: number; toco: boolean; avisoRev?: string;
+  /** Montaje con el que se giró la perilla; error que se está sosteniendo (`sostenido`) y los ya contados. */
+  girado?: string; mal: string | null; malT: number; contados: string[];
 }
 export const nuevoEstado = (nivel: number): Estado => ({ ...montajeBase(nivel), slots: ["+", "-", null, null], vraw: 0, traw: 0.2,
-  modo: "off", fusOk: true, sonda: { r: null, k: null }, calor: 0, fV: null, fI: null, lecV: 0, lecI: 0, sinCarga: false, pop: -Infinity, toco: false });
+  modo: "off", fusOk: true, sonda: { r: null, k: null }, calor: 0, fV: null, fI: null, lecV: 0, lecI: 0, sinCarga: false, pop: -Infinity, toco: false, mal: null, malT: 0, contados: [] });
 /** Extremos a + y −, cursor a la salida. */
 export const divisor = (m: Montaje) => m.cab.W === "sal" && [m.cab.A, m.cab.B].sort().join() === "mas,men";
 const nodo = (E: Estado, id: string | null) => (id ? SNAPS[E.nivel]![id]![2] : null);
@@ -117,6 +119,40 @@ export function diagnostico(E: Estado, r: Medida): string | null {
   if (e === "apagado" && da) return "abierto";
   return null;
 }
+const estructura = (E: Estado) => `${E.puente}${E.cab.A}${E.cab.W}${E.cab.B}`;
+/** Diagnóstico erróneo que cuenta como fallo si se sostiene (motivo de mesa.fallo) o null. Ante la duda, null: los pasos intermedios no cuentan. */
+export function errorMedido(E: Estado, r: Medida): string | null {
+  if (!E.toco || E.quemada || E.potQ || E.modo === "off" || !E.sonda.r || !E.sonda.k) return null;
+  if (E.nivel === 1 && (E.slots.includes(null) || E.slots.includes("-"))) return null; // portapilas a medias; la pila al revés ya se cuenta aparte
+  const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), k = clave(E), lect = r.lect ?? 0;
+  if (par === "p,x") {
+    if (E.fI === k) return null; // ya midió la corriente: está dejando el montaje como estaba
+    if (E.modo === "V" && !E.puente) return "vSerie";
+    if (E.modo === "A" && E.puente) return "aPuente";
+  }
+  if ((E.modo === "V" ? E.fV : E.fI) === k) return null;
+  if ((par === "g,p" || par === "g,x" || par === "p,x") && lect < (E.modo === "V" ? -0.05 : -0.5)) return "negativo"; // pila por pila o en las patas, el signo no cuenta
+  if (E.modo !== "V" || !E.puente || par !== "g,x") return null; // voltaje: solo con la carga conectada y las puntas a sus lados
+  const patas = Object.values(E.cab).filter(Boolean).length;
+  if (E.nivel === 2 && patas === 3 && !divisor(E)) return "divisor";
+  if (E.nivel !== 1 && E.girado !== estructura(E)) return null; // aún no ha girado la perilla con este montaje
+  if (E.nivel === 0 && E.vset < 1) return null;
+  if (E.nivel === 2 && patas < 3) return patas === 2 && enBanda(2, lect) ? "divisor" : null; // dos patas: solo si la dio por ajustada
+  const q = lect / CARGAS[E.nivel]!.vnom;
+  if (q >= 0.85 && q <= 1.1) return null; // cerca: está afinando
+  return E.nivel === 1 ? "pilas" : q < 1 ? "vBajo" : "vAlto";
+}
+/** `errorMedido` sostenido 2 s (5 s si el estado también es un paso del procedimiento) con todo quieto, una vez por configuración: devuelve el motivo que hay que contar ahora. */
+export function sostenido(E: Estado, r: Medida, dt: number, enGesto = false): string | null {
+  const m = enGesto ? null : errorMedido(E, r), firma = m && `${m}|${E.modo}${E.sonda.r}${E.sonda.k}${E.puente}|${clave(E)}`;
+  if (firma !== E.mal) { E.mal = firma; E.malT = 0; return null; }
+  // vSerie y aPuente se cruzan al pasar de voltaje a corriente (falta girar el dial o quitar el puente): se da más tiempo
+  if (!m || (E.malT += dt) < (m === "vSerie" || m === "aPuente" ? 5 : 2)) return null;
+  const id = m === "pilas" ? m + E.slots.filter((s) => s === "+").length : m === "divisor" ? m + estructura(E) : m; // voltaje y puntas: una vez por nivel
+  if (E.contados.includes(id)) return null;
+  E.contados.push(id);
+  return m;
+}
 /** Marca el voltaje o la corriente de la carga si la lectura de ahora los comprueba; devuelve qué marcó. */
 export function verifica(E: Estado, r: Medida): "V" | "A" | null {
   const k = clave(E), lect = r.lect ?? 0;
@@ -129,6 +165,7 @@ export function verifica(E: Estado, r: Medida): "V" | "A" | null {
 export const medido = (E: Estado) => !E.quemada && E.fV === clave(E) && E.fI === clave(E);
 /** Una vuelta de perilla: `d` en fracción de la vuelta útil (0..1 = de tope a tope). Devuelve si pasó una marca (para el clic). */
 export function girar(E: Estado, d: number): boolean {
+  E.girado = estructura(E);
   if (E.nivel === 0) { const v0 = E.vset; E.vraw = Math.max(0, Math.min(12, E.vraw + d * 12)); E.vset = Math.round(E.vraw * 10) / 10; return Math.floor(v0) !== Math.floor(E.vset); }
   if (E.nivel === 2) { const t0 = E.t; E.traw = Math.max(0, Math.min(1, E.traw + d)); E.t = Math.round(E.traw * 100) / 100; return Math.floor(t0 * 10) !== Math.floor(E.t * 10); }
   return false;
@@ -143,6 +180,15 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; pata?: Pata; a?: number } | null = null;
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv) : d; };
 
+  const FALLO: Record<string, [string, string]> = { // lo que ve el alumno cuando se cuenta: qué está mal, sin la respuesta
+    vBajo: ["VOLTAJE BAJO", `El ${carga.nombre} recibe menos voltaje del que pide.`],
+    vAlto: ["VOLTAJE ALTO", `El ${carga.nombre} recibe más voltaje del que pide.`],
+    pilas: ["PILAS MAL COMBINADAS", "Las pilas no suman el voltaje que pide el foco."],
+    divisor: ["DIVISOR MAL ARMADO", "Así el potenciómetro no reparte bien el voltaje de la batería."],
+    negativo: ["PUNTAS AL REVÉS", "El multímetro marca negativo."],
+    vSerie: ["PUNTAS MAL PUESTAS", DIAG.vSerie as string],
+    aPuente: ["PUNTAS MAL PUESTAS", `En mA junto al puente, mides el puente y no el ${carga.nombre}.`],
+  };
   const cartel = (titulo: string, detalle: string, _tipo: "fallo") => mesa.cartel(titulo, detalle); // el de fallo queda fijo hasta tocarlo
   const marcaPista = (k: string | null) => { if (!k || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); mesa.accidente?.(k); };
 
@@ -276,8 +322,10 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
     return false;
   }
-  function comprueba(r: Medida, t: number) {
+  function comprueba(r: Medida, t: number, dt: number) {
     if (verifica(E, r)) sonar("beep");
+    const mal = sostenido(E, r, dt, !!gesto);
+    if (mal) { sonar("rechazo"); cartel(...FALLO[mal]!, "fallo"); mesa.fallo(mal); }
     const k = clave(E), enPuente = diagnostico(E, r) === "aPuente";
     if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", "En mA junto al puente, el multímetro mide ese camino, no el foco: mide en serie.", "fallo"); // explica los ~1,5 mA
     avisoPuente = enPuente;
@@ -390,7 +438,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       const d = paso; paso = 0;
       R = medicion(E);
       if (!hecho && fisica(R, d, ahora)) R = medicion(E);
-      if (!hecho) { marcaPista(diagnostico(E, R)); comprueba(R, ahora); }
+      if (!hecho) { marcaPista(diagnostico(E, R)); comprueba(R, ahora, d); }
       pinta(ahora);
     },
     veredicto(v) {
