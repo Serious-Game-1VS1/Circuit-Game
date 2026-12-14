@@ -8,7 +8,8 @@ export function partidaDe(a: Arbiter, sala: string, inicioMs: number, finMs: num
   return {
     // Revancha: cada partida de la misma sala lleva su ronda, así ningún id se repite aunque coincida el segundo.
     id: `${iso(inicioMs).slice(0, 19).replace(/[-:]/g, "")}-${sala}${a.ronda ? `-r${a.ronda}` : ""}`,
-    sala, sesion: sala || null, nivel: a.nivel, mecanica: a.mecanica, ...(a.modo === "experto" && { modo: "experto" as const }), semilla: a.semilla, demo: a.demo,
+    sala, sesion: a.sesion ?? (sala || null), // código de clase del alumno; sin él, el de sala (como antes)
+    nivel: a.nivel, mecanica: a.mecanica, ...(a.modo === "experto" && { modo: "experto" as const }), semilla: a.semilla, demo: a.demo,
     inicio: iso(inicioMs), fin: iso(finMs), fase: o.phase as "fin" | "anulada",
     ganador: o.winner, motivo: o.reason,
     jugadores: Object.entries(o.score).map(([est, s]) => {

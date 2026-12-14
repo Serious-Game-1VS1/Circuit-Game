@@ -4,7 +4,7 @@ import { PhotonTransport } from "../../spike/src/transport/photon";
 import type { SalaInfo, Transport } from "../../spike/src/transport/transport";
 export type { SalaInfo };
 import { LocalTransport } from "../../spike/src/transport/ws-client";
-import { PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
+import { codigoSesion, PROTOCOL_VERSION, validAlias } from "../../spike/src/protocol";
 import { modoPartida, type Mecanica, type ModoPartida, type ModoPlaca } from "../../spike/src/engine/ejercicios";
 import { NOMBRE_MECANICA } from "./perfil";
 import { registrar, type Dominio } from "./dominio";
@@ -146,7 +146,7 @@ export class Net {
 
     this.sala = sala;
     try { sessionStorage.setItem(SALA_GUARDADA, JSON.stringify(sala)); } catch { /* sin sessionStorage (pruebas): no se reentra al recargar */ }
-    this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
+    this.saludar(sala.alias);
   }
 
   /** Tras recargar la página a mitad de un duelo: vuelve a la sala guardada (el árbitro repone la partida con el mismo alias). */
@@ -220,7 +220,7 @@ export class Net {
       try {
         await this.transport.join(sala.codigo);
         if (this.sala !== sala) return;
-        this.enviar({ t: "hello", alias: sala.alias, version: PROTOCOL_VERSION });
+        this.saludar(sala.alias);
         return;
       } catch {
         if (this.sala !== sala) return;
@@ -341,6 +341,12 @@ export class Net {
     if (this.estado.fase === "carrera") this.poner({ ...this.estado, fase: "podio" });
   }
 
+  /** «hello» del duelo en línea: lleva el código de clase si hay uno válido guardado. */
+  private saludar(alias: string): void {
+    const sesion = claseGuardada();
+    this.enviar({ t: "hello", alias, version: PROTOCOL_VERSION, ...(sesion && { sesion }) });
+  }
+
   private enviar(message: ClientMsg): void {
     this.transport.send(message);
   }
@@ -355,6 +361,18 @@ export class Net {
 
 /** `modo` solo cuenta donde existe (Experto en placa, Técnico en las cuatro, Maestro en compuerta); Novato no se guarda. */
 const conModo = (mecanica: Mecanica, modo: ModoPartida): { modo?: Exclude<ModoPartida, "aprendiz"> } => { const m = modoPartida(mecanica, modo); return m === "aprendiz" ? {} : { modo: m }; };
+
+/** Código de clase del docente, recordado en el dispositivo; `clase` guarda lo último escrito aunque el disco falle. */
+const CLASE_GUARDADA = "circuitsync.sesion";
+let clase: string | undefined;
+export function claseGuardada(): string | null {
+  try { return codigoSesion(clase ?? localStorage.getItem(CLASE_GUARDADA)); } catch { return null; }
+}
+/** Vacío lo borra. */
+export function guardarClase(c: string): void {
+  clase = c.trim();
+  try { if (clase) localStorage.setItem(CLASE_GUARDADA, clase); else localStorage.removeItem(CLASE_GUARDADA); } catch { /* sin disco */ }
+}
 
 export const SIN_CONEXION = "No se pudo conectar. Juega Solitario o reintenta.";
 /** Clave de sessionStorage con la sala del duelo en curso (código y alias), para volver a ella al recargar. */

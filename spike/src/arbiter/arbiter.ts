@@ -8,7 +8,7 @@ import { limiteTecnicoMs, MEDIDA_EXTRA_MS, modoPartida, MULTA_PROBAR_MS, telemet
 import { generarPartida } from "../engine/sorteoEjercicios.js";
 import { PINTABLE } from "../engine/pintada.js";
 import { type ModoMedir,
-  LIMPIOS_POR_PODER, PROTOCOL_VERSION, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
+  LIMPIOS_POR_PODER, PROTOCOL_VERSION, codigoSesion, validAlias, type Carril, type Circuito, type End, type MejoraDuelo, type Phase, type PodView, type RivalView, type ServerMsg, type Station, type TipoSabotaje,
 } from "../protocol.js";
 import { BURN_BLOCK_MS, csvField, PenaltyTracker, QUEMADAS_OLEADAS } from "./penalties.js";
 
@@ -176,6 +176,8 @@ interface Seat {
   mejora: MejoraDuelo | null;
   /** Aceptó la revancha. */
   revancha: boolean;
+  /** Código de clase que envió en su «hello» (ya validado). */
+  sesion?: string | null;
 }
 
 const asiento = (station: Station, alias: string, peer: string | null, now: () => number): Seat => ({
@@ -368,10 +370,13 @@ export class Arbiter {
     return this.pintable && z?.circuito === "placa3" && !z.ajustable && !z.opciones.includes(PINTABLE) && PLANTILLAS_N3.includes(z.plantilla as Plantilla) ? { ...z, opciones: [...z.opciones, PINTABLE] } : z;
   }
 
+  /** Código de clase de la partida (panel docente): el de la estación A; si A no puso, el de B; null si ninguno. */
+  get sesion(): string | null { return this.seats.find((x) => x.sesion)?.sesion ?? null; }
+
   /** Mensaje de un participante. Los datos de la red no son de confianza: se validan aquí. */
   handle(peer: string, raw: unknown): void {
     const m = raw as Record<string, unknown> | null;
-    if (m?.t === "hello") return this.hello(peer, m.alias, m.version);
+    if (m?.t === "hello") return this.hello(peer, m.alias, m.version, m.sesion);
     const s = this.seats.find((x) => x.peer === peer);
     if (!s) return;
     const t = this.now();
@@ -488,7 +493,7 @@ export class Arbiter {
     return { restanteMs, jugadores: this.seats.map((s) => this.rivalView(s)) };
   }
 
-  private hello(peer: string, alias: unknown, version: unknown): void {
+  private hello(peer: string, alias: unknown, version: unknown, sesion: unknown): void {
     if (typeof version !== "number" || version < PROTOCOL_VERSION) return this.send(peer, { t: "full", reason: "cliente antiguo: recarga la página" });
     if (!validAlias(alias)) return this.send(peer, { t: "full", reason: "alias de 1 a 12 caracteres" });
     const name = alias.trim();
@@ -519,7 +524,7 @@ export class Arbiter {
     if (same) return this.send(peer, { t: "full", reason: "alias en uso" });
 
     const station: Station = this.seats.some((x) => x.station === "A") ? "B" : "A";
-    this.seats.push(asiento(station, name, peer, this.now));
+    this.seats.push({ ...asiento(station, name, peer, this.now), sesion: codigoSesion(sesion) });
     this.seats.sort((a, b) => a.station.localeCompare(b.station));
     this.ociosaDesde = this.now();
     this.phase = this.seats.length === 2 ? "listo" : "esperando";
@@ -565,7 +570,7 @@ export class Arbiter {
     this.sortear(this.semillaFija !== undefined ? (this.semillaFija + Math.imul(this.ronda, 0x9e3779b9)) >>> 0 : Math.floor(Math.random() * 2 ** 32));
     this.outcome = undefined;
     this.revanchaHasta = 0;
-    this.seats = this.seats.map((x) => ({ ...asiento(x.station, x.alias, x.peer, this.now), ready: true }));
+    this.seats = this.seats.map((x) => ({ ...asiento(x.station, x.alias, x.peer, this.now), ready: true, sesion: x.sesion }));
     this.phase = "cuenta";
     this.countdownAt = this.now();
     this.broadcastLobby();

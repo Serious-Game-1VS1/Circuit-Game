@@ -112,8 +112,13 @@ export type Verdict = Label | "corto" | "mal";
 export type TipoSabotaje = "humo" | "enfriamiento" | "sin-pista";
 export interface Sabotaje { t: "sabotaje"; tipo: TipoSabotaje; ms: number; de: Station }
 
-/** `version`: PROTOCOL_VERSION del cliente (protocolo 5); sin ella, cliente antiguo. */
-export interface Hello { t: "hello"; alias: string; version?: number }
+/** `version`: PROTOCOL_VERSION del cliente (protocolo 5); sin ella, cliente antiguo. `sesion`: código de clase del docente (opcional, aditivo: un árbitro anterior lo ignora). */
+export interface Hello { t: "hello"; alias: string; version?: number; sesion?: string }
+/** Código de clase (`sesiones.codigo`: ^[A-Za-z0-9_-]{3,12}$), en mayúsculas como los crea el panel docente; null si no vale. */
+export const codigoSesion = (v: unknown): string | null => {
+  const c = typeof v === "string" ? v.trim().toUpperCase() : "";
+  return /^[A-Z0-9_-]{3,12}$/.test(c) ? c : null;
+};
 export interface Ready { t: "ready" }
 export interface TestMsg { t: "test"; seq: number; t0: number; zone: number; ohms?: number; pieza?: string }
 export interface Dispatch { t: "despachar"; seq: number; t0: number }

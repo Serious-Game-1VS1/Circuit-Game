@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
-import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
+import { claseGuardada, crearTransporte, elegirSalaRapida, elegirTransporte, guardarClase, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
 import { despachable, reloj } from "../src/pantalla";
 import { PROTOCOL_VERSION } from "../../spike/src/protocol";
@@ -58,6 +58,17 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.aviso).toBe("No hay una sala abierta con ese código");
     await ana.entrar("abc234", "ana");
     expect(ana.estado).toMatchObject({ fase: "sala", aviso: null, station: "A", alias: "ana" });
+  });
+
+  it("código de clase: en línea viaja en el hello en mayúsculas; inválido o borrado, no viaja", async () => {
+    guardarClase("k7q2zd");
+    await ana.entrar(CODE, "ana");
+    guardarClase("ab");
+    expect(claseGuardada()).toBeNull();
+    await beto.entrar(CODE, "beto");
+    expect(arb.sesion).toBe("K7Q2ZD");
+    guardarClase("");
+    expect(claseGuardada()).toBeNull();
   });
 
   it("protocolo 4: todo hello lleva la versión; en línea, un welcome sin ella (o de otra) bloquea y suelta la sala", async () => {

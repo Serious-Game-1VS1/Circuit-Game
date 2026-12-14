@@ -11,12 +11,13 @@ import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { abrirClase, CLAVE_CLASE, claseAbierta, comoAbrir, enLinea, modoDe as modoGuardado, modoLinea, modoRed, MODOS_DE, modosAbiertos, NOMBRE_MODO, type Modo } from "./modos";
-import { elegirSalaRapida, salaDeUrl, salasAbiertas, sanearCodigo, textoSala, type Net, type SalaInfo } from "./net";
+import { claseGuardada, elegirSalaRapida, guardarClase, salaDeUrl, salasAbiertas, sanearCodigo, textoSala, type Net, type SalaInfo } from "./net";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
 import { bienvenida, cargarPerfil, DESC_MECANICA, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, NOMBRE_MECANICA, preferenciasSolo, progresoRango, recordarAlias, ultimoAlias } from "./perfil";
 import { validarEntrada, type Pantalla } from "./pantalla";
+import { codigoSesion } from "../../spike/src/protocol";
 import { cargarInforme, LECCIONES } from "./lab";
 import { tablaColores } from "./ui";
 import { lanzarIntro } from "./intro";
@@ -31,7 +32,7 @@ const CAMPO = `width:100%;box-sizing:border-box;height:44px;font:700 22px "Couri
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
 export const TEXTO_PRIVACIDAD = [
-  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nEn los duelos en línea se guardan tu alias (apodo de hasta 12 caracteres) y tus resultados: sala, fecha, pods, errores, piezas elegidas y tiempos. El docente responsable puede verlos.\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias. Si usas el código que te dio tu docente, sabrá que eres tú.",
+  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nEn los duelos en línea se guardan tu alias (apodo de hasta 12 caracteres) y tus resultados: sala, código de clase (si lo pones), fecha, pods, errores, piezas elegidas y tiempos. El docente responsable puede verlos.\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias. Si usas el código que te dio tu docente, sabrá que eres tú.",
   "2/4 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.) y los resultados se guardan en Supabase, una base de datos de un tercero, fuera del Ecuador. No usamos tus datos para publicidad ni los vendemos.",
   "3/4 CONSERVACIÓN\n\nTu progreso, insignias, volumen y respuestas del test de aprendizaje se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados se conservan como máximo 12 meses. En el servidor del juego se borran solos; en Supabase los borra el responsable al vencer el plazo. Antes, si lo pides por correo.",
   "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias.",
@@ -152,15 +153,15 @@ export function menu(s: Phaser.Scene, net: Net) {
     abierto = c;
     c?.setVisible(true);
     const juego = c === modos || c === solo || c === multi; // el alias se ve en los tres paneles de JUGAR; el código solo en multijugador
-    aliasDom.setVisible(juego); codigoDom.setVisible(c === multi);
-    aviso.setY(c === multi ? 414 : c === modos ? 340 : c === solo ? 584 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
+    aliasDom.setVisible(juego); codigoDom.setVisible(c === multi); claseDom.setVisible(c === multi);
+    aviso.setY(c === multi ? 490 : c === modos ? 340 : c === solo ? 584 : 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === multi) void consultar();
     if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
     if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
     if (!c) chispa.cont.setVisible(!aviso.text);
   };
 
-  // Duelo: código de sala + alias. Los campos HTML son uno por entrada, sobre el canvas.
+  // Duelo: código de sala + alias (y, opcional, el código de clase). Los campos HTML son uno por entrada, sobre el canvas.
   const campoDom = (y: number, nombre: string, extra: string) => {
     const d = s.add.dom(W / 2, y).createFromHTML(`<div style="width:296px"><input name="${nombre}" autocomplete="off" ${extra} style="${CAMPO}"></div>`).setVisible(false);
     const i = d.node.querySelector("input")!; // sin onfocus/onblur en línea: la CSP (script-src 'self') los bloquea
@@ -170,18 +171,30 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   const aliasDom = campoDom(104, "alias", `maxlength="12" placeholder="Tu alias" aria-label="Alias"`);
   const codigoDom = campoDom(166, "codigo", `maxlength="6" placeholder="ABC123" aria-label="Código de sala"`);
+  const claseDom = campoDom(458, "clase", `maxlength="12" placeholder="Si te lo dan" aria-label="Código de clase (opcional)"`);
   const campo = (d: Phaser.GameObjects.DOMElement) => d.node.querySelector("input")!;
   const codigoIn = campo(codigoDom), aliasIn = campo(aliasDom);
   codigoIn.style.cssText = CAMPO + ";text-transform:uppercase"; // un solo atributo style: el del HTML de arriba se ignoraría
   aliasIn.style.cssText = CAMPO;
   aliasIn.value = net.estado.alias || ultimoAlias(); // «Volver a jugar» y la sesión anterior conservan el alias
   const alias = () => aliasIn.value.trim();
+  const claseIn = campo(claseDom);
+  claseIn.style.cssText = CAMPO + ";text-transform:uppercase";
+  claseIn.value = claseGuardada() ?? "";
 
   // JUGAR: alias + elegir modo (solitario / multijugador). Cada modo es su panel; el alias es el mismo campo en los tres.
   const modos = panel(16, 360, "JUGAR");
   const solo = panel(16, 560, "SOLITARIO");
-  const multi = panel(16, 480, "MULTIJUGADOR");
+  const multi = panel(16, 564, "MULTIJUGADOR");
   for (const p of [modos, solo, multi]) etiqueta(p, 34, 60, "ALIAS");
+  // Código de clase: la etiqueta avisa si no vale (no bloquea la partida); vaciar el campo lo borra del dispositivo.
+  const claseEt = letras(s, 34, 420, "CÓDIGO DE CLASE (OPCIONAL)", 2, GRIS);
+  multi.add(claseEt);
+  claseIn.addEventListener("input", () => {
+    guardarClase(claseIn.value);
+    const mal = !!claseIn.value.trim() && !codigoSesion(claseIn.value);
+    claseEt.setText(mal ? "CLASE: 3 A 12 LETRAS O NÚMEROS" : "CÓDIGO DE CLASE (OPCIONAL)").setTint(mal ? ROJO : GRIS);
+  });
   etiqueta(multi, 34, 128, "CÓDIGO DE SALA (6)");
   modos.add(boton(W / 2, 190, 296, 56, "JUGAR EN SOLITARIO", true, () => abrir(solo), 2.5));
   modos.add(boton(W / 2, 252, 296, 56, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
@@ -283,7 +296,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   });
   const mas = letras(s, W - 34, 296, "", 2, CIAN).setOrigin(1, 0);
   multi.add(mas);
-  multi.add(boton(W / 2, 474, 296, 32, "VOLVER", false, () => abrir(modos), 2)); // 474: el aviso de 2 líneas (desde 414) no lo tapa
+  multi.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => abrir(modos), 2)); // 556: el aviso de 2 líneas (desde 490) no lo tapa
   multi.add(s.add.zone(W - 60, 304, 60, 28).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { pagina++; pintarSalas(); })));
   function pintarSalas() {
     etFiltro.setText(textoFiltro());

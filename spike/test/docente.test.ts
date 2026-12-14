@@ -71,6 +71,22 @@ describe("árbitro -> Partida y vivo", () => {
     a.handle(peer, { t: "despachar", seq: 1, t0: 0 });
   };
 
+  it("código de clase: se valida en el árbitro, manda A (si no, B), sobrevive a la revancha; sin él, el de sala", () => {
+    const sesion = (deA?: unknown, deB?: unknown) => {
+      const a = mk();
+      a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION, sesion: deA });
+      a.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION, sesion: deB });
+      (a as unknown as { reiniciar(): void }).reiniciar();
+      (a as { outcome?: unknown }).outcome = { phase: "fin", winner: "A", reason: "x", score: {} };
+      return partidaDe(a, "ABC234", 0, 0).sesion;
+    };
+    expect(sesion()).toBe("ABC234");
+    expect(sesion(" k7q2zd ")).toBe("K7Q2ZD");
+    expect(sesion(undefined, "K7Q2ZD")).toBe("K7Q2ZD");
+    expect(sesion("AULA-1", "AULA-2")).toBe("AULA-1");
+    for (const malo of ["ab", "x".repeat(13), "a b c", "a';--", 1234, {}]) expect(sesion(malo)).toBe("ABC234");
+  });
+
   it("al terminar una partida genera la Partida esperada; el vivo no trae piezas", () => {
     t = 0; out.length = 0;
     const a = mk();
