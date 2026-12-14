@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
-import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
+import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
 import { despachable, reloj } from "../src/pantalla";
 import { PROTOCOL_VERSION } from "../../spike/src/protocol";
@@ -510,6 +510,14 @@ describe("cliente conectado al árbitro", () => {
     expect(textoSala({ ...r[0]!, mecanica: "reparacion" })).toBe("BBB333  REPARACIÓN  1/2");
   });
 
+  it("crear sala en Photon: la vacía de ese pod y modo; si alguien ya espera en ella, no se crea", () => {
+    const s = (codigo: string, jugadores: number, mecanica: "compuerta" | "placa" = "compuerta", modo?: "experto") => ({ codigo, mecanica, ...(modo && { modo }), jugadores, max: 2 as const, estado: "esperando" as const });
+    expect(salaVacia([s("AAA111", 1), s("BBB222", 0), s("CCC333", 0, "placa")], "compuerta")?.codigo).toBe("BBB222");
+    expect(salaVacia([s("AAA111", 1)], "compuerta")).toBeNull(); // dos creando a la vez: el segundo no cae en la sala del primero
+    expect(salaVacia([s("CCC333", 0, "placa")], "placa", "experto")).toBeNull();
+    expect(salaVacia([s("DDD444", 0, "placa", "experto")], "placa", "experto")?.codigo).toBe("DDD444");
+  });
+
   it("partida rápida: la más llena, empate por código, null si no hay a qué entrar", () => {
     const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando", mecanica: "compuerta" | "voltaje" = "compuerta") => ({ codigo, mecanica, jugadores, max: 2 as const, estado });
     expect(elegirSalaRapida([])).toBeNull();
@@ -535,6 +543,17 @@ describe("cliente conectado al árbitro", () => {
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x" })).toBe("photon");
     expect(elegirTransporte({ VITE_PHOTON_APP_ID: "x", VITE_TRANSPORT: "local" })).toBe("local");
     expect(() => crearTransporte({ VITE_TRANSPORT: "photon" }, { hostname: "", search: "" })).toThrow(/VITE_PHOTON_APP_ID/);
+  });
+});
+
+describe("crearSala sin nuevaSala (Photon)", () => {
+  it("sin sala vacía dice por qué y no entra; sin conexión, el aviso de la lista", async () => {
+    const llena = { codigo: "AAA111", mecanica: "compuerta" as const, jugadores: 1, max: 2 as const, estado: "esperando" as const };
+    const net = new Net({ ...new Mem("x"), listar: async () => [llena] } as unknown as Transport, () => 0);
+    expect(await net.crearSala("compuerta", "Ana")).toBe(SIN_SALA_VACIA);
+    expect(net.codigo).not.toBe("AAA111");
+    const sin = new Net({ ...new Mem("x") } as unknown as Transport, () => 0);
+    expect(await sin.crearSala("compuerta", "Ana")).toMatch(/No se pudo conectar/);
   });
 });
 

@@ -173,9 +173,15 @@ export class Net {
 
   /** Pide una sala nueva de esa mecánica y entra en ella (el código queda en `codigo` para compartirlo). Devuelve el aviso si falla. */
   public async crearSala(mecanica: Mecanica, alias: string, modo: ModoPlaca = "aprendiz"): Promise<string | null> {
-    if (!this.duelo.nuevaSala) return "Este servidor no crea salas. Entra a una de la lista o juega Solitario.";
+    const m = mecanica === "placa" ? modo : "aprendiz";
     let codigo: string;
-    try { codigo = await this.duelo.nuevaSala(mecanica, mecanica === "placa" ? modo : "aprendiz"); } catch (e) {
+    if (!this.duelo.nuevaSala) { // Photon: el árbitro tiene abierta una sala vacía por pod y modo (y repone otra cuando se llena): crear = ocupar esa
+      const { salas, motivo } = await this.listarSalas();
+      if (motivo) return motivo;
+      const libre = salaVacia(salas, mecanica, m);
+      if (!libre) return SIN_SALA_VACIA;
+      codigo = libre.codigo;
+    } else try { codigo = await this.duelo.nuevaSala(mecanica, m); } catch (e) {
       const m = e instanceof Error ? e.message : "";
       return m && !/conexión cerrada|no se pudo crear/i.test(m) ? m : SIN_CONEXION;
     }
@@ -402,6 +408,10 @@ export function salasAbiertas(salas: SalaInfo[], mecanica?: Mecanica, modo: Modo
   return salas.filter((s) => s.estado === "esperando" && (mecanica === undefined || (s.mecanica === mecanica && (s.modo ?? "aprendiz") === modo))).sort((a, b) => b.jugadores - a.jugadores || a.codigo.localeCompare(b.codigo));
 }
 export const textoSala = (s: SalaInfo) => `${s.codigo}  ${NOMBRE_MECANICA[s.mecanica]}${s.modo === "experto" ? " EXPERTO" : ""}  ${s.jugadores}/${s.max}`;
+
+/** «Crear sala» en Photon: la sala vacía (0 jugadores) de ese pod y modo. Con alguien ya esperando dentro no es «nueva»: null. */
+export const salaVacia = (salas: SalaInfo[], mecanica: Mecanica, modo: ModoPlaca = "aprendiz"): SalaInfo | null => salasAbiertas(salas, mecanica, modo).find((s) => s.jugadores === 0) ?? null;
+export const SIN_SALA_VACIA = "Ahora no hay una sala vacía de ese pod: otra persona está esperando en ella. Prueba en unos segundos o entra desde la lista.";
 
 /** Partida rápida: la sala «esperando» con más jugadores (empate: código menor). Con `mecanica`, solo las de ese pod. */
 export const elegirSalaRapida = (salas: SalaInfo[], mecanica?: Mecanica, modo?: ModoPlaca): SalaInfo | null => salasAbiertas(salas, mecanica, modo)[0] ?? null;
