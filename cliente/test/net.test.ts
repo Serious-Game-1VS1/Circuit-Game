@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
-import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, sanearCodigo, textoCompartir, textoSala } from "../src/net";
+import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
 import { evaluar } from "../../spike/src/engine/pods";
-import { candidatos } from "../../spike/src/engine/ejercicios";
 import { despachable, reloj } from "../src/pantalla";
 import { PROTOCOL_VERSION } from "../../spike/src/protocol";
 import { botonesGaveta, pestanas, reparadas, vistaDeVeredicto } from "../src/vista";
@@ -166,7 +165,7 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado.fase).toBe("carrera");
     expect(ana.estado.fin?.titulo).toBe("¡Ganaste!");
     expect(beto.estado.fin?.titulo).toBe("Perdiste");
-    expect(beto.estado.fin?.detalle).toContain("ana: 5 pods, 0 quemadas");
+    expect(beto.estado.fin?.detalle).toContain("ana: 5 niveles, 0 quemadas");
     ana.verPodio();
     expect(ana.estado.fase).toBe("podio");
     expect(beto.estado.fase).toBe("carrera");
@@ -188,6 +187,94 @@ describe("cliente conectado al árbitro", () => {
     vuelta.verPodio();
     await vuelta.reconectar();
     expect(vuelta.estado.fase).toBe("podio");
+  });
+
+  it("recargar a mitad del duelo vuelve a la sala guardada en sessionStorage; al salir se olvida", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    try {
+      await empezar(); // los dos comparten el almacén falso: queda la sala de beto, el último en entrar
+      arb.leave("p2"); // la recarga cierra la conexión vieja
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      expect(vuelta.estado).toMatchObject({ fase: "taller", station: "B", alias: "beto" });
+      await vuelta.salir();
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala();
+      expect(otra.estado.fase).toBe("entrar");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("al terminar el duelo se olvida la sala guardada; volver a una sala terminada o que rechaza deja en el menú", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    try {
+      await empezar();
+      for (let i = 0; i < 5; i++) reparar(ana);
+      expect(ana.estado.fase).toBe("carrera");
+      expect(guardado.size).toBe(0); // recargar en el podio ya no reentra
+
+      const sala = JSON.stringify({ codigo: CODE, alias: "ana" });
+      guardado.set("circuitsync.sala", sala); // estado viejo (cliente anterior) de una sala ya terminada
+      arb.leave("p1");
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      expect(vuelta.estado.fase).toBe("entrar");
+      expect(guardado.size).toBe(0);
+
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: "ZZZ999", alias: "ana" })); // sala que ya no existe (join rechaza)
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala();
+      expect(otra.estado.fase).toBe("entrar");
+      expect(guardado.size).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("carrera de la reentrada: el rival abandona y el árbitro se va mientras vuelvo; sin welcome, al menú y se olvida la sala", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    vi.useFakeTimers();
+    try {
+      await empezar();
+      arb.leave("p1"); // ana recarga
+      const sale = beto.abandonar(); await vi.advanceTimersByTimeAsync(200); await sale; // beto sale ~1 s después: End por abandono y serve.ts cierra la sala (el árbitro deja la sala Photon)
+      // Photon: el join entra a la sala vacía de árbitro; el hello ya no lo atiende nadie y no llega End, cierre ni error.
+      class SinArbitro extends Mem { override send() {} closes = 0; override async close() { this.closes++; } }
+      const t3 = new SinArbitro("p3");
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: CODE, alias: "ana" }));
+      const vuelta = new Net(t3, () => t);
+      await vuelta.volverASala();
+      expect(vuelta.codigo).toBe(CODE); // sigue esperando la bienvenida
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(vuelta.estado.fase).toBe("entrar");
+      expect(vuelta.codigo).toBe("");
+      expect(guardado.size).toBe(0); // recargar otra vez ya no reentra
+      expect(t3.closes).toBe(1); // suelta la sala Photon (si no, figura «jugando 2/2» y la lista sale vacía)
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it("la espera de la bienvenida no corta la reconexión legítima ni deja `volviendo` si el join falla", async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) });
+    vi.useFakeTimers();
+    try {
+      await empezar();
+      arb.leave("p2");
+      const vuelta = new Net(new Mem("p3"), () => t);
+      await vuelta.volverASala();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(vuelta.estado).toMatchObject({ fase: "taller", station: "B", alias: "beto" });
+      expect(guardado.size).toBe(1);
+
+      for (let i = 0; i < 5; i++) reparar(ana);
+      arb.leave("p1"); // ana gana y cierra la pestaña
+      guardado.set("circuitsync.sala", JSON.stringify({ codigo: "ZZZ999", alias: "ana" }));
+      const otra = new Net(new Mem("p4"), () => t);
+      await otra.volverASala(); // join rechaza: entrar() avisa
+      expect(otra.estado.aviso).toBe("No hay una sala abierta con ese código");
+      await otra.entrar(CODE, "ana"); // entrar a mano después: el End que llega es el resultado, no una sala muerta
+      expect(otra.estado).toMatchObject({ fase: "carrera", fin: { titulo: "¡Ganaste!" } });
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
 
   it("nivel 2: pods de 1 a 4 zonas con todos los circuitos; pestañas, gaveta e indicador por zona", async () => {
@@ -319,20 +406,20 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado).toMatchObject({ fase: "entrar", alias: "ana", aviso: null });
   });
 
-  it("práctica: entra sola al Taller sin rival ni sala y al despachar los 5 pods vuelve a Entrar", async () => {
+  it("práctica: entra sola al Taller sin rival ni sala y al completar los 3 niveles vuelve a Entrar", async () => {
     const flush = () => new Promise((r) => setTimeout(r, 0));
     const solo = new Net(new Mem("p5"), () => t);
-    await solo.practicar("  ", 2);
+    await solo.practicar("  ", "voltaje");
     expect(solo.estado.aviso).toMatch(/alias/);
     const fases: string[] = [];
     solo.onCambio = (p) => { if (fases.at(-1) !== p.fase) fases.push(p.fase); };
-    await solo.practicar("pepa", 2);
+    await solo.practicar("pepa", "voltaje");
     await flush();
     expect(fases).not.toContain("sala");
-    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, nivel: 2, rival: null, alias: "pepa" });
+    expect(solo.estado).toMatchObject({ fase: "taller", practica: true, mecanica: "voltaje", total: 3, rival: null, alias: "pepa" });
     const practica = (solo as unknown as { transport: PracticaTransport }).transport;
-    for (let i = 0; i < 5; i++) {
-      for (const z of practica.arbiter.pods[i]!.zonas) for (const j of z.ej?.tipo === "freno" ? candidatos(z.ej).slice(0, z.ej.olas.length) : [z.solucion]) solo.probar(z.zona, j); // pod 5: una jugada buena por ola
+    for (let i = 0; i < 3; i++) {
+      for (const z of practica.arbiter.pods[i]!.zonas) solo.probar(z.zona, z.solucion);
       await flush();
       solo.despachar();
       await flush();
@@ -348,17 +435,47 @@ describe("cliente conectado al árbitro", () => {
     expect(n.estado.fase).toBe("entrar");
   });
 
-  it("jugar solo: duelo contra el bot (rival, start, 5 pods, no es práctica)", async () => {
+  it("placa Experto: el modo llega a la partida, la pista se cobra (30 s) y «otra vez» lo conserva; en Aprendiz no hay pista de pago", async () => {
+    vi.useFakeTimers();
+    try {
+      const solo = new Net(new Mem("p7"));
+      await solo.practicar("pepa", "placa", "experto");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: true, mecanica: "placa", modo: "experto" });
+      expect(solo.estado.pod!.zonas[0]!.reto).toMatchObject({ tipo: "placa", modo: "experto" });
+      expect(solo.ultima).toEqual({ alias: "pepa", mecanica: "placa", modo: "experto" });
+      const cobro = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await cobro).toMatchObject({ t: "pista-cobrada", multaMs: 30000 });
+      await solo.jugarSolo("pepa", "placa", "facil", "experto");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, modo: "experto" });
+      const hasta = solo.estado.podHasta, pagada = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await pagada).toMatchObject({ multaMs: 30000 });
+      expect(hasta - solo.estado.podHasta).toBeGreaterThan(29000); // la cuenta atrás del nivel baja 30 s
+      await solo.practicar("pepa", "placa"); // Aprendiz
+      await vi.advanceTimersByTimeAsync(200);
+      expect(solo.estado.modo).toBeUndefined();
+      const no = solo.pedirPista();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(typeof (await no)).toBe("string");
+      await solo.salir();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("jugar solo: duelo contra el bot (rival, start, 3 niveles del pod elegido, no es práctica)", async () => {
     vi.useFakeTimers();
     try {
       const solo = new Net(new Mem("p6"));
       await solo.jugarSolo("  ");
       expect(solo.estado.aviso).toMatch(/alias/);
-      await solo.jugarSolo("pepa", 1, "facil");
+      await solo.jugarSolo("pepa", "placa", "facil");
       await vi.advanceTimersByTimeAsync(5000);
-      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, alias: "pepa" });
+      expect(solo.estado).toMatchObject({ fase: "taller", practica: false, alias: "pepa", mecanica: "placa" });
       expect(solo.estado.rival).toBeTruthy();
-      expect(solo.estado.total).toBe(5);
+      expect(solo.estado.total).toBe(3);
+      expect(solo.ultima).toEqual({ alias: "pepa", mecanica: "placa", dificultad: "facil" });
       await solo.salir();
     } finally { vi.useRealTimers(); }
   });
@@ -367,7 +484,7 @@ describe("cliente conectado al árbitro", () => {
     vi.useFakeTimers();
     try {
       const solo = new Net(new Mem("p7"));
-      await solo.jugarSolo("pepa", 1, "facil");
+      await solo.jugarSolo("pepa", "compuerta", "facil");
       await vi.advanceTimersByTimeAsync(5000);
       await solo.abandonar();
       expect(solo.estado).toMatchObject({ fase: "entrar", alias: "pepa" });
@@ -386,20 +503,29 @@ describe("cliente conectado al árbitro", () => {
   });
 
   it("salas abiertas: solo «esperando», las más llenas primero; texto de la tarjeta", () => {
-    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, nivel: 1 as const, jugadores, max: 2 as const, estado });
+    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando") => ({ codigo, mecanica: "compuerta" as const, jugadores, max: 2 as const, estado });
     const r = salasAbiertas([s("ZZZ222", 0, "esperando"), s("AAA111", 2, "llena"), s("BBB333", 1, "esperando"), s("CCC444", 1, "jugando"), s("AAA999", 0, "esperando")]);
     expect(r.map((x) => x.codigo)).toEqual(["BBB333", "AAA999", "ZZZ222"]);
-    expect(textoSala(r[0]!)).toBe("BBB333  FÁCIL  1/2");
+    expect(textoSala(r[0]!)).toBe("BBB333  COMPUERTA  1/2");
+    expect(textoSala({ ...r[0]!, mecanica: "reparacion" })).toBe("BBB333  REPARACIÓN  1/2");
+  });
+
+  it("crear sala en Photon: la vacía de ese pod y modo; si alguien ya espera en ella, no se crea", () => {
+    const s = (codigo: string, jugadores: number, mecanica: "compuerta" | "placa" = "compuerta", modo?: "experto") => ({ codigo, mecanica, ...(modo && { modo }), jugadores, max: 2 as const, estado: "esperando" as const });
+    expect(salaVacia([s("AAA111", 1), s("BBB222", 0), s("CCC333", 0, "placa")], "compuerta")?.codigo).toBe("BBB222");
+    expect(salaVacia([s("AAA111", 1)], "compuerta")).toBeNull(); // dos creando a la vez: el segundo no cae en la sala del primero
+    expect(salaVacia([s("CCC333", 0, "placa")], "placa", "experto")).toBeNull();
+    expect(salaVacia([s("DDD444", 0, "placa", "experto")], "placa", "experto")?.codigo).toBe("DDD444");
   });
 
   it("partida rápida: la más llena, empate por código, null si no hay a qué entrar", () => {
-    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando", nivel: 1 | 2 = 1) => ({ codigo, nivel, jugadores, max: 2 as const, estado });
+    const s = (codigo: string, jugadores: number, estado: "esperando" | "llena" | "jugando", mecanica: "compuerta" | "voltaje" = "compuerta") => ({ codigo, mecanica, jugadores, max: 2 as const, estado });
     expect(elegirSalaRapida([])).toBeNull();
     expect(elegirSalaRapida([s("AAA111", 2, "llena"), s("BBB222", 1, "jugando")])).toBeNull();
-    expect(elegirSalaRapida([s("ZZZ222", 0, "esperando"), s("MMM333", 1, "esperando", 2), s("CCC444", 1, "esperando")])?.codigo).toBe("CCC444");
-    expect(elegirSalaRapida([s("BBB222", 0, "esperando"), s("AAA111", 0, "esperando", 2)])?.codigo).toBe("AAA111");
-    expect(elegirSalaRapida([s("CCC444", 1, "esperando"), s("MMM333", 0, "esperando", 2)], 2)?.codigo).toBe("MMM333");
-    expect(elegirSalaRapida([s("CCC444", 1, "esperando")], "mixto")).toBeNull();
+    expect(elegirSalaRapida([s("ZZZ222", 0, "esperando"), s("MMM333", 1, "esperando", "voltaje"), s("CCC444", 1, "esperando")])?.codigo).toBe("CCC444");
+    expect(elegirSalaRapida([s("BBB222", 0, "esperando"), s("AAA111", 0, "esperando", "voltaje")])?.codigo).toBe("AAA111");
+    expect(elegirSalaRapida([s("CCC444", 1, "esperando"), s("MMM333", 0, "esperando", "voltaje")], "voltaje")?.codigo).toBe("MMM333");
+    expect(elegirSalaRapida([s("CCC444", 1, "esperando")], "placa")).toBeNull();
   });
 
   it("enlace ?sala=: lee y sanea el código; el texto a compartir no lleva alias ni otros parámetros", () => {
@@ -420,8 +546,19 @@ describe("cliente conectado al árbitro", () => {
   });
 });
 
+describe("crearSala sin nuevaSala (Photon)", () => {
+  it("sin sala vacía dice por qué y no entra; sin conexión, el aviso de la lista", async () => {
+    const llena = { codigo: "AAA111", mecanica: "compuerta" as const, jugadores: 1, max: 2 as const, estado: "esperando" as const };
+    const net = new Net({ ...new Mem("x"), listar: async () => [llena] } as unknown as Transport, () => 0);
+    expect(await net.crearSala("compuerta", "Ana")).toBe(SIN_SALA_VACIA);
+    expect(net.codigo).not.toBe("AAA111");
+    const sin = new Net({ ...new Mem("x") } as unknown as Transport, () => 0);
+    expect(await sin.crearSala("compuerta", "Ana")).toMatch(/No se pudo conectar/);
+  });
+});
+
 describe("listarSalas", () => {
-  const sala = { codigo: CODE, nivel: 1, jugadores: 1, max: 2, estado: "esperando" } as const;
+  const sala = { codigo: CODE, mecanica: "compuerta", jugadores: 1, max: 2, estado: "esperando" } as const;
   const conLista = (listar?: () => Promise<typeof sala[]>) => new Net({ ...new Mem("x"), listar } as unknown as Transport, () => 0);
 
   it("devuelve las salas del transporte", async () => {
@@ -458,14 +595,11 @@ describe("listarSalas", () => {
   });
 });
 
-describe("nivelRapida", () => {
-  it("usa el filtro de SALAS; con TODOS el nivel guardado o mixto", async () => {
-    const { nivelRapida } = await import("../src/net");
-    expect(nivelRapida(2, "mixto")).toBe(2);
-    expect(nivelRapida(3)).toBe(3);
-    expect(nivelRapida(null)).toBe("mixto");
-    expect(nivelRapida(null, "1")).toBe(1);
-    expect(nivelRapida(null, "3")).toBe(3);
+describe("mecanicaRapida", () => {
+  it("usa el filtro de SALAS; con TODOS el pod elegido", async () => {
+    const { mecanicaRapida } = await import("../src/net");
+    expect(mecanicaRapida("voltaje", "placa")).toBe("voltaje");
+    expect(mecanicaRapida(null, "placa")).toBe("placa");
   });
 });
 

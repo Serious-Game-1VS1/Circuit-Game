@@ -1,0 +1,19 @@
+/* Mecánica «placa» (boceto BOCETO-PLACA-NUEVA-v2.html). El tablero se dibuja en el lienzo de Phaser, debajo: aquí la capa se abre para dejarlo ver y tocar. */
+.retos.con-lienzo{background:none;pointer-events:none}
+.retos.con-lienzo>:is(header,.bahia,.tiempo,.aviso,.capa){pointer-events:auto}
+.retos.con-lienzo>header{background:var(--noche)}
+.retos.con-lienzo>main{pointer-events:none;padding-top:4px;padding-bottom:6px}
+/* la bahía se encoge: la placa de 11 filas necesita el alto */
+.retos.con-lienzo .bahia{height:58px}
+.retos.con-lienzo .bahia .placa{display:none}
+.retos.con-lienzo .bahia .nave{width:84px;right:4px;bottom:2px}
+.retos.con-lienzo .objetivo{right:92px}
+/* carteles y PISTAS bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo,.retos.con-lienzo .aviso{top:180px}
+.retos .pl{gap:4px}
+.retos .pl .hueco{flex:1 1 0;min-height:0}
+.retos .pl .pie{display:flex;gap:6px;align-items:center;min-height:50px}
+.retos .pl .pie p{flex:1;min-height:0;font-size:13px;line-height:1.2;color:var(--claro)}
+.retos .pl .pie p.falta{padding:4px 8px}
+.retos .pl .pie button{flex:none;width:112px;margin:0;padding:2px 4px;font-size:15px;line-height:1.1;pointer-events:auto}
+.retos .pl .pie button.gris{background:var(--panel);color:var(--gris)}

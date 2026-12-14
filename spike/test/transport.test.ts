@@ -5,7 +5,7 @@ import { Bot } from "../src/sim/bot.js";
 import { simulateDuel } from "../src/sim/duel.js";
 import { createRoom, hostRoom, joinAsPlayer, newCode, pausaReapertura, validAlias } from "../src/transport/room.js";
 import { eventoAceptable } from "../src/transport/photon.js";
-import { nivelDeSala, type Transport } from "../src/transport/transport.js";
+import { mecanicaDeSala, type Transport } from "../src/transport/transport.js";
 
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 const open: Transport[] = [];
@@ -134,9 +134,9 @@ describe("lista de salas (relé local)", () => {
   it("refleja la sala creada, llena y cerrada", async () => {
     const arb = local();
     const code = await createRoom(arb);
-    hostRoom(arb, { nivel: 2 });
+    hostRoom(arb, { mecanica: "voltaje" });
     const mia = async () => (await local().listar!()).find((s) => s.codigo === code);
-    await vi.waitFor(async () => expect(await mia()).toEqual({ codigo: code, nivel: 2, jugadores: 0, max: 2, estado: "esperando" }));
+    await vi.waitFor(async () => expect(await mia()).toEqual({ codigo: code, mecanica: "voltaje", jugadores: 0, max: 2, estado: "esperando" }));
     await joinAsPlayer(local(), code, "ana");
     await vi.waitFor(async () => expect((await mia())?.jugadores).toBe(1));
     await joinAsPlayer(local(), code, "beto");
@@ -144,6 +144,24 @@ describe("lista de salas (relé local)", () => {
     expect(JSON.stringify(await mia())).not.toMatch(/ana|beto/);
     await arb.close();
     await vi.waitFor(async () => expect(await mia()).toBeUndefined());
+  });
+
+  it("la sala aparece con su mecánica desde que se crea, antes de que el árbitro publique", async () => {
+    const arb = local();
+    const code = await createRoom(arb, { mecanica: "placa", jugadores: 0, estado: "esperando" });
+    await vi.waitFor(async () => expect((await local().listar!()).find((s) => s.codigo === code)?.mecanica).toBe("placa"));
+    await arb.close();
+  });
+
+  it("si publicar no sale, hostRoom lo reintenta en vez de darlo por publicado", async () => {
+    const enviados: unknown[] = [];
+    let listo = false;
+    const t = { create: async () => {}, join: async () => {}, send() {}, onMessage() {}, close: async () => {}, publicar: (i: unknown) => { if (listo) enviados.push(i); return listo; } } satisfies Transport;
+    const room = hostRoom(t, { mecanica: "reparacion" });
+    await new Promise((r) => setTimeout(r, 250));
+    listo = true;
+    await vi.waitFor(() => expect(enviados).toEqual([{ mecanica: "reparacion", jugadores: 0, estado: "esperando" }]));
+    room.stop();
   });
 });
 
@@ -153,8 +171,8 @@ describe("Photon: solo el anfitrión habla como árbitro (S-03)", () => {
     expect(eventoAceptable(3, 1, 2)).toBe(false); // jugador 3, anfitrión 1, evento del jugador 2
     expect(eventoAceptable(3, 1, 1)).toBe(true);
   });
-  it("el nivel de la lista de salas distingue mixto, 2 y Experto (lo desconocido es 1)", () => {
-    expect(["mixto", 2, "3", 3, 1, undefined, "x"].map(nivelDeSala)).toEqual(["mixto", 2, 3, 3, 1, 1, 1]);
+  it("la mecánica de la lista de salas: las 4 válidas; lo desconocido es compuerta", () => {
+    expect(["placa", "voltaje", "reparacion", "compuerta", 2, undefined, "x"].map(mecanicaDeSala)).toEqual(["placa", "voltaje", "reparacion", "compuerta", "compuerta", "compuerta", "compuerta"]);
   });
   it("el anfitrión acepta eventos de los jugadores", () => {
     expect(eventoAceptable(1, 1, 2)).toBe(true);

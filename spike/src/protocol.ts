@@ -42,10 +42,26 @@
  * Ejercicios (protocolo 3, histórico: lo reemplaza el protocolo 4): familias "empuje", "freno", "reparar", "linterna" y "armar". ZonaView suma `reto`; TestMsg.pieza es la jugada
  *  en texto. Solo la linterna se mide en el árbitro: MedirMsg pieza "ninguna", modo tensión, punto «a~b» (0..4); 3 medidas, y un cambio errado deja al menos una.
  *
- * Protocolo 4 (PROTOCOL_VERSION = 4, el vigente; NO compatible; propuestas/PLAN-PARTIDA-V3.md; engine/ejercicios/): 5 pods en orden fijo, familias "reparar", "medir",
+ * Protocolo 4 (histórico, lo reemplaza el 5; NO compatible; propuestas/PLAN-PARTIDA-V3.md; engine/ejercicios/): 5 pods en orden fijo, familias "reparar", "medir",
  *  "voltaje", "armar", "freno" (salen empuje y linterna; sin fusibles en la partida). Jugadas en texto con «#n» al final; árbitro y cliente se despliegan juntos.
  *  Hello suma `version`: sin ella o < 4 el árbitro responde Full «cliente antiguo: recarga la página». ZonaView suma `progreso` (olas del pod 5);
  *  Medida.pasa vale también en ejercicios (pod 2, modo continuidad). Verdict no cambia.
+ *
+ * Protocolo 5 (PROTOCOL_VERSION = 5; lo amplía el 6; NO compatible; handoff/plan-4-mecanicas.md): una partida = UNA mecánica (`Mecanica`: "compuerta",
+ *  "reparacion", "voltaje", "placa") con sus 3 niveles seguidos: 3 pods, uno por nivel. Hello con versión < 5 recibe Full «cliente antiguo: recarga la página».
+ *  Snapshot suma `mecanica`; `total` = 3; PodView.nivel = 1..3 (nivel del ejercicio + 1). ZonaView.circuito = la mecánica y `reto` el ejercicio visto.
+ *  TestMsg.pieza = la jugada en texto (engine/ejercicios/index.ts) con «#n» final. Los ejercicios no se miden en el árbitro (el multímetro es del cliente):
+ *  MedirMsg en una zona de ejercicio recibe Reject «medida no válida». Salen `progreso` y las medidas del pod «medir».
+ *
+ * Modo TÉCNICO (aditivo, sin subir PROTOCOL_VERSION; handoff/tecnico-contrato.md): Snapshot.modo "tecnico" en voltaje y reparacion. Solo lo usan
+ *  la práctica y el bot (árbitro en el navegador); en línea no hay salas Técnico (llegará con la sala genérica, protocolo 7).
+ * Modo MAESTRO (aditivo, sin subir PROTOCOL_VERSION; compuerta y placa, engine/ejercicios/compuertaMaestro.ts y placaMaestro.ts): Snapshot.modo "maestro";
+ *  solo práctica y bot. Compuerta: cada «test» fallido resta MULTA_PROBAR_MS (15 s) del nivel en curso y, tras el Result, el árbitro manda PistaCobrada
+ *  con lo que queda (no en la práctica). Placa: la Pista del Experto (30 s) y, con `medida: true`, una medida de más (MEDIDA_EXTRA_MS, 10 s), ambas con PistaCobrada.
+ * Protocolo 6 (PROTOCOL_VERSION = 6; handoff/placa-experto-contrato.md): modo EXPERTO de la mecánica «placa». Hello < 6 recibe Full «cliente antiguo».
+ *  Snapshot suma `modo: "experto"` (ausente = Aprendiz) y el `reto` de la placa suma `modo: "experto"`; SalaInfo/SalaPublica suman `modo` (la lista
+ *  muestra «placa experto»; en Photon el árbitro abre una sala libre más para ella). Cliente -> árbitro suma Pista ("pista"): el árbitro cobra
+ *  PISTA_MS (30 s) del nivel en curso y responde PistaCobrada ("pista-cobrada", con lo que queda del nivel) o Reject («sin tiempo», «pista no válida»).
  *
  * Despacho explícito (anteproyecto, RF-03). NO compatible con el cliente anterior:
  *  - Reparar la última zona ya no despacha: el Result trae el pod con todas sus zonas `reparada` y
@@ -78,12 +94,14 @@
  *    `restanteMs` va en 0). Al despachar los 5 pods llega un End sin `carrera`. El cliente vuelve a la entrada.
  */
 import type { Label } from "./engine/circuit.js";
-import type { EjercicioVisto, FamiliaEjercicio } from "./engine/ejercicios/index.js";
+import type { EjercicioVisto, Mecanica, ModoPlaca } from "./engine/ejercicios/index.js";
+
+export type { Mecanica, ModoPlaca };
 
 export type Station = "A" | "B";
 export type Phase = "esperando" | "listo" | "cuenta" | "jugando" | "fin" | "anulada";
 export type RivalStatus = "reparando" | "penalizado" | "sin-conexion";
-export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3" | "perilla" | FamiliaEjercicio;
+export type Circuito = "led" | "cabina" | "luces" | "interruptor" | "fusible" | "invertido" | "abierto" | "combinar" | "divisor" | "protegido" | "cadena" | "fusible3" | "placa3" | "perilla" | Mecanica;
 /** `Circuito` + "diagnostico" (aditivo; aparte para que los `Record<Circuito, …>` del cliente compilen hasta que tenga la pantalla Diagnóstico). */
 export type Familia = Circuito | "diagnostico";
 export type ZonaNombre = "radar" | "cabina" | "turbina" | "reactor";
@@ -94,7 +112,7 @@ export type Verdict = Label | "corto" | "mal";
 export type TipoSabotaje = "humo" | "enfriamiento" | "sin-pista";
 export interface Sabotaje { t: "sabotaje"; tipo: TipoSabotaje; ms: number; de: Station }
 
-/** `version`: PROTOCOL_VERSION del cliente (protocolo 4); sin ella, cliente antiguo. */
+/** `version`: PROTOCOL_VERSION del cliente (protocolo 5); sin ella, cliente antiguo. */
 export interface Hello { t: "hello"; alias: string; version?: number }
 export interface Ready { t: "ready" }
 export interface TestMsg { t: "test"; seq: number; t0: number; zone: number; ohms?: number; pieza?: string }
@@ -114,7 +132,10 @@ export type MejoraDuelo = "enfriamiento" | "multimetro" | "escudo";
 export interface ElegirMejora { t: "elegir-mejora"; id: MejoraDuelo; seq?: number; t0?: number }
 /** Revancha (aditivo; árbitro con `revanchaMs`): `si` false retira la aceptación (por defecto true). Un árbitro anterior lo ignora. */
 export interface RevanchaMsg { t: "revancha"; si?: boolean }
-export type ClientMsg = Hello | Ready | TestMsg | Dispatch | MedirMsg | Abandonar | ElegirMejora | RevanchaMsg;
+/** Protocolo 6, placa Experto (y Maestro, aditivo): el jugador abrió una pista (la cobra el árbitro: PISTA_MS del nivel en curso). `medida` (placa Maestro):
+ * una medida de más, que cuesta MEDIDA_EXTRA_MS; un árbitro anterior la cobraría como pista, pero ninguno anterior tiene el modo Maestro de placa. */
+export interface PistaMsg { t: "pista"; seq: number; t0: number; medida?: boolean }
+export type ClientMsg = Hello | Ready | TestMsg | Dispatch | MedirMsg | Abandonar | ElegirMejora | RevanchaMsg | PistaMsg;
 
 /** Lo que el jugador ve de una zona dañada: nunca cuál de las opciones es la correcta. */
 export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "diagnostico" (ver `Familia`): un cliente sin esa pantalla debe tratarla como desconocida. */ circuito: Circuito; volts: number; opciones: string[]; reparada: boolean;
@@ -139,12 +160,11 @@ export interface ZonaView { zona: number; nombre: ZonaNombre; /** Puede llegar "
   /** Diagnóstico en dos ramas (Averías, etapa 2): primera pieza (1..n) de la rama de abajo; las anteriores van en la de arriba. */
   rama?: number;
   /** Diagnóstico, solo con `reparada`: qué tenía la pieza que marcó bien (abierta, en corto o con otro valor). */
-  averia?: "abierto" | "corto" | "valor";
-  /** Pod 5 «freno» (protocolo 4): olas ya aguantadas en esta zona; la zona se repara al completarlas todas. */
-  progreso?: number }
+  averia?: "abierto" | "corto" | "valor" }
+/** `nivel`: en la partida de una mecánica, 1..3 (nivel del ejercicio + 1). */
 export interface PodView { numero: number; nivel?: Nivel; zonas: ZonaView[] }
 /** `mejora` y `sabotaje` (aditivos): el poder activo del rival y la desventaja que sufre ahora; solo para dibujarlos en su marcador. Ausentes en árbitros viejos o sin poderes. */
-export interface RivalView { alias: string; despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
+export interface RivalView { alias: string; /** Niveles resueltos: sin los perdidos por tiempo (enojados). */ despachados: number; estado: RivalStatus; mejora?: MejoraDuelo; sabotaje?: TipoSabotaje }
 
 /**
  * Ciclo de poderes (práctica, bot y duelo con `mejorasDuelo`): cada LIMPIOS_POR_PODER pods LIMPIOS (despachados sin fallos ni quemadas; acumulados,
@@ -153,13 +173,13 @@ export interface RivalView { alias: string; despachados: number; estado: RivalSt
  */
 export const LIMPIOS_POR_PODER = 2;
 /** Versión del protocolo: súbela al cambiar mensajes de forma incompatible. Un árbitro anterior a la v2 no la envía. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 6;
 export interface Welcome { t: "welcome"; station: Station; alias: string; version?: number }
 export interface Full { t: "full"; reason: string }
 export interface Lobby { t: "lobby"; phase: Phase; players: { station: Station; alias: string; ready: boolean }[] }
 export interface Countdown { t: "countdown"; n: number }
 /** Inicio de partida o estado completo al reconectar. `limpios`: pods limpios seguidos (0-3); `sabotaje`: el que sigue activo contra ti (`ms` restantes). */
-export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración total y lo que queda del pod actual (ms); ausente en práctica/Oleadas. */ podLimiteMs?: number; podRestanteMs?: number; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
+export interface Snapshot { t: "start"; /** Cuenta atrás por pod: duración total y lo que queda del pod actual (ms); ausente en práctica/Oleadas. */ podLimiteMs?: number; podRestanteMs?: number; limpios?: number; sabotaje?: { tipo: TipoSabotaje; ms: number; de: Station }; restanteMs: number; despachados: number; total: number; nivel: Nivel; demo: boolean; practica?: boolean; oleadas?: boolean; /** Protocolo 5: la mecánica de la partida (sus 3 niveles son los 3 pods). */ mecanica?: Mecanica; /** Protocolo 6: "experto" en la placa Experto; "tecnico" y "maestro" (aditivos, solo práctica y bot) en los Técnico y en los Maestro de compuerta y placa; ausente = Aprendiz. */ modo?: "experto" | "tecnico" | "maestro"; /** Racha de despachos del jugador (0-3); con 3 el bono de enfriamiento reducido está listo. */ racha?: number; /** Competitivo, al reconectar: coste (ms) de la próxima medida por zona ya medida en el pod actual. */ proxMedir?: Record<number, number>; /** Competitivo: coste base de medir (ms), para animar la 1.ª medida de cada zona. */ medirBase?: number; pod: PodView; rival: RivalView | null;
   /** Mejoras en duelo: pods limpios seguidos que dan un sabotaje (2; sin el campo, 3) y, al reconectar, la oferta pendiente y la mejora activa. */
   sabotajeLimpios?: number; oferta?: MejoraDuelo[]; mejora?: MejoraDuelo }
 /**
@@ -201,6 +221,8 @@ export interface MejoraOferta { t: "mejora-oferta"; opciones: MejoraDuelo[] }
 export interface MejoraActiva { t: "mejora-activa"; id: MejoraDuelo | null }
 /** Revancha tras el End: quién aceptó y cuánto queda de ventana; `restanteMs` 0 = revancha cerrada (la sala se cerrará). */
 export interface RevanchaEstado { t: "revancha-estado"; aceptan: Station[]; restanteMs: number }
-export type ServerMsg = Welcome | Full | Lobby | Countdown | Snapshot | Result | Dispatched | Reject | Rival | End | Medida | Sabotaje | MejoraOferta | MejoraActiva | RevanchaEstado;
+/** Pista cobrada (Experto y placa Maestro), medida de más (placa Maestro) o PROBAR fallido (Maestro de compuerta): `multaMs` descontado del nivel; `podRestanteMs`: lo que queda de su cuenta atrás (ausente en la práctica, sin cuenta atrás). */
+export interface PistaCobrada { t: "pista-cobrada"; seq: number; t0: number; multaMs: number; podRestanteMs?: number }
+export type ServerMsg = Welcome | Full | Lobby | Countdown | Snapshot | Result | Dispatched | Reject | Rival | End | Medida | Sabotaje | MejoraOferta | MejoraActiva | RevanchaEstado | PistaCobrada;
 
 export const validAlias = (a: unknown): a is string => typeof a === "string" && a.trim().length >= 1 && a.trim().length <= 12;

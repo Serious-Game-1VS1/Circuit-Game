@@ -34,7 +34,7 @@ describe("lógica de pantalla", () => {
   it("avisa en cuanto el rival termina primero (no en práctica ni si ya terminaste)", () => {
     const rival = (n: number): ServerMsg => ({ t: "rival", alias: "beto", despachados: n, estado: "reparando" });
     const p = { ...inicial(), fase: "taller" as const, despachados: 4, total: 5 };
-    expect(reducir(p, rival(5), 0).aviso).toBe("beto terminó sus 5 pods primero: la partida terminó.");
+    expect(reducir(p, rival(5), 0).aviso).toBe("beto terminó sus 5 niveles primero: la partida terminó.");
     expect(reducir(p, rival(4), 0).aviso).toBeNull();
     expect(reducir({ ...p, practica: true }, rival(5), 0).aviso).toBeNull();
     expect(reducir({ ...p, despachados: 5 }, rival(5), 0).aviso).toBeNull();

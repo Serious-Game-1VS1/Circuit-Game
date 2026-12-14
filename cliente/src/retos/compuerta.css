@@ -1,0 +1,194 @@
+/* Mecánica «compuerta» (boceto BOCETO-COMPUERTA): todo bajo .cp salvo el cielo del marco, que solo aparece con esta pantalla. */
+.retos:has(.cp){isolation:isolate}
+.retos:has(.cp)::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.8;background-image:radial-gradient(1.5px 1.5px at 23px 41px,#fff 50%,#0000),radial-gradient(1px 1px at 131px 97px,#cfe 50%,#0000),radial-gradient(2px 2px at 77px 163px,#9cf 50%,#0000),radial-gradient(1px 1px at 160px 12px,#fff 50%,#0000);background-size:190px 190px;animation:cp-cielo 40s linear infinite}
+@keyframes cp-cielo{to{background-position:-190px 60px}}
+.cp .fila{display:flex;gap:6px;height:48px}
+.cp .fila button{margin:0;min-height:48px}
+.cp .fila .cand{flex:none;width:58px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--panel);color:var(--claro);border:3px solid var(--c);font:700 18px var(--titulo)}
+.cp .fila .cand img{width:22px;height:22px;image-rendering:pixelated}
+.cp .fila .cand .dedo{flex:none;width:22px;height:22px}
+.cp .fila .cand[aria-pressed=true]{background:var(--c);color:var(--noche)}
+.cp .fila .cand.toca{border-color:var(--aviso);box-shadow:0 0 0 2px var(--aviso),0 0 12px 2px var(--aviso);animation:cp-toca .6s ease-in-out infinite alternate}
+@keyframes cp-toca{to{filter:brightness(1.35)}}
+.cp .fila #probar{flex:1}
+.cp .fila #probar:disabled{color:var(--aviso);font-size:15px;background:none;box-shadow:none;border:0;opacity:1} /* durante la prueba es una orden («PULSA A Y B»), no un botón */
+.cp #esc{flex:1 1 0;min-height:0;height:auto}
+.cp #esc image{image-rendering:pixelated}
+.cp #esc .cond{fill:none;stroke:#6d7699;stroke-width:3;stroke-linecap:round}
+.cp #esc .cable{fill:none;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 2px 0 #000)}
+.cp #esc .toca{fill:none;stroke:#0000;stroke-width:22;cursor:pointer}
+.cp #esc{-webkit-tap-highlight-color:transparent} /* en el móvil, un toque fuera de un borne o cable pintaba un marco blanco alrededor de la placa */ /* Novato: a 360×640 un trazo de 22 eran ~13 px; los bornes (encima) y los pulsadores siguen ganando el toque */
+.cp #esc .toca.brilla{stroke:#fff4;animation:cp-pide .7s ease-in-out infinite}
+.cp #esc .corre{fill:none;stroke:#ffe27a;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:5 9;animation:retos-marcha .45s linear infinite;pointer-events:none}
+.cp #esc .tension{fill:none;stroke:#ff9b3d;stroke-width:2;opacity:.75;pointer-events:none}
+.cp #esc .guia{fill:none;stroke:var(--aviso);stroke-width:3;stroke-dasharray:7 7;pointer-events:none}
+.cp #esc .b{fill:#d8dbe6;stroke:#05070f;stroke-width:2}
+.cp #esc .borne.sel .b{fill:var(--aviso)}
+.cp #esc .borne .hit,.cp #esc .pul .hit{fill:#0000}
+.cp #esc .borne:focus-visible .b{stroke:var(--aviso);stroke-width:4}
+.cp #esc .pul .tapa{transition:transform .05s}
+.cp #esc .pul.on .tapa{transform:translateY(3px);filter:brightness(.65)}
+.cp #esc .pul .anillo{fill:none;stroke:#05070f;stroke-width:3}
+.cp #esc .pul.flujo .anillo{stroke:#ffe27a;filter:drop-shadow(0 0 4px #ffe27a)}
+.cp #esc .pul .pide{fill:none;stroke:var(--aviso);stroke-width:3;opacity:0}
+.cp #esc .pul.pide .pide{animation:cp-pide .7s ease-in-out infinite}
+@keyframes cp-pide{50%{opacity:1}}
+.cp #esc .hoja{transition:transform .3s ease-in-out}
+.cp #esc.abierta #hojaI{transform:translateX(-37px)}
+.cp #esc.abierta #hojaD{transform:translateX(37px)}
+.cp #esc #lampara{fill:#3a2030}
+.cp #esc.abierta #lampara{fill:var(--bien)}
+.cp #esc .estrellas{animation:cp-deriva 6s linear infinite}
+@keyframes cp-deriva{to{transform:translateX(-80px)}}
+.cp #esc .astro{opacity:0;transition:opacity .2s}
+.cp #esc .astro.ve{opacity:1}
+.cp #esc .astro .cuerpo{transition:transform .25s}
+.cp #esc .astro.ve .cuerpo{animation:cp-salta .6s ease-in-out infinite alternate}
+@keyframes cp-salta{to{transform:translateY(-2px)}}
+.cp #esc.choca .astro.ve .cuerpo{animation:cp-choca .12s 8 alternate}
+@keyframes cp-choca{to{transform:translateX(5px) rotate(8deg)}}
+.cp #esc #alarma{fill:#ff3b2f;opacity:0;pointer-events:none}
+.cp #esc.alarma #alarma{animation:cp-alarma .25s 7 alternate}
+@keyframes cp-alarma{to{opacity:.5}}
+.cp #esc #caja{transform-box:fill-box;transform-origin:center;transition:transform .9s ease-in,opacity .9s ease-in}
+.cp #esc.succion #caja{transform:translate(120px,-30px) rotate(320deg) scale(.2);opacity:0}
+.cp #esc #nopasa{opacity:0}
+.cp #esc.alarma #nopasa,.cp #esc.choca #nopasa{opacity:1}
+.cp #esc .humo{opacity:0;transition:opacity .3s,transform .6s;transform-box:fill-box;transform-origin:center}
+.cp #esc.humea .humo{opacity:.85}
+.cp #esc.choca.humea .humo{transform:scale(2.2)}
+.cp #esc .quitar{pointer-events:none}
+.cp #esc .quitar rect{fill:#14182bee;stroke:var(--aviso);stroke-width:2}
+.cp #esc .quitar text{fill:var(--aviso);font-size:12px;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.cp #esc .corre,.cp #esc .estrellas,.retos:has(.cp)::before{animation:none}}
+
+/* ---- Novato (.cpn, boceto BOCETO-COMPUERTA-v3): reloj de llegada, tira de la regla, cartel de fallo en el flujo, protoboard verde,
+   power bank USB y astronautas chibi. Técnico y Maestro (.cpt) no usan nada de esto. ---- */
+.cpn .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cpn .escwrap{position:relative;flex:1 1 0;min-height:150px}
+.cpn .escwrap>#esc{position:absolute;inset:0;width:100%;height:100%;min-height:0}
+.cpn .perd{position:absolute;left:6px;top:6px;font:700 13px var(--texto);color:var(--claro);background:#222a47e6;border:1px solid #4a5580;padding:2px 7px;border-radius:8px;pointer-events:none}
+.cpn .llegada{flex:none;display:flex;align-items:center;gap:8px;min-height:54px;padding:3px 8px;border-radius:10px;background:var(--panel);border-left:5px solid var(--bien);--p:0}
+.cpn .llegada[hidden]{display:none}
+.cpn .llegada .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cpn .llegada .txt{font:700 13px/1.15 var(--texto);color:var(--claro)}
+/* la nave es el único cronómetro: pista gruesa (currentColor) y nave de 30 px; en los últimos 3 s (.ya) la pista se pone roja (#ff5a4e, el rojo de fallo) */
+.cpn .llegada .via{position:relative;height:32px;margin-right:4px;color:#9fb0ea;border-bottom:6px solid currentColor;border-radius:3px}
+.cpn .llegada .via i{position:absolute;bottom:-4px;font-style:normal;font-size:30px;line-height:1}
+.cpn .llegada .via .puerta{right:0}
+.cpn .llegada .via .nave3{left:calc((100% - 56px) * var(--p));transition:left .1s linear}
+.cpn .llegada.ya{border-left-color:#ff5a4e}
+.cpn .llegada.ya .via{color:#ff5a4e}
+.cpn .llegada.ya .via .nave3{filter:drop-shadow(0 0 5px currentColor)}
+.cpn .llegada.ya .nave3{animation:cp-tiembla .18s ease-in-out infinite alternate}
+.cpn .llegada.sin{border-left-color:var(--gris)}
+.cpn .llegada.sin .via{display:none}
+@keyframes cp-tiembla{to{transform:translateY(-2px)}}
+/* tira en carrusel (compuertaTira.ts): páginas de 4 fichas; mismo alto que antes (44 px) */
+.cpn .tira{flex:none;display:flex;gap:3px;background:var(--panel);border-radius:10px}
+.cpn .tira .vent{flex:1;min-width:0;overflow:hidden;border-radius:10px}
+.cpn .tira .pista{display:flex;transform:translateX(calc(-100% * var(--pag,0)));transition:transform .35s ease}
+.cpn .tira .pag{flex:0 0 100%;display:flex;gap:3px}
+.cpn .tira .pgs{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding-right:4px}
+.cpn .tira .pgs i{width:5px;height:5px;border-radius:50%;border:1.5px solid #8a95c0}
+.cpn .tira .pgs i.on{width:9px;height:9px;background:var(--aviso);border-color:var(--aviso)}
+@media (prefers-reduced-motion:reduce){.cpn .tira .pista{transition:none}}
+.cpn .tc{flex:1;min-width:0;height:48px;border-radius:7px;border:2px solid transparent;background:#14182b;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:1px 5px;position:relative}
+.cpn .tc .pt{display:flex;gap:2px}
+.cpn .tc .pt i{width:19px;height:19px;border-radius:50%;border:1.5px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--texto);font-style:normal;text-align:center;color:#a6aec9}
+.cpn .tc .pt i.on{background:var(--c);border-color:var(--c);color:#05070f}
+.cpn .tc svg{width:24px;height:24px;display:block}
+.cpn .tc .mk{position:absolute;right:1px;top:-4px;font:700 14px var(--texto)}
+/* 1/0 durante el cartel de nivel superado (.uno): pulsado = 1, suelto = 0; puerta abierta = 1, cerrada = 0 */
+.cpn .tc .d{display:none}
+.cpn .tira.uno .pt i{font-size:0}
+.cpn .tira.uno .pt i::after{content:attr(data-v);font:700 14px/16px var(--texto)}
+.cpn .tira.uno .tc svg{display:none}
+.cpn .tira.uno .tc .d{display:block;font:700 14px/18px var(--texto);color:var(--claro)}
+.cpn .ley{flex:none;margin-top:-3px;font:400 12px/1.2 var(--texto);color:var(--gris);text-align:center}
+.cpn .tc.act{border-color:var(--aviso);background:#3a4470}
+.cpn .tc.act::after{content:"";position:absolute;left:3px;bottom:1px;height:3px;width:calc((100% - 6px) * var(--h,0));background:var(--bien);border-radius:2px}
+.cpn .tc.ok{background:#1b3a33}.cpn .tc.ok .mk{color:var(--bien)}
+.cpn .tc.mal{background:#5a2030;border-color:var(--mal)}.cpn .tc.mal .mk{color:var(--mal)}
+.cpn .cartelf{flex:none;padding:4px 10px 5px;text-align:center;background:#14182bf5;border:3px solid var(--mal);border-radius:12px}
+.cpn .cartelf[hidden]{display:none}
+.cpn .cartelf .tit{display:block;font:700 15px var(--titulo);color:var(--mal)}
+.cpn .cartelf .txt{font:400 13px/1.25 var(--texto);color:var(--claro);margin:1px 0 4px}
+.cpn .cartelf .vuelve{font:400 12px var(--texto);color:var(--gris);margin-top:3px}
+.cpn .cartelf .esp{display:flex;gap:6px;font:700 12px var(--texto);color:var(--gris)}
+.cpn .cartelf .esp span{flex:1;padding:2px 4px;border-radius:7px;background:#14182b88}
+.cpn .cartelf b.ab,.cpn .cartelf b.ce{padding:0 5px;border-radius:5px;white-space:nowrap;color:var(--noche)}
+.cpn .cartelf b.ab{background:var(--bien)}.cpn .cartelf b.ce{background:var(--mal)}
+/* aviso «abre de más / no abre» en la barra de llegada (sin mover el tablero) */
+.cpn .llegada.ojo{border-left-color:var(--aviso)}
+.cpn .llegada.ojo .via{display:none}
+.cpn .llegada.ojo .txt{font-size:12px;line-height:1.2}
+.cpn .fila .cand .dedo{width:24px;height:24px;transition:transform .08s}
+.cpn .fila .cand[aria-pressed=true] .dedo{transform:translateY(2px)} /* fijo: la mano baja 2 px, además del color */
+.cpn .fila #probar{font-size:16px}
+.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px;line-height:1.15;white-space:pre-line} /* 2.ª línea: avisa antes de tocar que cuenta como fallo */
+.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta{font-size:11px;padding:0 4px} /* CABINA (3 pulsadores): el botón mide ~140 px a 360 de ancho; así caben las 2 líneas */
+.cpn .fila #probar.corta:disabled{opacity:.45;color:var(--aviso);background:var(--panel);border:3px solid var(--aviso)} /* 0,7 s: un doble toque no corta la prueba recién empezada */
+.cpn .llegada .txt.orden{font:700 14px/1.15 var(--titulo);color:var(--aviso);white-space:pre-line}
+.cpn .fila #probar:disabled{line-height:1.1;font-size:14px}
+.cpn .fila #probar[hidden]{display:none}
+.cpn .fila #probar.ya{background:var(--aviso)}
+.cpn .fila #probar.salta{background:var(--panel);color:var(--aviso);border:2px solid var(--aviso);font-size:14px}
+/* placa verde: cables con borde oscuro, corriente blanca con borde para que se lea sobre amarillo y verde */
+.cpn #esc .cond{stroke:#a9b4c8}
+.cpn #esc .cable.borde{stroke:#05070f;stroke-width:9;filter:none}
+.cpn #esc .corre{stroke:#fffdf0;stroke-width:3}
+.cpn #esc .corre.fondo{stroke:#05070f;stroke-width:5.6;animation:none}
+.cpn #esc .rl{fill:#f2ecdd}
+.cpn #esc .borne .hit{fill:#0000}
+.cpn #esc .borne:focus-visible .b{stroke:#fff;stroke-width:4}
+.cpn #esc .toca:focus-visible{stroke:#ffffffaa;stroke-width:12}
+.cpn #esc [tabindex]{outline:none}
+.cpn #esc .pul .foco{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:6 4;opacity:0;pointer-events:none}
+.cpn #esc .pul:focus-visible .foco{opacity:1}
+.cpn #esc #brillo{opacity:0}
+/* power bank: 4 LED que se encienden con corriente; parpadeo solo sin «reducir movimiento» */
+.cpn #esc .lq{opacity:0;fill:#2bff7a}
+.cpn #esc.abierta .lq{opacity:1;filter:drop-shadow(0 0 2px #2bff7a)}
+@media (prefers-reduced-motion:no-preference){.cpn #esc.abierta .lq.pa{animation:cp-parp .8s steps(1) infinite}}
+@keyframes cp-parp{50%{opacity:.15}}
+/* astronautas chibi */
+.cpn #esc image.sp{image-rendering:pixelated}
+.cpn #esc .astro .cuerpo{transform-box:fill-box;transform-origin:center}
+.cpn #esc .astro.sale{opacity:1}
+.cpn #esc.lanza .astro.sale .cuerpo{animation:cp-lanza 1.3s ease-in forwards}
+@keyframes cp-lanza{20%{transform:translate(-6px,-8px) rotate(-25deg)}to{transform:translate(300px,-70px) rotate(900deg) scale(.15);opacity:0}}
+.cpn #esc.llega .astro.sale .cuerpo{animation:cp-cae .7s ease-out}
+@keyframes cp-cae{from{transform:translateY(-90px);opacity:0}60%{transform:translateY(4px);opacity:1}to{transform:none}}
+.cpn #esc .vara{opacity:0;transition:opacity .3s}
+.cpn #esc.varado .vara{opacity:1}
+.cpn #esc .flota{transform-box:fill-box;transform-origin:center}
+.cpn #esc.varado .vara .flota{animation:cp-flota 6s linear forwards}
+@keyframes cp-flota{from{transform:translate(-60px,8px) rotate(-30deg)}to{transform:translate(60px,-8px) rotate(50deg)}}
+.cpn #esc.succion #caja{transition:transform .9s ease-in,opacity .9s ease-in}
+.cpn #esc #caja{transition:none}
+.cpn #esc.cajanueva #caja{animation:cp-cajanueva .5s ease-out}
+@keyframes cp-cajanueva{from{opacity:0}}
+/* la cuadrilla entra caminando al llegar; con el circuito sin cerrar solo se asoma y se va */
+.cpn #esc .cuad{opacity:0;transition:opacity .2s}
+.cpn #esc.entran .cuad,.cpn #esc.asoma .cuad{opacity:1}
+.cpn #esc .cuad .cuerpo{transform-box:fill-box;transform-origin:center}
+.cpn #esc.entran .cuad .cuerpo{animation:cp-camina 1.2s steps(10,end) both}
+.cpn #esc.asoma .cuad .cuerpo{animation:cp-asoma 1.6s ease-in-out both}
+@keyframes cp-camina{from{transform:translateX(-120px)}to{transform:none}}
+@keyframes cp-asoma{from,to{transform:translateX(-120px)}30%,70%{transform:translateX(-50px)}}
+/* carteles de nivel y toasts sobre el área de la escena: no tapan el objetivo ni las barras TÚ/rival (top = cabecera + bahía) */
+.retos:has(.cp) .cartel,.retos:has(.cp) .cartel.fallo{top:312px}
+@media (max-height:700px){.retos:has(.cp) .cartel,.retos:has(.cp) .cartel.fallo{top:286px}}
+/* movimiento reducido: sin parpadeo, temblor, latido, pulsos ni vuelos; estados fijos */
+@media (prefers-reduced-motion:reduce){
+  .cpn .llegada.ya .nave3,.cpn .llegada .via .nave3,.cpn .llegada.ya .via{animation:none;transition:none}
+  .cpn #esc.alarma #alarma{animation:none!important;opacity:.35}
+  .cpn #esc .astro.ve .cuerpo,.cpn #esc.choca .astro.ve .cuerpo,.cpn #esc.lanza .astro.sale .cuerpo,.cpn #esc.llega .astro.sale .cuerpo{animation:none!important}
+  .cpn #esc.entran .cuad .cuerpo,.cpn #esc.asoma .cuad .cuerpo,.cpn #esc.varado .vara .flota{animation:none}
+  .cpn #esc .pul.pide .pide{animation:none!important;opacity:1}
+  .cpn #esc .toca.brilla,.cpn #esc .guia,.cpn #esc .corre{animation:none!important}
+  .cpn .fila .cand.toca{animation:none!important}
+  .cpn #esc.succion #caja,.cpn #esc.cajanueva #caja{transition:none!important;animation:none!important}
+  .cpn #esc .hoja{transition:none}
+}

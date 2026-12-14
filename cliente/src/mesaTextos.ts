@@ -28,7 +28,7 @@ export function pistaMesa(z: Pick<ZonaView, "enunciado" | "inicial" | "volts" | 
   if (porPintar(z)) {
     const r = m.piezas.find((p) => tipoDe(p.id) === "R");
     if (!r) return "Toca la resistencia de la gaveta, pinta sus bandas y ponla en las filas 1 y 2.";
-    return veces === 1 ? "R = (pila - 2 V del LED) / 0,015 A. Pinta ese valor con la TABLA."
+    return veces === 1 ? "R = (pila - 2 V del LED) / 0,015 A. Pinta ese valor con la tabla de COLORES."
       : `Pintaste ${valorDe(r.id)} Ω. Si alumbra poco, baja el valor. Si va forzado o se quema, súbelo.`;
   }
   if (z.ajustable) {

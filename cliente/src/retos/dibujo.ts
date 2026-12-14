@@ -4,23 +4,67 @@
  */
 import type { Verdict } from "../../../spike/src/protocol";
 
+/** Placa: ¿hay que mandar ya un CHECK correcto? Sí si al nivel le queda menos que lo que dura su animación (cota: 0,35 s por cuadro y 1,3 s al final) más 3 s de red. */
+export const adelantarCheck = (quedaMs: number, rs: readonly ({ cuadros: readonly unknown[] } | null)[]) =>
+  quedaMs < rs.reduce((s, r) => s + (r ? r.cuadros.length * 350 + 1300 : 0), 0) + 3000;
+
 /** Lo que una pantalla le pide a la partida. */
 export interface Mesa {
   /** Manda la jugada al árbitro en cuanto no haya espera. */
   probar(jugada: string): void;
   /** Segundos de castigo que quedan. */
   espera(): number;
-  /** Pod 2 «medir»: el árbitro mide «a~b» en tensión o continuidad. */
-  medir(punto: string, modo: "tension" | "continuidad"): void;
   sonar(que: "pieza" | "rechazo"): void;
+  /** Cartel del marco: "bien" e "info" se van solos; "fallo" (por defecto) queda hasta tocarlo y no tapa la META. */
+  cartel(titulo: string, detalle: string, tipo?: "bien" | "info" | "fallo"): void;
+  /** Quita el cartel de fallo que siga a la vista (el jugador ya actuó). */
+  quitarFallo(): void;
+  /** Hay un diagnóstico nuevo (`Vista.diagnostico`): el botón PISTA avisa con el punto rojo y al tocarlo lo muestra. */
+  pistaNueva(): void;
+  /** Cierra el aviso de PISTAS (abierto, el reto no corre): la compuerta lo cierra al empezar la prueba. */
+  cerrarPistas?(): void;
+  /** Quita el cartel que se va solo ("bien"/"info") si sigue a la vista; los fijos se quedan. */
+  quitarAviso?(): void;
+  /**
+   * El jugador acaba de ver un aviso rojo de error que no pasó por el árbitro: cuenta 1 fallo (`quema`: además, una pieza quemada).
+   * Lo que cuenta, en todas las mecánicas: cada aviso rojo de error de electrónica o de procedimiento; no los de manejo (portapilas lleno…).
+   */
+  fallo(motivo: string, quema?: boolean): void;
+  /** Aviso en vivo (no cuenta como fallo): los astronautas de la bahía hacen su accidente, si tiene (retos/accidentes.ts). Solo adorno. */
+  accidente?(motivo: string): void;
+  /** Milisegundos que le quedan al nivel (Infinity sin cuenta atrás). */
+  quedaMs?(): number;
+  /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
+  conReloj?: boolean;
+  /** Placa Maestro: el árbitro cobra una medida de más (10 s del nivel). null = cobrada; texto = por qué no. */
+  cobrar?(): Promise<string | null>;
 }
 export interface Vista {
   cuadro(dt: number, ahora: number): void;
   veredicto(v: Verdict, jugada: string): void;
-  /** `pasa`: lectura de continuidad (pod 2). */
-  medida?(voltios: number, punto: string, restantes: number, pasa?: boolean): void;
-  /** Pista n (1, 2…), sin dar la respuesta. */
-  pista(n: number): string;
+  /** Pista n del nivel (1, 2…; las últimas se repiten), sin dar la respuesta. */
+  pista(n: number, dadas?: readonly string[]): string;
+  /** Con coste: ¿hay una pista que no esté en `dadas`? Si no, no se ofrece ni se cobra. */
+  quedaPista?(dadas: readonly string[]): boolean;
+  /** Se acabó el tiempo del nivel (el árbitro aún espera su margen oculto): bloquea el cableado; true si hay una prueba en curso que puede acabar. */
+  agotado?(): boolean;
+  /** Margen oculto del árbitro tras el 0 del nivel (ms), para la cuenta atrás de la barra. */
+  margen?: number;
+  /** Qué falla ahora mismo, sin dar la respuesta: va antes que las pistas del nivel. */
+  diagnostico?(): string | null | undefined;
+  /** Bahía: «NIVEL n · nombre» (por defecto el de la mecánica) y debajo la META, siempre visible. */
+  nombre?: string;
+  meta?: string;
+  /** Detalle del cartel «NIVEL n DE 3» (por defecto el nombre). */
+  sub?: string;
+  /** Cartel de nivel superado, con las cifras logradas (por defecto «¡NIVEL SUPERADO!» y el logro de la mecánica). Con `nota`, queda hasta tocarlo y el despacho espera. */
+  logro?(): { titulo: string; texto: string; nota?: string };
+  /** Segundos de nivel que cuesta cada pista (placa Experto): el botón lo avisa y el árbitro los cobra antes de mostrarla. */
+  costoPista?: number;
+  /** Lo que abre el botón TABLA en lugar de la tabla de colores. */
+  tabla?: { titulo: string; html: string };
+  /** Oculta el botón TABLA (compuerta Técnico: se confundía con su tabla de verdad). */
+  sinTabla?: boolean;
 }
 
 /** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */

@@ -1,0 +1,619 @@
+/**
+ * Placa de la nave en Phaser (mecánica «placa», boceto v2 del 8-dic): protoboard de 11 filas en tres zonas (LUCES, EMERGENCIA, MOTOR) con
+ * rieles + y −, pestañas de gavetas y su fila de piezas debajo. Las piezas se ARRASTRAN de la gaveta a la placa (o toque y toque); un toque
+ * en una pieza puesta abre «Girar / Quitar» y arrastrarla la mueve. Los cables se arrastran de una tira a otra; tocar uno lo selecciona.
+ * Con la gaveta MEDIR, dos toques miden entre dos agujeros. La geometría vive en placaNave.ts; las reglas, en el motor (engine/placa3.ts).
+ * Portada del boceto (tablero3.ts de la placa nueva); la placa clásica de la Ruta sigue en tablero3.ts.
+ */
+import { PALETA } from "./paleta";
+import * as Phaser from "phaser";
+import { anim, diodo, img, letras, marco, resistenciaBandas } from "./arte";
+import { arrastrable, type Toque } from "./arrastre";
+import { bandas, leerColores } from "./colores";
+import {
+  ALTO3, ALTO_FILAS, ANCHO3, AYUDA_CABLES, bordesZona, CANAL, filaDe, COLOR_LED, GAVETAS, GEO, HOYO as LADO, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
+  hoyoCerca, piezaJunto, tirasUnidas, hoyoDePieza, hoyoLibre, nombrePieza, ocupados, piezaEn3, polar, poner3, ponerCable3, puntaVista, quitar3, quitarCable3, ranuraPieza, ruta, tiraEn, tipoDe, TODOS, valorDe,
+  type Gaveta, type Hoyo, type Montaje3, type P2,
+} from "./placaNave";
+import { INTERRUPTOR } from "./sprites";
+import { corrientes3, esFijo, FILAS_NAVE as FILAS, fotoNave, LED_VISIBLE_A, nodoDe, patas, puenteEn, quemanNave, reservado, ZONAS, zonaFila, zonaHoyo, zonaTipo, type CuadroNave } from "../../spike/src/engine/placa3";
+import { puenteTecnico } from "../../spike/src/engine/ejercicios/placaTecnico";
+import type { Marca } from "../../spike/src/engine/guiaNave";
+import { fichaDe } from "../../spike/src/engine/experto";
+import { textoVolts } from "./vista";
+
+const OSCURO = PALETA.noche, CIAN = PALETA.cian, GRIS = PALETA.niebla;
+/** Colores de las zonas de la nave (luces, emergencia, motor) y de lo unido a cada pata al arrastrar (pata de arriba y de abajo). */
+export const COLOR_ZONA = [PALETA.ambar, PALETA.rival, PALETA.salvia] as const;
+const PATA_A = CIAN, PATA_B = 0xf28c28;
+/** Pestañas y fila de piezas bajo la placa, en coordenadas del tablero. Zonas táctiles ≥ 55 de lienzo (44 px en pantalla). */
+export const GAV3 = { tabY: ALTO3 + 77, tabW: 60, tabH: 56, filaY: ALTO3 + 29, slotW: 82, slotH: 50 } as const;
+export type Estado3 = "normal" | "encendido" | "quemado";
+/** Casilla «MÁS» de una gaveta con páginas (Experto: más de 4 piezas → 3 por página y la cuarta casilla pasa de página). */
+const MAS = "+";
+
+export interface Eventos3 {
+  cambio: (m: Montaje3) => void;
+  /** `fallo`: queda fijo hasta el próximo toque. */
+  aviso: (t: string, fallo?: boolean) => void;
+  /** Multímetro encendido: medir entre dos agujeros («h1~h2»). null = no se mide. */
+  medir: () => ((punto: string) => void) | null;
+  bloqueado: () => boolean;
+  /** Se eligió una pestaña (la de «Medir» muestra el multímetro). */
+  gaveta: (g: Gaveta) => void;
+  /** Hay humo del rival encima: el toque lo limpia y no toca la placa (antes atravesaba y creaba cables). */
+  humo?: () => boolean;
+  /** Piezas que se acaban de quemar con la pila (LED, fusible o resistencia), con los amperios que las quemaron. */
+  quema?: (q: { id: string; amps: number }[]) => void;
+}
+/** LED con más de 20 mA (y hasta 30, que ya lo quema): se avisa en la placa. */
+const MUCHA_A = 0.02;
+
+/** Dibujo vertical de una pieza: patas en (0, −PASO/2) y (0, +PASO/2); ánodo arriba salvo girada. */
+export function dibujoPieza(s: Phaser.Scene, id: string, girada = false, estado: Estado3 = "normal", cerrado = false): Phaser.GameObjects.Container {
+  const c = s.add.container(0, 0), g = s.add.graphics(), t = tipoDe(id), v = valorDe(id), h = PASO / 2;
+  g.lineStyle(3, 0xb8c0d0).lineBetween(0, -h, 0, h);
+  c.add(g);
+  if (t === "R") c.add(estado === "quemado" ? img(s, 0, 0, "resistencia_quemada", 2).setOrigin(0.5).setAngle(90) : resistenciaBandas(s, 0, 0, 2, bandas(Number(v))).setAngle(90));
+  else if (t === "D") c.add(diodo(s, 0, 0, 2, girada).setAngle(90));
+  else if (t === "L") {
+    const color = COLOR_LED[v] ?? PALETA.coral, y = girada ? 5 : -5, d = s.add.graphics();
+    if (estado === "encendido") d.fillStyle(color, 0.35).fillCircle(0, y, 19);
+    d.fillStyle(estado === "quemado" ? 0x3a3438 : color, estado === "normal" ? 0.45 : 1).fillCircle(0, y, 10).fillRect(-10, y, 20, girada ? -8 : 8)
+      .fillStyle(PALETA.marfil, estado === "quemado" ? 0.1 : 0.55).fillRect(-5, y - 6, 3, 5)
+      .fillStyle(0xd8dee9).fillRect(-12, girada ? y - 9 : y + 7, 24, 3); // aro de la base
+    c.add([d, letras(s, 13, girada ? h - 14 : -h + 2, "+", 1.5, PALETA.ambarClaro)]); // + = pata larga (ánodo)
+  } else if (t === "S") {
+    if (v === "int") c.add(img(s, 0, 0, cerrado ? INTERRUPTOR.cerrado : INTERRUPTOR.abierto, 2).setOrigin(0.5).setAngle(90));
+    else c.add(s.add.graphics().fillStyle(PALETA.noche).fillRect(-10, -10, 20, 20).fillStyle(PALETA.coral).fillCircle(0, 0, 6).lineStyle(2, 0xd8dee9).strokeRect(-10, -10, 20, 20));
+  } else if (t === "F") c.add(img(s, 0, 0, estado === "encendido" ? "foco_encendido" : "foco_apagado", 2).setOrigin(0.5));
+  else if (t === "M") c.add(img(s, 0, 0, estado === "encendido" ? "motor_encendido" : "motor_apagado", 2).setOrigin(0.5));
+  else if (t === "U") c.add(img(s, 0, 0, v === "0.1" ? "fusible2_fino" : "fusible2_medio", 2).setOrigin(0.5).setAngle(90));
+  else { // capacitor electrolítico: franja clara en la pata − (abajo salvo girado) y «+» junto a la otra
+    const yb = girada ? -15 : 9;
+    c.add([s.add.graphics().fillStyle(0x2f5fd0).fillRoundedRect(-10, -15, 20, 30, 3).fillStyle(0xd8dee9).fillRect(-10, yb, 20, 6).fillStyle(0x9ab0e8).fillRect(-10, girada ? 12 : -15, 20, 3),
+      letras(s, 13, girada ? h - 14 : -h + 2, "+", 1.5, PALETA.ambarClaro)]);
+  }
+  return c;
+}
+
+const EL_NOMBRE: Record<string, string> = { R: "La resistencia", L: "El LED", D: "El diodo", S: "El interruptor", F: "El foco", M: "El motor", U: "El fusible", C: "El capacitor" };
+const zonaDeY = (y: number) => zonaFila(filaDe(y));
+const NOMBRE_CORTO: Record<string, string> = { L: "LED", D: "Diodo", S: "Interr.", F: "Foco", M: "Motor", U: "Fusible", C: "Capac." };
+/** Aviso al tocar una pieza con sentido (menú Girar / Quitar). */
+const GIRAR: Record<string, string> = { L: "Girar voltea el LED: solo deja pasar la corriente en un sentido.", D: "Girar voltea el diodo: solo deja pasar la corriente en un sentido.", C: "Girar voltea el capacitor: su pata + va del lado de la barra roja." };
+
+export class TableroNave {
+  readonly c: Phaser.GameObjects.Container;
+  private m: Montaje3 = VACIO;
+  private opciones: string[] = [];
+  private volts = 9;
+  private estado: Estado3 = "normal";
+  gavetaActual: Gaveta = "R";
+  /** Gabinete abierto (fila de piezas o multímetro a la vista); se cierra arrastrando una pestaña hacia abajo y se abre hacia arriba o con un toque. */
+  abierta = true;
+  /** y del toque que empezó en una pestaña (para abrir o cerrar el gabinete arrastrando). */
+  private tirador: number | null = null;
+  /** Interruptores (de palanca) cerrados por el jugador: entran abiertos y un toque los cambia. Solo cambia lo que se ve; el árbitro prueba los dos estados. */
+  private cerrados = new Set<string>();
+  /** Piezas quemadas puestas en la placa: abren el circuito hasta que se quitan (a la gaveta vuelve una nueva). Moverlas no las arregla. */
+  readonly quemadas = new Set<string>();
+  /** Lupa: la resistencia tocada en la gaveta, en grande y sin sus ohmios. */
+  private readonly lupa: Phaser.GameObjects.Container;
+  /** Pieza de la gaveta tocada (sin arrastrar), esperando un toque en la placa. */
+  private elegida: string | null = null;
+  /** Pieza puesta seleccionada (menú Girar / Quitar). */
+  private sel: string | null = null;
+  /** Cable seleccionado (índice en el montaje): resaltado y con el botón «Quitar» del menú. */
+  private selCable: number | null = null;
+  /** Primer agujero del cable (toque-toque) o arrastre en curso desde la placa. */
+  private origen: Hoyo | null = null;
+  private arr?: { x0: number; y0: number; id: number; activo: boolean; hoyo?: Hoyo; toca?: string; pieza?: string; cable?: number; fantasma?: Phaser.GameObjects.Container;
+    /** Lo que muestra la vista previa (ranura de la pieza o agujero destino del cable): al soltar se usa eso mismo. */ ranura?: { f: number; c: number } | null; destino?: Hoyo | null };
+  /** Multímetro: punta roja puesta y la última medida (para dibujar las puntas). */
+  private punta: Hoyo | null = null;
+  private medida: [Hoyo, Hoyo] | null = null;
+  private readonly fondo: Phaser.GameObjects.Graphics;
+  private readonly marcas: Phaser.GameObjects.Graphics;
+  private readonly piezasC: Phaser.GameObjects.Container;
+  private readonly cablesG: Phaser.GameObjects.Graphics;
+  /** Colores de las tiras unidas (bajo las piezas) y puntos de energía (encima de los cables). */
+  private readonly unidasG: Phaser.GameObjects.Graphics;
+  private readonly energiaG: Phaser.GameObjects.Graphics;
+  /** Lo que señala la PISTA (piezas, cables y tiras), con latido. */
+  private readonly pistaG: Phaser.GameObjects.Graphics;
+  private senalada: Marca | null = null;
+  /** Tramos por los que pasa energía (de dónde a dónde, en el sentido de la corriente). */
+  private flujos: P2[][] = [];
+  private fase = 0;
+  /** Incidente de la nave en curso (lo anima el taller): manda sus corrientes y su estado en vez de los del montaje con la pila. */
+  private inc: CuadroNave | null = null;
+  /** Corrientes de lo último pintado (la nave de la bahía enciende su cabina con ellas). */
+  ultimo: { corto: boolean; piezas: Record<string, number>; e?: CuadroNave["e"] } = { corto: false, piezas: {} };
+  private readonly zona: Phaser.GameObjects.Zone;
+  /** Nave: zonas abiertas (las demás se ven apagadas) y puente que el paso pide cambiar. Sin nave (otras placas): sin zonas. */
+  private zonas: number | undefined = 1;
+  /** Placa Técnico: zonas como Novato, pero sin pasos: fichas al tocar, gavetas por páginas y sin rótulos «ON» (no se prueba a ojo). */
+  private tecnico = false;
+  /** Experto o Técnico: cada pieza enseña su ficha. */
+  private get conFichas() { return this.zonas === undefined || this.tecnico; }
+  /** Página de la gaveta (Experto y Técnico). */
+  private pagina = 0;
+  private puente: [Hoyo, Hoyo] | null = null;
+  private readonly zonasG: Phaser.GameObjects.Graphics;
+  private readonly zonasT: Phaser.GameObjects.BitmapText[] = [];
+  private readonly puenteT: Phaser.GameObjects.BitmapText;
+  /** Ranura que muestra la vista previa al arrastrar desde la gaveta: ahí cae la pieza (antes se recalculaba al soltar y a veces caía en otra columna). */
+  private vista: { f: number; c: number } | null = null;
+  private readonly voltsT: Phaser.GameObjects.BitmapText;
+  private readonly tabs: { g: Gaveta; fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
+  private readonly slots: { fondo: Phaser.GameObjects.NineSlice; zona: Phaser.GameObjects.Zone; dib: Phaser.GameObjects.Container; nombre: Phaser.GameObjects.BitmapText; id: string | null; clave: string }[];
+  private readonly ayuda: Phaser.GameObjects.BitmapText;
+  private readonly menu: Phaser.GameObjects.Container;
+  private readonly menuB: { fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
+
+  constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos3) {
+    this.c = s.add.container(x, y);
+    this.fondo = s.add.graphics();
+    this.dibujarPlaca();
+    const signos = ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(s, x, ALTO3 - 2, signo, 2, x < CANAL ? PALETA.coral : PALETA.azul).setOrigin(0.5, 1));
+    this.marcas = s.add.graphics();
+    this.cablesG = s.add.graphics();
+    this.unidasG = s.add.graphics();
+    this.energiaG = s.add.graphics();
+    this.pistaG = s.add.graphics();
+    this.zonasG = s.add.graphics();
+    s.time.addEvent({ delay: 110, loop: true, callback: () => this.pintarEnergia() }); // se borra solo al apagar la escena
+    this.piezasC = s.add.container(0, 0);
+    this.voltsT = letras(s, RIEL_MAS - 9, 0, "", 1.5, OSCURO);
+    this.zona = s.add.zone(-10, Y0 - 8, ANCHO3 + 20, ALTO_FILAS + 16).setOrigin(0).setInteractive({ useHandCursor: true });
+    this.zona.on("pointerdown", (p: Phaser.Input.Pointer) => this.bajar(p));
+    s.input.on("pointermove", (p: Phaser.Input.Pointer) => this.mover(p));
+    s.input.on("pointerup", (p: Phaser.Input.Pointer) => this.soltar(p));
+    s.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => this.soltar(p)); // soltar fuera del lienzo: si no, el fantasma de la pieza se queda pegado
+    const tirar = (p: Phaser.Input.Pointer) => { if (this.tirador === null) return; const dy = p.y - this.tirador; this.tirador = null; if (Math.abs(dy) > 20 && this.abierta !== dy < 0) { this.abierta = dy < 0; this.ev.gaveta(this.gavetaActual); this.repintar(); } };
+    s.input.on("pointerup", tirar);
+    s.input.on("pointerupoutside", tirar);
+    // Pestañas de las gavetas: 6 de 60 px (todo el ancho del panel).
+    this.tabs = GAVETAS.map(({ id, titulo }, i) => {
+      const tx = -X0 + GAV3.tabW / 2 + GAV3.tabW * i;
+      const zona = s.add.zone(tx, GAV3.tabY, GAV3.tabW, GAV3.tabH).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
+      return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, 40), t: letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5), zona };
+    });
+    this.slots = [0, 1, 2, 3].map((i) => {
+      const sx = ANCHO3 / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, GAV3.filaY, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
+      const slot = { fondo: marco(s, sx, GAV3.filaY, "boton_secundario", GAV3.slotW, 46), zona, dib: s.add.container(sx, GAV3.filaY - 7), nombre: letras(s, sx, GAV3.filaY + 12, "", 1.5).setOrigin(0.5), id: null as string | null, clave: "" };
+      arrastrable(s, zona, {
+        puede: () => this.c.visible && !this.ev.bloqueado() && !!slot.id && slot.id !== MAS,
+        fantasma: () => dibujoPieza(s, slot.id!).setScale(1.2),
+        sobre: (p) => { if (p) this.vista = slot.id ? this.ranuraBajo(slot.id, p) : null; this.marcar(p ? this.vista : null); },
+        soltar: (p) => { const r = this.vista; this.vista = null; return this.colocar(slot.id!, p, r); },
+        tocar: () => { this.elegida = this.elegida === slot.id ? null : slot.id; this.sel = null; if (this.elegida) this.ev.aviso(this.conFichas ? `${fichaDe(this.elegida)}. Toca la placa para ponerla.` : "Ahora toca la placa donde va la pieza."); this.repintar(); },
+      });
+      zona.on("pointerdown", () => { if (slot.id === MAS && this.c.visible) { this.pagina++; this.elegida = null; this.repintar(); } });
+      return slot;
+    });
+    this.ayuda = letras(s, ANCHO3 / 2, GAV3.filaY, AYUDA_CABLES, 1.5, GRIS).setOrigin(0.5).setCenterAlign().setMaxWidth(340).setVisible(false);
+    // Menú de la pieza puesta: Girar (LED y diodo) y Quitar, botones de 64 × 56.
+    this.menuB = ["Girar", "Quitar"].map((t, i) => {
+      const yy = i ? 30 : -30, zona = s.add.zone(0, yy, 72, 58).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.accionMenu(i ? "quitar" : "girar"));
+      return { fondo: marco(s, 0, yy, "boton_primario", 68, 52), t: letras(s, 0, yy, t, 1.5, OSCURO).setOrigin(0.5), zona };
+    });
+    this.menu = s.add.container(0, 0, this.menuB.flatMap((b) => [b.fondo, b.t, b.zona])).setVisible(false);
+    this.lupa = s.add.container(0, 0).setVisible(false); // fuera del tablero (depth 0, como el panel) para poder subirla sobre el velo de la guía
+    this.puenteT = letras(s, 0, 0, "< PUENTE", 1.5, PALETA.ambar).setOrigin(0, 0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false);
+    this.zonasT = ZONAS.map((z) => letras(s, 0, 0, z.nombre, 1.5, PALETA.marfil).setOrigin(0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false));
+    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.zona, ...this.tabs.flatMap((t) => [t.fondo, t.t, t.zona]),
+      ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu]);
+  }
+
+  /** Protoboard: cuerpo crema, rieles rojo (+) y azul (−), canal central y tiras de 5 agujeros unidas por su pletina. */
+  private dibujarPlaca() {
+    const g = this.fondo.clear(), CREMA = 0xf1e8cf, HOYO = 0x5a5444, libre = GEO.libre;
+    g.fillStyle(PALETA.noche).fillRoundedRect(-4, -4, ANCHO3 + 8, ALTO3 + 8, 8).fillStyle(CREMA).fillRoundedRect(0, 0, ANCHO3, ALTO3, 6);
+    ([[RIEL_MAS, PALETA.coral], [RIEL_MENOS, PALETA.azul]] as const).forEach(([x, color]) => g.fillStyle(color, 0.25).fillRoundedRect(x - 11, Y0, 22, ALTO_FILAS, 4).fillStyle(color).fillRect(x + (x < CANAL ? 10 : -12), Y0, 2, ALTO_FILAS));
+    g.fillStyle(0xa79a74).fillRect(CANAL - 5, 4, 10, ALTO3 - 8).fillStyle(0x6d6652).fillRect(CANAL - 3, 4, 6, ALTO3 - 8);
+    for (let f = 0; f < FILAS; f++) {
+      const y = filaY(f);
+      for (const [x0, x1] of [[colX(0), colX(4)], [colX(5), colX(9)]] as const) g.fillStyle(0xe2d6b4).fillRoundedRect(x0 - 13, y - 12, x1 - x0 + 26, 24, 5).fillStyle(0xc9bb93).fillRect(x0, y - 1, x1 - x0, 3);
+      if (f && (libre || ZONAS.every((z) => z.f0 !== f))) g.fillStyle(0xd9cca6).fillRect(28, y - PASO / 2 - 1, ANCHO3 - 56, 2);
+    }
+    // Zonas de la nave: raya de su color entre una y otra, y su color en el canal del centro (el nombre va encima, en repintar)
+    if (!libre) ZONAS.forEach((z, i) => {
+      const [y0, y1] = bordesZona(i);
+      g.fillStyle(COLOR_ZONA[i]!, 0.85).fillRect(CANAL - 5, y0 + 1, 10, y1 - y0 - 2);
+      if (i) g.fillStyle(COLOR_ZONA[i]!).fillRect(0, y0 - 4, ANCHO3, 3);
+    });
+    for (const h of TODOS) { const { x, y } = coordHoyo(h); g.fillStyle(HOYO).fillRect(x - LADO / 2, y - LADO / 2, LADO, LADO); }
+  }
+
+  private local(p: Toque) { const v = this.c.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY); return { x: v.x, y: v.y }; }
+  private ranuraBajo(id: string, p: Toque) { const { x, y } = this.local(p); return ranuraPieza(this.m, id, x, y, this.zonas); }
+  /** Por qué no cabe la pieza `id` soltada en (x, y). */
+  private noCabe(id: string, x: number, y: number) {
+    const z = zonaTipo(id), zf = zonaDeY(y);
+    if (this.zonas !== undefined && zf !== z) return `${EL_NOMBRE[tipoDe(id)]} va en la zona ${ZONAS[z]!.nombre}.`;
+    return Math.abs(x - CANAL) < 12 ? "En la línea del centro no va: suéltala sobre los agujeros." : "Ahí no cabe: la pieza ocupa dos filas libres.";
+  }
+  /** Coloca la pieza: en `r` (la ranura de la vista previa) o, en un toque, en la ranura bajo el dedo. */
+  private colocar(id: string, p: Toque, r0?: { f: number; c: number } | null) {
+    const r = r0 === undefined ? this.ranuraBajo(id, p) : r0;
+    if (!r) { const { x, y } = this.local(p); if (tiraEn(x, y)) this.ev.aviso(this.noCabe(id, x, y), true); return false; }
+    this.elegida = null; this.sel = null;
+    this.ev.cambio(poner3(this.m, id, r));
+    return true;
+  }
+
+  private elegirGaveta(g: Gaveta) {
+    if (!this.c.visible) return;
+    this.gavetaActual = g; this.abierta = true; this.pagina = 0; this.elegida = null; this.sel = null; this.punta = null;
+    this.ev.gaveta(g);
+    this.repintar();
+  }
+
+  /** Pinta la placa de la zona: montaje, piezas de la gaveta y si los LED lucen (zona reparada) o se quemaron. */
+  pintar(opciones: string[], volts: number, m: Montaje3, estado: Estado3, nave: { /** Sin zonas: placa Experto (entera libre, sin ayudas). */ zonas?: number; puente: [Hoyo, Hoyo] | null; tecnico?: boolean }) {
+    this.zonas = nave.zonas; this.puente = nave.puente; this.tecnico = !!nave.tecnico;
+    if (GEO.libre !== (nave.zonas === undefined)) { GEO.libre = nave.zonas === undefined; this.dibujarPlaca(); }
+    if (m !== this.m) { this.inc = null; this.origen = null; this.senalada = null; this.punta = null; this.medida = null; this.selCable = null; if (this.sel && !m.piezas.some((p) => p.id === this.sel)) this.sel = null; }
+    if (opciones.join() !== this.opciones.join()) { this.elegida = null; this.sel = null; this.punta = null; this.medida = null; this.gavetaActual = GAVETAS.find((g) => enGaveta(opciones, m, g.id).length)?.id ?? "R"; this.pagina = 0; } // abre la primera gaveta con piezas. Los interruptores siguen como estaban: la placa de la nave pasa de un nivel al siguiente
+    for (const id of this.cerrados) if (!m.piezas.some((p) => p.id === id)) this.cerrados.delete(id); // quitado de la placa: vuelve a entrar abierto
+    this.opciones = opciones; this.volts = volts; this.m = m; this.estado = estado;
+    this.revisarQuemadas();
+    this.repintar();
+  }
+  /** Con la pila y los interruptores como se ven, ¿se quema algo? (como en el laboratorio, en el momento; no durante un incidente ni con la nave aprobada). */
+  private revisarQuemadas() {
+    for (const id of this.quemadas) if (!this.m.piezas.some((p) => p.id === id)) this.quemadas.delete(id); // quitada: la que vuelva de la gaveta es nueva
+    if (this.inc || this.estado !== "normal") return;
+    const nuevas = quemanNave(this.m, this.volts, this.abiertos(), this.quemadas);
+    for (const q of nuevas) this.quemadas.add(q.id);
+    if (nuevas.length) this.ev.quema?.(nuevas);
+  }
+  /** Pestaña de la gaveta por su título («CABLES», «OTROS»…), en coordenadas del panel: ahí apunta la flecha de la pista. */
+  rectaPestana(titulo: string): [number, number, number, number] | null {
+    const i = GAVETAS.findIndex((g) => g.titulo.toUpperCase() === titulo);
+    return i < 0 ? null : [this.c.x - X0 + GAV3.tabW / 2 + GAV3.tabW * i, this.c.y + GAV3.tabY, GAV3.tabW, GAV3.tabH];
+  }
+  /** Tras medir o cambiar de modo: borra la punta roja pendiente. */
+  limpiarPuntas() { this.punta = null; this.medida = null; this.marcar(null); }
+  /** Agujeros de la última medida en coordenadas del panel (para las puntas animadas). */
+  puntasPanel(): { a: P2; b: P2 } | null {
+    if (!this.medida) return null;
+    const [a, b] = this.medida.map(coordHoyo) as [P2, P2];
+    return { a: { x: this.c.x + a.x, y: this.c.y + a.y }, b: { x: this.c.x + b.x, y: this.c.y + b.y } };
+  }
+
+  private repintar() {
+    const s = this.s, m = this.m;
+    const inc = this.inc, sinPila = !!inc?.e.sinPila;
+    this.voltsT.setText(sinPila ? "0 V" : textoVolts(this.volts));
+    this.piezasC.removeAll(true);
+    const flujo = this.ultimo = inc ?? corrientes3({ ...m, piezas: m.piezas.filter((p) => !this.abierto(p.id) && !this.quemadas.has(p.id)) }, this.volts), quemado = this.estado === "quemado", pasa = (id: string) => !quemado && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado: se corta, sin «ON»
+    // Tiras unidas: rojo = al +, azul = al −, verde = unidas entre sí (así se ve la conexión aunque no haya energía todavía)
+    const u = this.unidasG.clear();
+    for (const [nodo, a] of this.zonas === undefined ? [] : tirasUnidas(m)) { // Experto: no se ilumina qué está unido
+      const color = a === "mas" ? PALETA.coral : a === "menos" ? PALETA.azul : 0x4cc764;
+      if (nodo === "+" || nodo === "-") continue;
+      const f = Number(nodo.slice(0, -1)), c0 = nodo.endsWith("I") ? 0 : 5;
+      u.fillStyle(color, 0.3).fillRoundedRect(colX(c0) - 13, filaY(f) - 12, colX(c0 + 4) - colX(c0) + 26, 24, 5);
+    }
+    if (sinPila) for (const x of [RIEL_MAS, RIEL_MENOS]) u.fillStyle(OSCURO, 0.5).fillRoundedRect(x - 11, Y0, 22, ALTO_FILAS, 4); // sin pila: las barras se apagan
+    this.pintarZonas();
+    this.flujos = [];
+    const calor = m.piezas.some((p) => tipoDe(p.id) === "C") && !inc && fotoNave(m, this.volts).vcap < -1; // capacitor al revés con tensión: se calienta (se ve antes de CHECK, como en el laboratorio)
+    // Rótulos sin encimarse: cada uno busca un lado de su pieza que no pise otra pieza, otro rótulo, el riel ni el canal.
+    const tomados = m.piezas.map((q) => ({ x: colX(q.c) - 12, y: filaY(q.f) - 4, w: 24, h: PASO + 8 }));
+    const choca = (a: { x: number; y: number; w: number; h: number }) => a.x < 26 || a.x + a.w > ANCHO3 - 26 || (a.x < CANAL + 3 && a.x + a.w > CANAL - 3) || tomados.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+    const libre = (x: number, y: number, w: number, h: number, arriba = false) => {
+      for (const x0 of [x + 12, x - 12 - w]) { const r = { x: x0, y: y - h / 2, w, h }; if (!choca(r)) { tomados.push(r); return { x: x0, y, w, h }; } }
+      if (arriba) for (const ya of [y - PASO * 0.75, y + PASO * 1.15]) { // sin sitio a los lados: encima o debajo de la pieza
+        const r = { x: Math.min(ANCHO3 - 26 - w, Math.max(26, x - w / 2)), y: ya - h / 2, w, h };
+        if (!choca(r)) { tomados.push(r); return { ...r, y: ya }; }
+      }
+      return null;
+    };
+    for (const p of m.piezas) {
+      const i = flujo.piezas[p.id] ?? 0, vivo = pasa(p.id), x = colX(p.c), arriba = { x, y: filaY(p.f) }, abajo = { x, y: filaY(p.f + 1) };
+      const luz = inc && tipoDe(p.id) === "L" ? Math.abs(i) >= LED_VISIBLE_A : vivo; // en el incidente el LED se ve hasta 2 mA
+      const q = !inc && this.quemadas.has(p.id), estado: Estado3 = q ? "quemado" : this.estado !== "normal" && !inc ? this.estado : luz ? "encendido" : "normal"; // con energía, la carga se enciende ya; en el incidente (la tormenta tras aprobar), lo que de verdad pasa
+      const d = dibujoPieza(s, p.id, p.g, "LFMR".includes(tipoDe(p.id)) ? estado : "normal", this.cerrados.has(p.id)).setPosition(x, (filaY(p.f) + filaY(p.f + 1)) / 2);
+      if (vivo) this.flujos.push(i > 0 !== p.g ? [arriba, abajo] : [abajo, arriba]);
+      if (p.id === this.sel) this.piezasC.add(s.add.rectangle(d.x, d.y, 30, PASO + 10).setStrokeStyle(2, CIAN));
+      if (calor && tipoDe(p.id) === "C") this.piezasC.add(s.add.circle(d.x, d.y, 22, PALETA.coral, 0.35 + 0.25 * Math.sin(Date.now() / 120)));
+      this.piezasC.add(d);
+      if (tipoDe(p.id) !== "R" && !q) { // nombre al lado libre: sin él un foco pasaba por motor; si no cabe sin pisar otra pieza o rótulo, no va (quemada: ese lado es para «QUEMADO»)
+        const n = letras(s, 0, 0, NOMBRE_CORTO[tipoDe(p.id)] ?? "", 1, OSCURO).setOrigin(0, 0.5), r = libre(x, d.y + 7, n.width + 4, n.height + 2);
+        if (r) this.piezasC.add([s.add.rectangle(r.x, r.y, r.w, r.h, 0xf1e8cf, 0.92).setOrigin(0, 0.5), n.setPosition(r.x + 2, r.y)]); else n.destroy();
+      }
+      const mucha = tipoDe(p.id) === "L" && Math.abs(i) > MUCHA_A; // se quemaría al validar: «ON» daba a entender que estaba bien
+      const roto = (q && tipoDe(p.id) === "U") || (!!inc && (p.id === inc.e.fundido || !!inc.e.fusibles?.includes(p.id) || inc.quemados.includes(p.id))), corto = !!inc?.e.motorCorto && tipoDe(p.id) === "M";
+      const fuga = sinPila && vivo && "FM".includes(tipoDe(p.id)); // sin pila, la carga del capacitor se va por aquí
+      if (roto) this.piezasC.add(s.add.graphics().lineStyle(4, PALETA.coral).lineBetween(x - 11, d.y - 11, x + 11, d.y + 11).lineBetween(x - 11, d.y + 11, x + 11, d.y - 11));
+      if (corto) this.piezasC.add(anim(s, x, d.y - 14, "humo", 2));
+      const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && this.zonas !== undefined && !this.tecnico && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
+      if (marca) {
+        const t = letras(s, 0, 0, marca, 1.5, marca === "ON" ? PALETA.salvia : PALETA.coral).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1), r = libre(x, d.y - 6, t.width, t.height, q);
+        if (r) this.piezasC.add(t.setPosition(r.x, r.y)); else t.destroy();
+      }
+    }
+    if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, inc || this.zonas === undefined ? "¡CORTO!" : "¡CORTO! Pide PISTA", 2, OSCURO).setOrigin(0.5)]);
+    this.cablesG.clear();
+    for (const [i, k] of m.cables.entries()) {
+      const r = ruta(k[0], k[1], m, i).map(({ x, y }) => new Phaser.Math.Vector2(x, y)), A = r[0]!, B = r.at(-1)!;
+      if (i === this.selCable) this.cablesG.lineStyle(11, CIAN).strokePoints(r); // seleccionado: borde cian
+      this.cablesG.lineStyle(7, OSCURO).strokePoints(r).lineStyle(4, this.estado === "encendido" && !inc ? PALETA.ambarClaro : colorCable3(k)).strokePoints(r)
+        .fillStyle(OSCURO).fillCircle(A.x, A.y, 7).fillCircle(B.x, B.y, 7).fillStyle(colorCable3(k)).fillCircle(A.x, A.y, 5).fillCircle(B.x, B.y, 5).fillStyle(PALETA.marfil).fillCircle(A.x, A.y, 2).fillCircle(B.x, B.y, 2); // soldadura: se ve enganchado
+      const amps = flujo.cables[i] ?? 0;
+      if (!quemado && Math.abs(amps) > 1e-3) this.flujos.push(amps > 0 ? r : [...r].reverse());
+    }
+    this.pintarEnergia();
+    // Gaveta: pestaña activa y sus piezas (las ya puestas no salen).
+    const ver = this.c.visible;
+    for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : PALETA.marfil); t.zona.input!.enabled = ver; }
+    const todas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual), paginas = this.conFichas && todas.length > 4 ? Math.ceil(todas.length / 3) : 1;
+    const piezas = paginas > 1 ? [...todas.slice((this.pagina % paginas) * 3, (this.pagina % paginas) * 3 + 3), MAS] : todas;
+    this.slots.forEach((sl, i) => {
+      const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir" && this.abierta;
+      sl.id = id;
+      sl.fondo.setVisible(vis).setTexture(id && id === this.elegida ? "boton_primario" : "boton_secundario");
+      sl.zona.input!.enabled = ver && vis;
+      if (sl.clave !== `${id ?? ""}|${this.tecnico}`) { sl.clave = `${id ?? ""}|${this.tecnico}`; sl.dib.removeAll(true); if (id && id !== MAS) sl.dib.add(this.tecnico && tipoDe(id) === "R" ? resistenciaBandas(s, 0, 7, 4, bandas(Number(valorDe(id)))) : dibujoPieza(s, id).setAngle(-90)); } // Técnico: las franjas se leen en la gaveta (a ×2 medían ~3 px)
+      sl.dib.setVisible(vis);
+      const nom = id === MAS ? `MÁS ${(this.pagina % paginas) + 1}/${paginas}` : id && tipoDe(id) !== "R" ? nombrePieza(id) : "";
+      sl.nombre.setVisible(vis).setText(nom).setFontSize(nom.length > 8 ? 10 : 12).setTint(id === this.elegida ? OSCURO : PALETA.marfil); // «Interruptor», «Fusible 0,5 A»: no caben a 12 px
+    });
+    const vacia = this.gavetaActual !== "medir" && this.gavetaActual !== "cable" && !piezas.length, ninguna = vacia && !enGaveta(this.opciones, VACIO, this.gavetaActual).length;
+    this.ayuda.setVisible(this.abierta && (this.gavetaActual === "cable" || this.gavetaActual === "medir" || vacia)).setText(this.gavetaActual === "medir" ? "Toca dos puntos: el multímetro marca el voltaje entre ellos." : ninguna ? "En este nivel no hay piezas aquí." : vacia ? "Ya están todas en la placa. Para quitar una, tócala." : `${AYUDA_CABLES} Para quitar un cable, tócalo.`);
+    // Menú de la pieza seleccionada, al lado de la pieza (hacia el centro de la placa).
+    const p = this.sel ? m.piezas.find((q) => q.id === this.sel) : undefined, k = this.selCable !== null ? m.cables[this.selCable] : undefined;
+    this.menu.setVisible(!!p || !!k);
+    this.menuB.forEach((b, i) => { const on = (!!p && (i === 1 || polar(p.id))) || (!!k && i === 1); b.fondo.setVisible(on); b.t.setVisible(on); b.zona.input!.enabled = on && ver; });
+    if (k) { const r = ruta(k[0], k[1], m, this.selCable!), mid = r[Math.floor(r.length / 2)]!; this.menu.setPosition(Math.min(ANCHO3 - 40, Math.max(40, mid.x)), Math.min(ALTO3 - 60, Math.max(0, mid.y - 30))); } // «Quitar» (y 30 del menú) sobre el centro del cable
+    if (p) this.menu.setPosition(colX(p.c) < CANAL ? Math.max(colX(p.c) + 52, colX(4) + 4) : Math.min(colX(p.c) - 52, colX(5) - 4), // junto al canal: no tapa la columna vecina
+      Math.min(ALTO3 - 60, Math.max(60, (filaY(p.f) + filaY(p.f + 1)) / 2)));
+    this.pintarLupa();
+    this.marcar(null);
+  }
+  private abierto(id: string) { return id.startsWith("S:int") && !this.cerrados.has(id); }
+  /** Cuadro del incidente que se ve (null: la placa normal). */
+  incidente(c: CuadroNave | null) { this.inc = c; if (c) { this.sel = null; this.selCable = null; this.elegida = null; } this.repintar(); }
+  /** Centro del cable `i` (donde sale su «Quitar»), en coordenadas del tablero: para las pruebas que lo tocan como un jugador. */
+  centroCable(i: number): P2 | null { const k = this.m.cables[i]; if (!k) return null; const r = ruta(k[0], k[1], this.m, i); return r[Math.floor(r.length / 2)]!; }
+  /** Cierra los interruptores puestos (la nave arranca con la cabina encendida). */
+  cerrarTodos() { for (const p of this.m.piezas) if (p.id.startsWith("S:int")) this.cerrados.add(p.id); this.repintar(); }
+  /** Interruptores puestos que se ven abiertos (multímetro y pista usan lo que se ve). */
+  abiertos() { return this.m.piezas.filter((p) => this.abierto(p.id)).map((p) => p.id); }
+  /** Con el velo de la guía puesto, la lupa va sobre él (880) y bajo Chispa (892) y los botones de la guía (960). */
+  lupaSobreVelo(si: boolean) { this.lupa.setDepth(si ? 891 : 0); }
+  private pintarLupa() {
+    const id = this.elegida && tipoDe(this.elegida) === "R" && this.c.visible ? this.elegida : null;
+    this.lupa.setVisible(!!id).removeAll(true);
+    if (!id) return;
+    const w = this.c.getWorldTransformMatrix(), p = w.transformPoint(ANCHO3 / 2, ALTO3 - 56); // sobre la zona MOTOR (las resistencias van en EMERGENCIA): arriba la taparía el marco
+    this.lupa.setPosition(p.x, p.y).setScale(w.scaleX, w.scaleY);
+    const ohm = Number(valorDe(id)), nombres = letras(this.s, 0, 26, leerColores(ohm).replace(/-/g, " - "), 1.5, PALETA.marfil).setOrigin(0.5);
+    this.lupa.add([this.s.add.rectangle(0, 6, 250, 76, OSCURO, 0.94).setStrokeStyle(2, PALETA.ambar), resistenciaBandas(this.s, 0, -8, 8, bandas(ohm)), nombres]);
+  }
+
+  /** Rectángulo de una tira («2I», «4D») o de una barra («+», «-»). */
+  private rectTira(n: string): [number, number, number, number] {
+    if (n === "+" || n === "-") return [(n === "+" ? RIEL_MAS : RIEL_MENOS) - 11, Y0, 22, ALTO_FILAS];
+    const f = Number(n.slice(0, -1)), c0 = n.endsWith("I") ? 0 : 5;
+    return [colX(c0) - 13, filaY(f) - 12, colX(c0 + 4) - colX(c0) + 26, 24];
+  }
+  /** Las tiras dadas y las que los cables unen a ellas. */
+  private unidasA(tiras: string[], m: Montaje3 = this.m): string[] {
+    const out = new Set(tiras), cola = [...tiras];
+    while (cola.length) { const n = cola.pop()!; for (const [a, b] of m.cables) for (const [x, y] of [[a, b], [b, a]]) if (nodoDe(x!) === n && !out.has(nodoDe(y!))) { out.add(nodoDe(y!)); cola.push(nodoDe(y!)); } }
+    return [...out];
+  }
+  /** Lo que señala la PISTA (null: nada). */
+  resaltar(mk: Marca | null) { this.senalada = mk; this.pintarEnergia(); }
+  private pintarSenalada() {
+    const g = this.pistaG.clear(), mk = this.senalada;
+    if (!mk || !this.c.visible) return;
+    const a = 0.5 + 0.5 * Math.abs(Math.sin(Date.now() / 260));
+    for (const i of mk.cables) { const k = this.m.cables[i]; if (k) g.lineStyle(9, PALETA.ambar, 0.55 * a).strokePoints(ruta(k[0], k[1], this.m, i).map(({ x, y }) => new Phaser.Math.Vector2(x, y))); }
+    g.lineStyle(4, PALETA.ambar, a);
+    for (const t of mk.tiras) { const [x, y, w, h] = this.rectTira(t); g.strokeRoundedRect(x - 3, y - 3, w + 6, h + 6, 8); }
+    for (const id of mk.piezas) { const p = this.m.piezas.find((q) => q.id === id); if (p) g.strokeRoundedRect(colX(p.c) - 17, filaY(p.f) - 10, 34, PASO + 20, 8); }
+  }
+  /** Zonas de la nave: nombre en el canal; las de niveles futuros, apagadas; los agujeros reservados (entrada), grises; y el puente que hay que cambiar, con latido. */
+  private pintarZonas() {
+    const g = this.zonasG.clear(), z0 = this.zonas;
+    ZONAS.forEach((z, i) => {
+      const [y0, y1] = bordesZona(i), t = this.zonasT[i]!, on = z0 === undefined || i < z0;
+      t.setVisible(z0 !== undefined).setAngle(-90).setPosition(CANAL, (y0 + y1) / 2).setTint(on ? OSCURO : GRIS).setDropShadow(on ? 0 : 1, 1, OSCURO, on ? 0 : 1);
+      if (z0 !== undefined && !on) g.fillStyle(OSCURO, 0.62).fillRect(0, y0 - 2, ANCHO3, y1 - y0 + 4);
+    });
+    if (z0 === undefined) return;
+    const us = ocupados(this.m);
+    for (const h of TODOS) if (reservado(h) && zonaHoyo(h) < z0 && !us.has(h)) { const { x, y } = coordHoyo(h); g.fillStyle(0x9a927c).fillRect(x - LADO / 2, y - LADO / 2, LADO, LADO).lineStyle(2, 0x6d6652).lineBetween(x - 4, y - 4, x + 4, y + 4); }
+    if (this.puente) {
+      const a = 0.5 + 0.5 * Math.abs(Math.sin(Date.now() / 260)), [p, q] = this.puente.map(coordHoyo) as [P2, P2];
+      g.lineStyle(4, PALETA.ambar, a).strokeRoundedRect(p.x - 14, p.y - 12, 28, q.y - p.y + 24, 8);
+    }
+    // el rótulo va en la tira de entrada (reservada: nunca tiene piezas)
+    this.puenteT.setVisible(!!this.puente && this.c.visible);
+    if (this.puente) this.puenteT.setPosition(colX(2) - 6, filaY(Number(this.puente[0].split(",")[0])));
+  }
+
+  /** Puntos amarillos que corren por donde pasa energía (en el sentido de la corriente). */
+  private pintarEnergia() {
+    const g = this.energiaG.clear();
+    this.pintarSenalada();
+    if (this.puente) this.pintarZonas(); // latido del puente
+    if (!this.c.visible) return;
+    this.fase = (this.fase + 4) % 16;
+    for (const r of this.flujos) {
+      let resto = this.fase;
+      for (let k = 0; k + 1 < r.length; k++) {
+        const a = r[k]!, b = r[k + 1]!, l = Math.hypot(b.x - a.x, b.y - a.y);
+        for (; resto < l; resto += 16) {
+          const x = a.x + ((b.x - a.x) * resto) / l, y = a.y + ((b.y - a.y) * resto) / l;
+          g.fillStyle(OSCURO).fillCircle(x, y, 4).fillStyle(0xffe14a).fillCircle(x, y, 2.5);
+        }
+        resto -= l;
+      }
+    }
+  }
+
+  mostrar(ver: boolean) {
+    this.c.setVisible(ver);
+    if (!ver) this.lupa.setVisible(false);
+    this.zona.input!.enabled = ver;
+    if (!ver) { this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of this.menuB) b.zona.input!.enabled = false; }
+  }
+
+  private accionMenu(a: "girar" | "quitar") {
+    if (this.selCable !== null && a === "quitar" && !this.ev.bloqueado()) { const i = this.selCable; this.selCable = null; return this.ev.cambio(quitarCable3(this.m, i)); }
+    const id = this.sel;
+    if (!id || this.ev.bloqueado()) return;
+    if (a === "quitar") { this.sel = null; this.ev.cambio(quitar3(this.m, id)); }
+    else this.ev.cambio(girar3(this.m, id));
+  }
+
+  /** Con zonas (nave): agujero permitido para la punta de un cable (no reservado, en una zona abierta y, si hay `desde`, en su misma zona). */
+  private hoyoOk(h: Hoyo, desde?: Hoyo | null) {
+    return this.zonas === undefined || (!reservado(h) && zonaHoyo(h) < this.zonas && (!desde || zonaHoyo(h) === zonaHoyo(desde)));
+  }
+  private libreBajo(x: number, y: number, desde?: Hoyo | null) { return hoyoDePieza(this.m, x, y, (h) => this.hoyoOk(h, desde)) ?? hoyoLibre(this.m, x, y, (h) => this.hoyoOk(h, desde)); }
+
+  private bajar(p: Phaser.Input.Pointer) {
+    if (!this.c.visible || this.ev.bloqueado() || this.ev.humo?.()) return;
+    if (this.inc) this.incidente(null); // tras un incidente fallido la placa lo sigue mostrando: el primer toque vuelve a la normal (y sigue: no se pierde el gesto)
+    const { x, y } = this.local(p), medir = this.ev.medir();
+    if (medir) { // dos toques: punta roja y punta negra
+      const h = hoyoCerca(x, y);
+      if (!h) return this.ev.aviso("Toca un agujero de la placa o una barra.", true);
+      if (!this.punta) { this.punta = h; this.medida = null; this.ev.aviso("Punta roja puesta. Toca el segundo punto (punta negra)."); return this.marcar(null); }
+      const a = this.punta; this.punta = null; this.medida = [a, h];
+      this.marcar(null);
+      return medir([a, h, ...this.abiertos()].join("~")); // los interruptores abiertos a la vista también cortan al medir
+    }
+    if (this.elegida) { const id = this.elegida; this.colocar(id, p); return this.repintar(); }
+    const pz = piezaEn3(this.m, x, y), desdePieza = this.gavetaActual === "cable" && this.estado !== "quemado" ? hoyoDePieza(this.m, x, y, (h) => this.hoyoOk(h)) : null;
+    // en Cables: arrastrar desde una pieza tiende el cable; un toque sin arrastrar abre «Girar / Quitar»
+    if (desdePieza || (pz && this.gavetaActual === "cable")) { this.selCable = null; this.arr = { x0: x, y0: y, id: p.id, activo: false, ...(desdePieza && { hoyo: desdePieza }), toca: pz?.id ?? piezaJunto(this.m, x, y)?.id }; return; }
+    if (pz) { this.selCable = null; this.arr = { x0: x, y0: y, id: p.id, activo: false, pieza: pz.id }; return; }
+    const hl = hoyoLibre(this.m, x, y, (h) => this.hoyoOk(h)), i0 = cableEn3(this.m, x, y), i = i0 >= 0 && this.zonas !== undefined && esFijo(this.m.cables[i0]!) ? -1 : i0; // los cables fijos de la entrada no se tocan
+    // Un cable tendido pasa por encima de agujeros libres de su fila: sobre un agujero manda el agujero (si no, el toque borraba el cable y no nacía el nuevo).
+    const sobreHoyo = !!hl && Math.hypot(coordHoyo(hl).x - x, coordHoyo(hl).y - y) < 9;
+    if (i >= 0 && !sobreHoyo) { this.arr = { x0: x, y0: y, id: p.id, activo: false, cable: i }; return; } // el toque lo selecciona al soltar
+    if (this.sel || this.selCable !== null) { this.sel = null; this.selCable = null; this.repintar(); }
+    const pt = this.tecnico && i0 >= 0 ? ([1, 2] as const).find((z) => puenteEn(this.m, z) === i0) : undefined; // Técnico: el puente fijo dice que se cambia por su pieza
+    if (pt) { this.origen = null; this.ev.aviso(puenteTecnico(pt)); return this.marcar(null); }
+    if (!hl) { this.origen = null; if (tiraEn(x, y)) this.ev.aviso(this.zonas !== undefined && zonaDeY(y) >= this.zonas ? "Esa zona se abre en otro nivel." : "Ahí no se puede: usa otra fila.", true); return this.marcar(null); }
+    this.arr = { x0: x, y0: y, id: p.id, activo: false, hoyo: hl };
+  }
+
+  private mover(p: Phaser.Input.Pointer) {
+    const d = this.arr;
+    if (!d || p.id !== d.id) return;
+    const { x, y } = this.local(p);
+    if (!d.activo) { if (Math.hypot(x - d.x0, y - d.y0) < 10) return; d.activo = true; this.origen = null; this.sel = null; if (d.cable !== undefined) { this.selCable = d.cable; this.repintar(); this.ev.aviso("Suelta fuera de la placa para quitarlo."); } }
+    if (d.cable !== undefined) return;
+    if (d.pieza) {
+      d.fantasma ??= dibujoPieza(this.s, d.pieza, this.m.piezas.find((q) => q.id === d.pieza)?.g).setDepth(1000).setAlpha(0.85);
+      d.fantasma.setPosition(p.worldX, p.worldY);
+      d.ranura = ranuraPieza(this.m, d.pieza, x, y, this.zonas);
+      return this.marcar(d.ranura, null, null, undefined, d.pieza);
+    }
+    if (!d.hoyo) return;
+    d.destino = this.libreBajo(x, y, d.hoyo);
+    this.marcar(null, d.hoyo, d.destino, { x, y });
+  }
+
+  private soltar(p: Phaser.Input.Pointer) {
+    const d = this.arr;
+    if (!d || p.id !== d.id) return;
+    this.arr = undefined;
+    d.fantasma?.destroy();
+    const { x, y } = this.local(p);
+    if (d.cable !== undefined) { // toque: selecciona (otro toque lo suelta); arrastre: fuera de la placa se quita, dentro vuelve
+      this.origen = null; this.sel = null;
+      if (!d.activo) { this.selCable = this.selCable === d.cable ? null : d.cable; if (this.selCable !== null) this.ev.aviso("Pulsa Quitar o arrástralo fuera."); return this.repintar(); }
+      if (!tiraEn(x, y)) { this.selCable = null; return this.ev.cambio(quitarCable3(this.m, d.cable)); }
+      return this.repintar();
+    }
+    if (d.pieza) {
+      if (!d.activo && d.pieza.startsWith("S:int")) return this.palanca(d.pieza);
+      if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel) this.ev.aviso(this.textoToque(d.pieza)); return this.repintar(); }
+      if (d.ranura) return this.ev.cambio(poner3(this.m, d.pieza, d.ranura)); // cae justo donde se veía la vista previa
+      if (!tiraEn(x, y)) return this.ev.cambio(quitar3(this.m, d.pieza)); // soltada fuera de la placa: vuelve a la gaveta
+      this.ev.aviso(this.noCabe(d.pieza, x, y), true);
+      return this.repintar();
+    }
+    // Un toque (sin arrastrar) en Cables nunca tiende un cable: sobre una pieza la elige; sobre un agujero muestra lo que está unido a él.
+    if (!d.activo && d.toca?.startsWith("S:int")) return this.palanca(d.toca);
+    if (!d.activo && d.toca) { this.sel = this.sel === d.toca ? null : d.toca; if (this.sel) this.ev.aviso(this.textoToque(d.toca)); return this.repintar(); }
+    if (!d.activo && this.zonas === undefined) { if (d.hoyo) this.ev.aviso(this.gavetaActual === "cable" ? "Para un cable, arrastra hasta otra fila." : "Para un cable, abre CABLES y arrastra."); return this.marcar(null); } // Experto: no se marca qué está unido
+    if (!d.activo) { if (d.hoyo) this.ev.aviso(this.gavetaActual === "cable" ? "Lo marcado está unido. Para un cable, arrastra hasta otra fila." : "Lo marcado está unido. Para un cable, abre CABLES y arrastra."); return this.marcar(null, d.hoyo ?? null); }
+    if (!d.hoyo) return this.marcar(null);
+    if (d.destino) return this.unir(d.hoyo, d.destino);
+    this.ev.aviso(this.zonas !== undefined && tiraEn(x, y) && zonaDeY(y) !== zonaHoyo(d.hoyo) ? "Un cable une puntos de una misma zona." : "Suelta el cable en otra fila o en una barra.", true);
+    this.marcar(null);
+  }
+
+  /** Lo que dice el aviso al tocar una pieza puesta: en Experto, su ficha de laboratorio. */
+  private textoToque(id: string) { return this.conFichas ? `${fichaDe(id)}.` : GIRAR[tipoDe(id)] ?? "Quitar la devuelve a la gaveta."; }
+
+  /** Toque en un interruptor puesto: lo abre o lo cierra (y deja «Quitar» a mano). */
+  private palanca(id: string) {
+    const cerrar = !this.cerrados.has(id);
+    if (cerrar) this.cerrados.add(id); else this.cerrados.delete(id);
+    this.sel = id; this.origen = null;
+    this.ev.aviso(cerrar ? "Interruptor encendido (cerrado): pasa la corriente." : "Interruptor apagado (abierto): corta la corriente.");
+    this.revisarQuemadas();
+    this.repintar();
+  }
+
+  private unir(a: Hoyo, b: Hoyo) {
+    const n = ponerCable3(this.m, a, b, this.zonas);
+    if (!n) { this.ev.aviso(a !== b && nodoDe(a) === nodoDe(b) ? "Esos dos agujeros ya están unidos: son de la misma fila de 5." : "Ese cable no sirve: une dos agujeros libres distintos.", true); return this.marcar(null); }
+    this.ev.cambio(n);
+  }
+
+  /** Resaltes: ranura de la pieza que se arrastra (con lo unido a cada pata, cada una de un color), origen del cable y su destino (igual: un
+   * color por punta), agujeros libres y la punta roja del multímetro. `id`: pieza que se mueve (sus patas no cuentan como unidas). */
+  private marcar(ranura: { f: number; c: number } | null, desde: Hoyo | null = this.origen, sobre: Hoyo | null = null, dedo?: P2, id?: string) {
+    const g = this.marcas.clear();
+    const sel = !ranura && !desde && this.sel ? this.m.piezas.find((q) => q.id === this.sel) : undefined;
+    const lado = (c: number) => (c < 5 ? "I" : "D");
+    // Dos grupos: lo unido a la pata (o punta) A y lo unido a la B. Si ya están unidos entre sí, un solo color avisa que la pieza no haría nada.
+    const a = ranura ? `${ranura.f}${lado(ranura.c)}` : desde ? nodoDe(desde) : sel ? nodoDe(patas(sel)[0]) : null;
+    const b = ranura ? `${ranura.f + 1}${lado(ranura.c)}` : desde ? (sobre ? nodoDe(sobre) : null) : sel ? nodoDe(patas(sel)[1]) : null;
+    const m = id ? { ...this.m, piezas: this.m.piezas.filter((q) => q.id !== id) } : this.m;
+    const ga = a ? this.unidasA([a], m) : [], gb = b ? this.unidasA([b], m) : [];
+    for (const [grupo, color, ext] of this.zonas === undefined ? [] : [[ga, PATA_A, a], [gb, gb.some((t) => ga.includes(t)) ? PATA_A : PATA_B, b]] as const) { // Experto: no se ilumina lo unido a cada pata
+      for (const t of grupo) { const [x, y, w, h] = this.rectTira(t), fuerte = t === ext; g.fillStyle(color, fuerte ? 0.35 : 0.2).fillRoundedRect(x, y, w, h, 5).lineStyle(fuerte ? 3 : 2, color, fuerte ? 1 : 0.7).strokeRoundedRect(x, y, w, h, 5); }
+      // piezas con una pata en el grupo: también quedan unidas a esa pata
+      for (const q of m.piezas) for (const h of patas(q)) if (grupo.includes(nodoDe(h))) { const c = coordHoyo(h); g.lineStyle(3, color).strokeCircle(c.x, c.y, 8); }
+    }
+    if (ranura) {
+      ([[ranura.f, PATA_A], [ranura.f + 1, PATA_B]] as const).forEach(([f, color]) => g.lineStyle(4, color).strokeCircle(colX(ranura.c), filaY(f), 10).fillStyle(color, 0.6).fillCircle(colX(ranura.c), filaY(f), 9));
+      g.fillStyle(OSCURO, 0.25).fillRect(colX(ranura.c) - 12, filaY(ranura.f), 24, filaY(ranura.f + 1) - filaY(ranura.f)).lineStyle(2, OSCURO).strokeRect(colX(ranura.c) - 12, filaY(ranura.f), 24, filaY(ranura.f + 1) - filaY(ranura.f));
+    }
+    if (this.elegida || ranura || dedo) { // agujeros libres donde puede caer la pieza (o la punta del cable): anillo verde bien visible
+      const us = ocupados(this.m);
+      for (const h of TODOS) {
+        if (us.has(h) || (!dedo && (h[0] === "+" || h[0] === "-")) || !this.hoyoOk(h, dedo ? desde : null)) continue;
+        const { x, y } = coordHoyo(h);
+        g.fillStyle(PALETA.salvia, 0.8).fillCircle(x, y, 4).lineStyle(2, PALETA.salvia, 0.9).strokeCircle(x, y, 6);
+      }
+    }
+    if (desde) {
+      const A = puntaVista(this.m, desde);
+      g.lineStyle(3, PATA_A).strokeCircle(A.x, A.y, 10);
+      if (sobre) { const B = puntaVista(this.m, sobre); g.lineStyle(3, PATA_B).strokeCircle(B.x, B.y, 10); }
+      const fin = sobre ? puntaVista(this.m, sobre) : dedo;
+      if (fin && dedo) g.lineStyle(4, CIAN, sobre ? 1 : 0.5).strokePoints([new Phaser.Math.Vector2(A.x, A.y), new Phaser.Math.Vector2(fin.x, A.y), new Phaser.Math.Vector2(fin.x, fin.y)]);
+    }
+    for (const [h, color] of [[this.punta, PALETA.coral], ...(this.medida ? [[this.medida[0], PALETA.coral], [this.medida[1], 0x202432]] : [])] as [Hoyo | null, number][]) {
+      if (!h) continue;
+      const { x, y } = coordHoyo(h);
+      g.lineStyle(3, PALETA.marfil).strokeCircle(x, y, 10).lineStyle(3, color).strokeCircle(x, y, 7);
+    }
+  }
+}

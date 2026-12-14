@@ -11,7 +11,7 @@ import type { Intento, Partida } from "./types.js";
  *
  * Formato PROPUESTO (versión 1), un POST JSON por partida a DOCENTE_API_URL:
  *   { schema: "circuitsync.partida", version: 1, modo: "completo"|"agregado",
- *     partida: { id, sala, sesion, nivel, demo, inicio, fin, fase, ganador, motivo, jugadores[] },
+ *     partida: { id, sala, sesion, nivel, mecanica?, demo, inicio, fin, fase, ganador, motivo, jugadores[] },
  *     intentos: [...] }                       // solo en modo completo
  * - jugadores[]: { estacion, alias?, anonimo?, alumnoId?, despachados, quemadas, repasar[], podMs[] }.
  *   completo: alias (y alumnoId si existe). agregado: ni alias ni alumnoId; `anonimo` = HMAC-SHA256(DOCENTE_SAL, alias) si hay sal.
@@ -86,7 +86,7 @@ export function payloadDe(p: Partida, csv: string, cfg: Pick<ConfigEnvio, "modo"
   return {
     schema: ESQUEMA, version: VERSION, modo: cfg.modo,
     partida: {
-      id: p.id, sala: p.sala, sesion: p.sesion ?? null, nivel: p.nivel, demo: p.demo, inicio: p.inicio, fin: p.fin,
+      id: p.id, sala: p.sala, sesion: p.sesion ?? null, nivel: p.nivel, ...(p.mecanica ? { mecanica: p.mecanica } : {}), ...(p.modo ? { modo: p.modo } : {}), demo: p.demo, inicio: p.inicio, fin: p.fin,
       fase: p.fase, ganador: p.ganador, motivo: p.motivo,
       jugadores: p.jugadores.map((j) => ({
         estacion: j.estacion,
@@ -112,7 +112,9 @@ const ZONAS_VALIDAS = ["radar", "cabina", "turbina", "reactor"];
 // shortcut: lista provisional (familias previas a perilla/diagnóstico según familias.json); reemplazar por el contenido real de la tabla `familias`
 // (o fijar DOCENTE_FAMILIAS=a,b,c). Si falta una, esos intentos se omiten (la partida sí se registra); un CHECK/FK desconocido más aún tumba el POST con intentos
 // y enviarUno reintenta sin ellos.
-export const FAMILIAS_VALIDAS = ["led", "cabina", "luces", "interruptor", "fusible", "perilla", "invertido", "abierto", "cadena", "combinar", "divisor", "protegido", "fusible3", "placa3", "diagnostico"];
+export const FAMILIAS_VALIDAS = ["led", "cabina", "luces", "interruptor", "fusible", "perilla", "invertido", "abierto", "cadena", "combinar", "divisor", "protegido", "fusible3", "placa3", "diagnostico",
+  // protocolo 5: el árbitro manda circuito = mecánica como familia
+  "compuerta", "reparacion", "voltaje", "placa"];
 const entero = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
 
 export function intentosSupabase(x: Payload, familias = process.env.DOCENTE_FAMILIAS?.split(",").map((s) => s.trim()).filter(Boolean) ?? FAMILIAS_VALIDAS) {
@@ -132,7 +134,7 @@ export function cuerpoSupabaseP(x: Payload, sinIntentos = false) {
   const { partida: p } = x;
   const ganador = p.ganador === "A" || p.ganador === "B" ? p.ganador : null;
   return { p: {
-    partida: { id: p.id, sala: p.sala, sesion_codigo: p.sesion ?? null, nivel: ["1", "2", "3"].includes(String(p.nivel)) ? String(p.nivel) : "mixto", demo: p.demo !== false,
+    partida: { id: p.id, sala: p.sala, sesion_codigo: p.sesion ?? null, nivel: ["1", "2", "3"].includes(String(p.nivel)) ? String(p.nivel) : "mixto", ...(p.mecanica ? { mecanica: p.mecanica } : {}), ...(p.modo ? { modo: p.modo } : {}), demo: p.demo !== false, // mecanica y modo: claves extra (la función actual las ignora)
       inicio: p.inicio, fin: p.fin, fase: p.fase === "anulada" ? "anulada" : "fin", ganador, motivo: p.motivo ?? "" },
     jugadores: p.jugadores.filter((j) => j.estacion === "A" || j.estacion === "B").map((j) => ({ estacion: j.estacion, alias: j.alias ?? j.anonimo ?? j.estacion, alumno_id: x.modo === "completo" ? j.alumnoId ?? null : null,
       despachados: entero(j.despachados), quemadas: entero(j.quemadas), pod_ms: (j.podMs ?? []).map(entero), abandono: p.motivo === RAZON_ABANDONO && ganador !== null && ganador !== j.estacion,

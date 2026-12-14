@@ -22,13 +22,14 @@ describe("evidencia por concepto", () => {
     expect(unir(d, d).led).toEqual({ aciertos: 0, fallos: 2, pistas: 2 });
     expect(cambios({ led: c(3, 0) }, { led: { ...c(3, 0), pistas: 1 } })).toEqual([]);
   });
-  it("resumen: repasar primero; con pista o fallo es casi; pod sin tiempo se repasa; sin intentos no es fila", () => {
+  it("resumen: repasar primero; completado con pista o fallo es logrado (lo dice el detalle); pod sin tiempo se repasa; sin intentos no es fila", () => {
     const d: Dominio = { led: c(0, 0), luces: c(2, 0), interruptor: { ...c(1, 0), pistas: 1 }, divisor: c(1, 2) };
     const r = resumen(d, ["abierto"]);
-    expect(r.filas.map((f) => f.estado)).toEqual(["repasar", "repasar", "casi", "logrado"]);
+    expect(r.filas.map((f) => f.estado)).toEqual(["repasar", "repasar", "logrado", "logrado"]);
     expect(r.filas[0]!.detalle).toBe("1 reparada, 2 fallos");
     expect(r.filas[1]!.detalle).toBe("0 reparadas, 0 fallos, sin tiempo");
-    expect(r.filas[2]!.detalle).toBe("1 reparada, 0 fallos, 1 pista");
+    expect(r.filas[3]!.detalle).toBe("1 reparada, 0 fallos, 1 pista");
+    expect(resumen({ compuerta: c(3, 0) }).filas[0]!.detalle).toBe("3 niveles superados, 0 fallos");
   });
   it("el perfil guarda las pistas e ignora los datos viejos de predicción", () => {
     const disco = new Map<string, string>(), alm = { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => void disco.set(k, v) };
@@ -143,12 +144,13 @@ describe("tanteo", () => {
   });
 });
 
-describe("protocolo 4: familias nuevas y datos viejos", () => {
-  it("voltaje y medir suman en la clave vieja (empuje, linterna): los perfiles guardados siguen leyéndose sin migrar", () => {
+describe("protocolo 5: mecánicas y datos viejos", () => {
+  it("voltaje suma en la clave vieja (empuje) y placa en la de placa3: los perfiles guardados siguen leyéndose sin migrar", () => {
     expect(claveDe("voltaje")).toBe("empuje");
-    expect(claveDe("medir")).toBe("linterna");
-    expect(nombreDe("empuje")).toBeTruthy();
+    expect(claveDe("placa")).toBe("placa3");
+    expect([claveDe("compuerta"), claveDe("reparacion")]).toEqual(["compuerta", "reparacion"]);
+    expect(nombreDe("linterna")).toBeTruthy(); // familias del protocolo 4 ya borradas siguen con nombre
     expect(claves).not.toContain("voltaje");
-    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "medir", pods: [2] }], [{ circuito: "freno", pod: 5 }])).not.toMatch(/undefined/);
+    expect(lineasRepaso([{ circuito: "voltaje", pods: [3] }, { circuito: "compuerta", pods: [2] }], [{ circuito: "reparacion", pod: 1 }, { circuito: "placa", pod: 2 }])).not.toMatch(/undefined/);
   });
 });

@@ -209,9 +209,34 @@ export function sonar(evento: Evento): void {
   } catch { /* el audio nunca debe romper el juego */ }
 }
 
+const ARCHIVOS = new Map<string, Promise<AudioBuffer | undefined>>(), VOCES = new Map<string, AudioBufferSourceNode>();
+/** Descarga y decodifica un sonido corto (una vez por archivo); undefined si no hay audio o falla. */
+export function cargarArchivo(url: string): Promise<AudioBuffer | undefined> {
+  const c = ctx;
+  if (!c) return Promise.resolve(undefined);
+  if (!ARCHIVOS.has(url)) ARCHIVOS.set(url, fetch(url).then((r) => r.arrayBuffer()).then((d) => c.decodeAudioData(d)).catch(() => { ARCHIVOS.delete(url); return undefined; })); // un fallo no se cachea: el siguiente sonido reintenta
+  return ARCHIVOS.get(url)!;
+}
+/** Sonido de archivo por el bus de efectos (respeta silencio, volumen y desbloqueo); una sola voz por archivo: no se solapa consigo mismo. */
+export function sonarArchivo(url: string): void {
+  try {
+    if (silenciado() || !ctx || !sfx || ctx.state !== "running") return;
+    const c = ctx;
+    void cargarArchivo(url).then((b) => {
+      try {
+        if (!b || !sfx || silenciado()) return;
+        VOCES.get(url)?.stop();
+        const s = c.createBufferSource(); s.buffer = b; s.connect(sfx); s.start(); VOCES.set(url, s);
+        s.onended = () => { if (VOCES.get(url) === s) VOCES.delete(url); };
+      } catch { /* el audio nunca debe romper el juego */ }
+    });
+  } catch { /* idem */ }
+}
+
 /** Solo para pruebas: olvida contexto, mute y volumen. */
 export function reiniciar(): void {
   ctx = mudo = vol = master = sfx = mus = ruido = onda = undefined;
+  ARCHIVOS.clear();
   finales = []; recientes = []; ultimo = {};
 }
 

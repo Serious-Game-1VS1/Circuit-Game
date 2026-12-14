@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Cerrar un socket en ese momento es lo que el navegador y el SDK reportan como 3001/3004 «WebSocket closed before established».
 const h = vi.hoisted(() => {
   const S = { Error: -1, Uninitialized: 0, ConnectingToNameServer: 1, ConnectedToNameServer: 2, ConnectingToMasterserver: 3, ConnectedToMaster: 4, JoinedLobby: 5, ConnectingToGameserver: 6, Joined: 8, Disconnected: 10 };
-  const estado = { instancias: [] as Fake[], cerradosAntesDeAbrir: 0, abierta: [] as boolean[] };
+  const estado = { instancias: [] as Fake[], cerradosAntesDeAbrir: 0, abierta: [] as boolean[], creadas: [] as unknown[], props: [] as unknown[] };
   class Fake {
     static State = S;
     private estado_ = S.Uninitialized;
@@ -32,10 +32,10 @@ const h = vi.hoisted(() => {
     }
     /** Avanza hasta el lobby. */
     alLobby() { while (this.state() !== S.JoinedLobby) this.llega(); }
-    createRoom() { this.socket = "conectando"; this.cambia(S.ConnectingToGameserver); return true; }
+    createRoom(_n?: string, o?: unknown) { estado.creadas.push(o); this.socket = "conectando"; this.cambia(S.ConnectingToGameserver); return true; }
     joinRoom() { return this.createRoom(); }
     availableRooms() { return []; }
-    myRoom() { return { setCustomProperties() {}, setIsOpen(v: boolean) { estado.abierta.push(v); } }; }
+    myRoom() { return { setCustomProperties(p: unknown) { estado.props.push(p); }, setIsOpen(v: boolean) { estado.abierta.push(v); } }; }
     myActor() { return { actorNr: 1 }; }
     myRoomMasterActorNr() { return 1; }
     raiseEvent() {}
@@ -61,7 +61,7 @@ const ultimo = () => h.estado.instancias[h.estado.instancias.length - 1]!;
 /** Deja correr los temporizadores a 0 ms (el cierre diferido del SDK). */
 const flush = () => new Promise<void>((r) => setTimeout(r, 5));
 
-beforeEach(() => { h.estado.instancias.length = 0; h.estado.cerradosAntesDeAbrir = 0; h.estado.abierta.length = 0; });
+beforeEach(() => { h.estado.instancias.length = 0; h.estado.cerradosAntesDeAbrir = 0; h.estado.abierta.length = 0; h.estado.creadas.length = 0; h.estado.props.length = 0; });
 
 describe("PhotonTransport: nunca cierra un socket que aún se está abriendo", () => {
   it("soltarLobby con la consulta de lobby conectando espera a que abra y entonces cierra", async () => {
@@ -145,7 +145,23 @@ describe("PhotonTransport: la sala sigue abierta durante la partida", () => {
     await Promise.resolve();
     ultimo().llega(); // Joined
     await c;
-    for (const estado of ["esperando", "llena", "jugando"] as const) t.publicar({ nivel: 1, jugadores: 2, estado });
+    for (const estado of ["esperando", "llena", "jugando"] as const) t.publicar({ mecanica: "compuerta", jugadores: 2, estado });
     expect(h.estado.abierta).toEqual([true, true, true]);
+  });
+});
+
+describe("PhotonTransport: el lobby ve la mecánica de la sala", () => {
+  it("la sala nace con su mecánica, jugadores y estado en el lobby; publicar fuera de sala avisa que no salió", async () => {
+    const t = new PhotonTransport("app");
+    expect(t.publicar({ mecanica: "placa", jugadores: 0, estado: "esperando" })).toBe(false); // aún sin sala: hostRoom reintenta
+    const c = t.create("ABC123", { mecanica: "placa", jugadores: 0, estado: "esperando" });
+    ultimo().alLobby();
+    await Promise.resolve();
+    ultimo().llega(); // Joined
+    await c;
+    expect(h.estado.creadas[0]).toMatchObject({ customGameProperties: { mec: "placa", mod: "aprendiz", jug: 0, est: "esperando" }, propsListedInLobby: ["mec", "mod", "jug", "est"] });
+    expect(t.publicar({ mecanica: "placa", jugadores: 1, estado: "esperando" })).toBe(true);
+    expect(t.publicar({ mecanica: "placa", modo: "experto", jugadores: 1, estado: "esperando" })).toBe(true); // protocolo 6: la placa Experto
+    expect(h.estado.props).toEqual([{ mec: "placa", mod: "aprendiz", jug: 1, est: "esperando" }, { mec: "placa", mod: "experto", jug: 1, est: "esperando" }]);
   });
 });

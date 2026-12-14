@@ -1,5 +1,5 @@
 /**
- * Lo común a los 5 pods de la partida (protocolo 4): física mínima del LED, zonas de luz y forma de la jugada.
+ * Lo común a las mecánicas de la partida (protocolo 5): física mínima del LED, zonas de luz y forma de la jugada.
  * Una jugada es un texto corto con «#n» al final (solo distingue envíos repetidos); todo parseo devuelve null si no encaja.
  */
 import type { Label } from "../circuit.js";

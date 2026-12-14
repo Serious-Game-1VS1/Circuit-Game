@@ -1,5 +1,6 @@
 /** Contrato de datos del panel docente (ver DOCENTE-CONTRATO.md). Solo tipos: lo puede importar la API y el panel. */
 import type { Demo, Perfil } from "../engine/generador.js";
+import type { Mecanica } from "../engine/ejercicios/index.js";
 import type { Nivel, Phase, Repaso, RivalStatus, Station } from "../protocol.js";
 
 export interface Sesion { codigo: string; nivel: Nivel; creada: string; estado: "abierta" | "cerrada" }
@@ -26,6 +27,10 @@ export interface Partida {
   sesion?: string | null;
   /** 1, 2 o "mixto" (pods 1-4 de nivel 1 y el pod 5 con una falla de nivel 2). */
   nivel: Perfil;
+  /** Protocolo 5: el pod que se jugó (sus 3 niveles son los pods 1-3). Ausente en partidas viejas. */
+  mecanica?: Mecanica;
+  /** Protocolo 6: "experto" en la placa Experto; ausente = Aprendiz (la familia del CSV sigue siendo «placa»). */
+  modo?: "experto";
   semilla: number;
   demo: Demo;
   /** ISO 8601 (UTC). */
@@ -49,13 +54,13 @@ export interface Intento {
   quemada: "si" | "no";
   pod: number;
   tiempo_pod_ms: string;
-  /** Nivel real del pod (1 o 2; en "mixto" el pod 5 es 2). */
+  /** Nivel real del pod (1 o 2; en "mixto" el pod 5 es 2). Protocolo 5: el nivel de la mecánica es el número de `pod` (1..3). */
   nivel: number;
   /** radar|cabina|turbina|reactor; "" en filas despacho. */
   zona_nombre: string;
   /** Solución del pod según el motor; "" en filas despacho. Solo servidor/docente: nunca viaja al cliente. */
   pieza_correcta: string;
-  /** Circuito/familia de la falla de la zona (led, cabina, perilla...); "" en filas despacho y en CSV viejos. */
+  /** Circuito/familia de la falla de la zona (led, cabina, perilla...; protocolo 5: la mecánica); "" en filas despacho y en CSV viejos. */
   familia?: string;
 }
 

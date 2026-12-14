@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { evaluar, jugadas } from "../engine/pods.js";
+import { candidatos, evaluarEjercicio, type Ejercicio } from "../engine/ejercicios/index.js";
 import { PROTOCOL_VERSION, type ClientMsg, type End, type PodView, type RivalView, type ServerMsg, type Station, type ZonaView } from "../protocol.js";
 import type { Transport } from "../transport/transport.js";
 
@@ -82,6 +83,8 @@ export class Bot {
 
   /** Primera opción que el motor da por correcta (o la que cumpla `want`). */
   static answer(z: ZonaView, want: (v: string) => boolean = (v) => v === "correcto"): string {
+    // protocolo 5: candidatos() incluye la solución. shortcut: el juez de la placa no lee solucion/trampas (lo que no viaja); si T4 los usa, hay que juzgar sin ellos.
+    if (z.reto) return candidatos(z.reto).find((p) => want(evaluarEjercicio(z.reto as Ejercicio, p) ?? "mal"))!;
     return jugadas(z).find((p) => want(evaluar(z, p)))!;
   }
 

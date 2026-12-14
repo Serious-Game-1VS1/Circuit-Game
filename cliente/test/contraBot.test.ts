@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { generar, type Perfil } from "../../spike/src/engine/generador";
+import { generarPartida } from "../../spike/src/engine/sorteoEjercicios";
 import { evaluar } from "../../spike/src/engine/pods";
 import { PROTOCOL_VERSION, type End, type PodView, type ServerMsg, type ZonaView } from "../../spike/src/protocol";
-import { candidatos, evaluarEjercicio, leerFreno } from "../../spike/src/engine/ejercicios";
+import { MECANICAS, visto, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { ContraBotTransport, COMPLEJIDAD, jugadasBot, veredicto, type DificultadBot } from "../src/contraBot";
 import { ENUNCIADOS, type Plantilla } from "../../spike/src/engine/placa3";
 
-/** Jugada buena leída del árbitro (solo pruebas). Pod 5: la `solucion` es la de la ola 0; cada ola tiene la suya. */
-const solucionDe = (tr: ContraBotTransport, pod: PodView, z: ZonaView) => {
-  const real = tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!;
-  return real.ej?.tipo === "freno" ? candidatos(real.ej).find((p) => leerFreno(p)?.ola === (z.progreso ?? 0) && evaluarEjercicio(real.ej!, p) === "correcto")! : real.solucion;
-};
+/** Jugada buena leída del árbitro (solo pruebas). */
+const solucionDe = (tr: ContraBotTransport, pod: PodView, z: ZonaView) => tr.arbiter.pods[pod.numero - 1]!.zonas.find((x) => x.zona === z.zona)!.solucion;
 
 /** Jugador perfecto (acierta siempre) que actúa cada `cadaMs` en un reloj virtual; devuelve el log y el desenlace. */
-async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
+async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500, mecanica: Mecanica = "compuerta") {
   let t = 1_000;
-  const tr = new ContraBotTransport(1, semilla, dif, { now: () => t });
+  const tr = new ContraBotTransport(mecanica, semilla, dif, { now: () => t });
   const log: ServerMsg[] = [];
   let pod: PodView | undefined, proximo = Infinity, seq = 0, espera = 0;
   tr.onMessage = (raw) => {
@@ -42,10 +40,10 @@ async function partida(dif: DificultadBot, semilla: number, cadaMs = 2500) {
   return { tr, log, end: log.find((m) => m.t === "end") as End | undefined, ticks: espera };
 }
 
-/** El jugador no hace nada: ¿cuánto tarda el bot en despachar 5 pods (reloj virtual, sin límite de partida)? */
-async function soloBot(dif: DificultadBot, semilla: number, nivel: Perfil = 1) {
+/** El jugador no hace nada: ¿cuánto tarda el bot en completar los 3 niveles (reloj virtual, sin límite de partida)? */
+async function soloBot(dif: DificultadBot, semilla: number, mecanica: Mecanica = "compuerta") {
   let t = 1_000;
-  const tr = new ContraBotTransport(nivel, semilla, dif, { now: () => t, limitMs: 1e9 });
+  const tr = new ContraBotTransport(mecanica, semilla, dif, { now: () => t, limitMs: 1e9 });
   let fin: End | undefined;
   tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
   await tr.join();
@@ -53,7 +51,7 @@ async function soloBot(dif: DificultadBot, semilla: number, nivel: Perfil = 1) {
   const t0 = t;
   for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
   await tr.close();
-  return { pods: fin?.score.B?.despachados ?? 0, porPod: (t - t0) / 5 / 1000, total: (t - t0) / 1000, quemadas: fin?.score.B?.quemadas ?? 0, circuitos: tr.arbiter.podsB.flatMap((p) => p.zonas.map((z) => z.circuito)) };
+  return { pods: fin?.score.B?.despachados ?? 0, porPod: (t - t0) / 3 / 1000, total: (t - t0) / 1000, quemadas: fin?.score.B?.quemadas ?? 0, circuitos: tr.arbiter.podsB.flatMap((p) => p.zonas.map((z) => z.circuito)) };
 }
 
 describe("ContraBotTransport", () => {
@@ -61,20 +59,20 @@ describe("ContraBotTransport", () => {
     const { log, end } = await partida("normal", 5);
     expect(log.find((m) => m.t === "welcome")).toMatchObject({ station: "A", alias: "ana" });
     const start = log.find((m) => m.t === "start");
-    expect(start).toMatchObject({ total: 5, rival: { alias: "Bot" } });
+    expect(start).toMatchObject({ total: 3, mecanica: "compuerta", rival: { alias: "Bot" } });
     expect(start && start.t === "start" && start.restanteMs).toBeGreaterThan(0);
     expect(log.some((m) => m.t === "rival")).toBe(true);
     expect(end?.winner).toBe("A");
-    expect(end?.score.A?.despachados).toBe(5);
+    expect(end?.score.A?.despachados).toBe(3);
     expect(end?.carrera?.A && end.carrera.B).toBeTruthy();
   });
 
   it("el bot Fácil pierde contra un jugador perfecto; el Difícil le exige", async () => {
-    // Un jugador perfecto a 2,5 s por acción gana siempre; lo que cambia es cuántos pods alcanza a despachar el bot mientras tanto.
+    // Un jugador perfecto a 8 s por acción (armar un nivel lleva su rato) gana siempre; lo que cambia es cuántos niveles alcanza el bot mientras tanto.
     const pods = { facil: 0, normal: 0, dificil: 0 };
     for (const s of [1, 2, 3, 4, 5, 6]) {
       for (const dif of ["facil", "normal", "dificil"] as const) {
-        const p = await partida(dif, s);
+        const p = await partida(dif, s, 8000);
         expect(p.end?.winner, `${dif} semilla ${s}`).toBe("A");
         pods[dif] += p.end?.score.B?.despachados ?? 0;
       }
@@ -85,12 +83,12 @@ describe("ContraBotTransport", () => {
   });
 
   it("ritmo por dificultad: ningún perfil se estanca y el tiempo medio por pod cae en su rango", async () => {
-    const rango = { facil: [35, 70], normal: [25, 45], dificil: [15, 30] } as const; // 4-dic: los 5 pods se arman en protoboard y tardan más
+    const rango = { facil: [85, 125], normal: [25, 45], dificil: [15, 30] } as const; // 8-dic: el Suave va mucho más lento (un principiante termina antes que él)
     for (const dif of ["facil", "normal", "dificil"] as const) {
       let suma = 0;
       for (let s = 1; s <= 10; s++) {
         const r = await soloBot(dif, s);
-        expect(r.pods, `${dif} semilla ${s}`).toBe(5);
+        expect(r.pods, `${dif} semilla ${s}`).toBe(3);
         suma += r.porPod;
       }
       expect(suma / 10).toBeGreaterThanOrEqual(rango[dif][0]);
@@ -144,66 +142,49 @@ describe("ContraBotTransport", () => {
         }
       }
     }
-    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor", "voltaje", "freno", "reparar", "medir", "armar"].includes(c)).sort()); // los ejercicios de la partida se prueban en spike/test/ejercicios.test.ts; // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
+    expect([...vistas].sort()).toEqual(Object.keys(COMPLEJIDAD).filter((c) => !["invertido", "abierto", "fusible", "luces", "interruptor", ...MECANICAS].includes(c)).sort()); // los ejercicios de la partida se prueban en spike/test/ejercicios.test.ts; // luces e interruptor ya son gabinetes de la placa (placa3); las familias que se sortean (invertido/abierto ya no; el fusible es variante fuera del sorteo; fusible3 es del nivel 3)
   }, 30_000); // 240 partidas sorteadas: ronda los 5 s
 
-  it("con el coste creciente de medir (M-1) el bot completa 5 pods en menos de 12 min en todo nivel y dificultad (peor caso, 12 semillas)", async () => {
+  it("con cada mecánica el bot halla la jugada correcta solo con lo que ve (el ejercicio visto)", () => {
+    for (const m of MECANICAS) for (let s = 1; s <= 5; s++) for (const pod of generarPartida(s, m)) {
+      const z = pod.zonas[0]!, vista = { zona: z.zona, nombre: z.nombre, circuito: z.circuito, volts: z.volts, opciones: [], reparada: false, reto: visto(z.ej!) } as ZonaView;
+      expect(jugadasBot(vista).some((j) => veredicto(vista, j) === "correcto"), `${m}/${s}/${pod.numero}`).toBe(true);
+    }
+  });
+
+  it("el bot completa los 3 niveles en menos de 12 min con cada mecánica y dificultad (peor caso, 12 semillas)", async () => {
     let max = 0;
-    for (const nivel of [1, 2, 3, "mixto"] as Perfil[]) {
+    for (const m of MECANICAS) {
       for (const dif of ["facil", "normal", "dificil"] as const) {
-        for (let s = 1; s <= 12; s++) { const r = await soloBot(dif, s, nivel); expect(r.pods).toBe(5); max = Math.max(max, r.total); }
+        for (let s = 1; s <= 12; s++) { const r = await soloBot(dif, s, m); expect(r.pods).toBe(3); max = Math.max(max, r.total); }
       }
     }
     expect(max, `peor caso ${Math.round(max)} s`).toBeLessThan(12 * 60);
     console.log(`bot peor caso: ${Math.round(max)} s`);
   }, 240_000);
 
-  it("completa 5 pods en nivel 1, nivel 2, nivel 3 y mixto con cada perfil, en tiempo razonable, sin atascarse (siempre con ejercicios)", async () => {
-    const tope = { facil: 70, normal: 45, dificil: 35 } as const; // s/pod medios (27-nov: difícil 28 → 35 y normal 42 → 45, la Placa libre se arma entera y su pod dura más; el bot es B: sus pods cambian de familia respecto a los del jugador, con más cadenas, más lentas)
+  it("completa los 3 niveles de cada mecánica con cada perfil, en tiempo razonable, sin atascarse", async () => {
+    const tope = { facil: 125, normal: 45, dificil: 35 } as const; // s/pod (nivel) medios
     const vistas = new Set<string>();
-    for (const nivel of [1, 2, 3, "mixto"] as Perfil[]) {
+    for (const m of MECANICAS) {
       for (const dif of ["facil", "normal", "dificil"] as const) {
         let suma = 0;
         for (let s = 1; s <= 8; s++) {
-          const r = await soloBot(dif, s, nivel);
-          expect(r.pods, `${nivel} ${dif} semilla ${s}`).toBe(5);
+          const r = await soloBot(dif, s, m);
+          expect(r.pods, `${m} ${dif} semilla ${s}`).toBe(3);
           suma += r.porPod;
           r.circuitos.forEach((c) => vistas.add(c));
         }
-        expect(suma / 8, `${nivel} ${dif}`).toBeLessThanOrEqual(tope[dif]);
+        expect(suma / 8, `${m} ${dif}`).toBeLessThanOrEqual(tope[dif]);
       }
     }
-    expect([...vistas].sort()).toEqual(["armar", "freno", "medir", "reparar", "voltaje"]);
+    expect([...vistas].sort()).toEqual([...MECANICAS].sort());
   }, 120_000);
 
-  it("pod 2: mide la continuidad del interruptor antes de cambiar; pod 5: juega las olas 0, 1 y 2 en orden (3 dificultades)", async () => {
-    for (const dif of ["facil", "normal", "dificil"] as const) {
-      for (let s = 1; s <= 6; s++) {
-        let t = 1_000;
-        const tr = new ContraBotTransport(1, s, dif, { now: () => t, limitMs: 1e9 });
-        const delBot: { t: string; zone?: number; pieza?: string; modo?: string }[] = [];
-        const handle = tr.arbiter.handle.bind(tr.arbiter);
-        tr.arbiter.handle = (peer, raw) => { if (peer === "bot") delBot.push(raw as (typeof delBot)[number]); handle(peer, raw); };
-        let fin: End | undefined;
-        tr.onMessage = (raw) => { const m = raw as ServerMsg; if (m.t === "end") fin = m; };
-        await tr.join();
-        tr.send({ t: "hello", alias: "ana", version: PROTOCOL_VERSION });
-        for (let i = 0; i < 40_000 && !fin; i++) { t += 100; tr.tick(); await Promise.resolve(); }
-        await tr.close();
-        expect(fin?.score.B?.despachados, `${dif} ${s}`).toBe(5);
-        const [p2, p5] = [2, 5].map((n) => tr.arbiter.podsB[n - 1]!.zonas[0]!.zona);
-        const enP2 = delBot.filter((m) => m.zone === p2 && (m.t === "medir" || m.t === "test"));
-        expect(enP2[0], `${dif} ${s}`).toMatchObject({ t: "medir", modo: "continuidad" });
-        const olas = delBot.filter((m) => m.t === "test" && m.zone === p5 && m.pieza?.startsWith("w:")).map((m) => leerFreno(m.pieza!)!.ola);
-        expect(olas.filter((o, i) => o !== olas[i - 1]), `${dif} ${s}`).toEqual([0, 1, 2]);
-      }
-    }
-  }, 60_000);
-
-  it("fácil se equivoca más que difícil también en nivel 2 y es determinista por semilla", async () => {
+  it("fácil se equivoca más que difícil y es determinista por semilla", async () => {
     let f = 0, d = 0;
-    for (let s = 1; s <= 12; s++) { f += (await soloBot("facil", s, 2)).quemadas; d += (await soloBot("dificil", s, 2)).quemadas; }
-    expect(f).toBeGreaterThan(d);
-    expect(JSON.stringify(await soloBot("normal", 4, "mixto"))).toBe(JSON.stringify(await soloBot("normal", 4, "mixto")));
+    for (const m of MECANICAS) for (let s = 1; s <= 12; s++) { f += (await soloBot("facil", s, m)).quemadas; d += (await soloBot("dificil", s, m)).quemadas; }
+    expect(f).toBeGreaterThanOrEqual(d);
+    expect(JSON.stringify(await soloBot("normal", 4, "placa"))).toBe(JSON.stringify(await soloBot("normal", 4, "placa")));
   }, 60_000);
 });

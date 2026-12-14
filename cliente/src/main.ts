@@ -12,12 +12,11 @@ import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
 import { inicial } from "./pantalla";
-import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, naveElegida, registrarTotal, resultadoDe } from "./perfil";
+import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, resultadoDe } from "./perfil";
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { resumen } from "./dominio";
 import { menu } from "./inicio";
 import { Intro } from "./intro";
-import { MAX_LLAMAS } from "./progreso";
 import { COLOR_RIVAL, COLOR_TU } from "./colores";
 
 const W = 360, H = 640; // diseño vertical; Scale.FIT lo ajusta a cualquier pantalla
@@ -58,10 +57,11 @@ class Entrar extends Base {
   create() {
     this.ui = menu(this, net);
     this.pintar(net.estado);
+    void net.volverASala(); // recarga a mitad de un duelo: vuelve a tu sitio (aquí, con el arte ya cargado)
     const ruta = DEPURAR && new URLSearchParams(location.search).get("ruta");
     if (ruta && !rutaAbierta) { rutaAbierta = true; return void this.scene.start("Ruta", { vista: "practica", i: Number(ruta) - 1 }); } // atajo de desarrollo
     const g = tomarPendiente(); // práctica recién terminada
-    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.nivel))); } // «OTRA VEZ»: misma práctica y nivel, semilla nueva
+    if (g) { this.ui.refrescar(); panelRecompensas(this, g.eventos, g.perfil, g.otra && (() => void net.practicar(g.otra!.alias, g.otra!.mecanica, g.otra!.modo))); } // «OTRA VEZ»: misma práctica y pod, semilla nueva
   }
   pintar(p: Pantalla) { this.ui?.pintar(p); }
 }
@@ -108,7 +108,7 @@ class Sala extends Base {
     this.fondoListo = marco(this, W / 2, 520, "boton_primario", W - 32, 52);
     this.listo = boton(this, W / 2, 520, "Listo", W - 32, "rgba(0,0,0,0)", () => { net.listo(); this.listo.setText("Esperando al rival…").disableInteractive(); this.pintarListo(false); });
     this.pintarListo(true);
-    letras(this, W / 2, 436, "Los dos reciben los mismos retos\ncon valores distintos. Gana quien termine.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign();
+    letras(this, W / 2, 436, "Los dos reciben los mismos retos\ncon valores distintos. Gana quien termine.", 1.5, PALETA.marfil).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(328); // sin ancho máximo la 2.ª línea se salía por los dos lados
     this.version = this.add.text(W / 2, 550, "", { fontFamily: FUENTE_UI, fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: W - 32 } }).setOrigin(0.5, 0);
     marco(this, W / 2, 594, "boton_secundario", W - 32, 52);
     boton(this, W / 2, 594, "Salir", W - 32, "rgba(0,0,0,0)", () => void net.salir());
@@ -191,13 +191,11 @@ net.onCambio = (p) => {
     const firma = anterior.practica ? undefined : firmaEnd(p.end!, net.codigo);
     if (!firma || previo.ultimoEnd !== firma) { // el árbitro reenvía el End al reentrar con el mismo código y alias
       const aplicado = aplicarPartida(previo, { ...r, dominio: net.dominio }, firma);
-      // Práctica de 5 pods: tu tiempo total corre contra tu mejor marca antes de Recompensas.
-      const total = anterior.practica && net.podMs.length === r.pods && r.pods > 0 ? registrarTotal(aplicado.perfil, anterior.nivel, net.podMs.reduce((a, b) => a + b, 0)) : null;
-      const perfil = total?.perfil ?? aplicado.perfil;
+      // La práctica es «sin reloj» (8-dic): ni tiempo ni carrera contra tu récord al terminar; va directo a lo practicado y Recompensas.
+      const perfil = aplicado.perfil;
       guardarPerfil(perfil);
-      const fantasma = total && { ms: net.podMs.reduce((a, b) => a + b, 0), previo: total.previo, nave: naveElegida(perfil), llamas: Math.min(net.mejorRacha, MAX_LLAMAS), mejoras: "" };
       const eventos = { ...aplicado.eventos, ...(anterior.practica && { resumen: resumen(net.dominio, net.sinTiempo.map((x) => x.circuito)) }) };
-      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, nivel: anterior.nivel } : undefined, fantasma ?? undefined);
+      guardarPendiente(eventos, perfil, anterior.practica ? { alias: perfil.alias, mecanica: anterior.mecanica ?? "compuerta", modo: anterior.modo } : undefined);
     }
   }
   anterior = p;

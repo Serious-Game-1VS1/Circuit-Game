@@ -1,0 +1,15 @@
+/* Compuerta TÉCNICO (boceto BOCETO-COMPUERTA-TECNICO): usa los estilos de Novato (.cp, compuerta.css); aquí solo la tabla, el relé y el NC. */
+.cpt .fila .cand{flex-direction:column;gap:0;line-height:1}
+.cpt .fila .cand small{font:700 11px var(--texto);color:var(--mal)}
+.cpt .fila .cand[aria-pressed=true] small{color:var(--noche)}
+.cpt #esc .renglon{fill:#0000}
+.cpt #esc .renglon.vivo{fill:#2d3866}
+.cpt #esc .renglon.test{fill:#3a4470;stroke:var(--aviso);stroke-width:2}
+.cpt #esc .renglon.mal{fill:#ff7a6633;stroke:var(--mal);stroke-width:2}
+.cpt #esc #bobina{fill:#2d3866}
+.cpt #esc.bob #bobina{fill:#ffe27a}
+.cpt #esc #motor{fill:#2d3659}
+.cpt #esc.abierta #motor{fill:var(--bien)}
+.cpt #esc #humos image{image-rendering:pixelated}
+/* «máx. 100 mA» va en el único pasillo de arriba: los cables pasan por debajo y el borde oscuro lo deja leer */
+.cpt .rot { paint-order: stroke; stroke: #0e1120; stroke-width: 3px; stroke-linejoin: round; }

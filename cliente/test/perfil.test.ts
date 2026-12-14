@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inicial, type Pantalla } from "../src/pantalla";
-import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, cambiarNivel, nivelBotElegido, naveRival, nivelElegido, textoNivel, perfilNuevo, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
+import { firmaEnd, aplicarPartida, cargarPerfil, guardarPerfil, INSIGNIAS, mecanicaElegida, naveDeCarrera, naveRival, NOMBRE_MECANICA, perfilNuevo, registrarTotal, progresoRango, rangoDe, registrarTiempo, resultadoDe, UMBRALES_MEDALLA, type Resultado } from "../src/perfil";
 
 const res = (o: Partial<Resultado> = {}): Resultado => ({ puntos: 0, pods: 0, total: 5, quemadas: 0, limpios: 0, gano: false, nivel: 1, ...o });
 const ids = (r: ReturnType<typeof aplicarPartida>) => r.eventos.insignias.map((i) => i.id);
@@ -25,6 +25,7 @@ describe("aplicarPartida", () => {
     const a = aplicarPartida(perfilNuevo("ana"), res({ puntos: 100, pods: 1 }));
     expect(ids(a)).toEqual(["primer-pod", "sin-quemadas"]);
     expect(ids(aplicarPartida(a.perfil, res({ puntos: 100, pods: 1 })))).toEqual([]);
+    expect(ids(aplicarPartida(perfilNuevo("ana"), res({ puntos: 100, pods: 1, mecanica: "compuerta" })))).toEqual(["primer-pod"]); // en la compuerta no hay nada que quemar
   });
   it("racha limpia, ganador y constante", () => {
     expect(ids(aplicarPartida(perfilNuevo("a"), res({ pods: 3, limpios: 3, quemadas: 1, gano: true })))).toEqual(["primer-pod", "racha-limpia", "ganador"]);
@@ -48,19 +49,26 @@ describe("aplicarPartida", () => {
     guardarPerfil(aplicarPartida(perfilNuevo("desb"), res({ pods: 5 })).perfil, null);
     expect(cargarPerfil("desb", null).nivelDesbloqueado).toBe(2);
   });
-  it("selector de nivel: todos los niveles abiertos desde el inicio", () => {
-    const p = perfilNuevo("a");
-    expect(textoNivel(p, 1)).not.toContain("bloqueado");
-    expect([1, 2, 3].map((n) => nivelElegido(p, n as 1 | 2 | 3))).toEqual([1, 2, 3]);
-    expect([cambiarNivel(p, 1), cambiarNivel(p, 2), cambiarNivel(p, 3)]).toEqual([2, 3, 1]);
-    expect(["1", "2", "mixto", "3"].map((n) => nivelBotElegido(p, n as "1"))).toEqual([1, 2, "mixto", 3]);
+  it("selector de pod: el guardado si es una mecánica; si no, compuerta", () => {
+    expect(mecanicaElegida({ getItem: () => "voltaje" })).toBe("voltaje");
+    expect([null, "mixto", "freno"].map((v) => mecanicaElegida({ getItem: () => v }))).toEqual(["compuerta", "compuerta", "compuerta"]);
+    expect(mecanicaElegida({ getItem: () => { throw new Error("sin disco"); } })).toBe("compuerta");
+    expect(Object.values(NOMBRE_MECANICA)).toEqual(["COMPUERTA", "REPARACIÓN", "VOLTAJE", "PLACA"]);
+  });
+  it("mejor tiempo total por mecánica: cada pod lleva su marca", () => {
+    const a = registrarTotal(perfilNuevo("a"), "voltaje", 90_000);
+    expect(a.previo).toBeUndefined();
+    const b = registrarTotal(a.perfil, "voltaje", 80_000), c = registrarTotal(b.perfil, "placa", 120_000);
+    expect(b.previo).toBe(90_000);
+    expect(c.perfil.totales).toEqual({ voltaje: 80_000, placa: 120_000 });
+    expect(registrarTotal(c.perfil, "voltaje", 99_000).perfil.totales.voltaje).toBe(80_000);
   });
 });
 
 describe("rangos y catálogo", () => {
   it("rango y progreso al siguiente", () => {
-    expect(rangoDe(299).nombre).toBe("Aprendiz");
-    expect(progresoRango(100)).toEqual({ actual: "Aprendiz", siguiente: "Técnico", n: 100, m: 300 });
+    expect(rangoDe(299).nombre).toBe("Novato");
+    expect(progresoRango(100)).toEqual({ actual: "Novato", siguiente: "Técnico", n: 100, m: 300 });
     expect(progresoRango(800)).toEqual({ actual: "Experto", siguiente: "Maestro", n: 0, m: 700 });
     expect(progresoRango(9999)).toEqual({ actual: "Maestro", siguiente: null, n: 0, m: 0 });
   });
@@ -164,6 +172,19 @@ describe("bienvenida del menú", () => {
 
 describe("nave del rival", () => {
   it("sale del alias: estable y entre 1 y 5", () => {
-    for (const a of ["Bot", "Ana", "x", "Rival 2"]) { const n = naveRival(a); expect(n).toBe(naveRival(` ${a.toUpperCase()} `)); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+    for (const a of ["Bot", "Ana", "x", "Rival 2"]) { const n = naveRival(a, 0); expect(n).toBe(naveRival(` ${a.toUpperCase()} `, 0)); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+  });
+  it("nunca es la misma que la tuya (bot o persona)", () => {
+    for (const mia of [1, 2, 3, 4, 5]) {
+      expect(naveRival(undefined, mia, true)).not.toBe(mia);
+      for (const a of ["Bot", "Ana", "x", "Rival 2", "Lucía", "zz"]) { const n = naveRival(a, mia); expect(n).not.toBe(mia); expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(5); }
+    }
+  });
+  it("la carrera muestra la nave con la que corriste, aunque al acabar se desbloquee otra", () => {
+    guardarPerfil(perfilNuevo("corre"), null);
+    expect(naveDeCarrera("corre", true)).toBe(1);
+    guardarPerfil({ ...perfilNuevo("corre"), xp: 999_999 }, null); // la partida subió de rango: se abre una nave mejor
+    expect(naveDeCarrera("corre")).toBe(1);
+    expect(naveDeCarrera("corre", true)).toBeGreaterThan(1); // la siguiente partida ya sale con la nueva
   });
 });

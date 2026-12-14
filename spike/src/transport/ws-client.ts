@@ -13,7 +13,7 @@ export class LocalTransport implements Transport {
 
   constructor(private readonly url: string) {}
 
-  create(code: string) { return this.open(code, "create"); }
+  async create(code: string, info?: SalaPublica) { await this.open(code, "create"); if (info) this.publicar(info); }
   join(code: string) { return this.open(code, "join"); }
 
   private open(code: string, op: "create" | "join"): Promise<void> {
@@ -38,7 +38,9 @@ export class LocalTransport implements Transport {
   }
 
   publicar(info: SalaPublica) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ info }));
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ info }));
+    return true;
   }
 
   /** Consulta puntual al relé (conexión aparte, no toca la sala en la que esté este transporte). */
@@ -52,9 +54,9 @@ export class LocalTransport implements Transport {
   }
 
   /** Pide al relé una sala nueva (la abre el árbitro) y devuelve su código. */
-  nuevaSala(nivel: SalaInfo["nivel"]): Promise<string> {
+  nuevaSala(mecanica: SalaInfo["mecanica"], modo: "aprendiz" | "experto" = "aprendiz"): Promise<string> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${this.url}/?room=-&op=nueva&nivel=${nivel}`);
+      const ws = new WebSocket(`${this.url}/?room=-&op=nueva&mecanica=${mecanica}&modo=${modo}`);
       let r: { codigo?: string; error?: string } | undefined;
       ws.addEventListener("message", (e) => { r = JSON.parse(String(e.data)); });
       ws.addEventListener("close", () => (r?.codigo ? resolve(r.codigo) : reject(new Error(r?.error ?? "no se pudo crear la sala"))), { once: true });

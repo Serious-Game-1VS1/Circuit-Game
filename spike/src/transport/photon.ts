@@ -1,5 +1,5 @@
 import Photon from "photon-realtime";
-import { nivelDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
+import { mecanicaDeSala, modoDeSala, type PeerId, type SalaInfo, type SalaPublica, type Transport } from "./transport.js";
 
 const LBC = Photon.LoadBalancing.LoadBalancingClient;
 const EVENT = 1;
@@ -32,6 +32,9 @@ function cerrar(lbc: InstanceType<typeof LBC>) {
     setTimeout(() => lbc.disconnect(), 0); // después de que el SDK termine de atender este cambio (p. ej. la autenticación)
   };
 }
+
+/** Propiedades de la sala que ve el lobby (propsListedInLobby). */
+const props = ({ mecanica, modo, jugadores, estado }: SalaPublica) => ({ mec: mecanica, mod: modo ?? "aprendiz", jug: jugadores, est: estado });
 
 /**
  * S-03: el anfitrión (árbitro) acepta eventos de cualquiera, pero un cliente solo los del anfitrión de la sala.
@@ -124,11 +127,11 @@ export class PhotonTransport implements Transport {
     cerrar(lbc);
   }
 
-  async create(code: string) {
+  async create(code: string, info: SalaPublica = { mecanica: "compuerta", jugadores: 0, estado: "esperando" }) {
     this.ocupado = true;
     await this.connect();
-    // Visible en el lobby solo con nivel/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
-    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: { nivel: 1, jug: 0, est: "esperando" }, propsListedInLobby: ["nivel", "jug", "est"] }));
+    // Visible en el lobby solo con mecánica/jugadores/estado (propsListedInLobby): ni solución ni alias. 3 = árbitro + 2 jugadores.
+    await this.step(() => this.lbc!.createRoom(code, { maxPlayers: 3, isVisible: true, isOpen: true, customGameProperties: props(info), propsListedInLobby: ["mec", "mod", "jug", "est"] }));
   }
 
   /**
@@ -136,11 +139,12 @@ export class PhotonTransport implements Transport {
    * y entonces nadie que se cayó puede reconectarse. No entra nadie ajeno: la sala llena (árbitro + 2) no admite más, el lobby solo ofrece las «esperando» y,
    * si alguien con el código ocupa un hueco libre, el árbitro lo rechaza («sala completa»).
    */
-  publicar({ nivel, jugadores, estado }: SalaPublica) {
-    if (!this.inRoom) return;
-    const sala = this.lbc?.myRoom();
-    sala?.setCustomProperties({ nivel, jug: jugadores, est: estado });
-    sala?.setIsOpen(true);
+  publicar(info: SalaPublica) {
+    const sala = this.inRoom ? this.lbc?.myRoom() : undefined;
+    if (!sala) return false;
+    sala.setCustomProperties(props(info));
+    sala.setIsOpen(true);
+    return true;
   }
 
   /** Salas del lobby con espacio o en juego; solo desde fuera de una sala (en sala el SDK ya no está en el lobby). */
@@ -150,9 +154,10 @@ export class PhotonTransport implements Transport {
     if (!this.listaLista) await new Promise<void>((r) => { this.alLista = r; });
     return (this.lbc?.availableRooms() ?? []).filter((r) => !r.removed && r.isVisible).map((r) => {
       const est = r.getCustomPropertyOrElse("est", "esperando");
+      const mecanica = mecanicaDeSala(r.getCustomPropertyOrElse("mec", "compuerta"));
       return {
         codigo: r.name,
-        nivel: nivelDeSala(r.getCustomPropertyOrElse("nivel", 1)),
+        mecanica, ...modoDeSala(mecanica, r.getCustomPropertyOrElse("mod", "aprendiz")),
         jugadores: Math.min(2, Math.max(0, Number(r.getCustomPropertyOrElse("jug", 0)) || 0)),
         max: 2 as const,
         estado: est === "llena" || est === "jugando" ? est : "esperando",

@@ -15,8 +15,8 @@ export const seQuema = (mA: number) => mA > IBURN;
 
 // ------------------------------------------------------------------ capacitor electrolítico y LED (pod 1, nivel 2)
 export type EstadoLed = "apagado" | "tenue" | "encendido" | "brillante" | "quemado";
-/** Cómo se ve el LED con `mA` (quemado = ya se rompió o pasa de IBURN). */
-export const estadoLed = (mA: number, quemado = false): EstadoLed => (quemado || seQuema(mA) ? "quemado" : mA < 1 ? "apagado" : mA < 8 ? "tenue" : mA <= 22 ? "encendido" : "brillante");
+/** Cómo se ve el LED con `mA` (quemado = ya se rompió o pasa de IBURN). Mismos cortes que `zonaLuz` (ejercicios/comun.ts): 10 y 20 mA. */
+export const estadoLed = (mA: number, quemado = false): EstadoLed => (quemado || seQuema(mA) ? "quemado" : mA < 1 ? "apagado" : mA < 10 ? "tenue" : mA <= 20 ? "encendido" : "brillante");
 /** Constante de tiempo τ = R·C en segundos (r en Ω, uF en µF). */
 export const tau = (r: number, uF: number) => r * uF * 1e-6;
 /** Segundos con el circuito energizado y el capacitor al revés antes de que se hinche. */

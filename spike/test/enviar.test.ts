@@ -295,6 +295,10 @@ describe("formato supabase-p (función del compañero registrar_partida(p))", ()
     expect(JSON.stringify(p)).not.toMatch(/semilla|Alfa|Beta|al-1|R2|perilla=7/);
   });
 
+  it("las 4 mecánicas del protocolo 5 son familias válidas (el árbitro manda circuito = mecánica)", () => {
+    for (const m of ["compuerta", "reparacion", "voltaje", "placa"]) expect(FAMILIAS_VALIDAS).toContain(m);
+  });
+
   it("modo completo no filtra por alias en intentos y una partida sin intentos válidos sigue siendo válida", () => {
     const body = cuerpoSupabaseP(payloadDe(partida(), H, { modo: "completo", formato: "supabase-p" }));
     expect(body.p.intentos).toEqual([]);

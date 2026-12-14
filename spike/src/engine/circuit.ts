@@ -27,7 +27,8 @@ const METER_OHMS = 1e7; // voltímetro
 export type Part =
   | { kind: "battery"; a: number; b: number; volts: number }
   | { kind: "resistor"; a: number; b: number; ohms: number }
-  | { kind: "lamp" | "motor" | "diode" | "wire"; a: number; b: number }
+  | { kind: "diode" | "wire"; a: number; b: number }
+  | { kind: "lamp" | "motor"; a: number; b: number; /** Foco o motor con otro valor (modo Experto); sin él, LAMP_OHMS / MOTOR_OHMS. */ ohms?: number }
   | { kind: "led"; a: number; b: number; color?: ColorLed }
   | { kind: "heater"; a: number; b: number; ohms: number; maxA: number }
   | { kind: "fuse"; a: number; b: number; maxA: number };
@@ -63,8 +64,8 @@ function stamp(p: Part, ledOn: boolean, blown: boolean): { g: number; e: number 
   switch (p.kind) {
     case "battery": return { g: 1 / R_INTERNA, e: p.volts };
     case "resistor": case "heater": return { g: 1 / p.ohms, e: 0 };
-    case "lamp": return { g: 1 / LAMP_OHMS, e: 0 };
-    case "motor": return { g: 1 / MOTOR_OHMS, e: 0 };
+    case "lamp": return { g: 1 / (p.ohms ?? LAMP_OHMS), e: 0 };
+    case "motor": return { g: 1 / (p.ohms ?? MOTOR_OHMS), e: 0 };
     case "wire": return { g: G_ON, e: 0 };
     case "fuse": return blown ? null : { g: G_ON, e: 0 };
     case "led": case "diode": return ledOn ? { g: G_ON, e: vfOf(p)! } : null;
@@ -132,10 +133,10 @@ export function solve(parts: Part[]): SolveResult {
       const want = ledOn[i] ? sol.ab[i]!.i >= 0 : sol.ab[i]!.v > vf;
       if (want !== ledOn[i]) { ledOn[i] = want; changed = true; }
     });
-    if (!changed) {
-      parts.forEach((p, i) => {
-        if (p.kind === "fuse" && !blown[i] && Math.abs(sol.ab[i]!.i) > p.maxA) { blown[i] = true; changed = true; }
-      });
+    if (!changed) { // se funde primero el más pasado de su límite (el más fino de una serie); luego se recalcula: el otro puede salvarse
+      let peor = -1, exceso = 1;
+      parts.forEach((p, i) => { if (p.kind === "fuse" && !blown[i] && Math.abs(sol.ab[i]!.i) / p.maxA > exceso) { exceso = Math.abs(sol.ab[i]!.i) / p.maxA; peor = i; } });
+      if (peor >= 0) { blown[peor] = true; changed = true; }
     }
     if (!changed) break;
     sol = nodal(parts, ledOn, blown);

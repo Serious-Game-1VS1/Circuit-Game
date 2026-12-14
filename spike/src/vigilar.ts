@@ -13,8 +13,8 @@ export const docente = (que: string, f: () => void) => { try { f(); } catch (e) 
 
 /** Guarda una partida terminada: CSV en bench-out/ y, si no es práctica, JSON+CSV para el panel docente y el envío al API. */
 function guardar(code: string, arbiter: Arbiter, inicio: number): void {
-  // El CSV conserva su formato; nivel y semilla van en el nombre para poder reproducir la partida (cada revancha trae semilla nueva).
-  const file = `bench-out/intentos-${code}${arbiter.demo ? "-demo" : ""}-nivel${arbiter.nivel}-semilla${arbiter.semilla}.csv`;
+  // El CSV conserva su formato; mecánica y semilla van en el nombre para poder reproducir la partida (cada revancha trae semilla nueva).
+  const file = `bench-out/intentos-${code}${arbiter.demo ? "-demo" : ""}-${arbiter.mecanica}-semilla${arbiter.semilla}.csv`;
   let csv = "";
   docente("guardar el CSV", () => { csv = arbiter.toCsv(); mkdirSync("bench-out", { recursive: true }); writeFileSync(file, csv); }); // un fallo de disco no debe tumbar el proceso ni dejar la sala sin liberar
   if (!arbiter.practica && csv) docente("guardar la partida", () => {
