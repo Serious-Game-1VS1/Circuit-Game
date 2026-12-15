@@ -379,11 +379,11 @@ export class Tablero3 {
     this.actualizarPintor();
   }
 
-  /** Abre la hoja de pintura sobre la nave, con su borde de abajo justo encima de las pestañas. */
+  /** Abre la hoja de pintura bajo la placa, pegada al borde de abajo: la tarea de arriba (el valor a pintar) y la placa siguen a la vista. */
   private abrirPintor() {
     if (!this.c.visible) return;
     const o = this.c.getWorldTransformMatrix();
-    this.pintor.abrir(o.tx + ANCHO3 / 2, o.ty + GAV3.tabY - GAV3.tabH / 2 - 4);
+    this.pintor.abrir(o.tx + ANCHO3 / 2, this.s.scale.height);
     this.actualizarPintor();
   }
   private actualizarPintor() {

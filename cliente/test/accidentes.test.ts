@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCIDENTES, ESCENAS, PROP_DE, decidir } from "../src/retos/accidentes";
+import { ACCIDENTES, ESCENAS, PROP_DE, T_SOBRE, decidir, etapaSobrecarga } from "../src/retos/accidentes";
 import { ESTADOS } from "../src/retos/astronautas";
 import { ANTENA, CARAS, EFECTOS, ESTADOS_ACC } from "../src/retos/posesAccidente";
 
@@ -24,8 +24,35 @@ describe("accidentes de los astronautas", () => {
     expect(decidir("reparacion", "tenueBase", "tenue", false)).toBeNull(); // continuo: ni aunque ya terminara
     expect(decidir("voltaje", "vAlto", "tenue", false)).toBe("brilla");
     expect(decidir("voltaje", "brillante", "brilla", false)).toBeNull(); // girando la perilla de más
-    expect(decidir("voltaje", "fundido", "quema", true)).toBeNull(); // marcaPista y mesa.fallo del mismo instante
-    expect(decidir("voltaje", "fundido", "quema", false)).toBe("quema"); // otra quemada más tarde sí se ve
+    expect(decidir("voltaje", "fundido", "sobrecarga", true)).toBeNull(); // marcaPista y mesa.fallo del mismo instante
+    expect(decidir("voltaje", "fundido", "sobrecarga", false)).toBe("sobrecarga"); // otra quemada más tarde sí se ve
+    expect(decidir("reparacion", "quemado", null, false)).toBe("quema"); // reparación queda como estaba
+  });
+
+  it("placa (variante B): dos astronautas de comedia", () => {
+    expect(ESCENAS[ACCIDENTES.placa.corto!]).toMatchObject({ pose: "electro", luego: "tostado", otro: "asombro" }); // la electrocución de voltaje, sin camilla
+    expect(ESCENAS[ACCIDENTES.placa.ledQuema!]).toMatchObject({ pose: "tiznado", otro: "abanica", pieza: "chispa" });
+    expect(ESCENAS[ACCIDENTES.placa.apagon!]).toMatchObject({ pose: "oscuro", luz: "oscuro" });
+    expect(ESCENAS[ACCIDENTES.placa.motor!].otro).toBe("float");
+    expect(ESCENAS[ACCIDENTES.placa.listo!].pose).toBe("celebrate");
+    expect(decidir("placa", "listo", "celebra", false)).toBe("celebra"); // cada paso cumplido se celebra
+    expect(decidir("placa", "apagon", "apagon", false)).toBe("apagon"); // cada prueba vuelve a apagar
+    for (const m of ["listo", "apagon", "motor"]) for (const t of ["voltaje", "reparacion", "compuerta"]) expect(decidir(t, m, null, false)).toBeNull(); // solo en placa
+    for (const k of ["electro", "tizne", "apagon", "viento", "celebra"] as const) expect(Number.isFinite(ESCENAS[k].ms)).toBe(true); // se van solas: no detienen nada
+  });
+
+  it("sobrecarga de voltaje: espera al corte, luego camilla y reemplazo", () => {
+    expect(ESCENAS.sobrecarga).toMatchObject({ pose: "electro", luego: "tostado", otro: "asombro" });
+    expect(etapaSobrecarga(1000, null).e).toBe(1);
+    expect(etapaSobrecarga(600_000, null)).toEqual({ e: 1, t: 600_000 }); // si el alumno no corta, sigue en el suelo humeando
+    expect(etapaSobrecarga(1200, 1000).e).toBe(1); // cortó enseguida: primero termina de caer
+    expect(etapaSobrecarga(T_SOBRE.cae + 100, 1000)).toEqual({ e: 2, t: 100 });
+    expect(etapaSobrecarga(9000, 8000)).toEqual({ e: 2, t: 1000 }); // cortó tarde: la camilla entra entonces
+    expect(etapaSobrecarga(8000 + T_SOBRE.camilla + 50, 8000)).toEqual({ e: 3, t: 50 });
+    expect(etapaSobrecarga(8000 + T_SOBRE.camilla + T_SOBRE.llega, 8000).e).toBe(0);
+    const el = ESTADOS_ACC.electro;
+    expect(el.fps).toBeLessThanOrEqual(3); // máx. 3 cambios por segundo
+    expect(el.fr.filter((f) => [f.fx].flat().includes("huesos"))).toHaveLength(1); // el esqueleto, un instante
   });
 
   it("las poses y efectos caben en la cuadrícula 15×15", () => {

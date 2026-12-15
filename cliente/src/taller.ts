@@ -17,7 +17,7 @@ import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { tripulacion, type Tripulacion } from "./retos/accidentes";
-import { enunciado, logro, MARCO, moverNave, naveSrc, NOMBRE } from "./retos/marco";
+import { ALTAVOZ, BOMBILLA, elegirPista, enunciado, logro, MARCO, moverNave, MUDO, naveSrc, NOMBRE, RONDA0 } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
 import { reparacionTecnico } from "./retos/reparacionTecnico";
@@ -63,8 +63,10 @@ export class Taller extends Phaser.Scene {
   private avisoLimite = false;
   private despacharEn = 0;
   private pistas = 0;
-  /** Pistas ya dadas en este pod (la lista del aviso). */
+  /** Pistas ya dadas en este nivel (cada una cuenta una vez; con coste, la última se relee gratis). */
   private dadas: string[] = [];
+  /** Momento del problema y cuántas pistas van en él (elegirPista). */
+  private ronda = RONDA0;
   private envios = 0;
   /** Jugadas por mandar, en orden (cada PROBAR fallido cuenta: no se pisan). */
   private cola: string[] = [];
@@ -98,7 +100,7 @@ export class Taller extends Phaser.Scene {
     aislar(raiz);
     document.body.append(raiz);
     this.raiz = raiz;
-    const altavoz = () => { this.$("hudSon").textContent = silenciado() ? "🔇" : "🔊"; };
+    const altavoz = () => { this.$("hudSon").innerHTML = silenciado() ? MUDO : ALTAVOZ; this.$("hudSon").setAttribute("aria-label", silenciado() ? "Sonido apagado" : "Sonido"); };
     altavoz();
     this.$("hudSon").onclick = () => { desbloquear(); alternarSilencio(); altavoz(); };
     this.$("hudSalir").onclick = () => { sonar("clic"); this.salir(); };
@@ -108,53 +110,58 @@ export class Taller extends Phaser.Scene {
       if (t) this.modal(t.titulo, t.html);
       else creaTabla(this.modal("TABLA DE COLORES", `<p>Franjas 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
     };
-    // como en la versión desplegada: el botón abre un aviso con las pistas ya dadas (la primera vez, o con un diagnóstico nuevo, da una); no pausa el reto
-    this.$("hudPista").onclick = (ev) => { sonar("clic"); if (this.vista?.costoPista) return this.avisoPagadas(); this.avisoPistas(!this.dadas.length || (ev.currentTarget as HTMLElement).classList.contains("nueva")); };
+    // cada toque, UNA pista como notificación (la del momento del problema; sin cambios, otra más concreta); no pausa el reto
+    this.$("hudPista").onclick = () => { sonar("clic"); this.$("hudPista").classList.remove("nueva"); if (this.vista?.costoPista) return this.avisoPagadas(); this.darPista(); };
     const alias = this.net.estado.alias;
     const mia = naveDeCarrera(alias || "Aprendiz", true);
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
     this.$<HTMLImageElement>("hudNaveTu").src = naveSrc(mia, "carrera_0");
   }
 
-  /** Aviso arriba con la lista de pistas dadas; `otra` pide la siguiente. OTRA PISTA añade una, ENTENDIDO lo cierra. */
-  private avisoPistas(otra: boolean) {
-    const z = this.zona, aviso = this.$("hudAviso");
-    if (!z || z.reparada || !this.vista) return;
-    const d = this.vista.diagnostico?.(); // primero qué falla ahora; después las pistas del nivel
-    if (otra) {
-      const t = d && !this.dadas.includes(d) ? d : this.vista.pista(++this.pistas);
-      // cada pista nueva cuenta (antes solo la primera del nivel: «1 pista» con 3 vistas); las últimas se repiten: no se apilan ni cuentan
-      if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
-    } else if (d && this.dadas.at(-1) !== d) this.dadas = [...this.dadas.filter((t) => t !== d), d]; // al reabrir, la del estado actual (no la vieja)
-    this.$("hudPista").classList.remove("nueva"); this.$("hudCartel").hidden = true;
-    // con diagnóstico, la última (lo que falla ahora) va primero; `reversed` numera hacia atrás para que cada pista conserve su número
-    // la siguiente que daría OTRA PISTA; si ya está dada, no quedan más (vuelve a haberla si cambia el diagnóstico)
-    // preguntar no pide: pista() puede dibujar en la placa (la idea), así que se usa quedaPista si la vista la tiene
-    const hay = (!!d && !this.dadas.includes(d)) || (this.vista.quedaPista?.(this.dadas) ?? !this.dadas.includes(this.vista.pista(this.pistas + 1)));
-    aviso.innerHTML = `<h2>PISTAS</h2><ol${d !== undefined ? " reversed" : ""}></ol><div><button class="otro" id="hudOtra"${hay ? "" : " disabled"}>${hay ? "OTRA PISTA" : "NO HAY MÁS PISTAS"}</button><button id="hudEntendido">ENTENDIDO</button></div>`;
-    aviso.querySelector("ol")!.append(...(d !== undefined ? [...this.dadas].reverse() : this.dadas).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
-    aviso.hidden = false;
-    if (this.vista.margen) this.$("hudCuerpo").inert = true; // ya, sin esperar al cuadro de update(): un toque rápido no cablea con el reloj parado
-    aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = () => { sonar("clic"); this.avisoPistas(true); };
-    aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
-    aviso.scrollTop = d !== undefined ? 0 : aviso.scrollHeight;
+  /** Una pista gratis, según el momento (`elegirPista`); cada texto nuevo cuenta una vez en el dominio (releer no suma). */
+  private darPista() {
+    const z = this.zona, v = this.vista;
+    if (!z || z.reparada || !v) return;
+    this.ronda = elegirPista(this.ronda, v.diagnostico?.() || "", (n) => v.pista(n, this.dadas));
+    const t = this.ronda.texto;
+    if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
+    this.notificar(t);
   }
 
   /**
-   * Pistas con coste (placa Experto): el aviso dice lo que cuestan ANTES de pedirlas; al pedir una, el árbitro cobra («pista» → «pista-cobrada»)
-   * y solo entonces se muestra. Si no la da (quedan 30 s o menos), se ve su motivo (`nota`). No se renuevan solas.
+   * Notificación de pista (como antes: un globo que sale, se recoge solo y se cierra con ✕). Va en la bahía bajo el enunciado,
+   * sobre la nave; si no cabe (placa: bahía baja), bajo la barra de paciencia. No captura toques salvo sus botones.
+   * `boton`: pedir una pista de pago; con él no se recoge sola.
+   */
+  private notificar(texto: string, nota = "", boton?: { rotulo: string; alTocar: () => void }) {
+    const a = this.$("hudAviso"), b = a.parentElement!, o = this.$("hudTexto");
+    this.$("hudCartel").hidden = true;
+    a.innerHTML = `<p><b>${BOMBILLA}PISTA</b> </p><button class="x" id="hudEntendido" aria-label="Cerrar la pista">✕</button>${nota ? "<small></small>" : ""}${boton ? `<button class="otro" id="hudOtra">${boton.rotulo}</button>` : ""}`;
+    a.querySelector("p")!.append(texto);
+    if (nota) a.querySelector("small")!.textContent = nota;
+    a.hidden = false;
+    const arriba = o.offsetTop + o.offsetHeight + 4, libre = b.clientHeight - arriba - 4;
+    const enBahia = libre >= Math.min(a.scrollHeight, 64); // shortcut: si no cabe entero, en la bahía se desplaza dentro (máx. 64 px visibles)
+    a.style.top = `${enBahia ? arriba : b.offsetHeight + this.$("hudTiempo").offsetHeight + 4}px`;
+    a.style.maxHeight = enBahia ? `${libre}px` : "";
+    a.style.pointerEvents = enBahia ? "auto" : ""; // en la bahía solo tapa adorno (y así se desplaza si es larga); sobre la placa deja pasar los toques
+    a.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { a.hidden = true; };
+    if (boton) a.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = boton.alTocar;
+    const marca = (a.dataset.n = String(Number(a.dataset.n ?? 0) + 1));
+    if (!boton) window.setTimeout(() => { if (a.dataset.n === marca) a.hidden = true; }, Math.min(14000, Math.max(5000, texto.length * 65)));
+  }
+
+  /**
+   * Pistas con coste (placa Experto y Maestro): la notificación dice lo que cuestan ANTES de pedirlas; al pedir una, el árbitro cobra
+   * («pista» → «pista-cobrada») y solo entonces se muestra. Releer la última es gratis. Si no la da (quedan 30 s o menos), se ve su motivo (`nota`).
    */
   private avisoPagadas(nota = "") {
-    const z = this.zona, aviso = this.$("hudAviso"), c = this.vista?.costoPista;
+    const z = this.zona, c = this.vista?.costoPista;
     if (!z || z.reparada || !this.vista || !c) return;
-    const hay = this.dadas.length > 0, queda = () => this.vista?.quedaPista?.(this.dadas) ?? true, otra = queda();
-    this.$("hudCartel").hidden = true;
-    aviso.innerHTML = `<h2>PISTAS</h2><ol></ol><p></p><div>${otra ? `<button class="otro" id="hudOtra">${hay ? "OTRA" : "PEDIR"} PISTA (+${c} s)</button>` : ""}<button id="hudEntendido">${hay ? "ENTENDIDO" : "CANCELAR"}</button></div>`;
-    aviso.querySelector("ol")!.append(...this.dadas.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
-    aviso.querySelector("p")!.textContent = nota || (otra ? `Cada pista cuesta ${c} s del tiempo del nivel.` : "No hay otra pista hasta que cambies algo en la placa.");
-    aviso.hidden = false;
-    aviso.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { aviso.hidden = true; };
-    if (otra) aviso.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = async () => {
+    const ultima = this.dadas.at(-1), queda = () => this.vista?.quedaPista?.(this.dadas) ?? true, otra = queda();
+    const texto = ultima ?? `Cada pista cuesta ${c} s del tiempo del nivel.`;
+    const pie = nota || (otra ? (ultima ? `Otra pista cuesta ${c} s.` : "") : "No hay otra pista hasta que cambies algo en la placa.");
+    this.notificar(texto, pie, otra ? { rotulo: `${ultima ? "OTRA" : "PEDIR"} +${c} s`, alTocar: async () => {
       if (this.pidiendo) return;
       if (!queda()) return this.avisoPagadas(); // la placa cambió con el aviso abierto: no se cobra
       this.pidiendo = true; sonar("clic");
@@ -164,10 +171,10 @@ export class Taller extends Phaser.Scene {
       if (typeof r === "string") return this.avisoPagadas(r);
       if (r.podRestanteMs === undefined) this.podDesde -= r.multaMs; // práctica (sin cuenta atrás): el tiempo del nivel sube lo cobrado
       const t = this.vista.pista(++this.pistas, this.dadas);
-      if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
+      if (!this.dadas.includes(t)) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
+      this.dadas = [...this.dadas.filter((d) => d !== t), t]; // la última pagada es la que se relee gratis
       this.avisoPagadas();
-      aviso.scrollTop = aviso.scrollHeight;
-    };
+    } } : undefined);
   }
 
   /** Ventana sobre la partida; el botón CERRAR la quita. Devuelve su contenido. */
@@ -175,6 +182,7 @@ export class Taller extends Phaser.Scene {
     const capa = this.$("hudCapa");
     capa.innerHTML = `<div role="dialog" aria-label="${titulo}"><h2>${titulo}</h2>${cuerpo}${botones}</div>`;
     capa.hidden = false;
+    capa.style.top = `${this.$("hudCuerpo").offsetTop}px`; // empieza bajo la bahía: el enunciado sigue a la vista
     const cerrar = capa.querySelector<HTMLButtonElement>("#hudCerrar");
     if (cerrar) cerrar.onclick = () => { capa.hidden = true; };
     cerrar?.focus();
@@ -237,10 +245,11 @@ export class Taller extends Phaser.Scene {
 
   private nuevoPod(p: Pantalla, z: ZonaView) {
     const enojado = !!this.clave && !this.despacharEn, e = z.reto!;
-    this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0; this.dadas = [];
+    this.clave = `${p.pod!.numero}-${z.zona}`; this.podDesde = ahoraJuego(); this.despacharEn = 0; this.pistas = 0; this.dadas = []; this.ronda = RONDA0;
     this.cola = []; this.enVuelo = undefined; this.veredictoVisto = p.vistas[z.zona];
     const cuerpo = this.$("hudCuerpo");
     cuerpo.innerHTML = ""; cuerpo.scrollTop = 0;
+    for (const f of this.raiz!.querySelectorAll(".fantasma")) f.remove(); // la copia de una pieza que se arrastraba al cambiar de nivel vive fuera del cuerpo: sin esto se quedaba pegada
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
@@ -248,7 +257,7 @@ export class Taller extends Phaser.Scene {
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
     this.$("hudTabla").textContent = this.vista.tabla ? "MEDIR" : "COLORES"; // el botón dice lo que abre (voltaje: cómo medir)
     this.$("hudTabla").hidden = !!this.vista.sinTabla;
-    const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = costo ? `💡<br>+${costo} s` : "💡<br>PISTA"; // Experto: el botón avisa lo que cuesta
+    const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = `${BOMBILLA}${costo ? `+${costo} s` : "PISTA"}`; // Experto: el botón avisa lo que cuesta
     if (bp.innerHTML !== rotulo) { bp.innerHTML = rotulo; if (costo) bp.setAttribute("aria-label", `Pista: cuesta ${costo} s`); else bp.removeAttribute("aria-label"); }
     // la META queda siempre a la vista en la bahía
     const texto = this.$("hudTexto"), nombre = this.vista.nombre ?? NOMBRE[e.tipo];
@@ -258,7 +267,7 @@ export class Taller extends Phaser.Scene {
     this.avisoLimite = false;
     if (enojado) { // nivel perdido por tiempo: cartel que queda hasta tocarlo y 1,5 s sin toques al tablero nuevo
       this.bloqueoHasta = ahoraJuego() + 1500;
-      this.cartel("¡SE ACABÓ EL TIEMPO!", `El nivel ${p.pod!.numero - 1} quedó sin superar. Ahora vas al nivel ${p.pod!.numero} de ${p.total}: ${nombre}.`, "fallo");
+      this.cartel("¡EL CLIENTE SE FUE ENOJADO!", `El nivel ${p.pod!.numero - 1} quedó sin superar. Ahora vas al nivel ${p.pod!.numero} de ${p.total}: ${nombre}.`, "fallo");
     } else this.cartel(`NIVEL ${p.pod!.numero} DE ${p.total}`, this.vista.sub ?? nombre, "info");
   }
 
@@ -280,6 +289,7 @@ export class Taller extends Phaser.Scene {
       this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
       this.$("hudPista").classList.remove("nueva");
       this.cartel(l.titulo, l.texto, "bien", l.nota, () => { this.despacharEn = ahoraJuego(); });
+      this.tripu?.accidente("listo"); // placa: los astronautas celebran (adorno; las demás mecánicas no tienen ese motivo)
     }
     this.pintarVivo(p);
   }
@@ -294,7 +304,7 @@ export class Taller extends Phaser.Scene {
     const hechos = p.despachados - p.enojados; // un nivel perdido por tiempo pasa al siguiente pero no cuenta como resuelto
     poner("hudTu", `${textoTu(hechos, p.total)}${espera > 0 ? ` · espera ${espera} s` : ""}`);
     poner("hudRival", p.practica ? "PRÁCTICA" : p.rival?.estado === "sin-conexion" ? "SIN CONEXIÓN" : textoRival(p.rival, p.total, this.net.botDificultad));
-    moverNave(this.$("hudNaveTu"), hechos, p.total);
+    moverNave(this.$("hudNaveTu"), hechos + (this.vista?.avance?.() ?? 0), p.total); // del rival solo llegan los niveles resueltos (RivalView): su nave salta de tramo en tramo
     moverNave(this.$("hudNaveRival"), p.rival?.despachados ?? 0, p.total);
     const nr = this.$<HTMLImageElement>("hudNaveRival"), src = naveSrc(naveRival(p.rival?.alias, naveDeCarrera(this.net.estado.alias || "Aprendiz"), !!this.net.botDificultad), "carrera_0");
     if (!nr.src.endsWith(src)) nr.src = src;
@@ -305,10 +315,10 @@ export class Taller extends Phaser.Scene {
     // en 0 el árbitro aún espera unos segundos ocultos (margen de una prueba en curso): se dice que se cierra, sin prometer tiempo
     const cierra = Math.max(0, Math.ceil((p.podHasta + (this.vista?.margen ?? 0) - ahora) / 1000)); // fin real: el límite más el margen oculto del árbitro
     const enPrueba = p.podLimite && quedan === 0 ? this.vista?.agotado?.() : undefined; // compuerta: bloquea el cableado y dice si queda una prueba por acabar
-    poner("hudLimite", p.podLimite ? (quedan === 0 ? (enPrueba ? `Tiempo agotado: la prueba debe acabar en ${cierra} s` : enPrueba === false ? `Tiempo agotado: el nivel se cierra en ${cierra} s` : "¡Se acabó el tiempo! Cerrando el nivel…") : quedan <= AVISO_LIMITE_S ? `¡Quedan ${quedan} s para este nivel!` : `Tiempo para este nivel: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
+    poner("hudLimite", p.podLimite ? (quedan === 0 ? (enPrueba ? `Sin paciencia: la prueba acaba en ${cierra} s` : enPrueba === false ? `Sin paciencia: se cierra en ${cierra} s` : "¡El cliente se fue enojado!") : quedan <= AVISO_LIMITE_S ? `¡Paciencia del cliente: ${quedan} s!` : `Paciencia del cliente: ${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, "0")}`) : "");
     if (p.podLimite && quedan > 0 && quedan <= AVISO_LIMITE_S && !this.avisoLimite && !this.despacharEn) {
       this.avisoLimite = true;
-      this.cartel("¡QUEDA POCO PARA ESTE NIVEL!", `Quedan ${quedan} s. Si se acaban, pasas al nivel siguiente sin superar este.`, "info");
+      this.cartel("¡EL CLIENTE SE IMPACIENTA!", `Le quedan ${quedan} s de paciencia. Si se acaban, pasas al nivel siguiente sin superar este.`, "info");
     }
     const barra = this.$("hudBarra");
     barra.style.width = `${resta * 100}%`; barra.style.background = resta > 0.5 ? "var(--bien)" : resta > 0.2 ? "var(--aviso)" : "var(--mal)";
@@ -323,11 +333,7 @@ export class Taller extends Phaser.Scene {
     this.$("hudCuerpo").inert = abierta; // tampoco con el teclado: en pausa no se toca el reto
     this.$("hudCuerpo").inert ||= ahora < this.bloqueoHasta; // tras perder un nivel por tiempo, los toques que iban al tablero anterior no caen en el nuevo
     const paso = pasoCuadro(this.ultimoCuadro, ahora); this.ultimoCuadro = ahora; // tiempo real: el reloj del reto no se atrasa frente al árbitro
-    // compuerta Novato (la única con `margen`): con las PISTAS abiertas su reloj de astronautas no corre; el límite del nivel, sí. Los demás retos siguen
-    const leyendo = !this.$("hudAviso").hidden && !!this.vista!.margen;
-    this.$("hudCuerpo").inert ||= leyendo; // ese reloj parado es solo para leer: no se cablea con él quieto
-
-    if (!abierta) this.vista!.cuadro(leyendo ? 0 : paso / 1000, performance.now()); // TABLA y SALIR pausan el reto
+    if (!abierta) this.vista!.cuadro(paso / 1000, performance.now()); // TABLA y SALIR pausan el reto; la pista no (como antes de f458951: ni para ni bloquea)
     if (this.despacharEn && ahora >= this.despacharEn && despachable(p)) {
       if (this.podDesde) { this.net.podMs.push(ahora - this.podDesde); this.podDesde = 0; } // alimenta «contra tu récord»
       this.net.despachar();

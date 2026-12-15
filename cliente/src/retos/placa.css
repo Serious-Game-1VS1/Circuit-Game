@@ -1,19 +1,31 @@
 /* Mecánica «placa» (boceto BOCETO-PLACA-NUEVA-v2.html). El tablero se dibuja en el lienzo de Phaser, debajo: aquí la capa se abre para dejarlo ver y tocar. */
 .retos.con-lienzo{background:none;pointer-events:none}
-.retos.con-lienzo>:is(header,.bahia,.tiempo,.aviso,.capa){pointer-events:auto}
+.retos.con-lienzo>:is(header,.bahia,.tiempo,.capa){pointer-events:auto}
 .retos.con-lienzo>header{background:var(--noche)}
-.retos.con-lienzo>main{pointer-events:none;padding-top:4px;padding-bottom:6px}
-/* la bahía se encoge: la placa de 11 filas necesita el alto */
-.retos.con-lienzo .bahia{height:58px}
-.retos.con-lienzo .bahia .placa{display:none}
-.retos.con-lienzo .bahia .nave{width:84px;right:4px;bottom:2px}
-.retos.con-lienzo .objetivo{right:92px}
-/* carteles y PISTAS bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
-.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo,.retos.con-lienzo .aviso{top:180px}
-.retos .pl{gap:4px}
+.retos.con-lienzo>main{pointer-events:none;padding:3px 6px 2px}
+/* 14-dic, variante B (BOCETO-PLACAS-ASTRONAUTAS): 96 px entre carriles (40) y bahía (56). Carriles finos pero con su rótulo y su nave; la bahía baja lleva
+   el enunciado a la izquierda y dos astronautas a la derecha (accidentes.css), sin la nave: la placa gana el alto */
+.retos.con-lienzo .carriles{gap:3px;padding:2px 0 3px}
+.retos.con-lienzo .car{height:16px;--nave:34px}
+.retos.con-lienzo .car .pista,.retos.con-lienzo .car .pista::after{height:16px}
+.retos.con-lienzo .car img{width:34px;height:16px}
+.retos.con-lienzo .bahia{height:56px;border-width:2px;background-size:100% auto;background-position:center 70%}
+.retos.con-lienzo .bahia :is(.placa,.nave){display:none}
+.retos.con-lienzo .objetivo{right:132px;top:3px;padding:2px 5px;font-size:11px;line-height:13px}
+.retos.con-lienzo .objetivo small{display:inline;font-size:11px;line-height:13px}
+.retos.con-lienzo .objetivo small::before{content:" · "}
+/* carteles (y la pista, que en esta bahía baja no cabe) bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:220px}
+/* 14-dic: empiezan bajo la tira del paso; en la práctica (sin carril del rival) la cabecera mide 19 px menos */
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:201px}
+/* 14-dic: sin franja inferior (las gavetas bajan y la placa crece). El paso y los avisos van en una tira pixel-art bajo la barra de paciencia; el botón CHECK, solo en los modos sin pasos */
+.retos .pl{gap:3px}
 .retos .pl .hueco{flex:1 1 0;min-height:0}
-.retos .pl .pie{display:flex;gap:6px;align-items:center;min-height:50px}
-.retos .pl .pie p{flex:1;min-height:0;font-size:13px;line-height:1.2;color:var(--claro)}
-.retos .pl .pie p.falta{padding:4px 8px}
-.retos .pl .pie button{flex:none;width:112px;margin:0;padding:2px 4px;font-size:15px;line-height:1.1;pointer-events:auto}
-.retos .pl .pie button.gris{background:var(--panel);color:var(--gris)}
+/* alto fijo (2 renglones): la placa no salta de tamaño; un aviso de 3 renglones crece hacia abajo sobre el borde de la placa */
+.retos .pl .tira{flex:none;position:relative;height:36px}
+.retos .pl .tira>div{position:absolute;inset:0 0 auto;min-height:36px;display:flex;gap:6px;align-items:center;padding:1px 6px;background:var(--noche);border:2px solid #4a5580;box-shadow:3px 3px #000a}
+.retos .pl .tira p{flex:1;font:700 12px/1.2 var(--titulo);color:var(--claro)}
+.retos .pl .tira p.falta{padding:1px 5px;border-radius:0;background:var(--aviso);color:var(--noche)}
+.retos .pl .tira button{position:relative;flex:none;width:88px;min-height:30px;margin:0;padding:0 4px;border-radius:0;box-shadow:2px 2px #000;font-size:13px;line-height:1.05;pointer-events:auto}
+.retos .pl .tira button::after{content:"";position:absolute;inset:-8px}/* zona táctil de 46 px */
+.retos .pl .tira button.gris{background:var(--panel);color:var(--gris)}

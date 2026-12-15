@@ -66,17 +66,20 @@
    power bank USB y astronautas chibi. Técnico y Maestro (.cpt) no usan nada de esto. ---- */
 .cpn .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cpn .escwrap{position:relative;flex:1 1 0;min-height:150px}
+/* pantalla baja (360×640 con rival): con el cartel de fallo la escena cede y la fila de botones no se sale por abajo */
+@media (max-height:700px){.cpn .escwrap{min-height:100px}}
 .cpn .escwrap>#esc{position:absolute;inset:0;width:100%;height:100%;min-height:0}
-.cpn .perd{position:absolute;left:6px;top:6px;font:700 13px var(--texto);color:var(--claro);background:#222a47e6;border:1px solid #4a5580;padding:2px 7px;border-radius:8px;pointer-events:none}
-.cpn .llegada{flex:none;display:flex;align-items:center;gap:8px;min-height:54px;padding:3px 8px;border-radius:10px;background:var(--panel);border-left:5px solid var(--bien);--p:0}
+.cpn .perd{position:absolute;left:6px;top:6px;font:700 13px var(--texto);color:var(--claro);background:#222a47e6;border:2px solid #4a5580;padding:2px 7px;pointer-events:none}
+.cpn .llegada{flex:none;display:flex;align-items:center;gap:8px;min-height:54px;padding:3px 8px;border-radius:0;background:var(--panel);border-left:5px solid var(--bien);--p:0}
 .cpn .llegada[hidden]{display:none}
 .cpn .llegada .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .cpn .llegada .txt{font:700 13px/1.15 var(--texto);color:var(--claro)}
-/* la nave es el único cronómetro: pista gruesa (currentColor) y nave de 30 px; en los últimos 3 s (.ya) la pista se pone roja (#ff5a4e, el rojo de fallo) */
-.cpn .llegada .via{position:relative;height:32px;margin-right:4px;color:#9fb0ea;border-bottom:6px solid currentColor;border-radius:3px}
-.cpn .llegada .via i{position:absolute;bottom:-4px;font-style:normal;font-size:30px;line-height:1}
+/* la nave es el único cronómetro: pista gruesa (currentColor) y nave pixel de 36 px (12 × 3); en los últimos 3 s (.ya) la pista se pone roja (#ff5a4e, el rojo de fallo) */
+.cpn .llegada .via{position:relative;height:32px;margin-right:4px;color:#9fb0ea;border-bottom:6px solid currentColor}
+.cpn .llegada .via i{position:absolute;bottom:-2px;width:36px;height:36px}
+.cpn .llegada .via i svg{display:block;width:36px;height:36px}
 .cpn .llegada .via .puerta{right:0}
-.cpn .llegada .via .nave3{left:calc((100% - 56px) * var(--p));transition:left .1s linear}
+.cpn .llegada .via .nave3{left:calc((100% - 72px) * var(--p));transition:left .1s linear}
 .cpn .llegada.ya{border-left-color:#ff5a4e}
 .cpn .llegada.ya .via{color:#ff5a4e}
 .cpn .llegada.ya .via .nave3{filter:drop-shadow(0 0 5px currentColor)}
@@ -85,39 +88,40 @@
 .cpn .llegada.sin .via{display:none}
 @keyframes cp-tiembla{to{transform:translateY(-2px)}}
 /* tira en carrusel (compuertaTira.ts): páginas de 4 fichas; mismo alto que antes (44 px) */
-.cpn .tira{flex:none;display:flex;gap:3px;background:var(--panel);border-radius:10px}
-.cpn .tira .vent{flex:1;min-width:0;overflow:hidden;border-radius:10px}
+.cpn .tira{flex:none;display:flex;gap:3px;background:var(--panel)}
+.cpn .tira .vent{flex:1;min-width:0;overflow:hidden}
 .cpn .tira .pista{display:flex;transform:translateX(calc(-100% * var(--pag,0)));transition:transform .35s ease}
 .cpn .tira .pag{flex:0 0 100%;display:flex;gap:3px}
-.cpn .tira .pgs{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding-right:4px}
-.cpn .tira .pgs i{width:5px;height:5px;border-radius:50%;border:1.5px solid #8a95c0}
-.cpn .tira .pgs i.on{width:9px;height:9px;background:var(--aviso);border-color:var(--aviso)}
+.cpn .tira .pgs{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding-right:4px;min-width:24px;cursor:pointer}
+.cpn .tira .pgs i{width:6px;height:6px;box-sizing:border-box;border:2px solid #8a95c0}
+.cpn .tira .pgs i.on{width:10px;height:10px;background:var(--aviso);border-color:var(--aviso)}
 @media (prefers-reduced-motion:reduce){.cpn .tira .pista{transition:none}}
-.cpn .tc{flex:1;min-width:0;height:48px;border-radius:7px;border:2px solid transparent;background:#14182b;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:1px 5px;position:relative}
+.cpn .tc{flex:1;min-width:0;height:48px;border:2px solid transparent;box-shadow:inset 2px 2px 0 #2a3155,inset -2px -2px 0 #05070f;background:#14182b;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:1px 5px;position:relative}
 .cpn .tc .pt{display:flex;gap:2px}
-.cpn .tc .pt i{width:19px;height:19px;border-radius:50%;border:1.5px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--texto);font-style:normal;text-align:center;color:#a6aec9}
-.cpn .tc .pt i.on{background:var(--c);border-color:var(--c);color:#05070f}
-.cpn .tc svg{width:24px;height:24px;display:block}
-.cpn .tc .mk{position:absolute;right:1px;top:-4px;font:700 14px var(--texto)}
+.cpn .tc .pt i{width:20px;height:20px;border:2px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--titulo);font-style:normal;text-align:center;color:#a6aec9}
+.cpn .tc .pt i.on{background:var(--c);border-color:#05070f;box-shadow:inset 2px 2px 0 #fff8,inset -2px -2px 0 #0004;color:#05070f}
+.cpn .tc>svg{width:24px;height:24px;display:block}
+.cpn .tc .mk{position:absolute;right:1px;top:0;width:12px;height:12px}
+.cpn .tc .mk svg{display:block;width:12px;height:12px}
 /* 1/0 durante el cartel de nivel superado (.uno): pulsado = 1, suelto = 0; puerta abierta = 1, cerrada = 0 */
 .cpn .tc .d{display:none}
 .cpn .tira.uno .pt i{font-size:0}
-.cpn .tira.uno .pt i::after{content:attr(data-v);font:700 14px/16px var(--texto)}
-.cpn .tira.uno .tc svg{display:none}
+.cpn .tira.uno .pt i::after{content:attr(data-v);font:700 14px/16px var(--titulo)}
+.cpn .tira.uno .tc>svg{display:none}
 .cpn .tira.uno .tc .d{display:block;font:700 14px/18px var(--texto);color:var(--claro)}
 .cpn .ley{flex:none;margin-top:-3px;font:400 12px/1.2 var(--texto);color:var(--gris);text-align:center}
 .cpn .tc.act{border-color:var(--aviso);background:#3a4470}
-.cpn .tc.act::after{content:"";position:absolute;left:3px;bottom:1px;height:3px;width:calc((100% - 6px) * var(--h,0));background:var(--bien);border-radius:2px}
+.cpn .tc.act::after{content:"";position:absolute;left:3px;bottom:1px;height:4px;width:calc((100% - 6px) * var(--h,0));background:var(--bien)}
 .cpn .tc.ok{background:#1b3a33}.cpn .tc.ok .mk{color:var(--bien)}
 .cpn .tc.mal{background:#5a2030;border-color:var(--mal)}.cpn .tc.mal .mk{color:var(--mal)}
-.cpn .cartelf{flex:none;padding:4px 10px 5px;text-align:center;background:#14182bf5;border:3px solid var(--mal);border-radius:12px}
+.cpn .cartelf{flex:none;padding:4px 10px 5px;text-align:center;background:#14182bf5;border:3px solid var(--mal);box-shadow:4px 4px #000a}
 .cpn .cartelf[hidden]{display:none}
 .cpn .cartelf .tit{display:block;font:700 15px var(--titulo);color:var(--mal)}
 .cpn .cartelf .txt{font:400 13px/1.25 var(--texto);color:var(--claro);margin:1px 0 4px}
 .cpn .cartelf .vuelve{font:400 12px var(--texto);color:var(--gris);margin-top:3px}
 .cpn .cartelf .esp{display:flex;gap:6px;font:700 12px var(--texto);color:var(--gris)}
-.cpn .cartelf .esp span{flex:1;padding:2px 4px;border-radius:7px;background:#14182b88}
-.cpn .cartelf b.ab,.cpn .cartelf b.ce{padding:0 5px;border-radius:5px;white-space:nowrap;color:var(--noche)}
+.cpn .cartelf .esp span{flex:1;padding:2px 4px;background:#14182b88}
+.cpn .cartelf b.ab,.cpn .cartelf b.ce{padding:0 5px;white-space:nowrap;color:var(--noche)}
 .cpn .cartelf b.ab{background:var(--bien)}.cpn .cartelf b.ce{background:var(--mal)}
 /* aviso «abre de más / no abre» en la barra de llegada (sin mover el tablero) */
 .cpn .llegada.ojo{border-left-color:var(--aviso)}
@@ -134,14 +138,31 @@
 .cpn .fila #probar[hidden]{display:none}
 .cpn .fila #probar.ya{background:var(--aviso)}
 .cpn .fila #probar.salta{background:var(--panel);color:var(--aviso);border:2px solid var(--aviso);font-size:14px}
-/* placa verde: cables con borde oscuro, corriente blanca con borde para que se lea sobre amarillo y verde */
-.cpn #esc .cond{stroke:#a9b4c8}
-.cpn #esc .cable.borde{stroke:#05070f;stroke-width:9;filter:none}
-.cpn #esc .corre{stroke:#fffdf0;stroke-width:3}
-.cpn #esc .corre.fondo{stroke:#05070f;stroke-width:5.6;animation:none}
-.cpn #esc .rl{fill:#f2ecdd}
+/* pixel-art (compuertaPx.ts): todo en la rejilla de 2 unidades, bordes duros, sin curvas suaves ni desenfoques */
+.cpn #esc{shape-rendering:crispEdges}
+.cpn #esc text{font-family:var(--titulo)}
+/* tramos fijos: pista metálica con borde; con corriente, rayas claras que avanzan a saltos de 2 píxeles de arte */
+.cpn #esc .cond{stroke:#c0c7d1;stroke-width:4;stroke-linecap:square}
+.cpn #esc .cond.borde{stroke:#0b0d16;stroke-width:8}
+.cpn #esc .corre{stroke:#fff6c9;stroke-width:2;stroke-linecap:butt;stroke-dasharray:6 10;animation:cp-marcha .48s steps(4) infinite}
+.cpn #esc .corre.fondo{stroke:#0b0d16;stroke-width:4;stroke-dasharray:none;animation:none}
+@keyframes cp-marcha{to{stroke-dashoffset:-16}}
+.cpn #esc .tension{opacity:1}
+/* cables (cablePx): cuadrados; la corriente son 4 fases de rayas que se turnan */
+.cpn #esc .cpx{pointer-events:none}
+.cpn #esc .fase{fill:#fff6c9;opacity:0;animation:cp-fase .48s steps(1) infinite}
+.cpn #esc .fase.f1{animation-delay:-.36s}
+.cpn #esc .fase.f2{animation-delay:-.24s}
+.cpn #esc .fase.f3{animation-delay:-.12s}
+@keyframes cp-fase{0%{opacity:1}25%,100%{opacity:0}}
+.cpn #esc .late{fill:var(--aviso);opacity:0;animation:cp-pide .7s steps(2) infinite}
+.cpn #esc .guia{fill:var(--aviso);stroke:none;animation:none}
+.cpn #esc .pul .anillo{stroke-width:4}
+.cpn #esc .pul.flujo .anillo{filter:none}
+.cpn #esc .pul .pide{stroke-width:4}
+.cpn #esc .quitar text{font-family:var(--titulo)}
+.cpn .fila #probar svg.ico{display:inline-block;width:14px;height:14px;vertical-align:-2px}
 .cpn #esc .borne .hit{fill:#0000}
-.cpn #esc .borne:focus-visible .b{stroke:#fff;stroke-width:4}
 .cpn #esc .toca:focus-visible{stroke:#ffffffaa;stroke-width:12}
 .cpn #esc [tabindex]{outline:none}
 .cpn #esc .pul .foco{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:6 4;opacity:0;pointer-events:none}
@@ -149,7 +170,7 @@
 .cpn #esc #brillo{opacity:0}
 /* power bank: 4 LED que se encienden con corriente; parpadeo solo sin «reducir movimiento» */
 .cpn #esc .lq{opacity:0;fill:#2bff7a}
-.cpn #esc.abierta .lq{opacity:1;filter:drop-shadow(0 0 2px #2bff7a)}
+.cpn #esc.abierta .lq{opacity:1}
 @media (prefers-reduced-motion:no-preference){.cpn #esc.abierta .lq.pa{animation:cp-parp .8s steps(1) infinite}}
 @keyframes cp-parp{50%{opacity:.15}}
 /* astronautas chibi */
@@ -187,7 +208,8 @@
   .cpn #esc .astro.ve .cuerpo,.cpn #esc.choca .astro.ve .cuerpo,.cpn #esc.lanza .astro.sale .cuerpo,.cpn #esc.llega .astro.sale .cuerpo{animation:none!important}
   .cpn #esc.entran .cuad .cuerpo,.cpn #esc.asoma .cuad .cuerpo,.cpn #esc.varado .vara .flota{animation:none}
   .cpn #esc .pul.pide .pide{animation:none!important;opacity:1}
-  .cpn #esc .toca.brilla,.cpn #esc .guia,.cpn #esc .corre{animation:none!important}
+  .cpn #esc .late,.cpn #esc .fase,.cpn #esc .corre{animation:none!important}
+  .cpn #esc .late,.cpn #esc .fase.f0{opacity:1}
   .cpn .fila .cand.toca{animation:none!important}
   .cpn #esc.succion #caja,.cpn #esc.cajanueva #caja{transition:none!important;animation:none!important}
   .cpn #esc .hoja{transition:none}

@@ -26,9 +26,10 @@ type Renglon = { piezas: string[]; on?: boolean; x?: boolean };
 /** `antes`: pieza común a todos los renglones, entre la barra + y donde se separan (el interruptor de los dos focos). */
 const DIBUJO: Record<Idea, { antes?: string; r: Renglon[] }> = {
   fila: { r: [] }, sitio: { r: [] },
-  camino: { r: [{ piezas: ["INT", "FOCO"], on: true }] },
+  // camino e interruptor, como el nivel 1 (dos focos en paralelo): «INT FOCO» en un solo renglón se leía como «ponlos en serie» (14-dic)
+  camino: { r: [{ piezas: ["FOCO"], on: true }] },
   paralelo: { antes: "INT", r: [{ piezas: ["FOCO"], x: true }, { piezas: ["FOCO"], on: true }] },
-  interruptor: { r: [{ piezas: ["INT", "FOCO"], on: true }] },
+  interruptor: { antes: "INT", r: [{ piezas: ["FOCO"], on: true }, { piezas: ["FOCO"], on: true }] },
   resistencia: { r: [{ piezas: ["R", "LED"], on: true }] },
   girar: { r: [{ piezas: ["+ LED -"], on: true }, { piezas: ["- LED +"], x: true }] },
   capacitor: { r: [{ piezas: ["CAP"], on: true }, { piezas: ["R", "LED"], on: true }] },

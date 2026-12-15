@@ -9,6 +9,7 @@ import { bancoTecnico, cargasDe, enBandaT, FUSIBLE, jugadaPilas, R_9V, R_AMP, R_
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import { bandasDe, coma, COLORES, ohmios, punto, tornillo, type Mesa, type Vista } from "./dibujo";
+import { cortado, pasoMedir, pistaPuntas, rota } from "./voltaje";
 import "./voltaje.css";
 import "./voltajeTecnico.css";
 
@@ -22,23 +23,27 @@ const NIV = [
     pistas: ["R1 y R2 se reparten los 9 V: la salida es el voltaje de R2.", "El módulo queda en paralelo con R2 y hace bajar la salida.", "Con resistencias de miles de ohmios casi no pasa corriente y el módulo se apaga: prueba con cientos."] },
 ];
 const DIAG: Record<string, string | ((niv: number, nombre: string) => string)> = {
-  fusible: "Se fundió el fusible del multímetro: en mA y en paralelo, hizo un corto.",
-  negativo: "Marca negativo: las puntas están al revés.",
-  fundido: (niv, nombre) => `El ${nombre} se ${niv < 2 ? "fundió" : "quemó"}: le llegó más voltaje del que pide.`,
-  brillante: "Brilla de más y se calienta: le llega más voltaje del que pide.",
-  tenue: "Brilla poco: le llega menos voltaje del que pide.",
-  abierto: "No pasa corriente: el circuito está abierto en algún punto.",
-  vSerie: "En DCV dentro del circuito, el multímetro casi no deja pasar corriente.",
-  hueco: "Hay un lugar vacío en el portapilas: la corriente no tiene camino.",
-  reves: "Una pila está al revés: resta su voltaje en vez de sumarlo.",
-  faltaR: "Falta una resistencia: el divisor necesita R1 y R2.",
-  carga: "Sin el módulo, estas resistencias darían 3 V; con él puesto, el voltaje baja.",
+  // tono de compañero de taller: lo que se ve + qué probar, sin decir el valor
+  fusible: "Se quemó el fusible del multímetro: en mA, las puntas a los dos lados de una pieza hacen un corto. Sácalas y ponle uno nuevo.",
+  negativo: "El multímetro marca con un «−» delante: las puntas están al revés. ¿Y si cambias la roja por la negra? La roja va hacia el +.",
+  fundido: (niv, nombre) => `Huele a quemado: el ${nombre} se ${niv < 2 ? "fundió" : "quemó"} porque le llegó más voltaje del que pide. Baja el voltaje y ponle uno nuevo de la gaveta.`,
+  brillante: "Brilla de más y se calienta: parece que le llega más voltaje del que pide. Baja un poco antes de que se queme.",
+  tenue: (niv) => `Brilla poco: le llega menos voltaje del que pide. ${niv === 1 ? "¿Alguna pila da de menos? Mídelas una por una con el foco encendido." : "La salida es el voltaje de R2: ¿qué resistencia cambiarías para subirlo?"}`,
+  abierto: "No pasa corriente: el circuito está abierto en algún punto. ¿Está puesto el puente amarillo, o el multímetro en mA en su lugar?",
+  vSerie: "En DCV y en el lugar del puente, el multímetro casi no deja pasar corriente. Para medir la corriente ahí, gira el dial a mA.",
+  hueco: "Hay un lugar vacío en el portapilas: la corriente no tiene por dónde pasar. ¿Qué podrías poner ahí?",
+  reves: "Una pila está al revés: en vez de sumar, resta su voltaje. Mira hacia dónde apunta el + de cada una; tócala para girarla.",
+  faltaR: "Parece que no llega energía al módulo: hay un lugar vacío. El divisor necesita las dos, R1 y R2.",
+  carga: "Sin el módulo, estas resistencias darían lo justo; con él, el voltaje baja. ¿Y con otras más pequeñas, en la misma proporción?",
   // nivel 1 (fuente): la pista sale de V/V_nominal del foco, no del dibujo, y no dice el valor de la ficha
-  vBajo: "Brilla poco: le llega bastante menos voltaje del que pide. Revisa la cuenta V = P / I.",
-  vCasi: "Enciende, pero aún le falta un poco de voltaje para lo que pide. Mide en DCV y ajusta con − y +.",
-  vBien: "El voltaje ya está en lo que pide el foco. Marca las dos casillas de la ficha: voltaje (DCV, en paralelo) y corriente (mA, en serie).",
-  vAlto: "Le llega más voltaje del que pide y se calienta: baja un poco la perilla.",
-  aPuente: "El amperímetro es un camino casi sin resistencia: junto al puente mide ese camino, no el foco. La corriente del foco se mide en serie: quita el puente.",
+  vBajo: "El foco apenas brilla: le llega bastante menos voltaje del que pide. Revisa la cuenta V = P / I.",
+  vCasi: "El foco enciende, pero parece que aún le falta un poco. Mide en DCV y ajusta con − y +.",
+  vBien: "El foco enciende, pero ¿recibe justo lo que pide? Compruébalo: voltaje en DCV, a sus dos lados; corriente en mA, en lugar del puente.",
+  vAlto: "El foco brilla de más y se calienta: le llega más voltaje del que pide. Baja un poco la perilla.",
+  aPuente: "Con el puente puesto, casi toda la corriente pasa por él y no por el multímetro. Quítalo y deja el multímetro en mA en su lugar.",
+  // sin diagnóstico de fallo: por qué no llega energía
+  cero: "El foco está apagado: la fuente está en 0 V y no le llega energía. Calcula cuánto pide y súbela con la perilla o con − y +.",
+  vacio: "Parece que no llega energía al módulo: faltan R1 y R2. Pon dos resistencias de la gaveta en sus lugares.",
 };
 const ROJO = "#ff5a4e", AZUL = "#4aa3ff", AMAR = "#ffcf3d";
 type Snap = [number, number, string, number?];
@@ -110,13 +115,13 @@ export function estCarga(e: EjVoltajeTecnico, E: Estado, r: ResultadoT) {
 export function diagnostico(e: EjVoltajeTecnico, E: Estado, r: Medida): string | null {
   const est = estCarga(e, E, r), lect = r.lect ?? 0;
   if (E.modo === "A" && !E.fusOk) return "fusible";
+  if (E.quemada) return "fundido"; // una pieza quemada va antes que cualquier otro diagnóstico: la pista habla de eso
   if ((E.modo === "V" && lect < -0.05) || (E.modo === "A" && lect < -0.5)) return "negativo";
   if (E.nivel === 1) { if (E.slots.some((s) => !s)) return "hueco"; if (E.slots.some((s) => s?.t === "pila" && s.s < 0)) return "reves"; }
   if (E.nivel === 2 && E.rr.some((i) => i !== null) && E.rr.includes(null)) return "faltaR";
   const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join();
   if (E.modo === "V" && !E.puente && par === "p,x") return "vSerie";
-  if (E.modo === "A" && E.puente && par === "p,x") return "aPuente"; // ~1,5 mA es correcto: el puente se lleva casi toda la corriente
-  if (E.quemada) return "fundido";
+  if (E.modo === "A" && E.puente && par === "p,x") return "aPuente"; // marcar ~1/10 de la corriente es correcto: el puente se lleva casi toda la corriente
   const c = cargasDe(e)[E.nivel]!;
   if (E.nivel === 0 && r.vL > 0.05) { const q = r.vL / c.vnom; return enBandaT(c, r.vL) ? (medido(e, E) ? null : "vBien") : q > 1 ? "vAlto" : q >= 0.85 ? "vCasi" : "vBajo"; }
   if (est === "brillante") return "brillante";
@@ -134,8 +139,8 @@ export function verifica(e: EjVoltajeTecnico, E: Estado, r: Medida): "V" | "A" |
   const vale = enBandaT(cargasDe(e)[E.nivel]!, lect) && (E.nivel < 2 || !E.rr.includes(null)); // el borde de la ficha es el borde del visto bueno; nivel 3: con R1 y R2 puestas
   // voltaje: en DCV, con lo que marca = lo que recibe la carga (puntas en paralelo con ella) y dentro de lo que pide
   if (E.modo === "V" && !E.quemada && vale && Math.abs(lect - r.vL) < 0.02 && E.fV !== k) { E.fV = k; E.lecV = lect; return "V"; }
-  // corriente: en mA, con lo que marca = lo que pasa por la carga (multímetro en serie)
-  if (E.modo === "A" && E.fusOk && !E.quemada && lect > 0.5 && Math.abs(lect - r.iL * 1000) < 0.3 && E.fI !== k) { E.fI = k; E.lecI = lect; return "A"; }
+  // corriente: en mA, con lo que marca = lo que pasa por la carga (multímetro en serie) y, con el multímetro puesto, la carga aún en su ficha: así los mA marcados son los que pide
+  if (E.modo === "A" && E.fusOk && !E.quemada && lect > 0.5 && Math.abs(lect - r.iL * 1000) < 0.3 && enBandaT(cargasDe(e)[E.nivel]!, r.vL) && E.fI !== k) { E.fI = k; E.lecI = lect; return "A"; }
   return null;
 }
 export const medido = (e: EjVoltajeTecnico, E: Estado) => !E.quemada && E.fV === clave(e, E) && E.fI === clave(e, E);
@@ -162,11 +167,11 @@ export function danos(e: EjVoltajeTecnico, E: Estado, r: ResultadoT, dt: number)
 // ------------------------------------------------------------------ vista
 export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Phaser.Scene): Vista {
   const ej = z.reto as EjVoltajeTecnico, niv = ej.nivel, CAR = cargasDe(ej), carga = CAR[niv]!, E = nuevoEstado(ej);
-  let R = medicion(ej, E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0, avisoPuente = false;
+  let R = medicion(ej, E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0, avisoPuente = false, sobre = false;
   let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; a?: number } | null = null;
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv, carga.nombre) : d; };
-  const cartel = (titulo: string, detalle: string) => mesa.cartel(titulo, detalle); // el de fallo queda fijo hasta tocarlo
-  const marcaPista = (k: string | null) => { if (!k || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); };
+  const cartel = (titulo: string, detalle: string) => { mesa.cerrarPistas?.(); mesa.cartel(titulo, detalle); }; // el de fallo queda fijo hasta tocarlo; la pista abierta era de antes y se cierra: no se enciman
+  const marcaPista = (k: string | null) => { if (!k || k === "vBien" || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); }; // vBien: el punto rojo delataría que ya está bien
   const ohmDe = (i: number | null) => ohm(ej, i);
 
   raiz.innerHTML = `<section class="vt vtt"><svg class="escena" viewBox="0 0 336 300" tabindex="0" aria-label="Banco de pruebas: flechas giran la perilla; V, O y A ponen el dial del multímetro en DCV, OFF o mA; P quita o pone el puente">
@@ -285,16 +290,17 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
       if (cajon !== null) { b.classList.toggle("no", E.rr.includes(cajon) || hecho); continue; } // la que está puesta no está en la gaveta
       const sirve = tp === "fus" ? !E.fusOk : tp === "foco" || tp === "modulo" ? E.quemada : E.slots.some((s) => !s);
       b.classList.toggle("no", !sirve || hecho);
-      if (niv === 2) b.hidden = !sirve; // en el divisor la bandeja es la gaveta: los repuestos solo salen cuando hacen falta
+      if (tp !== "pila" && tp !== "falsa") b.hidden = !sirve || hecho; // los repuestos solo salen cuando algo se dañó; pilas y resistencias hacen falta para armar
     }
+    bandeja.classList.toggle("vacia", !bandeja.querySelector("button:not([hidden])"));
   }
 
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaTecnico(ej, E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
     const d = danos(ej, E, r, dt);
-    if (d === "fusible") { E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Medir mA en paralelo funde el fusible."); mesa.fallo("fusible", true); return true; }
-    if (d === "fundido") { sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
+    if (d === "fusible") { E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Se quemó el fusible del multímetro: saca las puntas y ponle uno nuevo de la gaveta."); mesa.fallo("fusible", true); return true; }
+    if (d === "fundido") { sobre = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number) {
@@ -341,8 +347,9 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     const g = gesto, p = punto(svg, ev), quieto = dist(p, g.x0, g.y0) < 12; gesto = null;
     if (g.tipo === "sonda") { // la punta se apoya en el punto más cercano (si no lo ocupa la otra); si no, vuelve a su sitio
       const enPila = niv === 1 && g.y > 18 && g.y < 74; // soltada sobre el portapilas: al contacto más cercano, para medir pila por pila
+      const enCarga = Math.abs(g.x - 262) < 26 && g.y > 156 && g.y < 228; // soltada sobre el foco o el módulo: a la pata más cercana (F1 arriba, F2 abajo; distan 64)
       const otra = E.sonda[g.c === "r" ? "k" : "r"], [id, d] = Object.entries(SNAPS[niv]!).filter(([i]) => i !== otra).map(([i, q]) => [i, Math.hypot(q[0] - g.x, enPila && q[1] < 100 ? 0 : q[1] - g.y)] as const).sort((a, b) => a[1] - b[1])[0] ?? [];
-      E.sonda[g.c!] = d !== undefined && d < 28 ? id! : null; sonar(E.sonda[g.c!] ? "cable" : "clic");
+      E.sonda[g.c!] = d !== undefined && d < (enCarga ? 72 : 28) ? id! : null; sonar(E.sonda[g.c!] ? "cable" : "clic");
     }
     if (g.tipo === "res") { // tocarla o soltarla lejos la devuelve a la gaveta; soltarla en el otro lugar las cambia
       const k = quieto ? undefined : lugarR(p), i = E.rr[g.k!]!;
@@ -422,7 +429,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   const MEDIR = `<table class="ref"><tr><th>Medir</th><th>Dial</th><th>Puntas</th></tr><tr><td>Voltaje</td><td>DCV</td><td>A los dos lados de la pieza (en paralelo).</td></tr><tr><td>Corriente</td><td>mA</td><td>Dentro del circuito abierto (en serie).</td></tr></table><p>Roja hacia +, negra hacia −.</p>`;
   const tablaColores = `<div class="tabla" aria-label="Tabla de colores: cifra y multiplicador">${COLORES.map(([n, c], k) => `<button type="button" tabindex="-1"><i style="background:${c}"></i>${n}<span><b>${k}</b><em>${POR[k]}</em></span></button>`).join("")}</div>`;
   const LOGRO = [ // con las cifras de la ficha y las que marcó el multímetro
-    () => `${cifra(carga.vnom * carga.inom)} W / ${cifra(carga.inom)} A = ${cifra(carga.vnom)} V. El foco recibe ${coma(E.lecV, 2)} V y pasan ${coma(E.lecI, 1)} mA.`,
+    () => `${cifra(carga.vnom * carga.inom)} W / ${cifra(carga.inom)} A = ${cifra(carga.vnom)} V. Mediste ${coma(E.lecV, 2)} V a sus lados y ${coma(E.lecI, 1)} mA en serie.`,
     () => `Sin carga, la pila gastada parecía buena. Con pilas nuevas, el foco recibe ${coma(E.lecV, 2)} V.`,
     () => `Con R1 de ${ohmios(ohmDe(E.rr[0]!)!)} y R2 de ${ohmios(ohmDe(E.rr[1]!)!)}, el módulo recibe ${coma(E.lecV, 2)} V con ${coma(E.lecI, 1)} mA.`,
   ];
@@ -434,13 +441,23 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
       R = medicion(ej, E);
       if (!hecho && fisica(R, d, ahora)) R = medicion(ej, E);
       if (!hecho) { marcaPista(diagnostico(ej, E, R)); comprueba(R, ahora); }
+      if (sobre && cortado(E.quemada, R.vL, carga.vnom)) { sobre = false; mesa.accidente?.("corte"); } // adorno: se llevan al astronauta en camilla
       pinta(ahora);
     },
     veredicto(v) {
       if (v !== "correcto" && hecho) { hecho = false; bienDesde = 0; E.fV = E.fI = null; } // el árbitro no lo dio por bueno: a medir otra vez
     },
-    pista: (n) => NIV[niv]!.pistas[Math.min(n, 3) - 1]!,
-    diagnostico: () => texto(hecho ? ultimo : diagnostico(ej, E, R)), // lo de ahora: el último aviso podía quedar viejo («brilla poco» con el foco ya bien)
+    pista: (n) => texto(rota(E)) ?? NIV[niv]!.pistas[Math.min(n, 3) - 1]!, // con algo quemado, todas las pistas hablan de eso
+    // lo de ahora (el último aviso podía quedar viejo); si nada falla y hay luz, el siguiente paso: medir, sin decir si ya es el valor bueno
+    diagnostico: () => {
+      if (hecho) return texto(ultimo);
+      if (rota(E)) return texto(rota(E)); // el repuesto pendiente, aunque el dial ya no esté en mA
+      const k = diagnostico(ej, E, R), on = estCarga(ej, E, R) !== "apagado";
+      if (k && k !== "vBien") return texto(k);
+      if (!on && niv === 0 && E.vset < 1) return texto("cero"); // nada falla, pero no llega energía: qué falta
+      if (!on && niv === 2 && !E.rr.some((i) => i !== null)) return texto("vacio");
+      return pistaPuntas(E.modo, E.sonda.r, E.sonda.k) ?? (on ? pasoMedir(E.fV === clave(ej, E), E.fI === clave(ej, E), carga.nombre) : null);
+    },
     nombre: NIV[niv]!.nom, sub: NIV[niv]!.sub,
     logro: () => ({ titulo: "¡ENCENDIDO!", texto: LOGRO[niv]!() }),
     tabla: niv === 2 ? { titulo: "CÓDIGO DE COLORES", html: `${tablaColores}<p>Cifra · cifra · ceros. Dorada: ±5 %.</p>${MEDIR}` }

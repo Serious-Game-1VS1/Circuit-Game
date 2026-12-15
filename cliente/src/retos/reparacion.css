@@ -1,13 +1,19 @@
 /* Mecánica «reparacion» (boceto BOCETO-REPARACION.html): protoboard con USB. Solo lo propio (.repa); lo común vive en retos.css. */
 .retos .repa{isolation:isolate}
-.retos .repa .bandeja{height:76px;padding:2px 6px;border-radius:10px;border-bottom:2px solid #5a4428}
+.retos .repa .bandeja{height:76px;padding:2px 6px;border-radius:0;border:0}
 .retos .repa .bandeja button{flex:0 1 120px;margin:0 auto}
 .retos .repa .bandeja button.no{opacity:.35}
-.retos .repa #repEsc{flex:1 1 0;min-height:0;height:auto}
+.retos .repa #repEsc{flex:1 1 0;min-height:0;height:auto;shape-rendering:crispEdges}
+.retos .repa .bandeja image,.retos svg.fantasma image{image-rendering:pixelated}
 .retos .repa #repEsc image{image-rendering:pixelated}
-.retos .repa #repEsc .cond{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.retos .repa #repEsc .corre{fill:none;stroke:#ffe27a;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:5 9;animation:retos-marcha .45s linear infinite;pointer-events:none}
-.retos .repa #repEsc .hueco{fill:#ff5a4e14;stroke:#ff5a4e;stroke-width:2.5;stroke-dasharray:7 7}
+/* cables en pixel-art (reparacionPx.ts): cuadrados; la corriente son 4 fases de rayas que se turnan */
+.retos .repa #repEsc .cpx{pointer-events:none}
+.retos .repa #repEsc .fase{fill:#fff6c9;opacity:0;animation:repa-fase .48s steps(1) infinite}
+.retos .repa #repEsc .fase.f1{animation-delay:-.36s}
+.retos .repa #repEsc .fase.f2{animation-delay:-.24s}
+.retos .repa #repEsc .fase.f3{animation-delay:-.12s}
+@keyframes repa-fase{0%{opacity:1}25%,100%{opacity:0}}
+.retos .repa #repEsc .hueco{fill:#ff5a4e26;stroke:#ff5a4e;stroke-width:2.5;stroke-dasharray:7 7}
 .retos .repa #repEsc .pide{animation:retos-marcha 1s linear infinite}
 .retos .repa #repEsc .futuro{fill:none;stroke:#4a5580;stroke-width:2;stroke-dasharray:4 6}
 .retos .repa #repEsc .agujero{fill:#05070f;stroke:#8a93b8;stroke-width:1.5}
@@ -18,8 +24,10 @@
 @keyframes repa-gira{from{transform:scaleY(-1)}}
 .retos .repa #repEsc .tiembla{animation:repa-tiembla .12s 4 alternate;transform-box:fill-box;transform-origin:center}
 @keyframes repa-tiembla{to{transform:translateX(4px)}}
-.retos .repa #repEsc .calor{fill:none;stroke:#ff9b3d;stroke-width:2;animation:repa-calor .5s ease-in-out infinite alternate}
+.retos .repa #repEsc .calor{fill:#ff5a1f;animation:repa-calor .5s steps(2) infinite alternate}
 @keyframes repa-calor{to{transform:translateY(-3px);opacity:.4}}
-.retos .repa #repEsc .corre.fina{stroke-width:1.3;stroke-dasharray:3 8}
-.retos .repa #repEsc .corre.gruesa{stroke-width:4.2;stroke-dasharray:7 8}
-@media (prefers-reduced-motion:reduce){.retos .repa #repEsc .corre,.retos .repa #repEsc .calor{animation:none}}
+@media (prefers-reduced-motion:reduce){.retos .repa #repEsc .fase,.retos .repa #repEsc .calor{animation:none}.retos .repa #repEsc .fase.f0{opacity:1}}
+/* el aviso de fallo no tapa el enchufe (hay que poder tocarlo para desenchufar): su borde de abajo queda justo encima y crece hacia arriba */
+.retos:has(.repa) .cartel.fallo{top:auto;bottom:calc(68% - 128px)}
+/* rótulos oscuros sobre la protoboard: filo claro para leerse encima de agujeros y cables */
+.retos .repa #repCir text[fill="#14182b"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}

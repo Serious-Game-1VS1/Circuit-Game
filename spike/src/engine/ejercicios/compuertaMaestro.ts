@@ -31,13 +31,19 @@ export const SEC_MAESTRO: readonly (readonly [boolean, boolean, boolean])[] = [[
 export const AVERIAS = [
   { cables: [["P", "A1"], ["P", "B1"], ["A2", "E1"], ["B2", "E2"], ["E2", "N"]], nc: "",
     logro: "Dos averías: E estaba puesto NA (un paro debe ser NC) y el cable de B saltaba el paro. Las hallaste leyendo el informe, sin recablear todo.",
-    pistas: ["Mira el informe: falla en todas las filas con E pulsado y también con A sola.", "Fíjate en las piezas: un paro de emergencia es NC. ¿Qué dice el símbolo de E?", "Hay dos averías: una pieza (E) y un cable de B que llega a la resistencia sin pasar por E. Usa NA⇄NC y mueve ese cable."] },
+    pistas: ["El informe marca ✗ con E pulsado y con A sola. Pon esas filas con los candados y mira la corriente.", "Un paro debe ser NC: conduce suelto y corta al pulsarlo. Mira el símbolo de E: si dice NA, hace lo contrario.",
+      // la 3.ª ya no dice cuál es la pieza ni el cable: dice cómo encontrarlos
+      "Dos averías: una pieza mal puesta (NA⇄NC) y un cable. Deja B y E con candado: verás qué cable rodea al paro."] },
   { cables: [["P", "A1"], ["P", "B1"], ["A2", "E1"], ["E2", "N"]], nc: "",
     logro: "Dos averías: E estaba puesto NA (un paro debe ser NC) y a B le faltaba su cable hasta el paro.",
-    pistas: ["Mira el informe: con B sola la puerta no abre, y con E pulsado abre.", "Fíjate en las piezas: un paro de emergencia es NC. ¿Qué dice el símbolo de E?", "Hay dos averías: una pieza (E) y un cable que falta: la salida de B no llega a ninguna parte. Usa NA⇄NC y pon ese cable."] },
+    pistas: ["El informe marca ✗: con B sola no abre y con E pulsado sí abre. Son dos síntomas distintos.", "Un paro debe ser NC: conduce suelto y corta al pulsarlo. Mira el símbolo de E: si dice NA, hace lo contrario.",
+      // la 3.ª ya no dice cuál es la pieza ni el cable: dice cómo encontrarlos
+      "Dos averías: una pieza mal puesta (NA⇄NC) y un cable que falta. Deja B con candado y mira dónde se corta."] },
   { cables: [["P", "A1"], ["P", "B1"], ["A2", "E1"], ["B2", "E2"], ["E2", "N"]], nc: "AE",
     logro: "Dos averías: A estaba puesto NC (abría sin pulsarlo) y el cable de B saltaba el paro. E ya era NC y estaba bien.",
-    pistas: ["Mira el informe: la puerta abre sin pulsar nada, y con B y E pulsados también.", "Fíjate en las piezas: ¿cuál conduce sin pulsarla y no debería? Solo el paro va NC.", "Hay dos averías: una pieza buena puesta NC (A) y un cable de B que llega a la resistencia sin pasar por E. Usa NA⇄NC y mueve ese cable."] },
+    pistas: ["El informe marca ✗: abre sin pulsar nada y con B y E. Si abre sola, algo conduce sin que lo toquen.", "Solo el paro (E) va NC. Mira los símbolos: un botón NC conduce suelto y abre la puerta sin pulsarlo.",
+      // la 3.ª ya no dice cuál es la pieza ni el cable: dice cómo encontrarlos
+      "Dos averías: una pieza mal puesta (no toques una buena) y un cable. Con B y E en candado, ¿cuál rodea a E?"] },
 ] as const;
 
 /** Datos de cada nivel del boceto: pulsadores (`nc`: los NC fijos), topes, relé y textos. */
@@ -45,14 +51,18 @@ export const NIV_COMPUERTA_MAESTRO = [
   { nom: "4 ENTRADAS", p: "ABCD", nc: "", rele: false, maxCables: 7, maxCambios: 0, regla: ([a, b, c, d]: readonly boolean[]) => !!((a || b) && (c || d)), fondo: "cabina", nota: "AB filas · CD columnas",
     sub: "Cuatro pulsadores y 16 casos. Tienes 7 cables como mucho.", meta: "Cumple la rejilla con 7 cables o menos.",
     logro: "A y B en paralelo, en serie con C y D en paralelo: el puente entre las dos ramas cubre A+D y B+C con solo 7 cables.",
-    pistas: ["Lee la rejilla: abre si hay al menos uno de A o B y, además, al menos uno de C o D.", "Dos caminos sueltos (A con C, B con D) no bastan: con A y D pulsados la corriente no tiene por dónde seguir.", "A y B en paralelo llegan a un mismo punto; de ese punto salen C y D en paralelo hasta la resistencia."] },
+    pistas: ["Filas: A y B; columnas: C y D. La fila 00 y la columna 00 dicen NO: hace falta un botón de cada pareja.", "Dos caminos separados (A con C, B con D) no bastan: con A y D no pasa corriente, y esa casilla dice SÍ.",
+      // la 3.ª ya no dicta el circuito («A y B en paralelo a un punto; de ahí C y D»)
+      "Un camino por cada SÍ gasta demasiados cables. Un borne admite varios: busca un punto que sirva a todos."] },
   { nom: "AVERÍA", p: "ABE", nc: "", rele: false, maxCables: 0, maxCambios: 3, regla: ([a, b, e]: readonly boolean[]) => !!((a || b) && !e), fondo: "espacio", nota: "1 = pulsado · E va NC",
     sub: "Otro técnico armó el paro de emergencia y falla. El informe dice en qué filas. Arréglalo con 3 cambios como mucho.", meta: "Arregla la avería: máx. 3 cambios.",
     logro: AVERIAS[0].logro, pistas: AVERIAS[0].pistas },
   { nom: "ENCLAVAMIENTO", p: "MS", nc: "S", rele: true, maxCables: 0, maxCambios: 0, regla: () => false, fondo: "capsula", nota: "M: MARCHA · S: PARO (NC)",
     sub: "M arranca el motor y debe seguir al soltarla. S (PARO) lo detiene. El relé tiene dos contactos: R y Q.", meta: "Que el motor siga solo hasta pulsar PARO.",
     logro: "El contacto R mantiene la bobina al soltar MARCHA (enclavamiento) y el PARO, en serie antes de todo, la corta. Q lleva los 400 mA del motor.",
-    pistas: ["El relé tiene dos contactos: uno para mantenerse (5 V) y otro para el motor (12 V).", "Para que siga solo, un contacto del relé va en paralelo con MARCHA: al activarse, el relé se da corriente a sí mismo.", "El PARO va antes que todo: + → S → (M o R) → K. Así corta también el camino del contacto."] },
+    pistas: ["Los contactos R y Q cierran juntos cuando K tiene corriente: uno mueve el motor y otro mantiene el relé.", "Si se para al soltar MARCHA, falta memoria: un contacto del relé debe dar a K otro camino además de MARCHA.",
+      // la 3.ª ya no da la cadena «+ → S → (M o R) → K»
+      "Si PARO no lo detiene, un camino a K esquiva S. Ponlo donde corte todos, también el que mantiene el relé."] },
 ] as const;
 const nivel3 = (n: number) => Math.max(0, Math.min(2, Math.trunc(n)));
 export const nivCompuertaMaestro = (nivel: number) => NIV_COMPUERTA_MAESTRO[nivel3(nivel)]!;

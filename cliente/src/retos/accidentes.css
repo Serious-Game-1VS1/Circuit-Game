@@ -3,8 +3,9 @@
 .retos .tripu img{position:absolute;bottom:30px;width:45px;height:45px;image-rendering:pixelated;transition:filter .6s}
 .retos .tripu .a1{left:calc(56% - 34px)}
 .retos .tripu .a2{left:14px}
-/* placa: bahía de 58 px, un astronauta a 3× delante de la nave (la cabina), a la derecha del enunciado (que acaba a 92 px del borde) */
-.retos .tripu-placa .a1{left:auto;right:40px;bottom:4px;width:45px;height:45px}
+/* placa (variante B): bahía de 56 px, dos astronautas a 3× a la derecha del enunciado (que acaba a 132 px del borde) y la pieza que falla entre los dos */
+.retos .tripu-placa .a1{left:auto;right:84px;bottom:2px}
+.retos .tripu-placa .a2{left:auto;right:4px;bottom:2px}
 /* luz de la bahía: cambia despacio, sin destellos */
 .retos .tripu .sombra{position:absolute;inset:0;background:#03040a;opacity:0;transition:opacity .7s,background .7s}
 .retos .tripu.oscuro .sombra{opacity:.72}
@@ -26,7 +27,7 @@
 .retos .tripu:is(.oscuro,.fundida) .lampara em{opacity:0}
 /* humo sobre el astronauta */
 .retos .tripu .humo{position:absolute;left:calc(56% - 30px);bottom:70px;width:26px;height:26px;opacity:0;transition:opacity .5s}
-.retos .tripu-placa .humo{left:auto;right:52px;bottom:34px;width:18px;height:18px}
+.retos .tripu-placa .humo{left:auto;right:58px;bottom:30px;width:18px;height:18px}
 .retos .tripu .humo svg{display:block;width:100%;height:100%}
 .retos .tripu.humea .humo{opacity:1}
 .retos .tripu.humea .humo svg{animation:tripuHumo 3.2s ease-out infinite}
@@ -35,17 +36,29 @@
 @media (prefers-reduced-motion:reduce){.retos .tripu,.retos .tripu *{animation:none!important;transition:none!important}}
 /* chispazo y quema: la pieza que falla (multímetro, pila, transistor, foco, LED o resistencia) en el suelo junto al astronauta, con chispa lenta (2 por segundo, sin destellos rápidos) y su humo */
 .retos .tripu .pieza{display:none;position:absolute;left:calc(56% - 66px);bottom:30px;width:22px;height:30px}
-.retos .tripu-placa .pieza{left:auto;right:12px;bottom:4px;width:18px;height:26px}
+.retos .tripu-placa .pieza{left:auto;right:58px;bottom:3px;width:18px;height:26px}
 .retos .tripu.chispa .pieza{display:block}
 .retos .tripu .pieza b{display:contents}
 .retos .tripu .pieza svg{display:block;width:100%;height:100%}
 .retos .tripu .pieza i{position:absolute;right:-10px;top:-10px;width:18px;height:18px;animation:tripuChispa 1s steps(1) infinite}
 @keyframes tripuChispa{50%{opacity:0}}
 .retos .tripu.chispa .humo{left:calc(56% - 70px);bottom:62px}
-.retos .tripu-placa.chispa .humo{left:auto;right:8px;bottom:30px}
+.retos .tripu-placa.chispa .humo{left:auto;right:58px;bottom:30px}
 @media (max-height:700px){.retos .tripu:not(.tripu-placa) .pieza{bottom:24px}.retos .tripu.chispa:not(.tripu-placa) .humo{bottom:56px}}
 /* pot: la perilla quemada (potenciómetro), sin chispa, solo humo */
 .retos .tripu.pot .pieza i{display:none}
 .retos .tripu.pot .pieza{display:block}
 .retos .tripu.pot .humo{left:calc(56% - 70px);bottom:62px}
 @media (max-height:700px){.retos .tripu.pot .humo{bottom:56px}}
+/* sobrecarga de voltaje (boceto BOCETO-DIVISOR-ASTRONAUTAS): rayo en zigzag entre la pieza y el astronauta, humo sobre el quemado, camilla con dos compañeros y el «!» del testigo.
+   Todo dentro de la capa (bajo el enunciado y el aviso de pista); el rayo cambia 2,5 veces por segundo y la chispa 2: sin destellos rápidos */
+.retos .tripu.sinchispa .pieza i{display:none}
+.retos .tripu .c1,.retos .tripu .c2{left:0}
+.retos .tripu .camilla{position:absolute;left:0;bottom:40px;width:108px;height:7px;background:#c8ccdc;border:2px solid #140f1f}
+.retos .tripu .camilla::after{content:"";position:absolute;left:47px;top:-2px;width:8px;height:2px;background:#ff7a66}
+.retos .tripu .bang{position:absolute;left:60px;bottom:64px;width:18px;height:20px;background:#fff;border:2px solid #140f1f;font:900 15px/16px ui-monospace,Consolas,monospace;color:#140f1f;text-align:center}
+.retos .tripu .rayo{position:absolute;left:calc(56% - 50px);bottom:52px;width:26px;height:14px;animation:tripuRayo .8s steps(1) infinite}
+.retos .tripu .rayo svg{display:block;width:100%;height:100%}
+@keyframes tripuRayo{50%{transform:scaleY(-1)}}
+.retos .tripu.sobre.chispa .humo{left:calc(56% + 2px);bottom:56px}
+@media (max-height:700px){.retos .tripu .camilla{bottom:34px}.retos .tripu .bang{bottom:58px}.retos .tripu .rayo{bottom:46px}.retos .tripu.sobre.chispa:not(.tripu-placa) .humo{bottom:50px}}

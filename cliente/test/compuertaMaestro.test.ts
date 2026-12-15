@@ -34,16 +34,16 @@ describe("explicación de la primera fila o paso que falla", () => {
     const textos = [diag(0, []), diag(0, [["P", "A1"], ["P", "B1"], ["A2", "C1"], ["B2", "D1"], ["C2", "N"], ["D2", "N"]]), ...av,
       diag(2, [["P", "S1"], ["S2", "M1"], ["M2", "K"], ["P", "R1"], ["R2", "K"], ["P12", "Q1"], ["Q2", "MOT"]]), diag(2, [["P", "S1"], ["S2", "M1"], ["M2", "K"], ["P12", "Q1"], ["Q2", "MOT"]]),
       diag(2, [["P12", "MOT"]]), diag(2, [["P12", "M1"], ["M2", "MOT"]]), diag(2, [["P", "S1"], ["S2", "M1"], ["M2", "K"]])];
-    expect(textos[0]).toMatch(/^Con B y D pulsados, la puerta no abrió y la tabla dice SÍ: falta un camino/);
-    expect(textos[1]).toMatch(/^Con B y C pulsados, la puerta no abrió/);
-    expect(textos[2]).toMatch(/^Con B y E pulsados, la puerta abrió .*o E no corta al pulsarlo/); // avería 0
-    expect(textos[3]).toMatch(/^Con B pulsado, la puerta no abrió .*E está suelto/); // avería 1
-    expect(textos[4]).toMatch(/^Sin pulsar nada, la puerta abrió .*Ojo: A era NA/); // avería 2
+    expect(textos[0]).toMatch(/^Con B y D pulsados, no abrió: falta un camino/);
+    expect(textos[1]).toMatch(/^Con B y C pulsados, no abrió/);
+    expect(textos[2]).toMatch(/^Con B y E pulsados, abrió: E pulsado no cortó/); // avería 0
+    expect(textos[3]).toMatch(/^Con B pulsado, no abrió: .*E es NC/); // avería 1
+    expect(textos[4]).toMatch(/^Sin pulsar nada, abrió: .*Ojo: A va NA/); // avería 2
     expect(textos[5]).toMatch(/^Paso 4 \(PARO pulsado\): el motor siguió/);
     expect(textos[6]).toMatch(/^Paso 3 \(soltaste MARCHA\): el motor se paró/);
     expect(textos[7]).toMatch(/^Paso 1: el motor giró sin el relé/);
-    expect(textos[8]).toMatch(/el pulsador M se quemó/);
-    expect(textos[9]).toMatch(/^Paso 2: el relé se activó, pero el motor no giró/);
+    expect(textos[8]).toMatch(/se quemó M: el motor pide 400 mA/);
+    expect(textos[9]).toMatch(/^Paso 2: el relé se activó y el motor no/);
     for (const t of textos) expect(t).not.toMatch(/\b(A|B|C|D|E|M|S|R|Q)[12]\b|P12|MOT|m:/);
   });
 });

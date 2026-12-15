@@ -9,8 +9,8 @@
 import { bornesCompuertaMaestro, cambiosMaestro, cerradosMaestro, circuitoMaestro, corridaMaestro, debeMaestro, filasMaestro, informeAveria, jugadaMaestro, nivCompuertaMaestro, pulsadosMaestro, textosMaestro, topeMaestro, averiaDe, type EjCompuertaMaestro, type FilaMaestro } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { borneCerca, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
-import { conectarTec, escena, LUGAR, simb, TOPE_CABLES_TEC } from "./compuertaTecnico";
+import { alTocar, borneCerca, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { bornePx, cablePx, cajaPx, conectarTec, escena, LUGAR, motorPx, pulsadorPx, simb, TOPE_CABLES_TEC } from "./compuertaTecnico";
 import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
 import "./compuertaMaestro.css";
@@ -48,26 +48,35 @@ const ni = (l: readonly string[]) => (l.length > 1 ? l.slice(0, -1).join(", ") +
 /** Qué falló en la primera fila (o paso) mala, sin dar el cableado. `nc`: pulsadores puestos NC. */
 export function diagnosticoMaestro(nivel: number, f: FilaMaestro, nc: string): string {
   const L = nivCompuertaMaestro(nivel), p = [...L.p];
-  if (f.quema) return f.quema.que === "fuentes" ? "Uniste el circuito de 5 V con el de 12 V. Deben ir separados: solo el relé pasa la orden de uno a otro."
-    : f.quema.que === "bobina" ? "A la bobina K le llegaron 12 V y es de 5 V: se quemó. La bobina va en el circuito de los pulsadores."
-    : `En el paso ${f.i + 1}, el pulsador ${f.quema.k} se quemó: la corriente del motor (400 mA) pasó por él y solo aguanta 100 mA. Por el circuito de 12 V solo pasa un contacto del relé.`;
+  // caben en el aviso PISTA a 360 px sin scroll: 110 caracteres como mucho (test/pistas.test.ts)
+  if (f.quema) return f.quema.que === "fuentes" ? "Uniste el circuito de 5 V con el de 12 V: deben ir separados, solo el relé los conecta. Quita ese cable."
+    : f.quema.que === "bobina" ? "La bobina K es de 5 V y le llegaron 12 V: se quemó. Quita el cable de 12 V que llega a K."
+    : `Paso ${f.i + 1}: se quemó ${f.quema.k}: el motor pide 400 mA y un pulsador aguanta 100. Sácalo del lado de 12 V.`;
   if (L.rele) {
     const pa = `Paso ${f.i + 1}`, [mm, ss] = f.req;
     if (f.abre) {
-      if (!f.bob) return `${pa}: el motor giró sin el relé: hay un camino de 12 V hasta el motor que no pasa por un contacto del relé.`;
-      if (mm && ss) return `${pa} (MARCHA y PARO a la vez): giró. MARCHA llega a K sin pasar por PARO: el paro va antes que todo.`;
-      if (ss) return `${pa} (PARO pulsado): el motor siguió. El contacto que mantiene el relé no pasa por PARO: se saltó el paro.`;
+      if (!f.bob) return `${pa}: el motor giró sin el relé: un camino de 12 V esquiva sus contactos. Búscalo y quítalo.`;
+      if (mm && ss) return `${pa} (MARCHA y PARO): giró. MARCHA llega a K sin pasar por PARO: el paro va antes que todo.`;
+      if (ss) return `${pa} (PARO pulsado): el motor siguió. El contacto que mantiene el relé no pasa por PARO.`;
       return `${pa} (nada pulsado): giró. Hay un camino hasta K que no pasa por MARCHA ni por el contacto del relé.`;
     }
-    if (f.bob) return `${pa}: el relé se activó, pero el motor no giró: falta el camino de 12 V por un contacto del relé hasta el motor.`;
+    if (f.bob) return `${pa}: el relé se activó y el motor no: falta su camino de 12 V por un contacto del relé.`;
     if (mm) return `${pa} (MARCHA pulsada): el relé no se activó. Falta un camino + → PARO → MARCHA → K.`;
-    return `${pa} (soltaste MARCHA): el motor se paró. El relé no se mantiene: un contacto suyo debe dar a K otro camino, en paralelo con MARCHA.`;
+    return `${pa} (soltaste MARCHA): el motor se paró. Un contacto del relé debe dar a K otro camino junto a MARCHA.`;
   }
   const si = p.filter((_, i) => f.req[i]), quien = si.length ? `Con ${y(si)} pulsado${si.length > 1 ? "s" : ""}` : "Sin pulsar nada";
   const c = cerradosMaestro(L.p, nc, f.req), a = p.filter((k) => !c.includes(k)), paro = nivel === 1, ePul = paro && !!f.req[2];
-  const malas = paro ? p.filter((k) => k !== "E" && nc.includes(k)) : [], ojo = malas.length ? ` Ojo: ${y(malas)} ${malas.length > 1 ? "eran" : "era"} NA y ${malas.length > 1 ? "estaban" : "estaba"} bien.` : "";
-  if (f.abre) return `${quien}, la puerta abrió y la tabla dice NO: la corriente llegó a la resistencia sin pasar por ${ni(a)}.` + (ePul ? " Con el paro pulsado nada debería pasar: o E no corta al pulsarlo, o hay un camino que lo rodea." : "") + ojo;
-  return `${quien}, la puerta no abrió y la tabla dice SÍ: falta un camino hasta la resistencia que pase solo por ${y(c)}.` + (paro && !ePul ? " E está suelto: un paro de emergencia debería conducir así." : "") + ojo;
+  const malas = paro ? p.filter((k) => k !== "E" && nc.includes(k)) : [], ojo = malas.length ? ` Ojo: ${y(malas)} ${malas.length > 1 ? "van" : "va"} NA.` : "";
+  if (f.abre) return (ePul ? `${quien}, abrió: E pulsado no cortó. O E no corta o un cable lo rodea.` : `${quien}, abrió: la corriente no pasó por ${ni(a)}.`) + ojo + (ePul ? "" : " Sigue la corriente.");
+  return `${quien}, no abrió: falta un camino solo por ${y(c)}.` + (paro && !ePul ? " E es NC." : "") + ojo + " Busca el corte.";
+}
+/** Cómo se llama la fila `i` en lo que se ve: la rejilla 4×4 no numera filas (va por sus rótulos AB y CD); la secuencia del relé va por pasos. */
+export function lugarFila(nivel: number, i: number): string {
+  const L = nivCompuertaMaestro(nivel);
+  if (L.rele) return `PASO ${i + 1}`;
+  if (L.p.length !== 4) return `FILA ${i + 1}`;
+  const b = pulsadosMaestro(nivel, i).map(Number).join("");
+  return `AB ${b.slice(0, 2)} · CD ${b.slice(2)}`;
 }
 /** Título y explicación cuando la tabla sale bien pero se pasa del tope. */
 export function textoTope(t: { que: "cables" | "cambios"; n: number; max: number }): [string, string] {
@@ -79,20 +88,8 @@ export const ncTexto = (nc: ReadonlySet<string>) => [..."ABE"].filter((k) => nc.
 
 // ------------------------------------------------------------------ dibujo
 const HUMO = [0, 1, 2, 3].map((i) => `arte/fallos/humo_negro_${i}.png`);
-function pulsador(k: string, [cx, cy]: readonly number[], nc: boolean) {
-  return `<g class="pul" data-p="${k}" tabindex="0" role="button" aria-label="Pulsador ${k}${nc ? ", normalmente cerrado" : ""}: mantenlo pulsado">
-      <circle class="hit" cx="${cx}" cy="${cy}" r="30"/><circle class="pide" cx="${cx}" cy="${cy}" r="29"/>
-      <rect x="${cx! - 24}" y="${cy! - 24}" width="48" height="48" rx="6" fill="${nc ? "#ffcf5c" : "#2a2f45"}" stroke="${nc ? "#05070f" : "#4a5580"}" stroke-width="2"/>
-      ${[[-18, -18], [14, -18], [-18, 14], [14, 14]].map(([dx, dy]) => `<rect x="${cx! + dx!}" y="${cy! + dy!}" width="4" height="4" fill="${nc ? "#5a4428" : "#8a93b8"}"/>`).join("")}
-      <circle class="anillo" cx="${cx}" cy="${cy}" r="${nc ? 21 : 19}"/>
-      <g class="tapa"><circle cx="${cx}" cy="${cy}" r="${nc ? 18 : 16}" fill="${COLM[k]}"/><circle cx="${cx! - 5}" cy="${cy! - 5}" r="4" fill="#fff8"/>
-      <text x="${cx}" y="${cy! + 5}" text-anchor="middle" font-size="14" fill="${nc ? "#fff" : "#14182b"}">${k}</text></g></g>`;
-}
 function placa(rele: boolean) {
-  const fondo = `<pattern id="cpmAgujeros" width="12" height="12" patternUnits="userSpaceOnUse"><rect x="5" y="5" width="2" height="2" fill="#262f55"/></pattern>
-  <rect x="0" y="130" width="336" height="206" rx="10" fill="#0e1120"/><rect x="0" y="130" width="336" height="206" rx="10" fill="url(#cpmAgujeros)"/>
-  <rect x="14" y="158" width="40" height="128" rx="4" fill="#2d3659" stroke="#05070f" stroke-width="2"/><rect x="24" y="152" width="20" height="8" fill="#8a93b8"/>
-  <text x="34" y="180" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="34" y="280" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
+  const fondo = `<text x="34" y="180" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="34" y="280" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
   <text x="34" y="228" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 34 224)">5 V</text>`;
   const resto = `<g id="puls"></g><g id="simb"></g><g id="humos"></g><path id="temp" class="guia" d=""/><g id="bornes"></g>`;
   if (!rele) return fondo + `<circle id="halo" cx="316" cy="253" r="20" fill="#ff5a4e" opacity="0"/><g id="fijos"></g><g id="cond"></g>
@@ -100,19 +97,18 @@ function placa(rele: boolean) {
   <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="299" y="236" width="34" height="34"/>
   <text x="304" y="141" text-anchor="end" font-size="10" fill="#a6aec9">220 Ω</text>${resto}`;
   return fondo + `
-  <rect x="276" y="158" width="48" height="84" rx="4" fill="#2d3659" stroke="#05070f" stroke-width="2"/><rect x="290" y="152" width="20" height="8" fill="#8a93b8"/>
   <text x="300" y="176" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="300" y="236" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
   <text x="300" y="209" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 300 205)">12 V</text>
   <g id="cond"></g>
-  <rect x="166" y="160" width="96" height="150" rx="6" fill="#1d2440" fill-opacity=".9" stroke="#4a5580" stroke-width="2"/>
+  <g opacity=".9">${cajaPx(166, 160, 96, 150, "#1d2440", "#3a4470", "#12162c", "#4a5580")}</g>
   <text x="214" y="303" text-anchor="middle" font-size="10" fill="#a6aec9">RELÉ</text>
   <g id="fijos"></g>
   <path d="M194 234H252" stroke="#a6aec9" stroke-width="1.5" stroke-dasharray="3 3"/>
-  <rect id="bobina" x="178" y="170" width="16" height="120" rx="3" stroke="#05070f" stroke-width="2"/>
+  <rect id="bobina" x="178" y="170" width="16" height="120" stroke="#05070f" stroke-width="2"/>
   <path d="${Array.from({ length: 9 }, (_, i) => `M180 ${180 + i * 12}h12`).join("")}" stroke="#a6aec9" stroke-width="2"/>
-  ${[218, 252].map((x) => `<circle cx="${x}" cy="200" r="3" fill="#d8dbe6"/><circle cx="${x}" cy="266" r="3" fill="#d8dbe6"/>`).join("")}
+  ${[218, 252].map((x) => `<rect x="${x - 3}" y="197" width="6" height="6" fill="#d8dbe6"/><rect x="${x - 3}" y="263" width="6" height="6" fill="#d8dbe6"/>`).join("")}
   <text x="226" y="238" font-size="11" fill="#f2ecdd">R</text><text x="240" y="252" font-size="11" fill="#f2ecdd">Q</text>
-  <circle id="motor" cx="300" cy="286" r="18" stroke="#05070f" stroke-width="2"/><text x="300" y="291" text-anchor="middle" font-size="14" fill="#f2ecdd">M</text>
+  ${motorPx(300, 286)}<text x="300" y="291" text-anchor="middle" font-size="14" fill="#f2ecdd">M</text>
   <text x="300" y="321" text-anchor="middle" font-size="10" fill="#a6aec9">400 mA</text>
   <text class="rot" x="110" y="147" text-anchor="middle" font-size="10" fill="#a6aec9">máx. 100 mA</text>
   ${[["K", 186, 138], ["R1", 218, 138], ["Q1", 252, 138], ["R2", 218, 334], ["Q2", 252, 334]].map(([t, x, yy]) => `<text class="rot" x="${x}" y="${yy}" text-anchor="middle" font-size="10" fill="#f2ecdd">${t}</text>`).join("")}${resto}`;
@@ -123,7 +119,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const ej = z.reto as EjCompuertaMaestro, niv = ej.nivel, N = nivCompuertaMaestro(niv), T = textosMaestro(ej), U = LUGAR_M[niv] ?? LUGAR_M[0]!, ks = [...N.p] as string[];
   const nFilas = filasMaestro(niv), averia = niv === 1, inicial: Cable[] = averia ? averiaDe(ej).cables.map(([a, b]) => [a, b] as Cable) : [];
   const informe = averia ? informeAveria(ej) : [];
-  raiz.innerHTML = `<section class="cp cpt cpm"><svg class="escena" id="esc" viewBox="0 -26 336 362" aria-label="Compuerta, ${N.rele ? "secuencia" : "tabla"} y placa">${escena(N.fondo, N.nota)}<text id="cuenta" x="57" y="121.5" text-anchor="middle"></text><g id="tabla"></g>${placa(N.rele)}</svg>
+  raiz.innerHTML = `<section class="cp cpt cpm"><svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, ${N.rele ? "secuencia" : "tabla"} y placa">${escena(N.fondo, N.nota, N.rele)}<text id="cuenta" x="57" y="121.5" text-anchor="middle"></text><g id="tabla"></g>${placa(N.rele)}</svg>
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COLM[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="">${k}<small></small></button>`).join("")}${averia ? `<button id="pieza" aria-pressed="false" aria-label="Cambiar una pieza entre NA y NC">NA⇄NC</button>` : ""}<button id="probar">PROBAR</button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), probarBtn = $<HTMLButtonElement>("probar");
 
@@ -136,11 +132,11 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const ap = (k: string) => toques[k]!.size > 0 || candado[k]!;
   const ncs = () => [...nc].join(""), jugada = () => jugadaMaestro(cables, averia ? ncTexto(nc) : undefined);
   const curva = (a: string, b: string) => { const c = rutaMae(niv, a, b); return `M${U.pos[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${U.pos[b]!.join(" ")}`; };
-  const pintaPuls = () => { $("puls").innerHTML = ks.map((k) => pulsador(k, U.cen[k]!, nc.has(k))).join(""); };
+  const pintaPuls = () => { $("puls").innerHTML = ks.map((k) => pulsadorPx(k, U.cen[k]!, nc.has(k), COLM[k]!)).join(""); };
   const limpia = () => { marcas = Array(nFilas).fill(null); filaMal = -1; };
 
   function pintaTabla(vivo: number) {
-    const h = [`<rect x="162" y="-26" width="174" height="150" rx="8" fill="#0e1120" stroke="#4a5580" stroke-width="2"/>`];
+    const h: string[] = [];
     if (ks.length === 4) { // rejilla 4×4: AB por filas, CD por columnas (00, 01, 10, 11)
       const et = ["00", "01", "10", "11"];
       h.push(`<text x="165" y="-15" font-size="10" fill="#a6aec9">CD→</text><text x="165" y="-4" font-size="10" fill="#a6aec9">AB↓</text>`);
@@ -148,18 +144,18 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
         `<text x="182" y="${13 + j * 30}" text-anchor="middle" font-size="11"><tspan fill="${COLM.A}">${t[0]}</tspan><tspan fill="${COLM.B}">${t[1]}</tspan></text>`));
       for (let i = 0; i < 16; i++) {
         const x = 200 + (i & 3) * 33, yy = -6 + (i >> 2) * 30, si = debeMaestro(niv, i), m = marcas[i];
-        h.push(`<rect class="celda${i === vivo ? " vivo" : ""}${m === true ? " ok" : ""}${i === filaMal ? " mal" : ""}${i === filaT ? " test" : ""}" x="${x + 1}" y="${yy + 1}" width="31" height="28" rx="3"/>`,
+        h.push(`<rect class="celda${i === vivo ? " vivo" : ""}${m === true ? " ok" : ""}${i === filaMal ? " mal" : ""}${i === filaT ? " test" : ""}" x="${x + 1}" y="${yy + 1}" width="31" height="28"/>`,
           `<text x="${x + 16.5}" y="${yy + 19}" text-anchor="middle" font-size="11" fill="${si ? "#6fd39a" : "#6d7699"}">${si ? "SÍ" : "NO"}</text>`);
         if (m != null) h.push(`<text x="${x + 28}" y="${yy + 10}" text-anchor="middle" font-size="10" fill="${m ? "#6fd39a" : "#ff7a66"}">${m ? "✓" : "✗"}</text>`);
       }
       $("tabla").innerHTML = h.join(""); return;
     }
     const sec = N.rele, cx = sec ? [205, 231] : [179, 205, 231];
-    for (let i = 0; i < nFilas; i++) h.push(`<rect class="renglon${i === vivo ? " vivo" : ""}${i === filaT ? " test" : ""}${i === filaMal ? " mal" : ""}${marcas[i] == null && informe[i] === false ? " antes" : ""}" x="164" y="${-8 + i * 16}" width="170" height="16" rx="3"/>`);
-    h.push(`<path d="M244 -24V${-8 + nFilas * 16}M298 -24V${-8 + nFilas * 16}M164 -8H334" stroke="#2d3866" stroke-width="1.5"/>`);
+    for (let i = 0; i < nFilas; i++) h.push(`<rect class="renglon${i === vivo ? " vivo" : ""}${i === filaT ? " test" : ""}${i === filaMal ? " mal" : ""}${marcas[i] == null && informe[i] === false ? " antes" : ""}" x="164" y="${-8 + i * 16}" width="170" height="16"/>`);
+    h.push(`<path d="M244 -24V${-8 + nFilas * 16}M298 -24V${-8 + nFilas * 16}M164 -8H334" stroke="#2d3866" stroke-width="2"/>`);
     if (sec) h.push(`<text x="179" y="-12" text-anchor="middle" font-size="11" fill="#a6aec9">PASO</text>`);
     ks.forEach((k, j) => h.push(`<text x="${cx[j]}" y="-12" text-anchor="middle" font-size="14" fill="${COLM[k]}">${k}</text>`));
-    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="12" fill="#ffcf5c">${sec ? "¿GIRA?" : "¿ABRE?"}</text><text x="316" y="-12" text-anchor="middle" font-size="${informe.length ? 9 : 13}" fill="#a6aec9">${informe.length ? "INFORME" : "✓/✗"}</text>`);
+    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="12" fill="#ffcf5c">${sec ? "¿GIRA?" : "¿ABRE?"}</text><text x="316" y="-12" text-anchor="middle" font-size="${informe.length ? 8 : 13}" fill="#a6aec9">${informe.length ? "INFORME" : "✓/✗"}</text>`);
     for (let i = 0; i < nFilas; i++) {
       const yy = -8 + i * 16 + 12.5, req = pulsadosMaestro(niv, i), si = debeMaestro(niv, i), m = marcas[i];
       if (sec) h.push(`<text x="179" y="${yy}" text-anchor="middle" font-size="13" fill="#a6aec9">${i + 1}</text>`);
@@ -191,12 +187,11 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     let h = "";
     cables.forEach(([a, b], i) => {
       const dir = camino.get("c" + i), d = dir ? curva(dir[0], dir[1]) : curva(a, b);
-      h += `<path class="cable" stroke="${CABLES[i % CABLES.length]}" d="${d}"/>` + (dir ? `<path class="corre" d="${d}"/>` : viva(a) ? `<path class="tension" d="${d}"/>` : "")
+      h += cablePx(CABLES[i % CABLES.length]!, d) + (dir ? `<path class="corre" d="${d}"/>` : viva(a) ? `<path class="tension" d="${d}"/>` : "")
         + `<path class="toca${quitar === 1 && modo === "cablear" ? " brilla" : ""}" data-cable="${i}" d="${d}" tabindex="0" role="button" aria-label="Cable de ${a} a ${b}: tócalo para quitarlo"/>`;
     });
     $("cond").innerHTML = h;
-    $("bornes").innerHTML = bornesCompuertaMaestro(niv).map((b) => { const [x, yy] = U.pos[b]!, fuente = b === "P" || b === "P12";
-      return `<g class="borne${sel === b ? " sel" : ""}" data-b="${b}" tabindex="0" role="button" aria-label="Borne ${b === "P" ? "+5 V" : b === "P12" ? "+12 V" : b === "N" ? "de la resistencia" : b === "MOT" ? "del motor" : b === "K" ? "de la bobina" : b}"><circle class="hit" cx="${x}" cy="${yy}" r="22"/><circle class="b" cx="${x}" cy="${yy}" r="8"/><circle cx="${x}" cy="${yy}" r="3" fill="#05070f"/>${fuente ? `<circle cx="${x}" cy="${yy}" r="11" fill="none" stroke="#ff5a4e" stroke-width="2"/>` : ""}</g>`; }).join("");
+    $("bornes").innerHTML = bornesCompuertaMaestro(niv).map((b) => bornePx(b, U.pos[b]!, sel === b)).join("");
     const c = cerradosMaestro(N.p, ncs(), pres);
     $("simb").innerHTML = averia ? simb(140, 151, nc.has("A"), c.includes("A")) + simb(140, 310, nc.has("B"), c.includes("B")) + simb(200, 230, nc.has("E"), c.includes("E"), true) : "";
     const q = r.quema, [hx, hy] = !q ? [0, 0] : q.que === "pulsador" ? U.cen[q.k]! : q.que === "bobina" ? [186, 200] : [300, 172];
@@ -208,7 +203,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? ".35" : "0"); }
     for (const k of ks) { const b = $("cand" + k); b.setAttribute("aria-pressed", String(candado[k])); b.querySelector("small")!.textContent = nc.has(k) ? "NC" : ""; }
     if (averia) $("pieza").setAttribute("aria-pressed", String(cambiaPieza));
-    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `${N.rele ? "PASO" : "FILA"} ${filaT + 1} DE ${nFilas}` : "PROBAR";
+    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `${N.rele ? "PASO" : ks.length === 4 ? "CASILLA" : "FILA"} ${filaT + 1} DE ${nFilas}` : "PROBAR";
     $("cuenta").textContent = N.maxCables ? `CABLES ${cables.length}/${N.maxCables}` : N.maxCambios ? `CAMBIOS ${cambiosMaestro(ej, cables, ncTexto(nc))}/${N.maxCambios}` : "";
     pintaTabla(modo === "cablear" && !N.rele ? pres.reduce((s, v) => s * 2 + +v, 0) : -1);
   }
@@ -241,7 +236,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
       for (const k of ks) candado[k] = false;
       modo = "cablear"; filaT = -1; mem = false; probarBtn.disabled = false; pinta();
       const que = N.rele ? (f.quema ? "¡SE QUEMÓ!" : f.abre ? "GIRÓ Y NO DEBÍA" : "NO GIRÓ Y DEBÍA") : f.quema ? "¡SE QUEMÓ!" : f.abre ? "ABRIÓ Y NO DEBÍA" : "NO ABRIÓ Y DEBÍA";
-      mesa.cartel(`${N.rele ? "PASO" : "FILA"} ${i + 1}: ${que}${multa()}`, diagnosticoMaestro(niv, f, ncs()) + (primera ? " Toca un cable para quitarlo." : ""));
+      mesa.cartel(`${lugarFila(niv, i)}: ${que}${multa()}`, diagnosticoMaestro(niv, f, ncs()) + (primera ? " Toca un cable para quitarlo." : ""));
     }, FALLO_MS);
   }
   // la tabla sale bien: falta el tope de cables (N1) o de cambios (N2)
@@ -308,7 +303,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     if (d.b) { tocaBorne(d.b); esc.querySelector<SVGElement>(`[data-b="${d.b}"]`)?.focus(); }
   });
   esc.addEventListener("keyup", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k) { toques[k]!.delete("tecla"); pinta(); } });
-  for (const k of ks) $("cand" + k).onclick = () => { if (modo !== "cablear") return; candado[k] = !candado[k]; sonar(candado[k] ? "elegir" : "clic"); pinta(); };
+  for (const k of ks) alTocar($<HTMLElement>("cand" + k), () => { if (modo !== "cablear") return; candado[k] = !candado[k]; sonar(candado[k] ? "elegir" : "clic"); pinta(); });
   if (averia) $("pieza").onclick = () => {
     if (modo !== "cablear") return;
     cambiaPieza = !cambiaPieza; sonar("clic"); pinta();

@@ -1,5 +1,5 @@
 /**
- * Hoja de pintura de la resistencia (nivel 3, placa experta): se abre SOBRE la nave, encima de las pestañas de la placa, para que la placa y su LED
+ * Hoja de pintura de la resistencia (nivel 3, placa experta): se abre bajo la placa (tablero3.abrirPintor), para que la tarea, la placa y su LED
  * sigan a la vista mientras se pinta. La resistencia grande tiene 3 bandas que se tocan para elegirlas (la 4.ª, plata ±10 %, va fija) y la tabla de
  * colores es la paleta: tocar un color pinta la banda elegida y pasa a la siguiente. Los colores que no sirven en esa banda se ven apagados.
  * El valor en ohmios queda en «? Ω» hasta tocarlo (o hasta que el lazo se cierra). Todo táctil: zonas ≥ 44 px, sin hover. La lógica es de pintada.ts.

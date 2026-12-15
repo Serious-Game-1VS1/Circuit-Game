@@ -1,6 +1,8 @@
 /* Mecánica «voltaje» (boceto BOCETO-VOLTAJE.html). Solo lo propio; lo común vive en retos.css. */
 .retos{isolation:isolate}
-.retos section.vt .bandeja{height:76px;padding:2px 6px;border-radius:10px;border-bottom:2px solid #5a4428}
+.retos section.vt .bandeja{height:76px;padding:2px 6px;border-radius:10px;border:0}
+/* sin nada que reponer la gaveta no se ve, pero guarda su sitio: al abrirse el banco no salta */
+.retos section.vt .bandeja.vacia{visibility:hidden}
 .retos section.vt .bandeja button{flex:0 1 110px;margin:0 auto}
 .retos section.vt .bandeja button.no{opacity:.35}
 .retos section.vt>svg.escena{flex:1 1 0;min-height:0;height:auto;touch-action:none}
@@ -12,3 +14,8 @@
 .retos .vt .agujero{fill:#05070f;stroke:#8a93b8;stroke-width:1.5}
 .retos .ref{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0;text-align:left}
 .retos .ref td,.retos .ref th{border:1px solid #4a5580;padding:4px 5px;vertical-align:top}
+/* Novato: el banco es un lienzo pixel-art (bancoPx.ts) y encima el SVG transparente que recibe los gestos; los dos encajan igual en el hueco */
+.retos section.vt>.banco{position:relative;flex:1 1 0;min-height:0}
+.retos section.vt>.banco>*{position:absolute;inset:0;width:100%;height:100%}
+.retos section.vt>.banco canvas{object-fit:contain;image-rendering:pixelated}
+.retos section.vt>.banco svg.escena{background:none}

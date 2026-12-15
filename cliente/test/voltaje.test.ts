@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltaje, FUSIBLE } from "../../spike/src/engine/ejercicios";
-import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, sostenido, verifica, type Estado } from "../src/retos/voltaje";
+import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, snapSonda, sostenido, verifica, type Estado } from "../src/retos/voltaje";
 import { enunciado } from "../src/retos/marco";
 
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
@@ -88,11 +88,11 @@ describe("voltaje Novato N1: pista por tramos de V/V_nominal, aguja y mA junto a
     girar(E, 6 / 12); expect(aguja(E)).toBeCloseTo(0); // 6 V arriba
     girar(E, 0.1 / 12); expect(E.vset).toBeCloseTo(6.1); expect(aguja(E)).toBeCloseTo(-135 + 6.1 / 12 * 270);
   });
-  it("mA junto al puente: ~1,5 mA y lo explica; sin puente mide la corriente del foco", () => {
+  it("mA junto al puente: menos de un décimo de la corriente y lo explica; sin puente mide la corriente del foco", () => {
     const E = en(6);
     Object.assign(E, { modo: "A", sonda: { r: "P1", k: "P2" }, puente: true });
     const r = medicion(E);
-    expect(r.lect!).toBeGreaterThan(0.5); expect(r.lect!).toBeLessThan(5);
+    expect(r.lect!).toBeGreaterThan(0.5); expect(r.lect!).toBeLessThan(0.1 * r.iL * 1000);
     expect(diagnostico(E, r)).toBe("aPuente");
     E.puente = false;
     const m = medicion(E); expect(Math.abs(m.lect! - m.iL * 1000)).toBeLessThan(0.3);
@@ -170,6 +170,23 @@ describe("diagnósticos erróneos que cuentan como fallo", () => {
     Object.assign(v, CARGA, { cab: { A: "men", W: "sal", B: "mas" } });
     ajusta(v, 0.3);
     expect(espera(v)).toEqual(["vBajo"]);
+  });
+  it("pararse unos segundos a mirar mientras se ajusta la perilla no cuenta", () => {
+    const n1 = nuevoEstado(0); girar(n1, 4 / 12);
+    expect(espera(n1, CARGA, false, 4)).toEqual([]);
+    girar(n1, 6 / 12); expect(espera(n1, {}, false, 4)).toEqual([]);
+  });
+});
+
+describe("puntas soltadas sobre la carga", () => {
+  it("enganchan en la pata más cercana del foco o del módulo, y en la otra si esa está ocupada", () => {
+    for (const niv of [0, 1, 2]) {
+      expect(snapSonda(niv, 205, 40, null)).toBe("F1"); // sobre el cristal, lado izquierdo
+      expect(snapSonda(niv, 240, 70, null)).toBe("M-");
+      expect(snapSonda(niv, 222, 55, "F1")).toBe("M-");
+      expect(snapSonda(niv, 250, 30, "M-")).toBe("F1");
+    }
+    expect(snapSonda(0, 300, 30, null)).toBeNull(); // lejos de todo: vuelve a su sitio
   });
 });
 

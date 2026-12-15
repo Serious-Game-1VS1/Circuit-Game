@@ -3,7 +3,7 @@ import { debeAbrir, evaluarEjercicio, fallaCompuerta, jugadaCompuerta } from "..
 import { duracionReloj, fijarModoReloj, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 import { analizarCompuerta, NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
 import { candidatosCompuerta } from "../../spike/src/engine/ejercicios/compuerta";
-import { avisoDeMas, borneCerca, CABLES_NIVEL, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
+import { avisoDeMas, pistaCables, borneCerca, CABLES_NIVEL, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, textoCaso, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
 
 describe("compuerta (lógica pura de la pantalla)", () => {
   it("la cola tiene los 2^k casos; con 8, los 4 primeros (A suelto) mezclan abre y no abre", () => {
@@ -37,25 +37,36 @@ describe("compuerta (lógica pura de la pantalla)", () => {
     expect(textoCaso(1, [false, false])).toBe("SUELTA TODO → CERRADA");
     expect(textoCaso(2, [true, false, true])).toBe("PULSA A Y C → ABIERTA");
     // ESCLUSA
-    expect(diagnostico(0, [true, false], true, true)).toBe("Con solo A pulsado, la compuerta se abrió y debía seguir cerrada: hay un camino de + a la resistencia que no pasa por B.");
+    expect(diagnostico(0, [true, false], true, true)).toBe("Con solo A pulsado, se abrió y no debía. Hacen falta los dos (van en serie): sobra el camino que no pasa por B.");
     expect(diagnostico(0, [false, false], true, true)).toMatch(/no pasa por A ni por B\.$/);
-    expect(diagnostico(0, [true, true], false, true)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A y por B.");
+    expect(diagnostico(0, [true, true], false, true)).toBe("Con A y B pulsados, no abrió y debía abrir. En serie la corriente cruza A y luego B: falta un camino que pase por A y por B.");
     // ALARMA: con los dos pulsados basta uno (antes decía «pase solo por A y B»)
-    expect(diagnostico(1, [true, true], false, true)).toBe("Con A y B pulsados, la compuerta no abrió y debía abrir: falta un camino de + a la resistencia que pase por A o por B (con uno basta).");
+    expect(diagnostico(1, [true, true], false, true)).toBe("Con A y B pulsados, no abrió y debía abrir. En paralelo basta uno, cada uno con su camino: falta un camino por A o por B.");
     expect(diagnostico(1, [false, true], false, true)).toMatch(/^Con solo B pulsado, .*que pase por B\.$/);
-    expect(diagnostico(1, [false, false], true, true)).toMatch(/^Sin pulsar nada, la compuerta se abrió .*no pasa por A ni por B\.$/);
+    expect(diagnostico(1, [false, false], true, true)).toMatch(/^Sin pulsar nada, se abrió .*no pasa por A ni por B\.$/);
     // CABINA: culpa a C si abrió sin C, y a los pilotos si abrió solo con C (antes culpaba a B sin motivo)
     expect(diagnostico(2, [true, false, false], true, true)).toMatch(/no pasa por C\.$/);
     expect(diagnostico(2, [true, true, false], true, true)).toMatch(/no pasa por C\.$/);
     expect(diagnostico(2, [false, false, true], true, true)).toMatch(/no pasa por A ni por B\.$/);
-    expect(diagnostico(2, [true, true, true], false, true)).toMatch(/que pase por C y por A o por B \(con un piloto basta\)\.$/);
+    expect(diagnostico(2, [true, true, true], false, true)).toMatch(/falta un camino por C y por A o por B\.$/);
     expect(diagnostico(2, [false, true, true], false, true)).toMatch(/^Con solo B y C pulsados, .*que pase por B y por C\.$/);
     for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) for (const rep of [false, true]) expect(diagnostico(n, r, l, rep)).not.toMatch(/[AB][12]|cable/); // nunca dice dónde cablear
   });
-  it("diagnóstico escalonado: la 1.ª vez que falla un caso solo dice qué mirar; el camino, si el mismo caso vuelve a fallar", () => {
-    expect(diagnostico(0, [true, false], true)).toBe("Con solo A pulsado, la compuerta se abrió y debía seguir cerrada: mira por dónde llega la corriente a la resistencia en ese caso.");
-    expect(diagnostico(2, [true, true, true], false)).toBe("Con A, B y C pulsados, la compuerta no abrió y debía abrir: mira dónde se corta la corriente antes de llegar a la resistencia en ese caso.");
-    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) expect(diagnostico(n, r, l)).not.toMatch(/camino|pase por|no pasa por|basta/);
+  it("diagnóstico escalonado: la 1.ª vez dice qué pasó, por qué y qué mirar; el camino que sobra o falta, si el mismo caso vuelve a fallar", () => {
+    expect(diagnostico(0, [true, false], true)).toBe("Con solo A pulsado, se abrió y no debía. Hacen falta los dos (van en serie). Sigue la corriente: ¿por dónde se cuela?");
+    expect(diagnostico(2, [true, true, true], false)).toBe("Con A, B y C pulsados, no abrió y debía abrir. Basta un piloto (paralelo) y C (serie). Sigue la corriente: ¿dónde se corta?");
+    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) expect(diagnostico(n, r, l)).not.toMatch(/falta un camino|sobra el camino|no pasa por/);
+  });
+  it("pistas para quien no sabe electrónica: qué pasa, por qué (serie = los dos, paralelo = basta uno) y qué hacer; cortas para el globo", () => {
+    expect(diagnostico(0, [true, false], true)).toMatch(/Hacen falta los dos \(van en serie\)/);
+    expect(diagnostico(1, [true, false], false)).toMatch(/En paralelo basta uno/);
+    expect(pistaCables(0, [])).toBe("+ y la resistencia no tienen cable. Hacen falta los dos: ¿un solo camino o dos? Tienes 0 de 3 cables.");
+    expect(pistaCables(1, [["P", "A1"], ["A2", "N"]])).toBe("Con tan pocos cables no se cumple la regla. Basta uno: ¿un solo camino o uno para cada uno? Tienes 2 de 4 cables.");
+    expect(pistaCables(2, [["P", "A1"], ["P", "B1"], ["C2", "N"]])).toBe("Desde + llegas hasta A y B y desde la resistencia, hasta C. Basta un piloto; C, siempre: ¿quién comparte camino? Tienes 3 de 5 cables.");
+    expect(pistaCables(2, SOL[2]!)).toBeNull();
+    // 3 líneas del globo de pista a 360 px (medido en pantalla: hasta ~135 caracteres)
+    for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) for (const rep of [false, true]) { const d = diagnostico(n, r, l, rep); expect(d.length, d).toBeLessThanOrEqual(135); }
+    for (let n = 0; n < 3; n++) { expect(pistaCables(n, [])!).not.toMatch(/[ABC][12]/); expect(pistaCables(n, [])!.length).toBeLessThanOrEqual(135); } // nunca dice qué bornes unir
   });
   it("el caso avisa «(suelta …)» si pide soltar un pulsador que sigue pulsado; cabe en el botón", () => {
     expect(textoCaso(2, [false, true, true], [true, true, false])).toBe("PULSA B Y C (suelta A) → ABIERTA");
@@ -98,12 +109,12 @@ function montar(nivel: number, cables: [string, string][], dur: () => number | n
 describe("compuerta: qué falta en un circuito incompleto", () => {
   it("no exige el pulsador en paralelo: dice qué lados hay que unir, en los 3 niveles", () => {
     // CABINA: + a A y C a la resistencia; B (en paralelo con A) no hace falta; dice hasta dónde llega cada lado, sin decir qué unir
-    expect(faltaCompuerta(2, [["P", "A1"], ["C2", "N"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores. Por ahora, desde + llegas hasta A y desde la resistencia, hasta C.");
+    expect(faltaCompuerta(2, [["P", "A1"], ["C2", "N"]])).toBe("Desde + llegas hasta A y desde la resistencia, hasta C.");
     expect(faltaCompuerta(0, [["P", "A1"], ["B2", "N"]])).toMatch(/hasta A y desde la resistencia, hasta B\.$/);
     for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["B2", "N"]])).not.toMatch(/un[ei]/i); // no sugiere qué unir: en ALARMA y CABINA, A con B en serie estaría mal
-    expect(faltaCompuerta(1, [["P", "A1"], ["P", "B1"], ["A2", "B2"]])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: la resistencia).");
-    expect(faltaCompuerta(2, [])).toBe("Falta un camino de + a la resistencia que pase por los pulsadores (sin cable: + y la resistencia).");
-    for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["A2", "N"]].slice(0, 1) as [string, string][])).not.toMatch(/sin cable: .*[ABC]/);
+    expect(faltaCompuerta(1, [["P", "A1"], ["P", "B1"], ["A2", "B2"]])).toBe("La resistencia no tiene cable.");
+    expect(faltaCompuerta(2, [])).toBe("+ y la resistencia no tienen cable.");
+    for (const n of [0, 1, 2]) expect(faltaCompuerta(n, [["P", "A1"], ["A2", "N"]].slice(0, 1) as [string, string][])).not.toMatch(/[ABC][^.]* no tienen? cable/);
   });
 });describe("compuerta: ciclo del intento", () => {
   afterEach(() => reiniciarAccesibilidad());
@@ -297,8 +308,8 @@ describe("compuerta: aviso y vocabulario", () => {
   });
   it("cableado equivocado: en CABINA abre con solo A → «abre de más», sin dar el cableado", () => {
     const mal: [string, string][] = [["P", "A1"], ["B1", "A2"], ["A2", "C1"], ["C2", "B2"], ["C1", "N"]];
-    expect(avisoDeMas(2, [true, false, false], luz(mal, 2, [true, false, false]))).toBe("¡Ojo, abre de más! Con solo A pulsado, la puerta se abre y la regla no lo permite. Mira por dónde llega la corriente.");
-    expect(avisoDeMas(2, [true, false, true], false)).toBe("¡Ojo, no abre! Con solo A y C pulsados, la puerta sigue cerrada y debía abrir: falta un camino.");
+    expect(avisoDeMas(2, [true, false, false], luz(mal, 2, [true, false, false]))).toBe("¡Ojo, abre de más! Con solo A pulsado, la puerta se abre y no debía. C hace falta siempre (va en serie).");
+    expect(avisoDeMas(2, [true, false, true], false)).toBe("¡Ojo, no abre! Con solo A y C pulsados, la puerta sigue cerrada y debía abrir. Basta un piloto (paralelo) y C (serie).");
     for (const n of [0, 1, 2]) for (const r of casos(n)) for (const l of [true, false]) expect(avisoDeMas(n, r, l) ?? "").not.toMatch(/[ABC][12]|cable/);
   });
   it("el aviso no es un intento: Ciclo no manda nada ni marca fallo mientras se pulsa otra combinación", () => {

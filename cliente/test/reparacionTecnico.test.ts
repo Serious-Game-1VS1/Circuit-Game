@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { CAPS_TEC, estLedTec, evaluarReparacionTecnico, iLedDe, okTau, sortearReparacionTecnico, tauDe, veces, type EjReparacionTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
-import { DIAG, diagN3, jugada, pistaTec } from "../src/retos/reparacionTecnico";
+import { DIAG, diagN3, jugada, NIV, pistaTec } from "../src/retos/reparacionTecnico";
+import { corrFoco } from "../../spike/src/engine/ejercicios";
 
 const S = sortearReparacionTecnico(mulberry32(11), 0), e = (n: number): EjReparacionTecnico => ({ ...S, nivel: n });
 const R = (ohm: number) => ({ ohm, b: [] });
@@ -41,5 +42,22 @@ describe("pistas y avisos", () => {
   });
   it("el capacitor al revés avisa de la polaridad sin decir hacia dónde va", () => {
     for (const k of ["capMal", "capReves"] as const) expect(DIAG[k]).toMatch(/^Polaridad invertida/);
+  });
+});
+
+describe("arreglos de la prueba final (14-dic)", () => {
+  it("N2: se pide un valor de τ, no un tiempo de apagado (a τ la corriente va por el 37 % y el LED sigue encendido)", () => {
+    expect(NIV[1]!.sub).toMatch(/τ = R·C valga de 0,5 a 1 s/);
+    expect(NIV[1]!.sub).not.toMatch(/debe tardar/);
+    expect(pistaTec(e(1), 1)).toMatch(/37 %/);
+    for (const k of ["rapido", "lento"] as const) expect(DIAG[k]).not.toMatch(/apag/i);
+    const i0 = iLedDe(S.vf, S.r2); // tras τ segundos queda i0/e: más de 0,5 mA, el LED aún se ve
+    expect(i0 * Math.exp(-1)).toBeGreaterThan(0.0005);
+    expect(Math.exp(-1)).toBeCloseTo(0.37, 2);
+  });
+  it("transistor al revés: el aviso cuadra con la medida (pasa lo de la base, no cero)", () => {
+    const c = corrFoco(1000, false, S.ifoco);
+    expect(c.ic).toBeCloseTo(c.ib, 6);
+    expect(DIAG.qReves).not.toMatch(/no deja pasar/);
   });
 });

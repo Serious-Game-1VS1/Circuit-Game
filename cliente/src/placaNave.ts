@@ -3,7 +3,8 @@
  * rieles de 22 agujeros. La placa clásica de la Ruta (4 filas de 58 px) sigue en placa3.ts; de ahí se toma lo que no depende de las filas.
  * shortcut: geometría duplicada de placa3.ts (no parametrizada por filas) para no tocar la Ruta; unificar si se retira la placa clásica.
  */
-import { FILAS_NAVE as FILAS, COLUMNAS, MITAD, ZONAS, nodoDe, patas, puedeCable, puedePoner, zonaFila, zonaTipo, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
+import { FILAS_NAVE as FILAS, COLUMNAS, MITAD, ZONAS, nodoDe, patas, puedeCable, puedePoner, reservado, tipoDe as tipo, zonaFila, zonaTipo, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
+import type { TipoPista } from "../../spike/src/engine/guiaNave";
 import { ANCHO3, CANAL, RIEL_MAS, RIEL_MENOS, VACIO, colX, ocupados, type P2 } from "./placa3";
 
 export { ANCHO3, AYUDA_CABLES, CANAL, COLOR_LED, GAVETAS, RIEL_MAS, RIEL_MENOS, VACIO, X0, colX, colorCable3, enGaveta, girar3, nombrePieza, ocupados, poner3, quitar3, quitarCable3, tirasUnidas, type Gaveta, type P2 } from "./placa3";
@@ -52,14 +53,47 @@ export function hoyoLibre(m: Montaje3, x: number, y: number, ok: (h: Hoyo) => bo
 /** Agujero más cercano (libre u ocupado) de la tira bajo (x, y): para medir. */
 export const hoyoCerca = (x: number, y: number): Hoyo | null => { const t = tiraEn(x, y); return t ? cerca(t, x, y)[0]! : null; };
 
+/** Fila de arriba del par de filas más cercano a y (con zonas: las dos de la zona bajo y). */
+function parFilas(y: number, zonas?: number): number | undefined {
+  const z = zonaFila(filaDe(y));
+  const fs = Array.from({ length: FILAS - 1 }, (_, f) => f).filter((f) => zonas === undefined || (zonaFila(f) === z && zonaFila(f + 1) === z));
+  return fs.sort((a, b) => Math.abs((filaY(a) + filaY(a + 1)) / 2 - y) - Math.abs((filaY(b) + filaY(b + 1)) / 2 - y))[0];
+}
+export const EL_NOMBRE: Record<string, string> = { R: "La resistencia", L: "El LED", D: "El diodo", S: "El interruptor", F: "El foco", M: "El motor", U: "El fusible", C: "El capacitor" };
+/** Por qué la pieza `id` no cabe soltada en (x, y) y dónde sí: se dice ahí mismo, junto al dedo (14-dic: «no sabes por qué no te deja»). */
+export function porQueNoCabe(m: Montaje3, id: string, x: number, y: number, zonas?: number): string {
+  const z = zonaTipo(id), aqui = zonaFila(filaDe(y));
+  if (zonas !== undefined && aqui !== z) return aqui >= zonas ? `Esa zona se abre en otro nivel. ${EL_NOMBRE[tipo(id)]} va en la zona ${ZONAS[z]!.nombre}.` : `${EL_NOMBRE[tipo(id)]} va en la zona ${ZONAS[z]!.nombre}.`;
+  if (x < 26 || x > ANCHO3 - 26) return "En las barras + y − solo van cables. La pieza va en los agujeros con anillo verde.";
+  if (Math.abs(x - CANAL) < 12) return "En la línea del centro no hay agujeros: suéltala a un lado, en los de anillo verde.";
+  const f = parFilas(y, zonas), c0 = x < CANAL ? 0 : MITAD, cols = Array.from({ length: MITAD }, (_, i) => c0 + i);
+  if (f !== undefined && zonas !== undefined && cols.every((c) => reservado(`${f},${c}`) || reservado(`${f + 1},${c}`))) return "Esos agujeros grises son la entrada de la zona: ahí no van piezas. Usa los de anillo verde.";
+  return "Ese hueco está ocupado: la pieza necesita dos agujeros libres, uno encima del otro. Usa los de anillo verde.";
+}
+/** Hoyos donde cabe la pieza `id` (sus dos patas): los que se marcan con anillo verde al elegirla o arrastrarla. */
+export function hoyosPara(m: Montaje3, id: string, zonas?: number): Set<Hoyo> {
+  const out = new Set<Hoyo>();
+  for (let f = 0; f < FILAS - 1; f++) for (let c = 0; c < COLUMNAS; c++) if (puedePoner(m, id, f, c, zonas)) out.add(`${f},${c}`).add(`${f + 1},${c}`);
+  return out;
+}
+/** Pistas de un circuito completo y con energía cuya prueba fallaría (lo que antes se veía al pulsar CHECK). */
+const PRUEBA_FALLA: readonly TipoPista[] = ["serie", "fuga", "apagonCorto", "fusibleTodo", "fusibleLejos"];
+/**
+ * Novato sin botón CHECK (14-dic): qué hace la placa con la prueba del paso, según la pista del motor para ese montaje.
+ * "sola": lo del paso ya funciona, la prueba empieza sin pedirla. "pedir": el circuito está completo pero la prueba fallaría: solo al
+ * encender el interruptor (cuenta como el CHECK fallido de antes). "falta": aún se está armando; encender solo explica qué falta.
+ * `completo`: están las piezas del paso (en el paso del diodo, el diodo).
+ */
+export const pruebaNave = (check: boolean, pista: TipoPista, completo = true): "sola" | "pedir" | "falta" =>
+  !check ? "falta" : pista === "listo" ? "sola" : completo && PRUEBA_FALLA.includes(pista) ? "pedir" : "falta";
+
 /** Ranura (fila y columna de la pata de arriba) para una pieza cuyo centro se suelta en (x, y): el par de filas más cercano (de una misma
  * zona) y la columna libre más cercana de esa mitad. Solo en la zona de la pieza; si el dedo está en otra, null. Sin `zonas` (Experto): cualquier par de filas. */
 export function ranuraPieza(m: Montaje3, id: string, x: number, y: number, zonas?: number): { f: number; c: number } | null {
   if (y < Y0 - 10 || y > Y0 + ALTO_FILAS + 10 || x < 26 || x > ANCHO3 - 26 || Math.abs(x - CANAL) < 6) return null;
   const z = zonaFila(filaDe(y));
   if (zonas !== undefined && z !== zonaTipo(id)) return null;
-  const fs = Array.from({ length: FILAS - 1 }, (_, f) => f).filter((f) => zonas === undefined || (zonaFila(f) === z && zonaFila(f + 1) === z));
-  const f = fs.sort((a, b) => Math.abs((filaY(a) + filaY(a + 1)) / 2 - y) - Math.abs((filaY(b) + filaY(b + 1)) / 2 - y))[0];
+  const f = parFilas(y, zonas);
   if (f === undefined) return null;
   const c0 = x < CANAL ? 0 : MITAD;
   const libres = Array.from({ length: MITAD }, (_, i) => c0 + i).filter((c) => puedePoner(m, id, f, c, zonas));
@@ -121,4 +155,9 @@ export function cableEn3(m: Montaje3, x: number, y: number): number {
     if (d < dMin) { dMin = d; mejor = i; }
   });
   return mejor;
+}
+/** ¿(x, y) cae sobre el puente que el paso pide cambiar (el rectángulo que late)? */
+export function sobrePuente(k: readonly [Hoyo, Hoyo], x: number, y: number) {
+  const [a, b] = k.map(coordHoyo) as [P2, P2];
+  return Math.abs(x - a.x) <= 16 && y >= Math.min(a.y, b.y) - 14 && y <= Math.max(a.y, b.y) + 14;
 }

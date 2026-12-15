@@ -20,18 +20,18 @@ describe("aviso «abre de más / no abre» (compuertaAviso)", () => {
   });
   it("caso real de CABINA: con solo A pulsado avisa que abre de más, sin decir qué cable poner", () => {
     const t = avisoCompuerta(2, REAL, ["A"], [true, false, false]);
-    expect(t).toBe("¡Ojo, abre de más! Con solo A pulsado, la puerta se abre y la regla no lo permite. Mira por dónde llega la corriente.");
+    expect(t).toBe("¡Ojo, abre de más! Con solo A pulsado, la puerta se abre y no debía. C hace falta siempre (va en serie).");
     expect(t).not.toMatch(/[ABC][12]|cable/);
   });
   it("si falta un camino, avisa que no abre", () => {
-    expect(avisoCompuerta(1, SOL[0]!, ["A"], [true, false])).toBe("¡Ojo, no abre! Con solo A pulsado, la puerta sigue cerrada y debía abrir: falta un camino.");
+    expect(avisoCompuerta(1, SOL[0]!, ["A"], [true, false])).toBe("¡Ojo, no abre! Con solo A pulsado, la puerta sigue cerrada y debía abrir. En paralelo basta uno, cada uno con su camino.");
   });
   it("avisa justo cuando la puerta no cumple la regla, y coincide con el diagnóstico de fallo", () => {
     const circuitos: C[] = [...SOL, REAL, [["P", "N"]], [], [["P", "A1"], ["A2", "N"]]];
     for (const n of [0, 1, 2]) for (const cab of circuitos) for (const r of casosCompuerta(n)) {
       const luz = analizarCompuerta(cab, letras(n, r)).luz, a = avisoCompuerta(n, cab, letras(n, r), r);
       expect(a === null).toBe(luz === debeAbrir(n, r));
-      if (a) expect(a.includes("abre de más")).toBe(diagnostico(n, r, luz).includes("se abrió y debía seguir cerrada"));
+      if (a) expect(a.includes("abre de más")).toBe(diagnostico(n, r, luz).includes("se abrió y no debía"));
     }
   });
   it("solo habla del caso en curso: con otros pulsadores (pasos intermedios u otros casos) calla", () => {

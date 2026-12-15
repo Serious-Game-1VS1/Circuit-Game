@@ -117,7 +117,7 @@ export function textoFin(e: End, yo?: Station): { titulo: string; detalle: strin
   return { titulo, detalle: `${e.reason.replace("pods despachados", "niveles completados")}\n${detalle}` }; // el motivo es texto del árbitro
 }
 
-export const AVISO_ENOJADO = "Se acabó el tiempo: el pod se fue enojado";
+export const AVISO_ENOJADO = "¡El cliente se fue enojado!";
 
 /** Fracción (0-1) que queda del tiempo del pod actual; 1 sin cuenta atrás. */
 export const podRestante = (p: Pantalla, ahora: number) => (p.podLimite ? Math.min(1, Math.max(0, (p.podHasta - ahora) / p.podLimite)) : 1);

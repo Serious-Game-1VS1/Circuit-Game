@@ -82,7 +82,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   anim(s, W / 2, 218, "bahia", 4);
   const nave = s.add.sprite(0, 0, "pod1_cometa_reparado_0").setOrigin(0.5, 1).setScale(2);
   const humo = anim(s, -64, -62, "humo", 3);
-  const llama = anim(s, -92, -30, "llama_turbo_cian", 2);
+  const llama = anim(s, -70, -30, "llama_turbo_cian", 2); // pegada a las toberas (a -92 flotaba suelta)
   const flota = s.add.container(W / 2, 214, [llama, nave, humo]);
   if (reducido) { humo.stop(); llama.stop(); }
   else s.tweens.add({ targets: flota, y: 214 - 6, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.InOut" }); // ±3 px
@@ -114,17 +114,17 @@ export function menu(s: Phaser.Scene, net: Net) {
   boton(W / 2 + 84, 536, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
   // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
   const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, PALETA.noche, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, PALETA.pizarra); // placa oscura: sobre el cielo naranja el gris no se leía
-  chip(630, 112); chip(630, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
-  letras(s, W - 14, 623, "PRIVACIDAD", 2, PALETA.marfil).setOrigin(1, 0);
+  chip(627, 112); chip(627, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
+  letras(s, W - 14, 620, "PRIVACIDAD", 2, PALETA.marfil).setOrigin(1, 0);
   s.add.zone(W - 56, 632, 100, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
   // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
-  letras(s, W - 132, 623, "INTRO", 2, PALETA.marfil).setOrigin(1, 0);
+  letras(s, W - 132, 620, "INTRO", 2, PALETA.marfil).setOrigin(1, 0);
   s.add.zone(W - 158, 632, 60, 32).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
   const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, PALETA.noche, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
   // --- Chispa: esquina inferior; su bocadillo rota (tiempo real) entre el consejo del día y la felicitación ---
-  const chispa = crearChispa(s, 24, 638, 2, "normal", { ancho: 292, sinCuerpo: true }); // 292: casi todo consejo cabe en 2 líneas (con 3 el bocadillo pisaba APRENDER y LOGROS)
+  const chispa = crearChispa(s, 24, 632, 2, "normal", { ancho: 292, sinCuerpo: true }); // 292: casi todo consejo cabe en 2 líneas (con 3 el bocadillo pisaba APRENDER y LOGROS)
   let msgs: Mensaje[] = [], mi = 0, clave = "";
   const hablar = () => { const m = msgs[mi % msgs.length]; if (!m) return; chispa.poner(m.expr); chispa.decir(m.texto); if (m.expr === "feliz") chispa.animar(); };
   const rota = window.setInterval(() => { if (!chispa.cont.active) return; mi++; hablar(); }, 6000);

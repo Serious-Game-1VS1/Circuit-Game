@@ -15,7 +15,7 @@ describe("voltaje Técnico: sorteo sobre muchas semillas", () => {
       const vsets = [...Array(121).keys()].map((k) => k / 10).filter((v) => { const r = bancoTecnico(0, S, { vset: v, puente: true }); return enBandaT(c1!, r.vL) && !sePasaT(c1!, r); });
       expect(vsets.length, `N0 ${s}`).toBeGreaterThan(0);
       const rA = bancoTecnico(0, S, { vset: vsets[vsets.length >> 1]!, puente: false }, { a: "p", b: "x", G: 1 / R_AMP, e: 0 });
-      expect(Math.abs(rA.iMe) < FUSIBLE && Math.abs(rA.iMe - c1!.inom) / c1!.inom < 0.15, `N0 corriente ${s}`).toBe(true);
+      expect(Math.abs(rA.iMe) < FUSIBLE && Math.abs(rA.iMe - c1!.inom) / c1!.inom < 0.05, `N0 corriente ${s}`).toBe(true);
       // N1: con la gastada no llega; cambiándola sí; la gastada solo se delata con carga
       const slots = (nueva: boolean): HuecoT[] => [0, 1, 2, 3].map((k) => (S.n2.pilas.includes(k) ? { t: "pila", s: 1, nueva: nueva && k === S.n2.gk } : { t: "falsa" }));
       const rg = bancoTecnico(1, S, { slots: slots(false), puente: true });

@@ -22,8 +22,9 @@ export function leerVoltaje(e: EjVoltaje, p: string): JugadaVoltaje | null {
 }
 
 // ------------------------------------------------------------------ análisis nodal (cada pieza = conductancia G con fem e; corriente a→b = G·(Va − Vb − e))
-// Cifras de laboratorio: pila AA 1,5 V y ~0,15 Ω dentro; batería 9 V ~1,5 Ω; fuente de banco ~0,05 Ω; multímetro 10 MΩ en V y ~1 Ω en mA, fusible de 400 mA.
-export const R_AA = 0.15, R_FALSA = 0.005, R_9V = 1.5, R_BANCO = 0.05, R_PUENTE = 0.01, R_CABLE = 0.01, R_AMP = 1, R_VOLT = 1e7, FUSIBLE = 0.4, POT = 1000, P_POT = 0.5, R_CURSOR = 1;
+// Cifras de laboratorio: pila AA 1,5 V y ~0,15 Ω dentro; batería 9 V ~1,5 Ω; fuente de banco ~0,05 Ω; multímetro 10 MΩ en V y 0,1 Ω en mA, fusible de 400 mA.
+// R_AMP solo lo usa el cliente (el árbitro juzga sin multímetro). Con 1 Ω el foco de 8 Ω (2,5 V · 300 mA) perdía un 11 % al medir en serie; el amperímetro del aula se toma casi ideal.
+export const R_AA = 0.15, R_FALSA = 0.005, R_9V = 1.5, R_BANCO = 0.05, R_PUENTE = 0.01, R_CABLE = 0.01, R_AMP = 0.1, R_VOLT = 1e7, FUSIBLE = 0.4, POT = 1000, P_POT = 0.5, R_CURSOR = 1;
 export interface Elem { a: string; b: string; G: number; e: number; pot?: boolean }
 export type Tensiones = Record<string, number>;
 

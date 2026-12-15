@@ -91,7 +91,7 @@ describe("carrera final y podio", () => {
     const led = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [{ zona: "radar" as const, circuito: "led" as const, fallos: 2, quemadas: 0, pods: [2] }] } } };
     expect(podio(led, "A").repasar).toBe("Una resistencia mayor frena más la corriente: repasa el nivel 2");
     const tarde = { ...END, carrera: { A: { pod: 1, llamas: 0, podMs: [1], repasar: [], enojados: [4] } } };
-    expect(podio(tarde, "A").repasar).toMatch(/Se acabó el tiempo en el nivel 4/);
+    expect(podio(tarde, "A").repasar).toMatch(/El cliente se fue enojado en el nivel 4/);
   });
 
   it("podio: nivel 2 nombra su concepto", () => {

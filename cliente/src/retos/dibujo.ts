@@ -65,6 +65,8 @@ export interface Vista {
   tabla?: { titulo: string; html: string };
   /** Oculta el botón TABLA (compuerta Técnico: se confundía con su tabla de verdad). */
   sinTabla?: boolean;
+  /** Avance dentro del nivel, de 0 a 1 (placa Novato: pasos cumplidos): tu nave adelanta esa parte del tramo en el carril. Solo se dibuja. */
+  avance?(): number;
 }
 
 /** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */
@@ -139,12 +141,19 @@ export const cuerpoR = (x: number, y: number, dentro: string) => `<path d="M${x 
 export const interruptor = (x: number, y: number, cerrado: boolean) => `<rect x="${x - 29}" y="${y - 3}" width="58" height="19" rx="5" fill="#3c4466" stroke="#1b2038" stroke-width="2"/><circle cx="${x - 17}" cy="${y + 1}" r="5.5" fill="url(#metal)"/><circle cx="${x + 17}" cy="${y + 1}" r="5.5" fill="url(#metal)"/><path d="M${x - 17} ${y}${cerrado ? "h34" : "l27 -21"}" stroke="#ffcf5c" stroke-width="6" stroke-linecap="round"/>`;
 
 // ------------------------------------------------------------------ pintar resistencias
-/** Resistencia grande con sus tres franjas elegibles. */
+/** Resistencia grande con sus tres franjas elegibles, en pixel-art (viewBox 0 0 82 32, 1 unidad = 1 píxel; bordes duros, sin degradados). */
+export const VISTA_RESIS = "0 0 82 32";
 export function dibujaResis(b: Bandas, sel: number, titulo: string) {
-  return `<text x="164" y="21" text-anchor="middle" font-size="16" fill="#f2ecdd">${titulo}</text>
-  <path d="M20 58H308" stroke="#b9bcc6" stroke-width="5"/><rect x="69" y="34" width="190" height="48" rx="20" fill="url(#barro)" stroke="#6d5433" stroke-width="2"/>
-  ${b.map((c, k) => { const x = 105 + 40 * k; return `<rect x="${x - 11}" y="35" width="22" height="46" fill="${c === null ? "#fff5" : COLORES[c]![1]}" ${c === null ? `stroke="#5a4322" stroke-dasharray="4 3"` : ""}/>${c === null ? `<text x="${x}" y="65" text-anchor="middle" font-size="18" fill="#4a3718">?</text>` : ""}<rect x="${x - 19}" y="29" width="38" height="58" rx="6" fill="transparent" stroke="${sel === k ? "#ffcf5c" : "none"}" stroke-width="3" data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"/><text x="${x}" y="99" text-anchor="middle" font-size="10" fill="${sel === k ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
-  <rect x="227" y="35" width="10" height="46" fill="#d4a017"/>`;
+  const R = (x: number, y: number, w: number, h: number, c: string, mas = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"${mas}/>`;
+  const cuerpo = (g: number, c: string) => R(20 - g, 4 - g, 42 + 2 * g, 20 + 2 * g, c) + R(18 - g, 5 - g, 46 + 2 * g, 18 + 2 * g, c) + R(17 - g, 7 - g, 48 + 2 * g, 14 + 2 * g, c); // cápsula escalonada; g = 1, su contorno
+  return `${titulo ? `<text x="41" y="4" text-anchor="middle" font-size="4" fill="#f2ecdd">${titulo}</text>` : ""}
+  ${R(1, 12, 80, 1, "#e4e6ec")}${R(1, 13, 80, 1, "#b9bcc6")}${R(1, 14, 80, 1, "#7d808a")}
+  ${cuerpo(1, "#6d5433")}${cuerpo(0, "#d9b77f")}${R(20, 5, 42, 2, "#f3ddb2")}${R(19, 20, 44, 2, "#b08a58")}${R(20, 22, 42, 1, "#8f6c40")}
+  ${b.map((c, k) => { const x = 22 + 12 * k, s = sel === k, f = c === null ? "#fbf1dc" : COLORES[c]![1];
+    return `${R(x, 4, 6, 20, f)}${c === null ? `${R(x, 4, 6, 1, "#5a4322")}${R(x, 23, 6, 1, "#5a4322")}<text x="${x + 3}" y="17" text-anchor="middle" font-size="7" fill="#4a3718">?</text>` : R(x, 4, 1, 20, "#fff3")}
+    ${s ? R(x - 2, 1, 10, 1, "#ffcf5c") + R(x - 2, 26, 10, 1, "#ffcf5c") + R(x - 2, 1, 1, 26, "#ffcf5c") + R(x + 7, 1, 1, 26, "#ffcf5c") : ""}
+    ${R(x - 2, 0, 10, 28, "transparent", ` data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"`)}<text x="${x + 3}" y="31.6" text-anchor="middle" font-size="3.4" fill="${s ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
+  ${R(55, 4, 3, 20, "#d4a017")}${R(55, 4, 1, 20, "#ffe27a")}`;
 }
 export function franjas(svg: SVGElement, elige: (k: number) => void, repinta: () => void) {
   svg.onclick = (ev) => { const k = (ev.target as SVGElement).dataset.b; if (k !== undefined) { elige(+k); repinta(); } };

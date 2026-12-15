@@ -24,6 +24,15 @@ describe("voltaje Técnico en el cliente: hay que medir y la jugada la juzga el 
       expect(evaluarVoltajeTecnico(e, jugadaTecnico(e, E)!)).toBe("correcto");
     }
   });
+  it("nivel 1: los mA marcados son los de la ficha (±5 %), y con el foco fuera de su voltaje la corriente no se marca", () => {
+    for (let s = 1; s <= 30; s++) {
+      const e = ej(0, s), E = nuevoEstado(e), inom = e.n1.foco[1];
+      girar(E, e.n1.foco[0] / 12); midoTodo(e, E);
+      expect(Math.abs(E.lecI - inom) / inom, `${s}: ${E.lecI} mA de ${inom}`).toBeLessThan(0.05);
+      const B = nuevoEstado(e); girar(B, 0.8 * e.n1.foco[0] / 12);
+      expect(midoTodo(e, B), `${s}`).toEqual([null, null]);
+    }
+  });
   it("nivel 2: con la gastada no se marca; cambiándola por una nueva sí, y el árbitro lo aprueba", () => {
     const e = ej(1), E = nuevoEstado(e);
     expect(midoTodo(e, E)[0]).toBeNull();
@@ -92,11 +101,11 @@ describe("voltaje Técnico N1: pista por tramos de V/V_nominal, aguja y mA junto
     girar(E, 0.1 / 12); expect(E.vset).toBeCloseTo(6.1); expect(aguja(E)).toBeCloseTo(-135 + 6.1 / 12 * 270);
     E.vraw = E.vset = 0; expect(aguja(E)).toBe(-135); // lo que hace «Foco nuevo»
   });
-  it("mA junto al puente: ~1,5 mA, lo explica y no funde el fusible; sin puente mide la corriente del foco", () => {
+  it("mA junto al puente: menos de un décimo de la corriente, lo explica y no funde el fusible; sin puente mide la corriente del foco", () => {
     const e = ej(0), E = en(e, e.n1.foco[0]), cuadro = () => danos(e, E, medicion(e, E), 0.06);
     Object.assign(E, { modo: "A", sonda: { r: "P1", k: "P2" }, puente: true });
     const r = medicion(e, E);
-    expect(r.lect!).toBeGreaterThan(0.5); expect(r.lect!).toBeLessThan(5);
+    expect(r.lect!).toBeGreaterThan(0.5); expect(r.lect!).toBeLessThan(0.1 * r.iL * 1000);
     expect(diagnostico(e, E, r)).toBe("aPuente");
     for (let k = 0; k < 60; k++) expect(cuadro()).toBeNull();
     E.puente = false;

@@ -27,7 +27,7 @@ export const TXT = {
   primero: "1.º", segundo: "2.º",
   repasar: "Qué repasar",
   repasarNada: "Nada: todo salió a la primera.",
-  repasarTiempo: "Se acabó el tiempo en {pods}: si te atascas, pide PISTA.",
+  repasarTiempo: "El cliente se fue enojado en {pods}: si te atascas, pide PISTA.",
   repasarCero: "No completaste ningún nivel. Entra en APRENDER y practica.",
   repasarFaltan: "Te faltaron {n} de 3 niveles: practica en APRENDER para ir más rápido.",
   repasarFalta1: "Te faltó 1 de 3 niveles: practica en APRENDER para ir más rápido.",
@@ -77,7 +77,7 @@ export const CONCEPTO: Record<Familia | FamiliaVieja, string> = {
   linterna: "Medir voltajes para hallar la pieza dañada",
   armar: "Armar en la protoboard un camino completo de + a −",
   voltaje: "Ajustar el voltaje y comprobarlo con el multímetro", medir: "Medir voltajes para hallar la pieza dañada",
-  compuerta: "Pulsadores en serie (Y), en paralelo (O) y combinados: (A o B) y C",
+  compuerta: "Pulsadores en serie (Y), en paralelo (O) y los dos combinados", // sin regla concreta: cada modo practica una distinta
   reparacion: "La resistencia protege el LED; el capacitor guarda carga y el transistor conmuta",
   placa: "Conectar en la protoboard solo lo que pide el problema", // mismo concepto que placa3: sus estrellas siguen valiendo
 };

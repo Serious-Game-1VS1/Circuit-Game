@@ -15,13 +15,26 @@ export const CARAS = {
   hollin: [".........", ".WW...WW.", ".WW...WW.", ".........", "..W.W.W.."],
   oscuro: [".........", ".........", ".W.....W.", ".........", "........."],
   oscuroB: [".........", ".........", ".........", ".........", "........."],
+  // sobrecarga de voltaje (propuestas/BOCETO-DIVISOR-ASTRONAUTAS.html): caricatura, sin sangre
+  zap: ["W.W...W.W", ".W.....W.", "W.W...W.W", ".........", ".WkWkWkW."], // ojos en X y dientes apretados
+  tostado: [".........", "WWW...WWW", "W.W...W.W", "WWW...WWW", "..W.W.W.."], // ojos de mareo
+  asombro: ["WWW...WWW", "WkW...WkW", "WWW...WWW", "...WWW...", "...WkW..."], // ojazos (siguen arriba con «ojazos») y boca abierta
 } as const;
 
+const rect = (x: number, y: number, w: number, h: number, c: string): Px[] => Array.from({ length: w * h }, (_, i) => [x + (i % w), y + Math.floor(i / w), c] as const);
+const CRANEO = ["..WWWWW..", ".WWWWWWW.", ".WooWooW.", ".WooWooW.", ".WWWoWWW.", "..WWWWW..", "..WoWoW.."];
 /** Efectos (píxeles sueltos); `h` = cuánto bajó la cabeza en el fotograma (Pose.o). */
 export const EFECTOS = (h: number): Record<string, readonly Px[]> => ({
   tizne: [[5, 2 + h, "K"], [9, 3 + h, "K"], [11, 6 + h, "K"], [2, 7 + h, "K"], [10, 9 + h, "K"], [4, 9 + h, "K"], [3, 4 + h, "K"]],
   humo0: [[1, 1, "s"], [2, 0, "d"], [2, 1, "s"], [12, 0, "s"], [13, 1, "d"], [13, 0, "s"]],
   humo1: [[0, 0, "d"], [1, 0, "s"], [12, 1, "s"], [11, 0, "d"], [14, 0, "s"]],
+  // rayitos en zigzag a los lados (pocos píxeles: no es un destello) y ojos que se salen del casco
+  rayo0: [[0, 3, "y"], [1, 4, "Y"], [0, 5, "y"], [1, 6, "Y"], [14, 7, "y"], [13, 8, "Y"], [14, 9, "y"]],
+  rayo1: [[14, 3, "y"], [13, 4, "Y"], [14, 5, "y"], [13, 6, "Y"], [0, 7, "y"], [1, 8, "Y"], [0, 9, "y"]],
+  ojazos: [3, 9].flatMap((x) => [...rect(x, 1 + h, 3, 1, "o"), ...rect(x, 2 + h, 3, 2, "W"), ...rect(x - 1, 2 + h, 1, 2, "o"), ...rect(x + 3, 2 + h, 1, 2, "o")]),
+  // radiografía de dibujo animado: casco y pecho a oscuras con la calavera y las costillas en blanco
+  huesos: [...rect(4, 2 + h, 7, 1, "o"), ...rect(3, 3 + h, 9, 7, "o"), ...rect(2, 4 + h, 11, 5, "o"), ...rect(5, 10, 5, 3, "o"),
+    ...CRANEO.flatMap((r, j) => [...r].flatMap((c, i): Px[] => (c === "W" ? [[3 + i, 2 + h + j, "W"]] : []))), ...rect(5, 10, 5, 1, "W"), [7, 11, "W"], ...rect(5, 12, 5, 1, "W")],
 });
 
 /** La antena como LED (reparación): apagada, tenue, de más o reventada. `ay` = fila de la antena. */
@@ -40,5 +53,10 @@ export const ESTADOS_ACC = {
   entrecierra: { fps: 2, rm: 1, fr: [{ f: "squint" }, { f: "squint", shx: 1, aR: "point" }, { f: "squint", shx: 1, aR: "point" }, { f: "squint" }] },
   abanica: { fps: 3, rm: 0, fr: [{ aR: "upA", f: "scared", fx: "humo0" }, { aR: "upB", f: "scared", fx: "humo1" }] }, // espanta el humo de la perilla
   oscuro: { fps: 1.5, rm: 0, fr: [{ f: "oscuro" }, { f: "oscuro" }, { f: "oscuroB" }, { o: 1, f: "oscuro" }] },
+  // sobrecarga: 2,5 cambios por segundo; el esqueleto es el 3.er fotograma (se ve un instante)
+  electro: { fps: 2.5, rm: 0, fr: [{ lg: "spread", aL: "upB", aR: "upA", f: "zap", fx: "rayo0" }, { o: 1, lg: "spread", aL: "upA", aR: "upB", f: "zap", fx: "rayo1", shx: 1 },
+    { lg: "spread", aL: "upB", aR: "upA", f: "zap", fx: ["huesos", "rayo0"] }, { o: 1, lg: "spread", aL: "upA", aR: "upB", f: "zap", fx: "rayo1", shx: 1 }] },
+  tostado: { fps: 2, rm: 0, fr: [{ lg: "tuck", f: "tostado", fx: ["tizne", "humo0"] }, { lg: "tuck", f: "tostado", fx: ["tizne", "humo1"] }] },
+  asombro: { fps: 2, rm: 0, fr: [{ aL: "upA", aR: "upA", f: "asombro", fx: ["ojazos", "sweat0"] }, { o: 1, aL: "upB", aR: "upB", f: "asombro", fx: ["ojazos", "sweat1"], lift: 1 }] },
 } as const;
 export type EstadoAcc = keyof typeof ESTADOS_ACC;

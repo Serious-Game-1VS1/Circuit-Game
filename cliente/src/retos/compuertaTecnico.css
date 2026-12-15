@@ -12,4 +12,16 @@
 .cpt #esc.abierta #motor{fill:var(--bien)}
 .cpt #esc #humos image{image-rendering:pixelated}
 /* «máx. 100 mA» va en el único pasillo de arriba: los cables pasan por debajo y el borde oscuro lo deja leer */
-.cpt .rot { paint-order: stroke; stroke: #0e1120; stroke-width: 3px; stroke-linejoin: round; }
+.cpt .rot { paint-order: stroke; stroke: #141a33; stroke-width: 3px; stroke-linejoin: miter; }
+/* pixel-art (estilo bancoPx): bordes duros, letra de píxel, cables con borde y brillo, botones con bisel */
+.cp.cpt #esc{border-radius:0}
+.cp.cpt #esc text{font-family:var(--titulo)}
+.cp.cpt #esc .cborde{fill:none;stroke:#0b0d16;stroke-width:10;pointer-events:none}
+.cp.cpt #esc .cable{stroke-width:6;stroke-linecap:butt;filter:none}
+.cp.cpt #esc .cbrillo{fill:none;stroke:#fff6;stroke-width:1;pointer-events:none}
+.cp.cpt #esc .pul :not(.hit):not(.pide){stroke:none} /* el foco se ve en el aro de la zona táctil; un contorno rayaría los discos (hechos de filas) */
+.cp.cpt #esc .pul .anillo{fill:#05070f;filter:none}
+.cp.cpt #esc .pul.flujo .anillo{fill:#ffe27a}
+.cp.cpt .fila button{border-radius:0;box-shadow:inset -3px -3px 0 #0006,inset 3px 3px 0 #fff4}
+.cp.cpt .fila .cand small{line-height:1}
+.cp.cpt .fila .cand:has(small:not(:empty)) img{width:12px;height:12px} /* con «NC» debajo, el candado normal se salía del botón */

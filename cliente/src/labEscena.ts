@@ -92,6 +92,7 @@ export class Ruta extends Phaser.Scene {
     const tablero = new Tablero3(this, X0, PLACA_Y, {
       cambio: (n) => {
         sonar("pieza");
+        if (l.esquema) verPlano(true); // el plano es el enunciado: se oculta para leer el veredicto y vuelve al tocar la placa
         const antes = vivos(m);
         m = n; pintar(); tablero.limpiarPuntas();
         if (!dañadas.size) verNuevo();

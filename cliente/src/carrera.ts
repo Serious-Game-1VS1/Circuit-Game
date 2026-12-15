@@ -235,14 +235,16 @@ export class Podio extends Phaser.Scene {
 
     // Podio con el pod que corrió el ganador (o el mío en empate).
     const quien = e.winner ?? yo ?? "A";
-    this.add.image(W / 2, 290, "podio").setOrigin(0.5, 1).setScale(3);
+    // 1 contra 1: sin el 3.er bloque (x 48-71 del PNG; su «3» se leía como 9). Lo que queda (2.º y 1.º) va centrado.
+    // y 308 (antes 290): con un motivo de 2 líneas la nave tapaba «Los puntos no deciden».
+    this.add.image(W / 2 + 36, 308, "podio").setOrigin(0.5, 1).setScale(3).setCrop(0, 0, 48, 38);
     // El jugador ve su mejor nave desbloqueada; la del rival sigue el pod que corrió (sprites del kit).
     const sq = e.score[quien], mia = !sq ? 0 : naveDe(this.net, quien, yo);
     const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, mia);
-    this.add.sprite(W / 2, 290 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`);
+    this.add.sprite(W / 2 + 35, 308 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`); // sobre el bloque 1.º
 
     const { filas, repasar } = podio(e, yo, this.net.sinTiempo);
-    let yTabla = 298; // una ficha por jugador: TÚ en cian y el rival en magenta
+    let yTabla = 316; // una ficha por jugador: TÚ en cian y el rival en magenta
     for (const x of filas) {
       const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nNiveles limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);
       yTabla += t.height;

@@ -23,17 +23,17 @@ describe("explicación de la primera fila que falla", () => {
       diag(1, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"], ["P", "E1"], ["E2", "N"]]),
       diag(2, [["P", "A1"], ["A2", "B1"], ["A2", "C1"], ["B2", "K"], ["C2", "K"]]), diag(2, [["P12", "MOT"]]), diag(2, [["P12", "A1"], ["A2", "MOT"]]),
     ];
-    expect(textos[0]).toBe("Con C pulsado, la puerta no abrió y la tabla dice SÍ: falta un camino hasta la resistencia que pase solo por C.");
-    expect(textos[1]).toBe("Con B pulsado, la puerta abrió y la tabla dice NO: la corriente llegó a la resistencia sin pasar por A ni C.");
-    expect(textos[2]).toMatch(/sin pasar por A ni B\. Ojo: E es NC/);
-    expect(diag(1, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]])).toMatch(/^Con B y E pulsados, .*no pasa por E/);
-    expect(textos[3]).toMatch(/la bobina se activó, pero el motor no giró/);
-    expect(textos[4]).toMatch(/^Sin pulsar nada, el motor giró sin que el relé se activara/);
-    expect(textos[5]).toMatch(/el pulsador A se quemó/);
+    expect(textos[0]).toBe("Con C pulsado, no abrió: falta un camino solo por C. Busca el corte.");
+    expect(textos[1]).toBe("Con B pulsado, abrió: llegó a la resistencia sin pasar por A ni C. Quita ese cable.");
+    expect(textos[2]).toMatch(/sin pasar por A ni B\. E es NC/);
+    expect(diag(1, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]])).toMatch(/^Con B y E pulsados, .*rodea a E/);
+    expect(textos[3]).toMatch(/el relé se activó y el motor no/);
+    expect(textos[4]).toMatch(/^Sin pulsar nada, el motor giró sin el relé/);
+    expect(textos[5]).toMatch(/se quemó A: el motor pide 400 mA/);
     for (const t of textos) expect(t).not.toMatch(/\b(A|B|C|E)[12]\b|P12|MOT|c:/);
   });
   it("las dos quemaduras sin pulsador", () => {
-    expect(diag(2, [["P12", "K"]])).toMatch(/bobina K le llegaron 12 V/);
+    expect(diag(2, [["P12", "K"]])).toMatch(/bobina K es de 5 V y le llegaron 12 V/);
     expect(diag(2, [["P", "P12"]])).toMatch(/5 V con el de 12 V/);
   });
 });

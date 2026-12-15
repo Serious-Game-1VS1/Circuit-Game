@@ -1,24 +1,26 @@
 /**
  * Accidentes de los astronautas en la bahía (subconjunto del 14-dic de propuestas/BOCETO-ACCIDENTES-ASTRONAUTAS.html) para voltaje, placa
  * y reparación. Solo adorno: no pasa por el árbitro, no toca puntos ni relojes, nadie espera a que termine, aria-hidden y sin toques.
- * Voltaje: la lámpara del techo es el foco del banco; placa: la luz de la bahía es la cabina (un astronauta a 2×); reparación: la antena es el LED.
+ * Voltaje: la lámpara del techo es el foco del banco; reparación: la antena es el LED.
+ * Placa (variante B de propuestas/BOCETO-PLACAS-ASTRONAUTAS.html): bahía baja con dos astronautas de comedia; a uno le pasa y el otro reacciona.
  */
 import "./accidentes.css";
 import { ESTADOS, fotograma } from "./astronautas";
 import { quieto } from "./dibujo";
 import { ESTADOS_ACC, type Antena } from "./posesAccidente";
 
-export type Accidente = "chispazo" | "pot" | "quema" | "fusible" | "brilla" | "tenue" | "oscuro";
+export type Accidente = "chispazo" | "pot" | "quema" | "fusible" | "brilla" | "tenue" | "oscuro" | "sobrecarga" | "electro" | "tizne" | "apagon" | "viento" | "celebra";
 type Tipo = "voltaje" | "placa" | "reparacion";
 
 /** motivo (de mesa.fallo, marcaPista() o marca()) → accidente, por mecánica: el mismo motivo no se ve igual en todas. */
 export const ACCIDENTES: Record<Tipo, Record<string, Accidente>> = {
   // solo errores de verdad: «brilla poco», «circuito abierto», «carga» o «salida fija» también salen en pasos normales (subir la perilla desde 0, quitar el puente
   // para medir en serie, poner pilas una a una, cablear las patas del potenciómetro)
-  voltaje: { fusible: "chispazo", potQ: "pot", fundido: "quema", brillante: "brilla", vAlto: "brilla" },
-  placa: { corto: "chispazo", sinFusible: "chispazo", fusibleLejos: "chispazo", fusibleNormal: "fusible", fusible: "fusible", fusibleTodo: "fusible", ledQuema: "quema", resistencia: "quema",
-    ledMucho: "brilla", ledPoco: "tenue", focos: "oscuro", led: "oscuro", serie: "oscuro" },
-  reparacion: { quemado: "quema", brillante: "brilla", tenue: "tenue", apagado: "oscuro", qQuemado: "chispazo", tenueBase: "tenue" },
+  voltaje: { fusible: "chispazo", potQ: "pot", fundido: "sobrecarga", brillante: "brilla", vAlto: "brilla" },
+  // «apagon», «motor» y «listo» no son fallos: los lanza la placa al animar la prueba (se va la pila, gira el motor) y al cumplirse un paso o el nivel
+  placa: { corto: "electro", sinFusible: "chispazo", fusibleLejos: "chispazo", fusibleNormal: "fusible", fusible: "fusible", fusibleTodo: "fusible", ledQuema: "tizne", resistencia: "tizne",
+    ledMucho: "brilla", ledPoco: "tenue", focos: "oscuro", led: "oscuro", serie: "oscuro", apagon: "apagon", motor: "viento", listo: "celebra" },
+  reparacion: { quemado: "quema", brillante: "brilla", tenue: "tenue", apagado: "oscuro", qQuemado: "chispazo", tenueBase: "tenue", sinRestar: "tenue" },
 };
 
 type Estado = keyof typeof ESTADOS | keyof typeof ESTADOS_ACC;
@@ -32,7 +34,23 @@ export const ESCENAS: Record<Accidente, { pose: Estado; luego?: Estado; otro: Es
   brilla: { pose: "deslumbra", otro: "deslumbra", luz: "brilla", ant: "hot", ms: 3500 },
   tenue: { pose: "entrecierra", otro: "entrecierra", luz: "tenue", ant: "dim", ms: 3500 },
   oscuro: { pose: "oscuro", otro: "oscuro", luz: "oscuro", ant: "off", ms: 3500 },
+  // voltaje de más (aprobado el 14-dic, propuestas/BOCETO-DIVISOR-ASTRONAUTAS.html): electrocución de caricatura; no se va sola, espera al «corte» (etapaSobrecarga)
+  sobrecarga: { pose: "electro", luego: "tostado", otro: "asombro", pieza: "chispa", ant: "off", ms: Infinity },
+  // placa (14-dic, pedido del usuario: comedia): las mismas poses de la sobrecarga, sin camilla; se van solas y no esperan a nada
+  electro: { pose: "electro", luego: "tostado", otro: "asombro", humo: true, pieza: "chispa", ant: "off", ms: 4400 },
+  tizne: { pose: "tiznado", otro: "abanica", luz: "fundida", humo: true, pieza: "chispa", ant: "off", ms: 4000 },
+  apagon: { pose: "oscuro", luego: "entrecierra", otro: "oscuro", luz: "oscuro", ant: "off", ms: 3600 },
+  viento: { pose: "out", luego: "celebrate", otro: "float", ant: "off", ms: 3600 }, // el motor arranca: a uno se lo lleva el viento y el otro flota
+  celebra: { pose: "celebrate", otro: "celebrate", luz: "brilla", ant: "off", ms: 3000 },
 };
+/** Sobrecarga: cuánto tarda en caer tiznado, lo que dura la camilla y lo que tarda el reemplazo (ms). */
+export const T_SOBRE = { cae: 2700, camilla: 3400, llega: 2200 } as const;
+/** Etapa de la sobrecarga en `t` ms: 1 = se electrocuta y queda en el suelo humeando hasta el corte (`corte` ms, null = el alumno aún no baja el voltaje), 2 = camilla, 3 = reemplazo, 0 = fin. */
+export function etapaSobrecarga(t: number, corte: number | null): { e: 0 | 1 | 2 | 3; t: number } {
+  const c = corte === null ? Infinity : Math.max(corte, T_SOBRE.cae); // la camilla no entra antes de que caiga
+  return t < c ? { e: 1, t } : t < c + T_SOBRE.camilla ? { e: 2, t: t - c } : t < c + T_SOBRE.camilla + T_SOBRE.llega ? { e: 3, t: t - c - T_SOBRE.camilla } : { e: 0, t: 0 };
+}
+const CLAVE = [0, T_SOBRE.cae, 1500, 1600]; // con movimiento reducido: un fotograma fijo por etapa
 /** Los que siguen en pantalla mientras el alumno gira la perilla: no se repiten hasta que cambie a otro accidente. */
 const CONTINUOS: ReadonlySet<Accidente> = new Set(["brilla", "tenue", "oscuro"]);
 
@@ -42,8 +60,11 @@ export function decidir(tipo: string, motivo: string, ultimo: Accidente | null, 
   return !k || (k === ultimo && (enCurso || CONTINUOS.has(k))) ? null : k;
 }
 
-const EST: Record<string, { fps: number; rm: number; fr: readonly unknown[] }> = ESTADOS;
-const COL = { a1: "#6cc8ff", a2: "#e78bd0" } as const; // los de A y B en la compuerta
+const EST: Record<string, { fps: number; rm: number; once?: boolean; fr: readonly unknown[] }> = ESTADOS;
+const COL = { a1: "#6cc8ff", a2: "#e78bd0", c1: "#6fd39a", c2: "#ffb25c" } as const; // los de A y B en la compuerta; c1 y c2 llevan la camilla
+const RAYO = `<svg viewBox="0 0 26 14"><path d="M0 7L6 2L10 10L16 3L20 11L26 6" fill="none" stroke="#ffcf5c" stroke-width="3"/><path d="M0 7L6 2L10 10L16 3L20 11L26 6" fill="none" stroke="#fff6c0"/></svg>`;
+const k01 = (t: number, a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+type Sprite = { st: Estado; t?: number; x?: number; y?: number; rot?: number; flip?: boolean; ant?: Antena };
 /** Las piezas que fallan, en pixel art, en el suelo junto al astronauta. */
 const PIEZA = {
   multimetro: `<svg viewBox="0 0 11 15" shape-rendering="crispEdges"><rect width="11" height="15" fill="#140f1f"/><rect x="1" y="1" width="9" height="13" fill="#e7b43a"/><rect x="2" y="2" width="7" height="4" fill="#9aa88a"/><rect x="4" y="8" width="3" height="3" fill="#2a2f45"/><rect x="2" y="12" width="2" height="1" fill="#000"/><rect x="7" y="12" width="2" height="1" fill="#d8342b"/></svg>`,
@@ -62,7 +83,7 @@ const CHISPA = `<svg viewBox="0 0 9 9" shape-rendering="crispEdges"><g fill="#ff
 const HUMO = `<svg viewBox="0 0 13 13" shape-rendering="crispEdges"><g fill="#3a3448"><rect x="3" y="7" width="6" height="5"/><rect x="2" y="8" width="8" height="3"/></g><g fill="#5a5468"><rect x="5" y="2" width="5" height="5"/><rect x="4" y="3" width="7" height="3"/></g><g fill="#8a8498"><rect x="1" y="0" width="3" height="3"/></g></svg>`;
 
 export interface Tripulacion {
-  /** Un motivo nuevo (fallo contado o aviso en vivo): lanza su accidente si lo tiene. */
+  /** Un motivo nuevo (fallo contado o aviso en vivo): lanza su accidente si lo tiene. «corte» = el alumno bajó el voltaje o quitó la energía tras una sobrecarga. */
   accidente(motivo: string): void;
   /** Corta el accidente en curso (el siguiente toque) y vuelve a la pose de reposo. */
   cortar(): void;
@@ -76,15 +97,20 @@ export function tripulacion(bahia: HTMLElement, tipo: string): Tripulacion | nul
   const capa = document.createElement("div"), base = `tripu tripu-${tipo}`;
   capa.className = base; capa.setAttribute("aria-hidden", "true");
   capa.innerHTML = `<i class="sombra"></i>${tipo === "voltaje" ? `<span class="lampara"><i></i><b></b><em></em></span>` : ""}`
-    + `<img class="a1" alt="">${tipo === "placa" ? "" : `<img class="a2" alt="">`}<span class="pieza"><b></b><i>${CHISPA}</i></span><span class="humo">${HUMO}</span>`;
+    + `<img class="a1" alt=""><img class="a2" alt=""><span class="pieza"><b></b><i>${CHISPA}</i></span><span class="humo">${HUMO}</span>`
+    + (tipo === "voltaje" ? `<img class="c1" alt="" hidden><img class="c2" alt="" hidden><i class="camilla" hidden></i><span class="bang" hidden>!</span><span class="rayo" hidden>${RAYO}</span>` : "");
   bahia.append(capa);
-  const ims = [...capa.querySelectorAll("img")];
-  let ultimo: Accidente | null = null, desde = 0, raf = 0;
+  const ims = [...capa.querySelectorAll<HTMLImageElement>("img.a1,img.a2")], extra = [".camilla", ".c1", ".c2", ".bang", ".rayo"].flatMap((s) => capa.querySelector<HTMLElement>(s) ?? []); // la camilla va delante: los dos la llevan a la altura de las manos
+  let ultimo: Accidente | null = null, desde = 0, raf = 0, tmo = 0;
+  // sobrecarga: cuándo se cortó la energía (ms desde `desde`), si la última ya está cortada y el accidente que espera al reemplazo
+  let corte: number | null = null, cortada = true, pendiente: string | null = null;
+  const enSobre = () => ultimo === "sobrecarga" && capa.classList.contains("on");
 
   const pon = (im: HTMLImageElement, st: Estado, t: number, ant?: Antena) => {
-    const s = EST[st]!, i = quieto ? s.rm : Math.floor(t * s.fps / 1000) % s.fr.length, u = fotograma(COL[im.className as "a1"], st, i, ant);
+    const s = EST[st]!, fps = tipo === "placa" ? Math.min(s.fps, 4) : s.fps; // placa: tope de 4 dibujos por segundo (como el boceto)
+    const i = quieto ? s.rm : Math.floor(t * fps / 1000) % s.fr.length, u = fotograma(COL[im.className as "a1"], st, i, ant), p = s.fr[i] as { shx?: number; lift?: number };
     if (im.getAttribute("src") !== u) im.src = u;
-    im.style.translate = quieto ? "" : `${((s.fr[i] as { shx?: number }).shx ?? 0) * im.clientWidth / 15}px 0`;
+    im.style.translate = quieto ? "" : `${(p.shx ?? 0) * im.clientWidth / 15}px ${-(p.lift ?? 0) * im.clientWidth / 15}px`;
   };
   const cuadro = (ahora: number) => {
     const e = ESCENAS[ultimo!], t = Math.max(0, ahora - desde); // la marca de rAF puede ser anterior a performance.now() del lanzamiento
@@ -93,28 +119,74 @@ export function tripulacion(bahia: HTMLElement, tipo: string): Tripulacion | nul
     ims.forEach((im, n) => pon(im, n ? e.otro : uno, t, n || tipo !== "reparacion" ? undefined : e.ant));
     raf = quieto ? 0 : requestAnimationFrame(cuadro);
   };
-  function cortar() {
-    cancelAnimationFrame(raf); raf = 0;
-    capa.className = base;
-    ims.forEach((im) => pon(im, "idle", 0));
+  const sprite = (im: HTMLImageElement, o: Sprite | null, t: number) => {
+    im.hidden = !o; if (!o) return;
+    const s = EST[o.st]!, n = quieto ? s.rm : Math.floor(Math.max(0, o.t ?? t) * s.fps / 1000), i = s.once ? Math.min(n, s.fr.length - 1) : n % s.fr.length, p = s.fr[i] as { shx?: number; lift?: number };
+    const u = fotograma(COL[im.className as "a1"], o.st, i, o.ant);
+    if (im.getAttribute("src") !== u) im.src = u;
+    im.style.translate = "";
+    im.style.transform = `translate(${(o.x ?? 0) + (quieto ? 0 : (p.shx ?? 0) * 3)}px,${-((o.y ?? 0) + (quieto ? 0 : (p.lift ?? 0) * 3))}px) rotate(${o.rot ?? 0}deg) scaleX(${o.flip ? -1 : 1})`;
+  };
+  /** Pinta la sobrecarga: etapa `e` en su instante `t` (mismos tiempos y recorridos que el boceto). Las x son relativas al sitio de cada sprite. */
+  function pintaSobre(e: number, t: number) {
+    const [cam, c1, c2, bang, rayo] = extra as [HTMLElement, HTMLImageElement, HTMLImageElement, HTMLElement, HTMLElement], vx = ims[0]!.offsetLeft;
+    let vic: Sprite, tes: Estado = "asombro", p1: Sprite | null = null, p2: Sprite | null = null, cx: number | null = null, humo = false, zas = false, salta = false;
+    if (e === 1) {
+      salta = t >= 350 && t < 2100; zas = t >= 700 && t < 2100; tes = t < 700 ? "idle" : zas ? "scared" : "asombro";
+      if (t < 700) vic = { st: "press", flip: true }; // toca la pieza
+      else if (zas) vic = { st: "electro", t: t - 700, ant: "hot" }; // rayos, esqueleto un instante y la antena de punta
+      else { const u = k01(t, 2300, 2600); vic = { st: "tostado", x: 4 * u, y: -6 * u, rot: 90 * u, ant: "pop" }; humo = true; } // tiznado, cae de espaldas y se queda humeando
+    } else if (e === 2) {
+      const u1 = k01(t, 0, 1300), u2 = k01(t, 1300, 1700), u3 = k01(t, 1800, 3400), dx = -(vx + 200) * u3, sale = t >= 1800, anda = u1 < 1 || sale ? "walk" : "idle";
+      cx = -160 + (vx - 52 + 160) * u1 + dx;
+      p1 = { st: anda, x: cx, flip: sale }; p2 = { st: anda, t: t + 160, x: cx + 108, flip: sale };
+      vic = { st: "tostado", x: 4 + dx, y: -6 + 15 * u2, rot: 90, ant: "pop" }; humo = t < 1000; // 15 px: queda apoyado en la camilla
+    } else { tes = t < 1100 ? "asombro" : "idle"; vic = { st: t < 1500 ? "fall" : "idle", y: quieto ? 0 : 100 * (1 - k01(t, 0, 600)) }; } // el reemplazo cae del techo
+    sprite(ims[0]!, vic, t); sprite(ims[1]!, { st: tes }, t); sprite(c1, p1, t); sprite(c2, p2, t);
+    cam.hidden = cx === null; if (cx !== null) cam.style.transform = `translateX(${cx + 22}px)`;
+    bang.hidden = e !== 2; rayo.hidden = !zas;
+    capa.className = `${base} on sobre chispa ${e === 2 || (e === 3 && t < 200) ? "fundida" : ""} ${humo ? "humea" : ""} ${salta ? "" : "sinchispa"}`;
   }
-  const toque = () => { if (raf || capa.classList.contains("on")) cortar(); };
+  const sobre = (ahora: number) => {
+    const { e, t } = etapaSobrecarga(Math.max(0, ahora - desde), corte);
+    if (!e) { const p = pendiente; cortar(); if (p) lanza(p); return; } // llegó el reemplazo: ahora sí, el accidente que esperaba
+    pintaSobre(e, quieto ? CLAVE[e]! : t);
+    if (quieto) tmo = window.setTimeout(() => sobre(performance.now()), 300); else raf = requestAnimationFrame(sobre); // quieto: solo cambia al pasar de etapa
+  };
+  function cortar() {
+    cancelAnimationFrame(raf); clearTimeout(tmo); raf = tmo = 0; pendiente = null;
+    capa.className = base;
+    extra.forEach((x) => { x.hidden = true; });
+    ims.forEach((im) => { im.hidden = false; im.style.transform = ""; pon(im, "idle", 0); });
+  }
+  function lanza(motivo: string) {
+    const k = decidir(tipo, motivo, ultimo, capa.classList.contains("on"));
+    if (!k) return;
+    const e = ESCENAS[k];
+    const lam = capa.querySelector<HTMLElement>(".lampara"), obj = bahia.querySelector(".objetivo");
+    if (lam && obj) lam.style.setProperty("--techo", `${Math.max(0, Math.round(obj.getBoundingClientRect().bottom - bahia.getBoundingClientRect().top))}px`); // la bombilla cuelga justo bajo el enunciado
+    if (e.pieza) capa.querySelector(".pieza>b")!.innerHTML = PIEZA[PROP_DE[motivo] ?? "multimetro"];
+    const d = (desde = performance.now());
+    ultimo = k;
+    cancelAnimationFrame(raf);
+    if (k === "sobrecarga") { corte = cortada ? 0 : null; return sobre(d); }
+    capa.className = `${base} on ${e.luz ?? ""} ${e.humo ? "humea" : ""} ${e.pieza ?? ""}`;
+    cuadro(d);
+    if (quieto) window.setTimeout(() => { if (desde === d) cortar(); }, e.ms); // sin bucle de fotogramas: se quita solo igual
+  }
+  const toque = () => { if (!enSobre() && (raf || capa.classList.contains("on"))) cortar(); }; // la sobrecarga no se corta tocando: espera a que baje el voltaje
   document.addEventListener("pointerdown", toque, true);
   cortar();
   return {
     accidente(motivo) {
-      const k = decidir(tipo, motivo, ultimo, capa.classList.contains("on"));
-      if (!k) return;
-      const e = ESCENAS[k];
-      const lam = capa.querySelector<HTMLElement>(".lampara"), obj = bahia.querySelector(".objetivo");
-      if (lam && obj) lam.style.setProperty("--techo", `${Math.max(0, Math.round(obj.getBoundingClientRect().bottom - bahia.getBoundingClientRect().top))}px`); // la bombilla cuelga justo bajo el enunciado
-      if (e.pieza) capa.querySelector(".pieza>b")!.innerHTML = PIEZA[PROP_DE[motivo] ?? "multimetro"];
-      const d = (desde = performance.now());
-      ultimo = k;
-      capa.className = `${base} on ${e.luz ?? ""} ${e.humo ? "humea" : ""} ${e.pieza ?? ""}`;
-      cancelAnimationFrame(raf);
-      cuadro(d);
-      if (quieto) window.setTimeout(() => { if (desde === d) cortar(); }, e.ms); // sin bucle de fotogramas: se quita solo igual
+      if (motivo === "corte") { cortada = true; if (enSobre()) corte ??= performance.now() - desde; return; }
+      const k = ACCIDENTES[tipo as Tipo]?.[motivo], otra = k === "sobrecarga";
+      if (enSobre()) { // una electrocución por sobrecarga; lo demás espera al reemplazo (marcaPista y mesa.fallo del mismo instante no cuentan dos veces)
+        if (k && (!otra || corte !== null)) { pendiente = motivo; if (otra) cortada = false; }
+        return;
+      }
+      if (otra) cortada = false;
+      lanza(motivo);
     },
     cortar,
     quitar() { cortar(); document.removeEventListener("pointerdown", toque, true); capa.remove(); },

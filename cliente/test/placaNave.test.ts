@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FILAS_NAVE, NAVE_REF, ZONAS, esHoyo, zonaTipo } from "../../spike/src/engine/placa3";
-import { ALTO3, TODOS, coordHoyo, filaY, hoyoCerca, ranuraPieza, ruta, VACIO } from "../src/placaNave";
+import { ENTRADA, FILAS_NAVE, NAVE_REF, ZONAS, esHoyo, zonaTipo } from "../../spike/src/engine/placa3";
+import { ALTO3, CANAL, TODOS, coordHoyo, filaY, hoyoCerca, hoyosPara, porQueNoCabe, pruebaNave, ranuraPieza, ruta, sobrePuente, VACIO } from "../src/placaNave";
 import { ALTO3 as ALTO_RUTA } from "../src/placa3";
 
 describe("geometría de la placa de la nave (11 filas)", () => {
@@ -24,5 +24,42 @@ describe("geometría de la placa de la nave (11 filas)", () => {
   it("los cables de la referencia tienen ruta dentro de la placa y la placa clásica no cambia", () => {
     NAVE_REF.nave3.cables.forEach(([a, b], i) => { for (const q of ruta(a, b, NAVE_REF.nave3, i)) { expect(q.y).toBeGreaterThanOrEqual(0); expect(q.y).toBeLessThanOrEqual(ALTO3); } });
     expect(ALTO_RUTA).toBe(248);
+  });
+});
+
+describe("placa sin botón CHECK (14-dic)", () => {
+  const y = (f: number) => (filaY(f) + filaY(f + 1)) / 2, x = coordHoyo("0,2").x;
+  it("el rechazo dice por qué no cabe y dónde sí", () => {
+    expect(porQueNoCabe(VACIO, "C:cap:1", x, y(0), 3)).toBe("El capacitor va en la zona EMERGENCIA.");
+    expect(porQueNoCabe(VACIO, "F:foco:1", x, y(5), 1)).toMatch(/^Esa zona se abre en otro nivel\. El foco va en la zona LUCES\.$/);
+    expect(porQueNoCabe(VACIO, "F:foco:1", CANAL, y(0), 1)).toMatch(/centro/);
+    expect(porQueNoCabe(VACIO, "F:foco:1", 10, y(0), 1)).toMatch(/barras/);
+    const lleno = { piezas: [0, 1, 2, 3, 4].map((c) => ({ id: `R:${c}:1`, f: 0, c, g: false })), cables: [] };
+    expect(ranuraPieza(lleno, "F:foco:1", x, y(0), 1)).toBeNull();
+    expect(porQueNoCabe(lleno, "F:foco:1", x, y(0), 1)).toMatch(/^Ese hueco está ocupado/);
+    expect(porQueNoCabe(VACIO, "R:220:1", x, y(3), 2)).toMatch(/entrada de la zona/); // fila 3: tira de entrada de EMERGENCIA
+  });
+  it("los agujeros marcados son justo donde el motor deja poner la pieza", () => {
+    const hs = hoyosPara(VACIO, "F:foco:1", 1);
+    expect([...hs].every((h) => Number(h.split(",")[0]) <= 2)).toBe(true); // solo LUCES
+    expect(hs.size).toBe(30);
+    expect(hoyosPara(VACIO, "C:cap:1", 1).size).toBe(0); // su zona aún no abre
+  });
+  it("la prueba empieza sola si el paso ya funciona; si fallaría, solo al encender; a medias, solo se explica", () => {
+    expect(pruebaNave(true, "listo")).toBe("sola");
+    expect(pruebaNave(true, "serie")).toBe("pedir");
+    expect(pruebaNave(true, "fuga", false)).toBe("falta"); // paso del diodo sin diodo: falta una pieza
+    expect(pruebaNave(true, "pataSuelta")).toBe("falta");
+    expect(pruebaNave(false, "listo")).toBe("falta"); // paso sin prueba
+  });
+});
+
+describe("tocar el puente que late (Novato, 14-dic)", () => {
+  it("el toque sobre el puente o sus agujeros cuenta; una columna al lado, no", () => {
+    const k = ENTRADA[1].puente, [a, b] = k.map(coordHoyo);
+    expect(sobrePuente(k, a!.x, (a!.y + b!.y) / 2)).toBe(true);
+    expect(sobrePuente(k, b!.x + 4, b!.y + 6)).toBe(true);
+    expect(sobrePuente(k, a!.x + 40, a!.y)).toBe(false);
+    expect(sobrePuente(ENTRADA[2].puente, a!.x, a!.y)).toBe(false);
   });
 });
