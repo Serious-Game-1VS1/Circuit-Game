@@ -14,11 +14,10 @@ import type { ZonaView } from "../../../spike/src/protocol";
 import { PRUEBA_CABINA_MS, PRUEBA_COMPUERTA_MS } from "../../../spike/src/arbiter/arbiter";
 import { cargarArchivo, sonar, sonarArchivo } from "../audio";
 import { duracionReloj, quedanSegundos } from "../accesibilidad";
-import { ESTADOS, fotograma, type EstadoAstro } from "./astronautas";
 import { avisoCompuerta, IDEA, lista, porQue, quien } from "./compuertaAviso";
 import { casosDePagina, paginas, paginaVisible, POR_PAGINA, textoPagina } from "./compuertaTira";
 import { sinDatos, sufijoCompuerta } from "./compuertaDatos";
-import { aroPx, bornePx, cablePx, cajaPx, fondoPx, guiaPx, haloPx, hojaPx, rejilla, tapaPx } from "./compuertaPx";
+import { bornePx, cablePx, fondoPx, guiaPx, haloPx, rejilla, tapaPx } from "./compuertaPx";
 import { quieto, type Mesa, type Vista } from "./dibujo";
 import "./compuerta.css";
 
@@ -28,9 +27,13 @@ type Cable = [string, string];
 export const COL: Record<string, string> = { A: "#6cc8ff", B: "#e78bd0", C: "#6fd39a", E: "#ff5a4e" }, CABLES = ["#ff5a4e", "#ffcf3d", "#4ec96f", "#4aa3ff", "#c07cff", "#ff9b3d"];
 /** Cables que caben en la placa (el motor acepta hasta 12). */
 export const TOPE_CABLES = 8;
-/** Bornes (viewBox 336×336). P = + de 5 V, N = entrada de la resistencia de 220 Ω. */
-export const POS: Record<string, [number, number]> = { P: [34, 144], N: [316, 150], A1: [92, 186], A2: [188, 186], B1: [92, 270], B2: [188, 270], C1: [252, 178], C2: [252, 278] };
-const CEN: Record<string, [number, number, number]> = { A: [140, 186, 0], B: [140, 270, 0], C: [252, 228, 1] }; // 1 = pulsador vertical
+/** Bornes, en unidades de la placa (viewBox VISTA = 0 146 336 190: a 360×640 son ~1 px por unidad). P = + de 5 V, N = entrada de la resistencia de 220 Ω.
+ *  Entre un borne y su pulsador hay 52-54 unidades: con las zonas táctiles (borne r 26, pulsador ±26) quedan ≥ 44 px cada una y sin solaparse. */
+export const VISTA = "0 146 336 190";
+export const POS: Record<string, [number, number]> = { P: [34, 170], N: [312, 170], A1: [86, 190], A2: [194, 190], B1: [86, 276], B2: [194, 276], C1: [258, 180], C2: [258, 288] };
+export const CEN: Record<string, [number, number, number]> = { A: [140, 190, 0], B: [140, 276, 0], C: [258, 234, 1] }; // 1 = pulsador vertical
+/** Zona táctil del pulsador en Novato: ±26 hacia sus bornes y ±30 a lo ancho (el borne más cercano está a 52-54). */
+export const EJE_PUL = 26, PERP_PUL = 30;
 /** Mantener justo los pulsadores pedidos; pausa tras un acierto; entrada de la cuadrilla; vistazo con el circuito sin cerrar. */
 /** Cables de la solución de cada nivel (ESCLUSA, ALARMA, CABINA): con menos, al llegar a su hora solo se asoman (test/compuerta.test.ts). */
 export const CABLES_NIVEL = [3, 4, 5] as const;
@@ -71,6 +74,14 @@ export function textoCaso(nivel: number, req: boolean[], pulsados: boolean[] = [
   const p = pulsDe(nivel), pide = p.filter((_, i) => req[i]), sobra = p.filter((_, i) => pulsados[i] && !req[i]);
   return (pide.length ? "PULSA " + lista(pide, " Y ") + (sobra.length ? ` (suelta ${lista(sobra)})` : "") : "SUELTA TODO") + " → " + (debeAbrir(nivel, req) ? "ABIERTA" : "CERRADA");
 }
+/** Segunda línea del caso (prueba del 15-dic: «PULSA B» no dejaba claro que cada toque alterna pulsado/suelto): qué botón ya está pulsado y
+ *  cómo se suelta. null si no hay nada pulsado o ya está todo como pide el caso. */
+export function estadoBotones(nivel: number, req: boolean[], pulsados: boolean[]): string | null {
+  const p = pulsDe(nivel), sobra = p.filter((_, i) => pulsados[i] && !req[i]), ya = p.filter((_, i) => pulsados[i] && req[i]), varios = (l: string[]) => l.length > 1;
+  if (sobra.length) return `${lista(sobra)} ${varios(sobra) ? "siguen pulsados: tócalos y se sueltan" : "sigue pulsado: tócalo y se suelta"}.`; // ≤ 37 caracteres con uno: una línea a 360 px
+  if (ya.length && p.some((_, i) => !pulsados[i] && req[i])) return `${lista(ya)} ya ${varios(ya) ? "están pulsados: no los toques" : "está pulsado: no lo toques"}.`;
+  return null;
+}
 export { avisoDeMas } from "./compuertaAviso";
 /** aria-label del candado: «Pulsar A» suelto, «Soltar A» pulsado. */
 export const etiquetaCandado = (k: string, pulsado: boolean) => (pulsado ? "Soltar " : "Pulsar ") + k;
@@ -80,6 +91,8 @@ export const veredictoAlDia = (jugada: string, cables: readonly (readonly [strin
 export const CLASES_VOLVER = ["alarma", "choca", "succion", "lanza", "llega", "cajanueva", "varado", "entran"] as const;
 /** ¿Conduce el circuito con todos los pulsadores pulsados? Si no, está incompleto: ni la mejor combinación abre. */
 /** Leyenda de la tira en 1/0 (cartel de nivel superado): el último dígito de cada ficha, en negrita, es la salida (≤ 50 caracteres). */
+/** Cómo se prueba (prueba de aprendizaje del 15-dic: el estudiante no sabía que el mismo botón se suelta con otro toque): va en la franja al llegar y entre casos. */
+export const AYUDA_PRUEBA = "Cada toque en un botón lo pulsa o lo suelta: deja pulsados solo los que pide el caso.";
 export const LEYENDA = "1 pulsado, 0 suelto · salida: 1 abierta, 0 cerrada";
 export const completo = (nivel: number, cables: readonly (readonly [string, string])[]) => analizarCompuerta(cables, pulsDe(nivel)).luz;
 /** Qué falta en un circuito incompleto (frase corta: va en la pista y en el cartel). No nombra pulsadores sin cable (uno en paralelo no hace falta): dice hasta qué pulsadores llega
@@ -98,13 +111,39 @@ export function faltaCompuerta(nivel: number, cables: readonly (readonly [string
 export function pistaCables(nivel: number, cables: readonly (readonly [string, string])[]): string | null {
   const n = CABLES_NIVEL[nivel]!, k = cables.length, falta = !completo(nivel, cables);
   if (!falta && k >= n) return null;
-  return `${falta ? faltaCompuerta(nivel, cables) : "Con tan pocos cables no se cumple la regla."} ${IDEA[nivel]} ${k < n ? `Tienes ${k} de ${n} cables.` : "Completa el camino."}`;
+  return `${falta ? faltaCompuerta(nivel, cables) : "Con tan pocos cables no se cumple la regla."} ${IDEA[nivel]}`; // sin «Tienes k de n cables»: el número de cables es parte de la solución (prueba del 15-dic)
 }
 /** Botón que cambia al tocarlo y no al soltarlo: con dos dedos a la vez el navegador no da «click» (multitáctil). El click queda para
  *  el teclado y los lectores de pantalla (detail 0). */
 export function alTocar(b: Pick<HTMLElement, "onpointerdown" | "onclick">, f: () => void): void {
   b.onpointerdown = (ev) => { if (!ev.button) f(); };
   b.onclick = (ev) => { if (!ev.detail) f(); };
+}
+/** Botón con castigo (CORTAR, PROBAR con multa): responde al SOLTAR dentro del botón, también al segundo dedo (sin «click»), y deslizar
+ *  fuera lo cancela. El click queda para el teclado (detail 0): nunca responde dos veces. */
+export function alSoltar(b: Pick<HTMLButtonElement, "onpointerdown" | "onpointerup" | "onclick" | "disabled" | "getBoundingClientRect">, f: () => void): void {
+  let id = -1;
+  b.onpointerdown = (ev) => { if (!ev.button) id = ev.pointerId; };
+  b.onpointerup = (ev) => { if (ev.pointerId !== id) return; id = -1; const r = b.getBoundingClientRect();
+    if (!b.disabled && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) f(); };
+  b.onclick = (ev) => { if (!ev.detail) f(); };
+}
+/** Pulsador bajo el dedo: caja de ±`eje` hacia sus bornes y ±`perp` a lo ancho (el círculo táctil quedaba tapado por los de sus bornes y
+ *  solo respondía una franja de ~20 px). `cen` = [x, y, 1 si es vertical]. También lo usan Técnico y Maestro. */
+export function pulsadorEn(cen: Record<string, readonly number[]>, ks: readonly string[], x: number, y: number, eje = 34, perp = 38): string | null {
+  return ks.find((k) => { const [cx, cy, v] = cen[k]!; return Math.abs(x - cx!) <= (v ? perp : eje) && Math.abs(y - cy!) <= (v ? eje : perp); }) ?? null;
+}
+/** Qué toca el dedo: el borne más cercano si está a ≤ `rB` (o más cerca que cualquier cable); si no, el cable más cercano a ≤ `rC`
+ *  (por distancia a su curva; `curvas[i]` = puntos de control con los extremos); si no, un borne a ≤ 30. */
+export function queTocaEn(bornes: readonly string[], pos: Record<string, readonly number[]>, curvas: readonly (readonly (readonly number[])[])[], x: number, y: number, rB: number, rC: number): { borne: string } | { cable: number } | null {
+  const b = borneCerca(bornes, pos, x, y), dB = b ? Math.hypot(pos[b]![0]! - x, pos[b]![1]! - y) : Infinity;
+  let mejor = -1, dC = rC;
+  curvas.forEach((pts, i) => { for (let t = 0; t <= 1.0001; t += 0.025) { const [px, py] = bez(pts as number[][], t) as [number, number]; const d = Math.hypot(px - x, py - y); if (d <= dC) { dC = d; mejor = i; } } });
+  // junto a un cable corto el borne cede sitio (un tercio del cable): entre bornes a ~30 px no quedaba dónde tocarlo
+  // y un borne ajeno al cable solo gana a ≤ 14 (lo que se ve del borne): en CABINA, A2→resistencia pasa rozando C1 y su centro debe quitarlo
+  const c = curvas[mejor], e = c && b ? [c[0]!, c.at(-1)!] : [], suyo = e.some((p) => p[0] === pos[b!]![0] && p[1] === pos[b!]![1]);
+  const r = !c ? rB : suyo ? Math.min(rB, Math.hypot(e[0]![0]! - e[1]![0]!, e[0]![1]! - e[1]![1]!) / 3) : Math.min(rB, 14);
+  return b && (mejor < 0 || dB <= Math.max(r, dC)) ? { borne: b } : mejor >= 0 ? { cable: mejor } : null;
 }
 export type Modo = "cablear" | "asoma" | "llegada" | "probar" | "pausa" | "fallo" | "hecho";
 /** ¿Se puede cablear (poner/quitar cables, elegir bornes)? También mientras se asoman: el cartel dice «sigue cableando». */
@@ -228,6 +267,10 @@ export function borneCerca(bornes: readonly string[], pos: Record<string, readon
   for (const b of bornes) { const e = Math.hypot(pos[b]![0]! - x, pos[b]![1]! - y); if (e < d) { d = e; mejor = b; } }
   return mejor;
 }
+/** Aro en el borne al que se uniría el cable que se arrastra (el dedo lo tapa). pinta() rehace los bornes y lo quita. También Técnico y Maestro. */
+export function marcaDestino(esc: Element, b: string | null, origen: string): void {
+  for (const g of esc.querySelectorAll(".borne")) g.classList.toggle("dest", !!b && b !== origen && (g as SVGElement).dataset.b === b);
+}
 /** Tocar y soltar en el borne b: con otro borne elegido los une (nunca consigo mismo); si no, elige b o lo suelta. También lo usa el Técnico. */
 export const tocarBorne = (sel: string | null, b: string): { sel: string | null; une?: [string, string] } =>
   sel && sel !== b ? { sel: null, une: [sel, b] } : { sel: sel === b ? null : b };
@@ -265,21 +308,16 @@ export function ruta(a: string, b: string, ps: string) {
   const [m, n] = [a, b].sort() as [string, string];
   // también esquiva los bornes ajenos: en CABINA, A2→resistencia pasaba por encima de C1 y parecía conectado
   const otros = ["P", "N", ...[...ps].flatMap((k) => [k + "1", k + "2"])].filter((b) => b !== m && b !== n).map((b) => { const [x, y] = POS[b]!; return [x - 14, y - 14, x + 14, y + 14]; });
-  const c = rutaCable(m + n + ps, POS[m]!, POS[n]!, [...[...ps].map((k) => { const [x, y] = CEN[k]!; return [x - 28, y - 28, x + 28, y + 28]; }), ...otros]);
+  const c = rutaCable(m + n + ps, POS[m]!, POS[n]!, [...[...ps].map((k) => { const [x, y] = CEN[k]!; return [x - 28, y - 28, x + 28, y + 28]; }), ...otros], 152);
   return a === m ? c : [...c].reverse();
 }
 /**
- * Qué toca el dedo en (x, y) de la placa: el cable más cercano a ≤ 20 (por distancia al trazo, no el último dibujado: en CABINA tocar
- * A2→C1 quitaba B2→C1 y los cortos quedaban tapados por los círculos de los bornes), salvo que un borne (≤ 30) esté a ≤ 12 o más cerca
- * que ese cable. Los pulsadores se resuelven antes, por el DOM.
+ * Qué toca el dedo en (x, y) de la placa: el cable más cercano a ≤ 26 (por distancia al trazo, no el último dibujado: en CABINA tocar
+ * A2→C1 quitaba B2→C1 y los cortos quedaban tapados por los círculos de los bornes), salvo que un borne (≤ 30) esté a ≤ 26 o más cerca
+ * que ese cable (auditoría táctil del 15-dic: con 12, un dedo a 9 px del borne quitaba su cable). Los pulsadores se resuelven antes (pulsadorEn).
  */
 export function queToca(cables: readonly (readonly [string, string])[], ps: string, x: number, y: number): { borne: string } | { cable: number } | null {
-  const bs = ["P", "N", ...[...ps].flatMap((k) => [k + "1", k + "2"])], b = borneCerca(bs, POS, x, y);
-  const dB = b ? Math.hypot(POS[b]![0] - x, POS[b]![1] - y) : Infinity;
-  let mejor = -1, dC = 20;
-  cables.forEach(([a, c], i) => { const pts = [POS[a]!, ...ruta(a, c, ps), POS[c]!];
-    for (let t = 0; t <= 1.0001; t += 0.025) { const [px, py] = bez(pts, t) as [number, number]; const d = Math.hypot(px - x, py - y); if (d <= dC) { dC = d; mejor = i; } } });
-  return b && (mejor < 0 || dB <= Math.max(12, dC)) ? { borne: b } : mejor >= 0 ? { cable: mejor } : null;
+  return queTocaEn(["P", "N", ...[...ps].flatMap((k) => [k + "1", k + "2"])], POS, cables.map(([a, c]) => [POS[a]!, ...ruta(a, c, ps), POS[c]!]), x, y, 26, 26);
 }
 const PUNTOS = new Map<string, number[][]>();
 /** El cable a→b en cuadrados de la rejilla pixel (en caché): la misma curva de `ruta`, muestreada cada unidad. */
@@ -294,39 +332,21 @@ export const tramo = (d: string, est: string) => `<path class="cond" d="${d}"/>`
 export function estrellas(n: number, w: number, h: number, ox: number, oy: number) { let s = ""; for (let i = 0; i < n; i++) { const x = ox + (i * 53) % w, y = oy + (i * 37) % h, t = i % 3 ? 1 : 2; s += `<rect x="${x}" y="${y}" width="${t}" height="${t}" fill="#fff"/><rect x="${x + 80}" y="${y}" width="${t}" height="${t}" fill="#fff"/>`; } return s; }
 /** Tramo de la placa Novato: debajo de la corriente, un borde oscuro para que el punteado blanco se lea sobre cables amarillos y verdes. */
 const tramoN = (d: string, est: string) => `<path class="cond borde" d="${d}"/><path class="cond" d="${d}"/>` + (est === "corre" ? `<path class="corre fondo" d="${d}"/>` : "") + (est ? `<path class="${est}" d="${d}"/>` : "");
-/** <image> de un astronauta (45 unidades = 15 px × 3); y0 = arriba del sprite. */
-const sp = (tipo: string, k: string, y0: number, estado: EstadoAstro) => `<image class="sp" data-k="${tipo}" data-y="${y0}" data-l="${k}" x="-22.5" y="${y0}" width="45" height="45" href="${fotograma(COL[k]!, estado, 0)}"/>`;
-const astro = (k: string, x: number, tipo = "astro") => `<g class="${tipo}" data-c="${k}" transform="translate(${x} 112)"><g class="cuerpo">${sp(tipo, k, -42, tipo === "cuad" ? "walk" : "idle")}<text x="0" y="-43" text-anchor="middle" font-size="11" fill="${COL[k]}" stroke="#05070f" stroke-width="3" paint-order="stroke">${k}</text></g></g>`;
-/** Astronauta perdido que flota y saluda: por el ojo de buey y, con la puerta abierta, en el hueco. */
-const varado = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="vara"><g class="flota">${sp("vara", "A", -22.5, "float")}</g></g></g>`;
-
-/** Sala y placa en pixel-art (compuertaPx.ts): el fondo fijo es una sola imagen; encima va lo que se mueve o cambia. Mismas medidas de siempre. */
-function escena(f: string, ps: string) {
-  const hoja = (id: string, x: number, izq: boolean) => `<g class="hoja" id="${id}"><image href="${hojaPx(izq)}" x="${x}" y="18" width="40" height="94"/></g>`;
-  const humo = f === "capsula" ? [0, 1, 2, 3].map((i) => `<image class="humo" href="arte/fallos/humo_negro_${i}.png" x="${4 + i * 26}" y="${18 + (i % 2) * 12}" width="30" height="30"/>`).join("") : "";
-  return `<image href="${fondoPx(f, [...ps].map((k) => CEN[k]!))}" x="0" y="0" width="336" height="336"/>
-  <clipPath id="cpOjo"><circle cx="301" cy="87" r="16"/></clipPath>
-  <g clip-path="url(#cpOjo)"><g class="estrellas">${estrellas(8, 80, 40, 280, 66)}</g>${varado(300, 86, 0.6)}</g><image href="${aroPx()}" x="280" y="66" width="42" height="42"/>
-  <clipPath id="cpHueco"><rect x="140" y="18" width="80" height="94"/></clipPath>
-  <g clip-path="url(#cpHueco)">${f === "espacio" ? `<g class="estrellas">${estrellas(14, 80, 94, 140, 18)}</g>${varado(180, 60, 0.8)}` : ""}${hoja("hojaI", 140, true)}${hoja("hojaD", 180, false)}</g>
-  <rect id="lampara" x="174" y="0" width="12" height="10" stroke="#05070f" stroke-width="2"/>
-  ${f === "espacio" ? `<g transform="translate(110 94)"><g id="caja"><image href="${cajaPx()}" width="18" height="18"/></g></g>` : ""}
-  ${humo}${[...ps].map((k, i) => astro(k, 22 + i * 34)).join("")}<g class="cuadrilla">${[...ps].map((k, i) => astro(k, 22 + i * 34, "cuad")).join("")}</g>
-  <image id="nopasa" href="arte/herramientas/icono_no_pasa.png" x="162" y="40" width="36" height="36"/>
-  <rect id="alarma" x="0" y="0" width="336" height="124"/>`;
-}
+/** Fondo fijo de la placa en pixel-art (compuertaPx.ts): protoboard, power bank y el cuerpo de cada pulsador. La sala (puerta, cuadrilla, ojo de buey) ya no está en la escena:
+ *  a 360×640 no cabía con zonas táctiles de 44 px; el entorno del nivel lo dibuja la bahía del marco y la puerta se ve en la franja de llegada. */
+const escena = (ps: string) => `<image href="${fondoPx([...ps].map((k) => CEN[k]!))}" x="0" y="146" width="336" height="190"/>`;
 /** Lo que cambia sobre la placa: los 4 LED del power bank (se encienden con corriente, #esc.abierta), la tapa de cada pulsador, cables y bornes. */
 function placa(ps: string) {
   const pul = [...ps].map((k) => { const [cx, cy] = CEN[k]!;
     return `<g class="pul" data-p="${k}" tabindex="0" role="button" aria-pressed="false" aria-label="Pulsador ${k}: mantenlo pulsado">
-      <circle class="hit" cx="${cx}" cy="${cy}" r="30"/><rect class="pide" x="${cx - 28}" y="${cy - 28}" width="56" height="56"/><rect class="foco" x="${cx - 28}" y="${cy - 28}" width="56" height="56"/>
+      <circle class="hit" cx="${cx}" cy="${cy}" r="${EJE_PUL}"/><rect class="pide" x="${cx - 28}" y="${cy - 28}" width="56" height="56"/><rect class="foco" x="${cx - 28}" y="${cy - 28}" width="56" height="56"/>
       <rect class="anillo" x="${cx - 20}" y="${cy - 20}" width="40" height="40"/>
       <image class="tapa" href="${tapaPx(k, COL[k]!)}" x="${cx - 17}" y="${cy - 17}" width="34" height="34"/></g>`; }).join("");
-  return `<g class="pl" role="img" aria-label="Power bank USB de 5 voltios: + arriba, − abajo">${[0, 1, 2, 3].map((i) => `<rect class="lq${i === 3 ? " pa" : ""}" x="${18 + i * 8}" y="190" width="6" height="8"/>`).join("")}</g>
-  <image id="halo" href="${haloPx()}" x="295" y="232" width="42" height="42" opacity="0"/>
+  return `<g class="pl" role="img" aria-label="Power bank USB de 5 voltios: + arriba, − abajo">${[0, 1, 2, 3].map((i) => `<rect class="lq${i === 3 ? " pa" : ""}" x="${18 + i * 8}" y="216" width="6" height="8"/>`).join("")}</g>
+  <image id="halo" href="${haloPx()}" x="291" y="237" width="42" height="42" opacity="0"/>
   <g id="cond"></g>
-  <image href="arte/piezas/resistencia/resistencia_220.png" x="298" y="176" width="36" height="28" transform="rotate(90 316 190)"/>
-  <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="299" y="236" width="34" height="34"/>
+  <image href="arte/piezas/resistencia/resistencia_220.png" x="294" y="192" width="36" height="28" transform="rotate(90 312 206)"/>
+  <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="295" y="241" width="34" height="34"/>
   ${pul}
   <path id="temp" class="guia" d=""/>
   <g id="bornes"></g>
@@ -370,12 +390,13 @@ function tira(niv: number) {
 export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: unknown): Vista {
   const ej = z.reto as Compuerta, niv = ej.nivel, L = NIV_COMPUERTA[niv]!, ps: string = L.p, ks = [...ps], espacio = L.fondo === "espacio";
   raiz.innerHTML = `<section class="cp cpn"><div class="sr" id="anuncia" role="status" aria-live="polite"></div>
-    <div class="cartelf" id="cartelf" hidden></div>
-    <div class="llegada" id="llegada"><div class="info"><div class="txt" id="llTxt"></div><div class="via" id="llVia" role="progressbar" aria-label="Tiempo para que lleguen los astronautas" aria-valuemin="0"><i class="nave3" aria-hidden="true">${pixel("nave")}</i><i class="puerta" aria-hidden="true">${pixel("puerta")}</i></div></div></div>
-    <div class="escwrap"><svg class="escena" id="esc" viewBox="0 0 336 336" preserveAspectRatio="xMidYMin meet" aria-label="Compuerta y placa">${escena(L.fondo, ps)}${placa(ps)}</svg><b class="perd" id="perd" role="img" hidden></b></div>
+    <div class="arriba"><div class="cartelf" id="cartelf" hidden></div>
+    <div class="llegada" id="llegada"><div class="info"><div class="txt" id="llTxt"></div><div class="via" id="llVia" role="progressbar" aria-label="Tiempo para que lleguen los astronautas" aria-valuemin="0"><i class="nave3" aria-hidden="true">${pixel("nave")}</i><i class="puerta" aria-hidden="true">${pixel("puerta")}</i></div></div></div></div>
+    <div class="escwrap"><svg class="escena" id="esc" viewBox="${VISTA}" preserveAspectRatio="xMidYMid meet" aria-label="Placa de la compuerta">${escena(ps)}${placa(ps)}</svg><b class="perd" id="perd" role="img" hidden></b></div>
     <div class="tira" id="tira">${tira(niv)}</div><div class="ley" id="ley" aria-hidden="true" hidden>${LEYENDA}</div>
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="${etiquetaCandado(k, false)}">${pixel("dedo", "dedo")}${k}</button>`).join("")}<button id="probar"></button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), boton = $<HTMLButtonElement>("probar");
+  raiz.oncontextmenu = (ev) => ev.preventDefault(); // pulsación larga: sin menú de imagen ni de texto
 
   let cables: Cable[] = [], sel: string | null = null, arrastre: { b: string; id: number } | null = null, quitar = 0, perdidos = 0, t = 0, ojo: string | null = null, pag = 0, pagElegida = 0, agotado = false, faltaVisible = false, pocos = false;
   const tonos: number[] = []; // color de cada cable (paralelo a `cables`): no cambia al quitar otro
@@ -399,7 +420,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     // aviso «abre de más / no abre» solo con los pulsadores del caso en curso: solo informa (ni intento, ni envío); se dice una vez por cambio
     const aviso = modo === "probar" ? avisoCompuerta(niv, cables, pulsados(), ciclo.sit?.req) : null;
     if (aviso !== ojo) { ojo = aviso; if (ojo) anunciar(ojo); }
-    let h = tramoN("M34 152V144", luz ? "corre" : "tension") + tramoN("M316 150V172", luz ? "corre" : "") + tramoN("M316 208V236", luz ? "corre" : "") + tramoN("M316 270V322H34V286", luz ? "corre" : "");
+    let h = tramoN("M34 180V170", luz ? "corre" : "tension") + tramoN("M312 170V188", luz ? "corre" : "") + tramoN("M312 224V241", luz ? "corre" : "") + tramoN("M312 275V322H34V312", luz ? "corre" : "");
     for (const k of ks) {
       const [cx, cy, v] = CEN[k]!, s = camino.get("s" + k), r = s && s[0] === k + "2";
       const e1 = v ? `${cx} ${cy - 24}` : `${cx - 24} ${cy}`, e2 = v ? `${cx} ${cy + 24}` : `${cx + 24} ${cy}`, p1 = POS[k + "1"]!.join(" "), p2 = POS[k + "2"]!.join(" ");
@@ -412,20 +433,20 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
         + `<path class="toca" data-cable="${i}" d="${curva(o, f, ps)}" tabindex="0" role="button" aria-label="Cable de ${nomB(a)} a ${nomB(b)}: Enter o Supr para quitarlo"/>`;
     });
     // una sola vez, tras el primer fallo; junto al último cable, en la capa de encima (el LED y los pulsadores lo tapaban)
-    $("encima").innerHTML = quitar === 1 && cab && !agotado && cables.length ? `<g class="quitar"><rect x="-86" y="6" width="172" height="20"/><text x="0" y="20" text-anchor="middle">Toca un cable para quitarlo</text></g>` : "";
+    $("encima").innerHTML = quitar === 1 && cab && !agotado && cables.length ? `<g class="quitar"><rect x="-62" y="0" width="124" height="38"/><text x="0" y="16" text-anchor="middle">Toca un cable</text><text x="0" y="32" text-anchor="middle">para quitarlo</text></g>` : "";
     if (!cables.length && niv === 0 && cab) h += `<path class="guia hueco" d="${guiaPx(puntos("P", "A1", ps))}"/>`;
     // reconstruir con innerHTML quita el foco del teclado: se devuelve al borne o cable equivalente
     const foco = (document.activeElement as SVGElement | null)?.dataset, qf = foco?.b ? `[data-b="${foco.b}"]` : foco?.cable ? `[data-cable="${foco.cable}"]` : "";
     $("cond").innerHTML = h;
     const qg = $("encima").querySelector(".quitar"), pc = $("cond").querySelector<SVGPathElement>(`[data-cable="${cables.length - 1}"]`);
-    if (qg && pc) { const m = pc.getPointAtLength(pc.getTotalLength() / 2); qg.setAttribute("transform", `translate(${Math.min(246, Math.max(90, m.x))} ${Math.min(305, m.y)})`); }
+    if (qg && pc) { const m = pc.getPointAtLength(pc.getTotalLength() / 2); qg.setAttribute("transform", `translate(${Math.min(272, Math.max(64, m.x))} ${Math.min(292, m.y)})`); }
     $("bornes").innerHTML =["P", "N", ...ks.flatMap((k) => [k + "1", k + "2"])].map((b) => { const [x, y] = POS[b]!;
       return `<g class="borne${sel === b ? " sel" : ""}" data-b="${b}" tabindex="0" role="button" aria-pressed="${sel === b}" aria-label="Borne ${bor(b)}${sel === b ? ", elegido: elige otro borne para unirlos" : ""}"><circle class="hit" cx="${x}" cy="${y}" r="30"/><image class="b" href="${bornePx(sel === b, b === "P")}" x="${x - 13}" y="${y - 13}" width="26" height="26"/></g>`; }).join("");
     if (qf && !esc.contains(document.activeElement)) (esc.querySelector<SVGElement>(qf) ?? esc.querySelector<SVGElement>("[data-b]"))?.focus();
     const sit = ciclo.sit, prueba = !!sit && modo === "probar";
     for (const g of esc.querySelectorAll<SVGGElement>(".pul")) { const k = g.dataset.p!, i = ks.indexOf(k); g.classList.toggle("on", ap(k)); g.setAttribute("aria-pressed", String(ap(k))); g.classList.toggle("flujo", camino.has("s" + k)); g.classList.toggle("pide", prueba && sit!.req[i]!); }
-    for (const a of esc.querySelectorAll<SVGGElement>(".astro")) a.classList.toggle("pr", ap(a.dataset.c!));
     esc.classList.toggle("abierta", luz);
+    $("llegada").classList.toggle("abre", luz); // sin sala en la escena, la puerta se enciende en la franja de llegada
     $("led").setAttribute("href", luz ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png");
     $("halo").setAttribute("opacity", luz ? "1" : "0");
     for (const [i, k] of ks.entries()) { const b = $("cand" + k); b.setAttribute("aria-pressed", String(fijo[k])); b.setAttribute("aria-label", etiquetaCandado(k, fijo[k]!)); b.classList.toggle("toca", prueba && ap(k) !== sit!.req[i]); }
@@ -447,11 +468,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
   }
   function pintaSit() {
     const sit = ciclo.sit, modo = ciclo.modo;
-    for (const a of esc.querySelectorAll<SVGGElement>(".astro")) a.classList.toggle("ve", modo === "hecho" || !!sit?.req[ks.indexOf(a.dataset.c!)]);
-    esc.classList.toggle("probando", !!sit);
     $("tira").classList.toggle("uno", modo === "hecho"); $("ley").hidden = modo !== "hecho"; // 1/0 solo con el cartel de nivel superado
-    esc.classList.toggle("humea", !!sit && L.fondo === "capsula" && sit.req.some(Boolean));
-    esc.classList.toggle("bien", modo === "pausa" || modo === "hecho"); // caso acertado o prueba completa: celebran
     for (const f of raiz.querySelectorAll<HTMLElement>("#tira .tc")) {
       const m = ciclo.marcas[f.dataset.k!], act = !!sit && clave(sit.req) === f.dataset.k && !m;
       if (!act) f.style.removeProperty("--h");
@@ -467,7 +484,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       anunciar(`${textoPagina(casos, pv)}. ${$("anuncia").textContent}`);
     }
     const c = $("cartelf"), f = modo === "fallo" ? ciclo.fallo : null; c.hidden = !f;
-    if (f) c.innerHTML = `<b class="tit">¡LA COMPUERTA FALLÓ!</b><div class="txt">${quien(niv, f.req)}, la puerta debía quedar ${f.luz ? "cerrada y se abrió" : "abierta y se quedó cerrada"}. ${porQue(niv, f.req, f.luz)}.</div><div class="esp"><span>Esperado ${chip(!f.luz)}</span><span>Resultado ${chip(f.luz)}</span></div><div class="vuelve">Al volver a cablear, los cables se quedan${ciclo.conReloj ? " y el reloj de los astronautas empieza otra vez" : ""}. Toca un cable para quitarlo.</div>`;
+    if (f) c.innerHTML = `<b class="tit">¡LA COMPUERTA FALLÓ!</b><div class="txt">${quien(niv, f.req)}: debía quedar ${chip(!f.luz)} y quedó ${chip(f.luz)}. Por qué: toca PISTA.</div>`; // 54 px fijos: el porqué y lo que falta van en el globo de pistas (diagnostico)
     const p = $("perd"); p.hidden = !(espacio && perdidos > 0);
     if (perdidos) { p.textContent = `Astronautas perdidos: ${perdidos}`; p.setAttribute("aria-label", `Astronautas perdidos: ${perdidos}`); }
     pinta();
@@ -483,8 +500,9 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     const via = $("llVia"); // la nave es el único cronómetro: progressbar sin aria-live (no se anuncia cada segundo)
     via.setAttribute("aria-valuemax", String(dur ? Math.round(dur / 1000) : 0)); via.setAttribute("aria-valuenow", String(cab && dur ? s : 0));
     via.setAttribute("aria-valuetext", cab && dur ? quedanSegundos(s) : "los astronautas llegaron");
-    const orden = puedeCortar(); $("llTxt").classList.toggle("orden", orden); // con CORTAR abajo, la orden del caso va aquí (y el aviso «abre de más» debajo)
-    $("llTxt").textContent = orden ? ordenCaso() + (ojo ? "\n" + ojo : "") : agotado && (cab || modo === "asoma") ? "El cliente se fue enojado: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? (pocos ? "Faltan cables: sigue cableando." : "Falta completar el circuito: sigue cableando.") : !cab ? (modo === "llegada" ? "¡Los astronautas llegaron!" : "Probando el circuito tal como está.")
+    const orden = puedeCortar(); $("llTxt").classList.toggle("orden", orden); // con CORTAR abajo, la orden del caso va aquí (y el aviso «abre de más» debajo, sin su porqué: en 54 px caben 3 líneas)
+    if (orden) { const sub = ojo ? ojo.slice(0, ojo.indexOf(". ") + 1 || undefined) : estadoBotones(niv, ciclo.sit!.req, ks.map(ap)); $("llTxt").innerHTML = `<span class="o">${ordenCaso()}</span>${sub ? "\n" + sub : ""}`; }
+    else $("llTxt").textContent = agotado && (cab || modo === "asoma") ? "El cliente se fue enojado: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? (pocos ? "Faltan cables: sigue cableando." : "Falta completar el circuito: sigue cableando.") : !cab ? (modo === "probar" && ciclo.sit && estadoBotones(niv, ciclo.sit.req, ks.map(ap))) || (modo === "llegada" ? "¡Llegaron! " : "") + AYUDA_PRUEBA
       : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : "Los astronautas llegan solos y prueban";
   }
   const relojDicho = () => { const d = ciclo.dur(); anunciar(d ? `Los astronautas llegan solos en ${Math.round(d / 1000)} segundos y prueban el circuito.` : "Sin reloj: pulsa ¡Ya está! cuando el circuito esté listo."); };
@@ -505,9 +523,8 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       else if (e.t === "llegan") {
         arrastre = null; sel = null; $("temp").setAttribute("d", "");
         if (quitar === 1) quitar = 2;
-        mesa.quitarFallo(); mesa.quitarAviso?.(); faltaVisible = false; mesa.cerrarPistas?.(); esc.classList.add("entran"); sonar("listo");
-        anunciar(e.antes ? "Llamaste a los astronautas. Empieza la prueba ya." : "Los astronautas llegaron. Se prueba el circuito tal como está.");
-        luego(() => esc.classList.remove("entran"), LLEGADA_MS);
+        mesa.quitarFallo(); mesa.quitarAviso?.(); faltaVisible = false; mesa.cerrarPistas?.(); sonar("listo");
+        anunciar((e.antes ? "Llamaste a los astronautas. Empieza la prueba ya." : "Los astronautas llegaron. Se prueba el circuito tal como está.") + " " + AYUDA_PRUEBA);
       } else if (e.t === "caso") { // tras ¡YA ESTÁ! el 1.er caso llega en el mismo paso: se dice todo junto (aria-live solo lee el último texto)
         cortaDesde = t + 700; if (puedeCortar()) luego(pinta, 701); // un doble toque en «¡BIEN! ⏭» no corta el caso que empieza
         sonar("paso"); const r = ciclo.sit!.req, pre = ev[0]?.t === "llegan" ? $("anuncia").textContent + " " : "";
@@ -519,64 +536,21 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     // «seg» solo mueve el reloj (sin pisar la confirmación del borne o el cable)
     if (ev.some((e) => e.t !== "seg")) pintaSit(); else if (ev.length) pintaReloj();
   }
-  /** 1.º la explicación (cartel, ficha roja); 0,7 s después la alarma y, en ESCLUSA si se abrió, la caja y el astronauta salen al espacio. */
+  /** La explicación va al cartel y a la ficha roja; 0,7 s después, en ESCLUSA si se abrió, se pierde un astronauta (grito y marcador). */
   function falla() {
-    const f = ciclo.fallo!, vuela = f.luz && espacio, sale = ks.filter((_, i) => f.req[i]), lanza = vuela && !quieto ? Math.max(1, sale.length) : 0;
-    // salen despedidos los que pulsaban (sin pulsar nada, el primero, que estaba junto a la puerta)
-    for (const a of esc.querySelectorAll<SVGGElement>(".astro")) a.classList.toggle("sale", !!lanza && (sale.length ? sale.includes(a.dataset.c!) : a.dataset.c === ks[0]));
+    const f = ciclo.fallo!, lanza = f.luz && espacio && !quieto ? Math.max(1, ks.filter((_, i) => f.req[i]).length) : 0;
     sonar("rechazo"); mesa.pistaNueva();
     anunciar(`La compuerta falló. ${quien(niv, f.req)}, la puerta debía quedar ${f.luz ? "cerrada y se abrió" : "abierta y se quedó cerrada"}.`);
-    luego(() => { esc.classList.add(f.luz ? "alarma" : "choca"); if (vuela) esc.classList.add("succion");
-      if (lanza) { esc.classList.add("lanza"); perdidos += lanza; if (!mudo) sonarArchivo(GRITO); pintaSit(); } }, 700);
-    luego(() => { esc.classList.remove("lanza"); if (lanza) esc.classList.add("llega"); }, 2100); // llega el astronauta de reemplazo
-    luego(() => { esc.classList.remove("alarma", "choca", "succion", "llega"); if (vuela) { esc.classList.add("cajanueva"); luego(() => esc.classList.remove("cajanueva"), 600); } }, 3000);
-    if (lanza && (perdidos === lanza || Math.random() < 0.4)) luego(vara, 3200); // a veces el perdido pasa flotando por la ventana
-  }
-  let varaHasta = 0;
-  function vara() {
-    esc.querySelectorAll<SVGImageElement>(".vara image.sp").forEach((im) => { im.dataset.l = ks[Math.floor(Math.random() * ks.length)]!; });
-    esc.classList.remove("varado"); void esc.getBoundingClientRect(); esc.classList.add("varado"); varaHasta = t + 6500;
-  }
-  /** Toque en la escena tras un fallo: la comedia salta a su final (mismos perdidos, sin grito); el cartel del resultado no cambia. */
-  let mudo = false;
-  function acabaComedia() {
-    if (!timers.length && !varaHasta) return;
-    mudo = true;
-    while (timers.length) { timers.sort((a, b) => a.en - b.en); timers.shift()!.f(); } // los luego() anidados entran en el mismo bucle
-    mudo = false; varaHasta = 0; esc.classList.remove("varado");
-    anunciar("Animación saltada. El resultado sigue en el cartel.");
-    pintaSit();
-  }
-  function volver() {
-    if (ciclo.modo !== "fallo") return;
-    acabaComedia(); // la comedia pendiente cuenta sus perdidos igual que con un toque: no depende de la rapidez del clic
-    aCablear();
+    if (lanza) luego(() => { perdidos += lanza; sonarArchivo(GRITO); pintaSit(); }, 700);
   }
   /** Vuelta a cablear (tras un fallo o si el árbitro no da por buena la prueba completa): escena limpia, candados sueltos, reloj de nuevo. */
   function aCablear() {
     ciclo.volver();
-    timers = []; varaHasta = 0; esc.classList.remove(...CLASES_VOLVER);
-    for (const a of esc.querySelectorAll(".astro.sale")) a.classList.remove("sale");
+    timers = []; esc.classList.remove(...CLASES_VOLVER);
     for (const k of ks) fijo[k] = false; // candados sueltos: la puerta en vivo se recalcula sin nada pulsado
     perdidos = 0; // intento nuevo: sin «Perdidos ×N» del anterior
     if (!quitar) quitar = 1;
     relojDicho(); pintaSit();
-  }
-  // estado y fotograma de cada astronauta según la escena (con movimiento reducido, un fotograma fijo)
-  function sprites(ahora: number) {
-    const c = esc.classList;
-    for (const im of esc.querySelectorAll<SVGImageElement>("image.sp")) {
-      const k = im.dataset.k, st: EstadoAstro = k === "cuad" ? "walk" : k === "vara" ? "float" : c.contains("lanza") ? "out" : c.contains("llega") ? "fall"
-        : c.contains("alarma") || c.contains("choca") ? "scared" : c.contains("bien") ? "celebrate" : im.closest(".astro")?.classList.contains("pr") ? "press" : "idle";
-      const s = ESTADOS[st];
-      if (im.dataset.s !== st) { im.dataset.s = st; im.dataset.t = String(ahora); }
-      let i = quieto ? s.rm : Math.floor(Math.max(0, ahora - +im.dataset.t!) * s.fps / 1000);
-      i = s.once ? Math.min(i, s.fr.length - 1) : i % s.fr.length;
-      const fr = s.fr[i]!, lift = quieto || st === "fall" ? 0 : fr.lift ?? 0, u = fotograma(COL[im.dataset.l!]!, st, i);
-      if (im.getAttribute("href") !== u) im.setAttribute("href", u);
-      im.setAttribute("y", String(+im.dataset.y! - lift * 3)); im.setAttribute("x", String(-22.5 + (quieto ? 0 : fr.shx ?? 0) * 3));
-      im.nextElementSibling?.setAttribute("y", String(-43 - lift * 3)); // la letra sube con el salto
-    }
   }
 
   // ---- gestos: arrastrar (o tocar y tocar) entre bornes; mantener pulsadores con varios dedos
@@ -594,11 +568,12 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
   esc.addEventListener("pointerdown", (ev) => {
     const tg = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
     if (tg) ev.preventDefault();
-    if (tg?.dataset.p) { toques[tg.dataset.p]!.add(ev.pointerId); tg.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    if (ciclo.modo === "fallo") return acabaComedia();
+    const pt = punto(ev), kp = pulsadorEn(CEN, ks, ...pt, EJE_PUL, PERP_PUL) ?? tg?.dataset.p;
+    if (kp) { ev.preventDefault(); toques[kp]!.add(ev.pointerId); esc.querySelector(`[data-p="${kp}"]`)?.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
+    if (ciclo.modo === "fallo") return;
     if (agotado || !cableable(ciclo.modo)) return;
     // borne cercano, o el cable más cercano al dedo, o un borne algo más lejos (queToca); tocar y tocar se resuelve al soltar
-    const q = queToca(cables, ps, ...punto(ev));
+    const q = queToca(cables, ps, ...pt);
     if (!q) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
     ev.preventDefault();
     if ("cable" in q) return quita(q.cable);
@@ -610,6 +585,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     const [x, y] = punto(ev), [ax, ay] = POS[arrastre.b]!;
     const n = Math.ceil(Math.hypot(x - ax, y - ay)) || 1;
     $("temp").setAttribute("d", guiaPx(rejilla(Array.from({ length: n + 1 }, (_, i) => [ax + ((x - ax) * i) / n, ay + ((y - ay) * i) / n]))));
+    marcaDestino(esc, cerca(x, y), arrastre.b);
   });
   const suelta = (ev: PointerEvent) => {
     let cambio = false;
@@ -638,7 +614,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
   const pgs = raiz.querySelector<HTMLElement>("#pgs");
   if (pgs) {
     const pasaPagina = () => { const m = ciclo.modo; if (m === "cablear" || m === "asoma" || m === "llegada") { pagElegida = pag ? 0 : 1; pintaSit(); } };
-    $("tira").addEventListener("click", pasaPagina);
+    $("tira").addEventListener("pointerdown", (ev) => { if (!ev.button) pasaPagina(); }); // al tocar: el segundo dedo no da «click»
     pgs.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pasaPagina(); } });
   }
   for (const k of ks) alTocar($<HTMLElement>("cand" + k), () => { fijo[k] = !fijo[k]; sonar(fijo[k] ? "elegir" : "clic"); pinta(); });
@@ -652,17 +628,16 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     mesa.cartel("PRUEBA CORTADA", `Cuenta como un fallo. Los cables se quedan y el reloj de los astronautas empieza otra vez.`, "info");
     anunciar("Prueba cortada: cuenta como un fallo. Los cables se quedan; sigue cableando.");
   }
-  boton.onclick = () => { if (ciclo.modo === "fallo") volver(); else if (puedeCortar()) cortar(); else eventos(ciclo.modo === "cablear" ? ciclo.ya() : ciclo.salta()); };
+  alSoltar(boton, () => { if (ciclo.modo === "fallo") aCablear(); else if (puedeCortar()) cortar(); else eventos(ciclo.modo === "cablear" ? ciclo.ya() : ciclo.salta()); });
   // el ajuste del reloj solo cambia en APRENDER antes de jugar; reinicia() lee dur() en cada intento
   pintaSit(); relojDicho();
   // nivel nuevo: el reto anterior se borró con el foco dentro; se lleva al borne + (por donde empieza el cableado)
   if (!document.activeElement || document.activeElement === document.body) esc.querySelector<SVGElement>("[data-b]")?.focus({ preventScroll: true });
 
   return {
-    cuadro(dt, ahora) {
+    cuadro(dt) {
       t += dt * 1000;
       const ya = timers.filter((x) => x.en <= t); timers = timers.filter((x) => x.en > t); ya.forEach((x) => x.f());
-      if (varaHasta && t >= varaHasta) { varaHasta = 0; esc.classList.remove("varado"); }
       // sin tiempo de nivel, el reloj de los astronautas no sigue (no saldría «Falta completar» ni una prueba que no da tiempo a acabar)
       const antes = ciclo.restante, ev = agotado && cableable(ciclo.modo) ? [] : ciclo.avanza(dt * 1000, ks.map(ap));
       eventos(ev);
@@ -670,7 +645,6 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       if (agotado && (ciclo.modo === "llegada" || ciclo.modo === "pausa")) eventos(ciclo.salta());
       if (ciclo.modo === "cablear" && ciclo.restante !== antes) pintaReloj();
       const act = raiz.querySelector<HTMLElement>("#tira .tc.act"); if (act && ciclo.sit) act.style.setProperty("--h", String(Math.min(1, ciclo.sit.hold / HOLD_MS)));
-      sprites(ahora);
     },
     veredicto(v, jugada) {
       // el fallo de un caso ya se mostró al probar; un veredicto de otra jugada (un fallo anterior que llega tarde) no toca la victoria
@@ -688,6 +662,6 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     diagnostico: () => (ciclo.fallo ? diagnostico(niv, ciclo.fallo.req, ciclo.fallo.luz, (ciclo.veces[clave(ciclo.fallo.req)] ?? 0) > 1) : !cableable(ciclo.modo) ? null : pistaCables(niv, cables)),
     margen: niv >= 2 ? PRUEBA_CABINA_MS : PRUEBA_COMPUERTA_MS, // el mismo margen oculto del árbitro: para la cuenta atrás tras el 0
     nombre: L.nom, meta: L.meta, sub: L.sub,
-    logro: () => ({ titulo: ["¡EN SERIE! · Y", "¡EN PARALELO! · O", "¡SERIE Y PARALELO! · (A o B) y C"][niv] ?? "¡COMPUERTA LISTA!", texto: L.logro }), // el logro nombra la idea del nivel
+    logro: () => ({ titulo: ["¡EN SERIE! · Y", "¡EN PARALELO! · O", "¡SERIE Y PARALELO! · (A o B) y C"][niv] ?? "¡COMPUERTA LISTA!", texto: L.logro, nota: L.aprende }), // el logro nombra la idea del nivel; con nota, queda hasta tocarlo o el tiempo de leerlo
   };
 }

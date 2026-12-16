@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alimenta, checkGris, cumple, hayHueco, pasoNave, pistaNave, PASOS, rotura, type Pista } from "../src/engine/guiaNave";
+import { alimenta, checkGris, cumple, hayHueco, pasoNave, pistaNave, PASOS, rotura, tocarPuente, type Pista } from "../src/engine/guiaNave";
 import {
   ANTES_S, CAP_ID, COLUMNAS, ENTRADA, FILAS_NAVE as FILAS, NAVE, NAVE_LUCES, NAVE_REF, OPCIONES_NAVE, ZONAS, conFijos, fotoNave, luce, naveEmergencia, naveMotor, nodoDe, patas, problemaNave,
   puedeCable, puedePoner, reservado, revisarNave, simularNave, tipoDe, unir, decodificar, zonaHoyo, type Hoyo, type Montaje3, type PlantillaNave, type Puesta,
@@ -120,7 +120,13 @@ describe("guía de la nave: pistas", () => {
       const x = pistaNave("nave2", m, V, [], 1);
       expect(x.tipo).toBe("capNoAlimenta");
       expect(x.texto).not.toMatch(/no está unido/);
+      expect(x.hecho).toMatch(/resistencia y el LED juntos/); // 15-dic: el aviso al encender (solo `hecho`) ya dice dónde va
     }
+    // 15-dic (prueba de aprendizaje): el paso 2 pasa sin diodo con el capacitor de punta a punta de R + LED; el diodo se explica en Novato
+    expect(alimenta(sinDiodo2, V)).toBe(true);
+    expect(PASOS.nave2[1]!.meta).toMatch(/resistencia y el LED juntos/);
+    expect(PASOS.nave2[2]!.meta).toMatch(/un solo sentido.*no se escapa hacia los focos/);
+    expect(P("nave2", sinDiodo2).texto).toMatch(/un solo sentido/);
     // sin diodo: la carga se escapa a los focos
     expect(P("nave2", unir(NAVE_LUCES, naveEmergencia({ diodo: false })))).toMatchObject({ tipo: "fuga", idea: "diodo" });
     expect(P("nave2", unir(NAVE_LUCES, naveEmergencia({ diodo: "reves" })))).toMatchObject({ tipo: "girar", id: D });
@@ -284,5 +290,14 @@ describe("zonas: lo aprobado nunca estorba", () => {
     expect(puedeCable(m, "4,0", "2,0", 3)).toBe(false); // de una zona a otra
     expect(puedeCable(m, "4,0", "+8", 3)).toBe(false); // el + de la zona 2 solo entra por su puente
     expect(hayHueco(conFijos(NAVE_REF.nave2, 2), "C", 2)).toBe(true);
+  });
+});
+
+describe("cambiar el puente (Novato 2 y 3): se dice CÓMO", () => {
+  it("el paso, la pista y el toque en el puente dicen que la pieza se arrastra encima del puente", () => {
+    expect(PASOS.nave2[2]!.meta).toMatch(/Arrastra el diodo \(pestaña DIODOS\) encima del puente/);
+    expect(PASOS.nave3[1]!.meta).toMatch(/Arrastra el fusible \(pestaña OTROS\) encima del puente/);
+    expect(tocarPuente(1)).toMatch(/pestaña DIODOS, arrastra el diodo y suéltalo encima del puente/);
+    expect(tocarPuente(2)).toMatch(/pestaña OTROS, arrastra el fusible/);
   });
 });

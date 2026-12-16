@@ -108,10 +108,12 @@ export class Net {
 
   /** Zonas que quedaron sin reparar en pods perdidos por tiempo (para «Qué repasar»: el árbitro solo cuenta los fallos). */
   public sinTiempo: { circuito: Circuito; pod: number }[] = [];
+  /** Niveles (pods) en que se abrió alguna pista: el árbitro no las cuenta (salvo Experto), el podio sí las dice. */
+  public conPistas = new Set<number>();
   /** Estado de partida del cliente a cero: partida nueva (práctica, bot, duelo o revancha). */
   private reiniciarPartida(): void {
     this.mejorRacha = 0; this.podMs = [];
-    this.dominio = {}; this.sinTiempo = []; this.revancha = null;
+    this.dominio = {}; this.sinTiempo = []; this.conPistas = new Set(); this.revancha = null;
   }
 
   /** Revancha en línea: acepta (`si`) o se retira; el árbitro responde con «revancha-estado». */

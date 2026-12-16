@@ -8,6 +8,7 @@ import { Carrera, Podio } from "./carrera";
 import type { Fase, Pantalla } from "./pantalla";
 import { Taller } from "./taller";
 import { aislar } from "./retos/dibujo";
+import { cerrarAlTocarFuera } from "./teclado";
 import { cargarArte, img, letras, marco } from "./arte";
 import { desbloquear, desbloquearEnGestos, eventosDe, sonar } from "./audio";
 import { ponerMusica } from "./musica";
@@ -168,6 +169,7 @@ class Fin extends Base {
 }
 
 aislar(document.getElementById("girar")!); // aviso de girar el móvil: tapa el juego
+cerrarAlTocarFuera(); // tocar fuera de un campo cierra el teclado
 desbloquearEnGestos(); // los móviles bloquean el audio hasta un gesto; se reintenta hasta que suene
 
 const game = new Phaser.Game({

@@ -2,7 +2,7 @@
  * Pantalla aparte para pintar una resistencia (cifra · cifra · ceros + banda dorada) con la tabla de colores. Devuelve los ohmios.
  * No avisa si el valor es bueno o malo: eso lo dice el árbitro al probar. La lógica pura (EstadoPintor) se prueba en test/pintor.test.ts.
  */
-import { aislar, type Bandas, creaTabla, dibujaResis, DEFS, pintaFranja, valor, VISTA_RESIS } from "./dibujo";
+import { aislar, type Bandas, COLORES, creaTabla, dibujaResis, DEFS, pintaFranja, valor, VISTA_RESIS } from "./dibujo";
 import { elegirPista, RONDA0 } from "./marco";
 
 export interface EstadoPintor { b: Bandas; sel: number }
@@ -14,10 +14,12 @@ export const completa = (e: EstadoPintor) => !e.b.includes(null);
 /** Ohmios pintados, o null si falta alguna franja. */
 export const ohmPintado = (e: EstadoPintor): number | null => (completa(e) ? valor(e.b) : null);
 
+/** Tras la última pista (del nivel o del pintor): se avisa antes de volver a la primera (sin aviso parecía una pista nueva). */
+export const SIN_MAS = "Ya no hay más pistas. Si tocas otra vez, vuelven desde la primera.";
 /** Pista del pintor según el momento: sin franjas pintadas, los pasos de la cuenta uno a uno; con alguna, primero cómo pasar el número a colores. */
 export function pistaPintor(e: EstadoPintor, pasos: readonly string[], antes = RONDA0) {
   const cuenta = pasos.length > 1 ? pasos.slice(0, -1) : pasos;
-  return elegirPista(antes, e.b.some((c) => c !== null) ? pasos.at(-1)! : "", (n) => cuenta[(n - 1) % cuenta.length]!);
+  return elegirPista(antes, e.b.some((c) => c !== null) ? pasos.at(-1)! : "", (n) => cuenta[n - 1] ?? SIN_MAS);
 }
 
 export interface OpcionesPintor {
@@ -32,17 +34,29 @@ export interface OpcionesPintor {
   pistas?: string[];
 }
 
-const CSS = `.pintor{position:absolute;inset:0;z-index:30;background:#16302b;display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow-y:auto;font:400 14px var(--titulo,monospace);color:#f2ecdd;image-rendering:pixelated}
+/* A1 del boceto táctil: pestañas de franja + rejilla 5×2 (casillas 64×64) + hueco propio para la pista (la pista ya no flota sobre nada). Todo ≥44 px; a 592 de alto la hucha de la pista (flex) absorbe lo que sobra */
+const CSS = `.pintor{position:absolute;inset:0;z-index:30;background:#16302b;display:flex;flex-direction:column;gap:4px;padding:6px 12px;overflow-y:auto;touch-action:pan-y;font:400 14px var(--titulo,monospace);color:#f2ecdd;image-rendering:pixelated}
 .pintor button,.pintor i{border-radius:0!important}.pintor svg text{font-family:var(--titulo,monospace)}
-.pintor .caja{background:#10142a;border:4px solid #2d3866;box-shadow:4px 4px #05070f;border-radius:0;padding:8px 10px;flex:none;max-height:80px;overflow-y:auto;font-weight:400;line-height:1.4;color:#dfe6ff;white-space:pre-line}
-.pintor svg[viewBox]{width:100%;max-width:340px;max-height:84px;min-height:48px;margin:0 auto;flex:0 1 auto;shape-rendering:crispEdges;touch-action:manipulation}.pintor svg [data-b]{cursor:pointer}
-/* la tabla encoge sus filas para verse entera (360×640: 10 colores sin desplazar); solo con la pista abierta se desplaza */
-.pintor .tabla{flex:1 8 auto;min-height:80px;overflow-y:auto;display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(5,minmax(28px,44px));gap:4px}
-.pintor .tabla button{display:flex;align-items:center;gap:6px;min-width:0;min-height:0;padding:0 5px;gap:4px;background:#10142a;border:3px solid #2d3866;color:#f2ecdd;font:inherit;cursor:pointer}
-.pintor .tabla i{flex:none;width:18px;height:18px;border:2px solid #fff6}.pintor .tabla span{margin-left:auto;padding-left:4px;white-space:nowrap}
-.pintor .tabla em{font-style:normal;font-weight:400;opacity:.45;display:inline-block;min-width:44px;text-align:right;margin-left:4px;font-size:11px}.pintor .tabla.mult b{opacity:.45;font-weight:400}.pintor .tabla.mult em{opacity:1;font-weight:700}
-.pintor .nota{flex:none;display:flex;gap:6px;align-items:flex-start;padding:4px 4px 4px 8px;background:#10142a;border:3px solid #ffcf5c;box-shadow:4px 4px #05070f;color:#f2ecdd;font-size:13px;line-height:1.3;max-height:76px;overflow-y:auto}
-.pintor .nota b{color:#ffcf5c;margin-right:4px}.pintor .nota span{flex:1}.pintor .nota button{flex:none;min-width:32px;min-height:32px;background:#2d3866;border:2px solid #05070f;color:#f2ecdd;font:inherit;cursor:pointer}
+.pintor .caja{background:#10142a;border:3px solid #2d3866;box-shadow:4px 4px #05070f;border-radius:0;padding:6px 10px;flex:none;max-height:72px;overflow-y:auto;font:400 13px/1.3 var(--titulo,monospace);color:#dfe6ff;white-space:pre-line}
+.pintor svg[viewBox]{width:100%;max-width:340px;height:56px;margin:0 auto;flex:none;shape-rendering:crispEdges;touch-action:pan-y}.pintor svg [data-b]{cursor:pointer}
+@media (max-height:600px){.pintor svg[viewBox]{height:48px}}
+.pintor .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}
+.pintor .tabs button{display:flex;align-items:center;gap:6px;min-width:0;min-height:48px;padding:0 6px;background:#10142a;border:4px solid #2d3866;color:#f2ecdd;font:inherit;text-align:left;cursor:pointer}
+.pintor .tabs button.on{border-color:#ffcf5c;background:#1b2350}
+.pintor .tabs i{flex:none;width:24px;height:24px;border:3px solid #fff6}.pintor .tabs span{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.pintor .tabs small{font-size:10px;color:#a6aec9}.pintor .tabs b{font-size:12px;white-space:nowrap}
+/* rejilla 5×2: casilla = muestra + nombre + cifra y multiplicador (el que toca la franja de ceros va en negrita, .mult) */
+.pintor .tabla{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,64px);grid-auto-flow:row;gap:4px;touch-action:pan-y}
+.pintor .tabla button{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;min-width:0;min-height:0;padding:2px;background:#10142a;border:3px solid #2d3866;color:#f2ecdd;font:inherit;font-size:11px;line-height:1.1;text-align:center;cursor:pointer}
+.pintor .tabla button.on{border-color:#ffcf5c}
+.pintor .tabla i{flex:none;width:auto;height:24px;border:2px solid #fff6}.pintor .tabla span{display:flex;justify-content:center;align-items:baseline;gap:3px;margin:0;padding:0;white-space:nowrap}
+.pintor .tabla b{font-size:14px}.pintor .tabla em{font-style:normal;font-weight:400;opacity:.45;font-size:10px;min-width:0;margin:0}.pintor .tabla.mult b{opacity:.45;font-weight:400}.pintor .tabla.mult em{opacity:1;font-weight:700}
+/* hueco de la pista: siempre reservado (los colores no se mueven al abrirla); elástico: crece con la altura que sobra */
+.pintor .nota{flex:1 1 102px;min-height:102px;display:flex;gap:6px;align-items:center;padding:2px 4px 2px 8px;background:#10142a;border:3px dashed #2d3866;color:#a6aec9;font-size:12px;line-height:1.3;overflow-y:auto}
+.pintor .nota.hay{border:3px solid #ffcf5c;box-shadow:4px 4px #05070f;color:#f2ecdd}
+.pintor .nota b{color:#ffcf5c;margin-right:4px}.pintor .nota>span{flex:1;min-width:0}
+.pintor .nota .bt{flex:none;display:flex;flex-direction:column;gap:4px}.pintor .nota .bt[hidden]{display:none}
+.pintor .nota .bt button{width:52px;height:44px;padding:0;background:#2d3866;border:2px solid #05070f;color:#f2ecdd;font:inherit;font-size:12px;cursor:pointer}
 .pintor .fila{display:flex;gap:10px;flex:none}.pintor .fila button{flex:1;min-height:48px;background:#2d3866;border:4px solid #05070f;color:#f2ecdd;font:inherit;cursor:pointer}
 .pintor .fila button.ok{background:#2f9e4f}.pintor .fila button:disabled{opacity:.4;cursor:default}`;
 
@@ -51,21 +65,29 @@ export function abrirPintor(raiz: HTMLElement, o: OpcionesPintor): { cerrar(): v
   const e = nuevoPintor(), el = document.createElement("div");
   if (o.bandas) e.b = o.bandas.slice();
   el.className = "pintor"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Pintar la resistencia");
-  el.innerHTML = `<style>${CSS}</style>${DEFS}<div class="caja"></div><p class="nota" role="status" hidden><span></span><button type="button" aria-label="Cerrar la pista">✕</button></p><svg viewBox="${VISTA_RESIS}" shape-rendering="crispEdges" aria-label="Resistencia sin color para pintar"></svg><div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div><div class="fila"><button type="button" data-c>Cancelar</button>${o.pistas?.length ? `<button type="button" data-pista>Pista</button>` : ""}<button type="button" class="ok" data-p disabled>Ponerla</button></div>`;
+  const FR = ["1.ª cifra", "2.ª cifra", "ceros"];
+  el.innerHTML = `<style>${CSS}</style>${DEFS}<div class="caja"></div><svg viewBox="${VISTA_RESIS}" shape-rendering="crispEdges" aria-label="Resistencia sin color para pintar"></svg><div class="tabs">${FR.map((t, k) => `<button type="button" data-t="${k}"><i></i><span><small>${t}</small><b></b></span></button>`).join("")}</div><div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>${o.pistas?.length ? `<div class="nota" role="status"><span>Toca PISTA si no sabes por dónde seguir.</span><div class="bt" hidden><button type="button" data-x aria-label="Cerrar la pista">✕</button><button type="button" data-otra>Otra</button></div></div>` : ""}<div class="fila"><button type="button" data-c>Cancelar</button>${o.pistas?.length ? `<button type="button" data-pista>Pista</button>` : ""}<button type="button" class="ok" data-p disabled>Ponerla</button></div>`;
   const caja = el.querySelector(".caja") as HTMLElement;
   caja.textContent = o.texto;
   let ronda = RONDA0;
-  const pista = el.querySelector<HTMLButtonElement>("[data-pista]"), nota = el.querySelector<HTMLElement>(".nota")!;
-  nota.querySelector("button")!.onclick = () => { nota.hidden = true; };
-  if (pista) pista.onclick = () => { // una pista por toque, bajo el enunciado (no lo tapa); el valor lo saca el jugador
+  const nota = el.querySelector<HTMLElement>(".nota"), txt = nota?.querySelector("span"), bt = nota?.querySelector<HTMLElement>(".bt");
+  const verPista = () => { // una pista por toque, en su hueco bajo la tabla; el valor lo saca el jugador
     ronda = pistaPintor(e, o.pistas!, ronda);
-    nota.querySelector("span")!.innerHTML = "<b>PISTA</b>"; nota.querySelector("span")!.append(ronda.texto);
-    nota.hidden = false;
+    txt!.innerHTML = "<b>PISTA</b>"; txt!.append(ronda.texto); nota!.classList.add("hay"); bt!.hidden = false;
   };
+  if (nota) {
+    el.querySelector<HTMLElement>("[data-pista]")!.onclick = el.querySelector<HTMLElement>("[data-otra]")!.onclick = verPista;
+    el.querySelector<HTMLElement>("[data-x]")!.onclick = () => { txt!.textContent = "Toca PISTA si no sabes por dónde seguir."; nota.classList.remove("hay"); bt!.hidden = true; };
+  }
   const svg = el.querySelector<SVGSVGElement>("svg[viewBox]")!, tabla = el.querySelector(".tabla")!, poner = el.querySelector<HTMLButtonElement>("[data-p]")!;
-  const pinta = () => { svg.innerHTML = dibujaResis(e.b, e.sel, ""); tabla.classList.toggle("mult", e.sel === 2); poner.disabled = !completa(e); };
+  const pinta = () => {
+    svg.innerHTML = dibujaResis(e.b, e.sel, ""); tabla.classList.toggle("mult", e.sel === 2); poner.disabled = !completa(e);
+    el.querySelectorAll<HTMLElement>(".tabs button").forEach((t, k) => { const c = e.b[k] ?? null; t.classList.toggle("on", k === e.sel); t.setAttribute("aria-pressed", String(k === e.sel)); t.querySelector("i")!.style.background = c === null ? "#fbf1dc" : COLORES[c]![1]; t.querySelector("b")!.textContent = c === null ? "?" : COLORES[c]![0]; });
+    tabla.querySelectorAll("button").forEach((b, n) => b.classList.toggle("on", n === e.b[e.sel]));
+  };
   const cerrar = () => el.remove();
   creaTabla(tabla, (n) => { pintaColor(e, n); pinta(); });
+  el.querySelectorAll<HTMLElement>(".tabs button").forEach((t, k) => { t.onclick = () => { elegirFranja(e, k); pinta(); }; });
   svg.addEventListener("click", (ev) => { const k = (ev.target as SVGElement).dataset?.b; if (k !== undefined) { elegirFranja(e, +k); pinta(); } });
   el.querySelector<HTMLElement>("[data-c]")!.onclick = () => { cerrar(); o.alCancelar?.(); };
   poner.onclick = () => { const ohm = ohmPintado(e); if (ohm === null) return; cerrar(); o.alPoner(ohm, e.b as number[]); };

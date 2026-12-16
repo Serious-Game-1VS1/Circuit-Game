@@ -9,7 +9,7 @@
 import { cerradosTecnico, circuitoTecnico, filaTabla, jugadaCompuerta, nivCompuertaTecnico, bornesCompuertaTecnico, type EjCompuertaTecnico, type FalloFila } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alTocar, borneCerca, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
 import type { Mesa, Vista } from "./dibujo";
 import { lienzo } from "./bancoPx";
 import "./compuertaTecnico.css";
@@ -63,7 +63,7 @@ export function diagnosticoTecnico(nivel: number, f: FalloFila): string {
     if (L.nc && !nc) return `${quien}, abrió y no debía: un camino rodea a E y el paro no corta. Quita ese cable.`;
     return `${quien}, ${L.rele ? "K se activó" : "abrió"}: llegó a ${dest} sin pasar por ${ni(a)}.` + (nc ? " E es NC: conduce suelto." : "") + " Quita ese cable.";
   }
-  return `${quien}, ${L.rele ? "K no se activó" : "no abrió"}: falta un camino${L.rele ? " a K" : ""} solo por ${y(c)}.` + (nc ? " E es NC." : "") + " Busca el corte.";
+  return `${quien}, ${L.rele ? "K no se activó" : "no abrió"}: falta un camino${L.rele ? " a K" : ""} solo por ${y(c)}.` + (nc ? " E es NC: conduce suelto." : "");
 }
 /** Añade el cable a–b si no está, no es un bucle y cabe. */
 export const conectarTec = (cables: Cable[], a: string, b: string) =>
@@ -170,8 +170,9 @@ function placa(nivel: number, L: Lugar) {
 export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vista {
   const ej = z.reto as EjCompuertaTecnico, niv = ej.nivel, N = nivCompuertaTecnico(niv), U = LUGAR[niv] ?? LUGAR[0]!, ks = [...N.p] as string[];
   raiz.innerHTML = `<section class="cp cpt"><svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, tabla de verdad y placa">${escena(N.fondo, N.nota, N.rele)}<g id="tabla"></g>${placa(niv, U)}</svg>
-    <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="">${k}${N.nc.includes(k) ? "<small>NC</small>" : ""}</button>`).join("")}<button id="probar">PROBAR</button></div></section>`;
+    <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="" draggable="false">${k}${N.nc.includes(k) ? "<small>NC</small>" : ""}</button>`).join("")}<button id="probar">PROBAR</button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), probarBtn = $<HTMLButtonElement>("probar");
+  raiz.oncontextmenu = (ev) => ev.preventDefault(); // pulsación larga: sin menú de imagen ni de texto
 
   const cables: Cable[] = [];
   let modo: "cablear" | "probar" | "hecho" = "cablear", sel: string | null = null, arrastre: { b: string; id: number } | null = null;
@@ -283,19 +284,21 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
     if (t) ev.preventDefault();
     if (modo !== "cablear") return;
-    if (t?.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    // como Novato: junto a un borne, el borne gana al trazo de sus cables; tocar y tocar se resuelve al soltar
-    const sobre = t?.dataset.cable ? cables[+t.dataset.cable] : undefined; // sobre un cable, solo cuentan sus extremos (su tramo lo quita)
-    const b = sobre ? borneCerca(sobre, U.pos, ...punto(ev)) : cerca(...punto(ev));
-    if (!t && !b) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
+    // geometría, no DOM (auditoría táctil del 15-dic): los círculos de los bornes tapaban el pulsador y los cables cortos (solo se quitaban en ~4 px).
+    // El borne gana a ≤ 16; el cable, a ≤ 24 de su curva (~22 px)
+    const pt = punto(ev), kp = pulsadorEn(U.cen, ks, ...pt, 26, 30) ?? t?.dataset.p;
+    if (kp) { ev.preventDefault(); toques[kp]!.add(ev.pointerId); esc.querySelector(`[data-p="${kp}"]`)?.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
+    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaTec(niv, a, b), U.pos[b]!]), ...pt, 16, 24);
+    if (!q) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
     ev.preventDefault();
-    if (!b) return quita(+t!.dataset.cable!);
-    arrastre = { b, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
+    if ("cable" in q) return quita(q.cable);
+    arrastre = { b: q.borne, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
   });
   esc.addEventListener("pointermove", (ev) => {
     if (!arrastre || ev.pointerId !== arrastre.id) return;
     const [x, yy] = punto(ev), [ax, ay] = U.pos[arrastre.b]!;
     $("temp").setAttribute("d", `M${ax} ${ay}L${x} ${yy}`);
+    marcaDestino(esc, cerca(x, yy), arrastre.b);
   });
   const suelta = (ev: PointerEvent) => {
     let cambio = false;
@@ -319,7 +322,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   });
   esc.addEventListener("keyup", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k) { toques[k]!.delete("tecla"); pinta(); } });
   for (const k of ks) alTocar($<HTMLElement>("cand" + k), () => { if (modo !== "cablear") return; candado[k] = !candado[k]; sonar(candado[k] ? "elegir" : "clic"); pinta(); });
-  probarBtn.onclick = probar;
+  alSoltar(probarBtn, probar); // al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
   pinta();
 
   return {
@@ -336,6 +339,6 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     pista: (n) => N.pistas[Math.min(n, N.pistas.length) - 1]!,
     diagnostico: () => fallo && diagnosticoTecnico(niv, fallo),
     nombre: N.nom, meta: N.meta, sub: N.sub, sinTabla: true,
-    logro: () => ({ titulo: "¡COMPUERTA LISTA!", texto: N.logro }),
+    logro: () => ({ titulo: "¡COMPUERTA LISTA!", texto: N.logro, nota: N.aprende }),
   };
 }

@@ -49,18 +49,23 @@ export const AVERIAS = [
 /** Datos de cada nivel del boceto: pulsadores (`nc`: los NC fijos), topes, relé y textos. */
 export const NIV_COMPUERTA_MAESTRO = [
   { nom: "4 ENTRADAS", p: "ABCD", nc: "", rele: false, maxCables: 7, maxCambios: 0, regla: ([a, b, c, d]: readonly boolean[]) => !!((a || b) && (c || d)), fondo: "cabina", nota: "AB filas · CD columnas",
-    sub: "Cuatro pulsadores y 16 casos. Tienes 7 cables como mucho.", meta: "Cumple la rejilla con 7 cables o menos.",
+    // prueba de aprendizaje del 15-dic: por qué 7 (es el mínimo) y cómo se lee la rejilla (ficha y cierre), sin dar el circuito
+    sub: "Cada casilla combina A,B (fila) y C,D (columna): 1 = pulsado, SÍ = abre. Máximo 7 cables: el circuito más simple.", meta: "Cumple la rejilla con 7 cables o menos: el circuito más simple.",
     logro: "A y B en paralelo, en serie con C y D en paralelo: el puente entre las dos ramas cubre A+D y B+C con solo 7 cables.",
+    aprende: "Aprendiste a leer la rejilla (fila = A,B; columna = C,D; SÍ = abre) y que un punto común sirve a varios caminos.",
     pistas: ["Filas: A y B; columnas: C y D. La fila 00 y la columna 00 dicen NO: hace falta un botón de cada pareja.", "Dos caminos separados (A con C, B con D) no bastan: con A y D no pasa corriente, y esa casilla dice SÍ.",
       // la 3.ª ya no dicta el circuito («A y B en paralelo a un punto; de ahí C y D»)
       "Un camino por cada SÍ gasta demasiados cables. Un borne admite varios: busca un punto que sirva a todos."] },
   { nom: "AVERÍA", p: "ABE", nc: "", rele: false, maxCables: 0, maxCambios: 3, regla: ([a, b, e]: readonly boolean[]) => !!((a || b) && !e), fondo: "espacio", nota: "1 = pulsado · E va NC",
-    sub: "Otro técnico armó el paro de emergencia y falla. El informe dice en qué filas. Arréglalo con 3 cambios como mucho.", meta: "Arregla la avería: máx. 3 cambios.",
-    logro: AVERIAS[0].logro, pistas: AVERIAS[0].pistas },
+    sub: "Otro técnico armó el paro de emergencia y falla. El informe dice en qué filas. Arréglalo con 3 cambios como mucho.", // prueba de aprendizaje del 15-dic: el informe dice las filas, no la pieza: la meta dice qué mirar (sin nombrarla)
+    meta: "Arregla la avería: máx. 3 cambios. Pon cada fila ✗ con los candados y sigue la corriente.",
+    logro: AVERIAS[0].logro, pistas: AVERIAS[0].pistas,
+    aprende: "Aprendiste a diagnosticar: cada fila ✗ del informe, puesta con los candados, muestra dónde se tuerce la corriente." },
   { nom: "ENCLAVAMIENTO", p: "MS", nc: "S", rele: true, maxCables: 0, maxCambios: 0, regla: () => false, fondo: "capsula", nota: "M: MARCHA · S: PARO (NC)",
     sub: "M arranca el motor y debe seguir al soltarla. S (PARO) lo detiene. El relé tiene dos contactos: R y Q.", meta: "Que el motor siga solo hasta pulsar PARO.",
     logro: "El contacto R mantiene la bobina al soltar MARCHA (enclavamiento) y el PARO, en serie antes de todo, la corta. Q lleva los 400 mA del motor.",
-    pistas: ["Los contactos R y Q cierran juntos cuando K tiene corriente: uno mueve el motor y otro mantiene el relé.", "Si se para al soltar MARCHA, falta memoria: un contacto del relé debe dar a K otro camino además de MARCHA.",
+    aprende: "Aprendiste: el enclavamiento es un contacto del relé en paralelo con MARCHA que mantiene la bobina.",
+    pistas: ["R y Q cierran juntos mientras K tiene corriente. Al soltar MARCHA, ¿por dónde le sigue llegando a K?", "Si se para al soltar MARCHA, falta memoria: K debe seguir con corriente por algo que cierra el propio relé.",
       // la 3.ª ya no da la cadena «+ → S → (M o R) → K»
       "Si PARO no lo detiene, un camino a K esquiva S. Ponlo donde corte todos, también el que mantiene el relé."] },
 ] as const;

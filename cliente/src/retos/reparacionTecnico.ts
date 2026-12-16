@@ -11,7 +11,9 @@ import type { Verdict, ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import { aislar, bandasDe, coma, COLORES, ohmios, type Bandas, type Mesa, type Vista } from "./dibujo";
 import { curvaUsb, montarUsb, type Usb } from "./usb";
-import { franjaMal, pasoReparacion } from "./reparacion";
+import { botonBandeja, gestoPieza } from "./gestos";
+import { franjaMal, pasoReparacion, PATAS_Q, PORQUE_R } from "./reparacion";
+import { SIN_MAS } from "./pintor";
 import { calorSvg, capSvg, fondoSvg, haloSvg, papelSvg, pataSvg, pngFijo, pulSvg, rayosSvg, resisSvg, transSvg, tramoPx, TXT } from "./reparacionPx";
 import "./reparacion.css";
 import "./reparacionTecnico.css";
@@ -37,10 +39,10 @@ export const NIV: Nivel[] = [
     led: [270, 190], tag: [286, 150],
     cables: [{ d: "M140 156V224", c: ROJO, g: "led" }, { d: "M220 224H258", c: AMAR, g: "led" }, { d: "M282 224V290", c: AZUL, g: "led" }, { d: "M96 156V190", c: ROJO, g: "cap" }, { d: "M96 258V290", c: AZUL, g: "cap" }],
     pistas: ["Al quitar el USB, el capacitor sigue dando corriente al LED, cada vez menos. τ = R × C (ohmios × faradios = segundos) es lo que tarda en bajar al 37 %; el LED se apaga del todo a las 3 o 4 τ. τ debe dar de 0,5 a 1 s.",
-      "Pasa los µF a F dividiendo entre 1 000 000: 1000 µF = 0,001 F.", "Lee los ohmios en las franjas (COLORES) y prueba cada capacitor. Ej.: 200 Ω × 0,01 F = 2 s (demasiado)."] },
+      "Los µF (microfaradios) son el tamaño del capacitor: más µF, más carga guarda. Pásalos a F dividiendo entre 1 000 000: 1000 µF = 0,001 F.", "Los ohmios están en la ficha de la resistencia. Prueba la cuenta con cada capacitor. Ej.: 200 Ω × 0,01 F = 2 s (demasiado)."] },
   { nom: "FOCO CON PULSADOR", sub: "El foco debe encenderse a pleno mientras pulsas.", tray: ["Q", "R"],
     huecos: [{ id: "Q", t: "Q", c: [282, 234], bb: [282, 252], e: [282, 270] }, { id: "R2", t: "R", a: [172, 252], b: [252, 252] }],
-    foco: [282, 186], tag: [226, 168], tagQ: [285, 196], pul: [123, 252],
+    foco: [282, 186], tag: [226, 168], tagQ: [218, 198], pul: [123, 252],
     cables: [{ d: "M282 156V168", c: ROJO, g: "led" }, { d: "M282 204V234", c: AMAR, g: "led" }, { d: "M282 270V290", c: AZUL, g: "led" },
       { d: "M100 156V252", c: ROJO, g: "base" }, { d: "M146 252H172", c: LILA, g: "base" }, { d: "M252 252H282", c: LILA, g: "base" }],
     pistas: ["El transistor multiplica: corriente de base × β (100) = corriente del foco (Ic). La base necesita Ic ÷ β; para encender a pleno, de 2 a 3 veces eso.",
@@ -50,11 +52,11 @@ export const NIV: Nivel[] = [
 /** Aviso al fallar: qué pasó, por qué y qué hacer. Los de ohmios llevan detrás qué franja mirar (`franjaMal`, sin decir el valor: aquí se leen las franjas). */
 export const DIAG = {
   sinR: "El hueco está vacío: sin pieza, la corriente no tiene camino. Desenchufa y pon una resistencia.",
-  quemado: "Muy pocos ohmios: pasó demasiada corriente y el LED se quemó. Elige una de más ohmios.",
+  quemado: "Muy pocos ohmios frenan poco: pasó demasiada corriente y el LED se quemó. Más ohmios = menos corriente: elige una de más.",
   brillante: "Pocos ohmios: pasa más corriente que la de su ficha y el LED se calienta. Elige una de más ohmios.",
-  tenue: "Demasiados ohmios: pasa menos corriente que la de su ficha y brilla poco. Elige una de menos ohmios.",
+  tenue: "Demasiados ohmios: más ohmios = menos corriente; pasa menos que la de su ficha y brilla poco. Elige una de menos ohmios.",
   apagado: "Muchísimos ohmios: casi no pasa corriente y el LED no se ve. Elige una de muchos menos ohmios.",
-  golpe: "Se apagó de golpe: nada guardó carga. Pon el capacitor con su «−» hacia el riel −.",
+  golpe: "Se apagó de golpe: nada guardó carga. Falta una pieza en el hueco que parpadea: elígela en la gaveta.",
   capMal: "Polaridad invertida: el «−» del capacitor quedó hacia el riel + y se calentó. Tócalo para girarlo.",
   capReves: "Polaridad invertida: al revés, el capacitor no guarda carga para el LED. Desenchufa y tócalo para girarlo.",
   rapido: "La corriente cayó muy rápido: τ = R × C quedó por debajo de 0,5 s. Elige un capacitor de más µF.",
@@ -88,11 +90,15 @@ export function diagN3(e: EjReparacionTecnico, p: Piezas): Diag | null {
   return v < 1 ? "falta" : v < 2 ? "justo" : v > 3 ? "mucha" : null;
 }
 
+/** El τ medido en la última descarga y con qué capacitor. */
+export interface TauVisto { tau: number; uf: number }
+/** El reloj τ solo vale para el capacitor que se midió: si se saca, se cambia por otro o se gira, deja de verse (parecía la lectura del nuevo). */
+export const tauVigente = (v: TauVisto | null, c?: { uf: number; ok: boolean }) => (v && c?.ok && c.uf === v.uf ? v.tau : null);
 const mA = (i: number) => Math.round(i * 1000);
 const fmA = (i: number) => i < 0.00095 ? coma(i * 1000, 2) : i < 0.00995 ? coma(i * 1000, 1) : String(mA(i));
 const numero = (x: number) => String(x).replace(".", ",");
 /** Pista `n` (desde 1) del nivel con las cifras del sorteo: la corriente es la de la ficha del LED, no un ejemplo fijo. */
-export const pistaTec = (S: EjReparacionTecnico, n: number) => NIV[S.nivel]!.pistas[Math.min(n, 3) - 1]!.replace("{I}", `${mA(S.iled)} mA = ${numero(S.iled)} A`);
+export const pistaTec = (S: EjReparacionTecnico, n: number) => (NIV[S.nivel]!.pistas[n - 1] ?? SIN_MAS).replace("{I}", `${mA(S.iled)} mA = ${numero(S.iled)} A`);
 const POR = ["×1", "×10", "×100", "×1 k", "×10 k", "×100 k", "×1 M", "×10 M", "×100 M", "×1 G"];
 const T = (x: number, y: number, s: string, c: string, z = 10) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${z}" font-family="monospace" font-weight="700" fill="${c}">${s}</text>`;
 const traySvg = { R: () => resisSvg(0, 0, [null, null, null]).replace("translate(0 0)", "translate(0 0) scale(1.1)") + `<path d="M-38 0h12M26 0h12" stroke="#9a9a9a" stroke-width="3"/>`,
@@ -103,7 +109,7 @@ const FOCOPNG = (e: ReturnType<typeof estFoco>) => `arte/piezas/foco/foco_${e}.p
 const humoSvg = (x: number, y: number) => [0, 1, 2].map((k) => `<image href="arte/fallos/humo_negro_${k}.png" x="${x - 14 + k * 8}" y="${y - 14 - k * 8}" width="24" height="24" opacity=".85"/>`).join("");
 /** Ficha de papel de una pieza (sus datos para calcular). */
 const ficha = (x: number, y: number, a: string, b: string, w = 40, borde = "#05070f") => `<g transform="translate(${x} ${y})">${papelSvg(w, borde)}${T(w / 2, 12, a, "#14182b", 10)}${T(w / 2, 25, b, "#14182b", 9)}</g>`;
-const PC = { x: 136, y: 78 }, PUERTO = { x: 56, y: 118 }, SUELTO = { x: 290, y: 66 };
+const PC = { x: 136, y: 78 }, PUERTO = { x: 56, y: 118 }, SUELTO = { x: 262, y: 138 }; // suelto reposa sobre la placa, bajo la franja de arriba (PC), que es donde sale el cartel de fallo: nunca lo tapa
 function caja(h: Hueco): [number, number, number, number] {
   if (h.t === "R") return [h.a![0] - 10, h.a![1] - 22, h.b![0] - h.a![0] + 20, 44];
   if (h.t === "C") return [h.a![0] - 24, h.a![1] - 10, 48, h.b![1] - h.a![1] + 20];
@@ -120,7 +126,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
 
   const piezas: Piezas = {};
   if (niv === 1) piezas.R1 = { ohm: S.r2, b: bandasDe(S.r2), fija: true };
-  let pulsado: number | "tecla" | false = false, fade: { t: number; i0: number; tau: number } | null = null, tauVisto: number | null = null;
+  let pulsado: number | "tecla" | false = false, fade: { t: number; i0: number; tau: number } | null = null, tauVisto: TauVisto | null = null;
   const quemado = { led: false, q: false, cap: false }, pico = { led: 0, q: 0 };
   let firma = ""; // piezas cuando salió `ultimoTxt`: si cambiaron, el aviso viejo ya no es el momento
   let ultimoTxt = "", avisado = "", bienDesde = 0, hecho = false, puestas = 0, lastILed = 0, ahora = performance.now();
@@ -172,7 +178,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     }
     if (h.t === "C") {
       const p = piezas.C!, [x, y] = h.a!, carga = fade ? Math.min(1, r.iLed / fade.i0) : usb.conectado() && p.ok ? 1 : 0;
-      return `${pataSvg(`M${x} ${y}V${h.b![1]}`)}${capSvg(x, (y + h.b![1]) / 2, p.ok, carga, p.malo)}${T(x, h.b![1] + 13, p.uf + " µF", TXT, 9)}${p.tocado || p.malo ? "" : `<text x="${x - 46}" y="${y + 30}" text-anchor="middle" font-size="10" fill="${TXT}"><tspan x="${x - 46}">Toca para</tspan><tspan x="${x - 46}" dy="12">girar</tspan></text>`}${p.malo ? humoSvg(x, y) : !p.ok && usb.conectado() ? calorSvg([x - 6, y - 2], [x + 6, y - 2]) : ""}`;
+      return `${pataSvg(`M${x} ${y}V${h.b![1]}`)}${capSvg(x, (y + h.b![1]) / 2, p.ok, carga, p.malo)}<text x="${x - 6}" y="${h.b![1] + 13}" text-anchor="end" font-size="9" font-family="monospace" font-weight="700" fill="${TXT}">${p.uf} µF</text>${p.tocado || p.malo ? "" : `<text x="${x - 46}" y="${y + 30}" text-anchor="middle" font-size="10" fill="${TXT}"><tspan x="${x - 46}">Toca para</tspan><tspan x="${x - 46}" dy="12">girar</tspan></text>`}${p.malo ? humoSvg(x, y) : !p.ok && usb.conectado() ? calorSvg([x - 6, y - 2], [x + 6, y - 2]) : ""}`;
     }
     const [x, y] = h.c!, tibio = r.pq > 0.03 && !quemado.q; // sin saturar, el transistor se lleva voltios y se calienta
     return (quemado.q ? humoSvg(x + 20, y - 6) : "") + transSvg(h.c!, piezas.Q!.ok, quemado.q) + (tibio ? calorSvg([x + 16, y - 12], [x + 26, y - 12]) : "");
@@ -199,10 +205,12 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     const [tx, ty] = L.tag;
     if (L.foco) h += focoSvg(r) + ficha(tx, ty, "5 V", mA(S.ifoco) + " mA") + ficha(L.tagQ![0], L.tagQ![1], "β 100", "VBE 0,7 V", 50);
     else h += ledSvg(r) + ficha(tx, ty, numero(S.vf) + " V", mA(S.iled) + " mA", 40, arte.halo);
-    if (niv === 1 && (fade || tauVisto !== null)) { // reloj de la descarga: cuenta hasta que la corriente baja a un tercio (τ)
-      const t = tauVisto ?? (ahora - fade!.t) / 1000;
-      h += `<rect x="160" y="168" width="72" height="22" fill="#10142a" stroke="${tauVisto === null ? "#4a5580" : okTau(tauVisto) ? "#4ec96f" : "#ff5a4e"}" stroke-width="2"/>${T(196, 184, (tauVisto === null ? "t " : "τ ") + coma(t, 2) + " s", "#ffe27a", 11)}${fade ? T(196, 202, Math.round(100 * r.iLed / fade.i0) + " % de corriente", TXT, 9) : ""}`; // el LED sigue encendido pasado τ: se ve que ahí va por el 37 %
+    const tv = tauVigente(tauVisto, piezas.C);
+    if (niv === 1 && (fade || tv !== null)) { // reloj de la descarga: cuenta hasta que la corriente baja a un tercio (τ)
+      const t = tv ?? (ahora - fade!.t) / 1000;
+      h += `<rect x="160" y="168" width="72" height="22" fill="#10142a" stroke="${tv === null ? "#4a5580" : okTau(tv) ? "#4ec96f" : "#ff5a4e"}" stroke-width="2"/>${T(196, 184, (tv === null ? "t " : "τ ") + coma(t, 2) + " s", "#ffe27a", 11)}${fade ? T(196, 202, Math.round(100 * r.iLed / fade.i0) + " % de corriente", TXT, 9) : ""}`; // el LED sigue encendido pasado τ: se ve que ahí va por el 37 %
     }
+    if (piezas.R1?.fija) h += ficha(158, 240, "R fija", ohmios(piezas.R1.ohm), 44); // la del N2 ya viene puesta: su valor es un dato, no hay que recordarlo del nivel anterior
     cir.innerHTML = h;
     lectura = `5 V · ${mA(r.iLed + r.ic + r.ib + r.fuga)} mA`; usb?.repinta();
     for (const b of raiz.querySelectorAll<HTMLButtonElement>(".bandeja button")) b.classList.toggle("no", !act || act.t !== b.dataset.t || hecho);
@@ -258,14 +266,14 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
 
   // ------------------------------------------------------------------ colocar piezas
   let desAvisado = false; // tocar piezas con corriente cuenta 1 fallo por cada vez que se enchufa
-  const desenchufa = () => { mesa.cartel("DESENCHUFA EL USB", "Las piezas se cambian sin corriente: toca el enchufe o arrástralo fuera del puerto."); if (!desAvisado) { desAvisado = true; mesa.fallo("enchufado"); } };
+  const desenchufa = () => { usb.llama(); mesa.cartel("DESENCHUFA EL USB", "Las piezas se cambian sin corriente: toca el enchufe (flecha amarilla) o arrástralo fuera del puerto."); if (!desAvisado) { desAvisado = true; mesa.fallo("enchufado"); } };
   /** Gaveta: resistencias solo con sus franjas (con la tabla de colores) o capacitores con su valor impreso. */
   function abrirGaveta(h: Hueco) {
     const esR = h.t === "R", lista: readonly number[] = esR ? (niv === 0 ? S.n1 : S.n3) : CAPS_TEC;
     const el = document.createElement("div");
     el.className = "pintor gaveta"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", esR ? "Gaveta de resistencias" : "Gaveta de capacitores");
     el.innerHTML = `<div class="caja"></div><div class="cajones"></div>${esR ? `<div class="tabla" aria-label="Tabla de colores: cifra y multiplicador"></div>` : ""}<div class="fila"><button type="button" data-c>Cancelar</button></div>`;
-    el.querySelector(".caja")!.textContent = esR ? (niv === 0 ? `Elige la resistencia del LED (ficha: ${numero(S.vf)} V, ${mA(S.iled)} mA).` : `Elige la resistencia de la base (foco: 5 V, ${mA(S.ifoco)} mA; β 100, VBE 0,7 V).`) : "Elige el capacitor para que τ = R·C valga de 0,5 a 1 s. τ es lo que tarda la corriente en bajar al 37 %; el LED se apaga a las 3 o 4 τ.";
+    el.querySelector(".caja")!.textContent = esR ? (niv === 0 ? `Elige la resistencia del LED (ficha: ${numero(S.vf)} V, ${mA(S.iled)} mA).` : `Elige la resistencia de la base (foco: 5 V, ${mA(S.ifoco)} mA; β 100, VBE 0,7 V).`) : `Elige el capacitor para que τ = R·C valga de 0,5 a 1 s (R = ${ohmios(S.r2)}). τ es` + " lo que tarda la corriente en bajar al 37 %; el LED se apaga a las 3 o 4 τ.";
     for (const v of lista) {
       const b = document.createElement("button"); b.type = "button";
       if (esR) { const bb = bandasDe(v); b.dataset.ohm = String(v); b.setAttribute("aria-label", "Resistencia " + bb.map((c) => COLORES[c]![0]).join(", ")); b.innerHTML = `<svg viewBox="-40 -16 80 32" aria-hidden="true"><path d="M-38 0h76" stroke="#9a9a9a" stroke-width="3"/><g transform="scale(1.3)">${resisSvg(0, 0, bb)}</g></svg>`; }
@@ -274,7 +282,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
         cierraGaveta();
         if (esR) piezas[h.id as "R1" | "R2"] = { ohm: v, b: bandasDe(v) };
         else piezas.C = { uf: v, ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : !S.cRev }; // la orientación de la 1.ª vez la da el sorteo: a veces bien, a veces al revés
-        mesa.sonar("pieza"); pinta();
+        mesa.quitarFallo(); mesa.sonar("pieza"); pinta();
       };
       el.querySelector(".cajones")!.append(b);
     }
@@ -293,7 +301,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     if (h.t !== t) { mesa.sonar("rechazo"); tiembla(); return; }
     if (t === "R" || t === "C") return abrirGaveta(h);
     piezas.Q = { ok: puestas++ % 2 === 1 ? Math.random() < 0.5 : !S.qRev }; // la orientación de la 1.ª vez la da el sorteo: a veces bien, a veces al revés
-    mesa.sonar("pieza"); pinta();
+    mesa.quitarFallo(); mesa.sonar("pieza"); pinta();
   }
   function tocaPieza(id: Hueco["id"]) {
     if (hecho) return;
@@ -303,26 +311,26 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     if (h.t === "R") return abrirGaveta(h);
     const g = p as { ok: boolean; tocado?: boolean; malo?: boolean };
     if (g.malo) return;
-    g.ok = !g.ok; g.tocado = true; girado = id; sonar("elegir"); pinta(); girado = null;
+    mesa.quitarFallo(); g.ok = !g.ok; g.tocado = true; girado = id; sonar("elegir"); pinta(); girado = null;
   }
   function quitaPieza(id: Hueco["id"]) {
     const p = piezas[id] as { malo?: boolean; fija?: boolean } | undefined;
-    if (hecho || usb.conectado() || !p || p.malo || p.fija) return;
-    delete piezas[id]; sonar("clic"); pinta();
+    if (hecho || !p || p.malo || p.fija) return;
+    if (usb.conectado()) return desenchufa(); // antes no pasaba nada y no se sabía por qué
+    delete piezas[id]; mesa.quitarFallo(); sonar("clic"); pinta(); // el aviso viejo ya no vale: la placa cambió
   }
   function tiembla() { const g = cir.querySelector("rect.hueco"); g?.classList.add("tiembla"); luego(() => g?.classList.remove("tiembla"), 500); }
 
   // ------------------------------------------------------------------ gestos de la placa y la bandeja
+  const bandeja = raiz.querySelector(".bandeja")!;
   svg.addEventListener("pointerdown", (ev) => {
     const el = ev.target as Element, pul = el.closest<SVGGElement>("[data-pul]");
     if (pul) { ev.preventDefault(); if (hecho) return; svg.setPointerCapture(ev.pointerId); pulsado = ev.pointerId; sonar("clic"); pinta(); return; }
     const t = el.closest<SVGElement>("[data-h]"); if (!t) return;
     ev.preventDefault();
-    const id = t.dataset.h as Hueco["id"], x0 = ev.clientX, y0 = ev.clientY; let fuera = false;
-    // la pieza puesta se arrastra fuera del hueco para devolverla; un toque la gira (C, Q) o abre la gaveta (R)
-    const mv = (m: PointerEvent) => { if (Math.hypot(m.clientX - x0, m.clientY - y0) > 40) fuera = true; };
-    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); if (fuera) quitaPieza(id); else tocaPieza(id); };
-    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+    const id = t.dataset.h as Hueco["id"], p = piezas[id] as { malo?: boolean; fija?: boolean } | undefined;
+    // toque = actuar: gira (C, Q) o abre la gaveta (R); arrastre = sacar: la sombra sigue al dedo y la pieza se quita al soltarla lejos
+    gestoPieza(ev, { raiz, pieza: cir.querySelector<SVGGElement>(`g[data-h="${id}"]`), dibujo: p && !p.malo && !p.fija && !hecho ? bandeja.querySelector(`button[data-t="${L.huecos.find((x) => x.id === id)!.t}"] svg`) : null, alTocar: () => tocaPieza(id), alQuitar: () => quitaPieza(id) });
   });
   const suelta = (ev: PointerEvent) => { if (pulsado === ev.pointerId) soltar(); };
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) svg.addEventListener(t, suelta);
@@ -335,27 +343,10 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
   });
   svg.addEventListener("keyup", () => { if (pulsado === "tecla") soltar(); });
   function soltar() { pulsado = false; pinta(); }
-  const bandeja = raiz.querySelector(".bandeja")!;
   for (const t of L.tray) {
     const b = document.createElement("button"); b.type = "button"; b.dataset.t = t;
     b.innerHTML = `<svg viewBox="-40 -24 80 48" aria-hidden="true">${traySvg[t]()}</svg>${NOMBRE[t]}<small>${DETALLE[t]}</small>`;
-    let ini: [number, number] | null = null, sombra: SVGSVGElement | null = null;
-    b.onpointerdown = (ev) => { ini = [ev.clientX, ev.clientY]; b.setPointerCapture(ev.pointerId); };
-    b.onpointermove = (ev) => {
-      if (!ini || (!sombra && Math.hypot(ev.clientX - ini[0], ev.clientY - ini[1]) < 8)) return;
-      if (!sombra) { sombra = b.querySelector("svg")!.cloneNode(true) as SVGSVGElement; sombra.setAttribute("class", "fantasma"); (raiz.closest(".retos") ?? raiz).append(sombra); }
-      sombra.style.left = `${ev.clientX}px`; sombra.style.top = `${ev.clientY}px`;
-    };
-    b.onpointerup = (ev) => {
-      if (!ini) return;
-      ini = null; if (!sombra) return colocar(t); // un toque la pone en el hueco que toca, sin esperar al click
-      sombra.remove(); sombra = null;
-      const p = new DOMPoint(ev.clientX, ev.clientY - 30).matrixTransform(svg.getScreenCTM()!.inverse()), h = activo();
-      if (!h) return;
-      const [x, y, w, hh] = caja(h);
-      if (p.x > x - 20 && p.x < x + w + 20 && p.y > y - 24 && p.y < y + hh + 24) colocar(t); else mesa.sonar("rechazo");
-    };
-    b.onpointercancel = () => { ini = null; sombra?.remove(); sombra = null; };
+    botonBandeja(b, { raiz, svg, caja: () => { const h = activo(); return h ? caja(h) : null; }, colocar: () => colocar(t), rechazo: () => mesa.sonar("rechazo") });
     b.onclick = (ev) => { if (ev.detail === 0) colocar(t); }; // teclado
     bandeja.append(b);
   }
@@ -376,8 +367,8 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
       if (fade) {
         const s = (t - fade.t) / 1000;
         if (tauVisto === null && s >= fade.tau) { // a los τ segundos la corriente cae a un tercio: se ve el valor y se juzga
-          tauVisto = fade.tau;
-          if (okTau(tauVisto)) sonar("elegir"); else marca(tauVisto < 0.5 ? "rapido" : "lento", ` τ = ${coma(tauVisto, 2)} s.`);
+          tauVisto = { tau: fade.tau, uf: piezas.C?.uf ?? 0 };
+          if (okTau(fade.tau)) sonar("elegir"); else marca(fade.tau < 0.5 ? "rapido" : "lento", ` τ = ${coma(fade.tau, 2)} s.`);
         }
         if (calcula().iLed < 0.0005) { const ok = okTau(fade.tau); fade = null; pinta(); if (ok && !hecho) gana(); return; }
         pinta();
@@ -392,9 +383,9 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     diagnostico: () => pasoReparacion({ falta: activo()?.t, ultimo: JSON.stringify(piezas) === firma ? ultimoTxt || null : null, usb: usb.conectado(), pulsar: niv === 2 && pulsado === false }),
     nombre: L.nom, sub: L.sub,
     logro: () => ({ titulo: "¡REPARADO!", ...[ // con las cifras logradas (boceto)
-      () => ({ texto: `(5 − ${numero(S.vf)}) V ÷ ${numero(S.iled)} A = ${Math.round((TEC.V - S.vf) / S.iled)} Ω. Con ${ohmios(piezas.R1!.ohm)} pasan ${fmA(iLedDe(S.vf, piezas.R1!.ohm))} mA.` }),
-      () => ({ texto: `τ = ${ohmios(piezas.R1!.ohm)} × ${piezas.C!.uf} µF = ${coma(tauDe(piezas.R1!.ohm, piezas.C!.uf), 2)} s: en ese tiempo la corriente bajó al 37 %; el LED se apagó del todo a las 3 o 4 τ.`, nota: "En un laboratorio real, este capacitor se alimenta con un cargador USB, no con el puerto de una PC." }),
-      () => ({ texto: `Ic ÷ β = ${mA(S.ifoco)} mA ÷ 100 = ${coma(S.ifoco * 10, 1)} mA. La base recibe ${fmA(iBaseTec(piezas.R2!.ohm))} mA: ${coma(veces(piezas.R2!.ohm, S.ifoco), 1)} veces.` }),
+      () => ({ texto: `(5 − ${numero(S.vf)}) V ÷ ${numero(S.iled)} A = ${Math.round((TEC.V - S.vf) / S.iled)} Ω. Con ${ohmios(piezas.R1!.ohm)} pasan ${fmA(iLedDe(S.vf, piezas.R1!.ohm))} mA.`, nota: PORQUE_R }),
+      () => ({ texto: `τ = ${ohmios(piezas.R1!.ohm)} × ${piezas.C!.uf} µF = ${coma(tauDe(piezas.R1!.ohm, piezas.C!.uf), 2)} s: en ese tiempo la corriente bajó al 37 %, la marca que se usa para comparar cuánto tarda en bajar. El LED se apagó a las 3 o 4 τ.`, nota: "En un laboratorio real, este capacitor se alimenta con un cargador USB, no con el puerto de una PC." }),
+      () => ({ texto: `Ic ÷ β = ${mA(S.ifoco)} mA ÷ 100 = ${coma(S.ifoco * 10, 1)} mA. La base recibe ${fmA(iBaseTec(piezas.R2!.ohm))} mA: ${coma(veces(piezas.R2!.ohm, S.ifoco), 1)} veces.`, nota: PATAS_Q("foco") }),
     ][niv]!() }),
   };
 }

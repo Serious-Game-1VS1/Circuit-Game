@@ -44,7 +44,9 @@ describe("2.ª pista (la idea) y el puente en Técnico", () => {
   it("en el apagón dice dónde va el capacitor, sin valores; en los otros niveles no añade nada", () => {
     expect(ideaPlacaTecnico("nave2")).toMatch(/capacitor va en paralelo con toda la rama de la luz de emergencia .*detrás del diodo/);
     expect(ideaPlacaTecnico("nave2")).not.toMatch(/\d/);
-    expect([ideaPlacaTecnico("nave1"), ideaPlacaTecnico("nave3")]).toEqual(["", ""]);
+    expect(ideaPlacaTecnico("nave1")).toBe("");
+    expect(ideaPlacaTecnico("nave3")).toMatch(/más que la corriente normal del motor, pero no tanto que no proteja/);
+    expect(ideaPlacaTecnico("nave3")).not.toMatch(/\d/); // sin el valor correcto
   });
   it("el puente dice por qué pieza se cambia", () => {
     expect(puenteTecnico(1)).toMatch(/por el diodo: ponlo en esas mismas dos filas/);

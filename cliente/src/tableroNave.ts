@@ -8,17 +8,17 @@
 import { PALETA } from "./paleta";
 import * as Phaser from "phaser";
 import { anim, img, letras, marco, resistenciaBandas } from "./arte";
-import { arrastrable, type Toque } from "./arrastre";
+import { alzado, arrastrable, type Toque } from "./arrastre";
 import { bandas, colorDe, leerColores } from "./colores";
 import {
   ALTO3, ALTO_FILAS, ANCHO3, AYUDA_CABLES, bordesZona, CANAL, filaDe, COLOR_LED, GAVETAS, GEO, HOYO as LADO, PASO, RIEL_MAS, RIEL_MENOS, VACIO, X0, Y0, cableEn3, colorCable3, colX, coordHoyo, enGaveta, filaY, girar3,
-  EL_NOMBRE, hoyosPara, porQueNoCabe, hoyoCerca, piezaJunto, tirasUnidas, hoyoDePieza, hoyoLibre, nombrePieza, ocupados, piezaEn3, polar, poner3, ponerCable3, puntaVista, quitar3, quitarCable3, ranuraPieza, ruta, sobrePuente, tiraEn, tipoDe, TODOS, valorDe,
+  EL_NOMBRE, focoEnSerie, hoyosPara, porQueNoCabe, porQueNoCable, hoyoCerca, piezaJunto, tirasUnidas, hoyoDePieza, hoyoLibre, nombrePieza, ocupados, piezaEn3, polar, poner3, ponerCable3, puntaVista, quitar3, quitarCable3, ranuraPieza, ruta, sobrePuente, tiraEn, tipoDe, TODOS, valorDe,
   type Gaveta, type Hoyo, type Montaje3, type P2,
 } from "./placaNave";
 import { MARGEN, PIEZA_H, PIEZA_W, mezcla, piezaPx, protoboardPx } from "./placaPx";
 import { corrientes3, ENTRADA, esFijo, FILAS_NAVE as FILAS, fotoNave, LED_VISIBLE_A, nodoDe, patas, puenteEn, quemanNave, reservado, ZONAS, zonaFila, zonaHoyo, zonaTipo, type CuadroNave } from "../../spike/src/engine/placa3";
 import { puenteTecnico } from "../../spike/src/engine/ejercicios/placaTecnico";
-import type { Marca } from "../../spike/src/engine/guiaNave";
+import { tocarPuente, type Marca } from "../../spike/src/engine/guiaNave";
 import { fichaDe } from "../../spike/src/engine/experto";
 import { textoVolts } from "./vista";
 
@@ -26,11 +26,18 @@ const OSCURO = PALETA.noche, CIAN = PALETA.cian, GRIS = PALETA.niebla;
 /** Colores de las zonas de la nave (luces, emergencia, motor) y de lo unido a cada pata al arrastrar (pata de arriba y de abajo). */
 export const COLOR_ZONA = [PALETA.ambar, PALETA.rival, PALETA.salvia] as const;
 const PATA_A = CIAN, PATA_B = 0xf28c28;
-/** Pestañas y fila de piezas bajo la placa, en coordenadas del tablero. Zonas táctiles ≥ 55 de lienzo (44 px en pantalla). */
-export const GAV3 = { tabY: ALTO3 + 77, tabW: 60, tabH: 56, filaY: ALTO3 + 29, slotW: 82, slotH: 50 } as const;
+/**
+ * Franja (bandeja de piezas, o «Girar · Quitar · ✕» si hay algo elegido) y pestañas bajo la placa (boceto BOCETO-TACTIL-PLACA, opción A, 16-dic).
+ * Van en px de lienzo FUERA de la escala de la placa (`g`): franja de 48, 4 de aire y pestañas de 54 × 48 con 4 entre ellas. (0, 0) = esquina de la franja.
+ */
+export const GAV3 = { ancho: 360, alto: 100, franjaH: 48, tabX: 8, tabW: 54, tabH: 48, tabPaso: 58, tabY: 76, slotW: 82, slotH: 48 } as const;
+/** Margen bajo las pestañas (px) sin contar la zona segura del teléfono. */
+export const MARGEN_BAJO = 11;
 export type Estado3 = "normal" | "encendido" | "quemado";
 /** Casilla «MÁS» de una gaveta con páginas (Experto: más de 4 piezas → 3 por página y la cuarta casilla pasa de página). */
 const MAS = "+";
+/** Táctil: lo que se arrastra (pieza o punta de cable) va estos px por encima del dedo, para ver dónde cae (15-dic: la yema tapaba la ranura). */
+const ALZA = 48;
 
 export interface Eventos3 {
   cambio: (m: Montaje3) => void;
@@ -86,6 +93,8 @@ const GIRAR: Record<string, string> = { L: "Girar voltea el LED: solo deja pasar
 
 export class TableroNave {
   readonly c: Phaser.GameObjects.Container;
+  /** Franja y pestañas: a tamaño real, no a la escala de la placa (`ubicarGaveta`). */
+  readonly g: Phaser.GameObjects.Container;
   private m: Montaje3 = VACIO;
   private opciones: string[] = [];
   private volts = 9;
@@ -114,7 +123,7 @@ export class TableroNave {
   private selCable: number | null = null;
   /** Primer agujero del cable (toque-toque) o arrastre en curso desde la placa. */
   private origen: Hoyo | null = null;
-  private arr?: { x0: number; y0: number; id: number; activo: boolean; hoyo?: Hoyo; toca?: string; pieza?: string; cable?: number; fantasma?: Phaser.GameObjects.Container;
+  private arr?: { x0: number; y0: number; id: number; activo: boolean; hoyo?: Hoyo; /** Último punto de la vista previa (alzado sobre el dedo en táctil). */ pv?: P2; toca?: string; pieza?: string; cable?: number; fantasma?: Phaser.GameObjects.Container;
     /** Lo que muestra la vista previa (ranura de la pieza o agujero destino del cable): al soltar se usa eso mismo. */ ranura?: { f: number; c: number } | null; destino?: Hoyo | null };
   /** Multímetro: punta roja puesta y la última medida (para dibujar las puntas). */
   private punta: Hoyo | null = null;
@@ -155,11 +164,15 @@ export class TableroNave {
   private readonly tabs: { g: Gaveta; fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
   private readonly slots: { fondo: Phaser.GameObjects.NineSlice; zona: Phaser.GameObjects.Zone; dib: Phaser.GameObjects.Container; nombre: Phaser.GameObjects.BitmapText; id: string | null; clave: string }[];
   private readonly ayuda: Phaser.GameObjects.BitmapText;
+  /** Acciones de la pieza o el cable elegido (sustituyen a la bandeja): Girar, Quitar y ✕; `rotulo` dice qué se eligió. */
   private readonly menu: Phaser.GameObjects.Container;
   private readonly menuB: { fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
+  private readonly rotulo: { fondo: Phaser.GameObjects.NineSlice; dib: Phaser.GameObjects.Container; nombre: Phaser.GameObjects.BitmapText; clave: string };
+  private readonly soltarB: { fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone };
 
   constructor(private readonly s: Phaser.Scene, x: number, y: number, private readonly ev: Eventos3) {
     this.c = s.add.container(x, y);
+    this.g = s.add.container(0, 0); // antes que la lupa: ella va encima de las pestañas
     this.fondo = s.add.image(-MARGEN, -MARGEN, this.dibujarPlaca()).setOrigin(0);
     const signos = ([[RIEL_MAS, "+"], [RIEL_MENOS, "-"]] as const).map(([x, signo]) => letras(s, x, ALTO3 - 2, signo, 2, x < CANAL ? PALETA.coral : PALETA.azul).setOrigin(0.5, 1));
     this.marcas = s.add.graphics();
@@ -170,7 +183,7 @@ export class TableroNave {
     this.zonasG = s.add.graphics();
     s.time.addEvent({ delay: 110, loop: true, callback: () => this.pintarEnergia() }); // se borra solo al apagar la escena
     this.piezasC = s.add.container(0, 0);
-    this.voltsT = letras(s, RIEL_MAS + 9, ALTO3 - 2, "", 1.5, PALETA.marfil).setOrigin(0, 1).setDropShadow(1, 1, OSCURO, 1); // abajo, junto al «+» de la barra: arriba pisaba sus agujeros (14-dic)
+    this.voltsT = letras(s, RIEL_MAS + 9, ALTO3 - 6, "", 1.5, PALETA.marfil).setOrigin(0, 1).setDropShadow(1, 1, OSCURO, 1); // abajo, junto al «+» de la barra: arriba pisaba sus agujeros (14-dic)
     this.zona = s.add.zone(-10, Y0 - 8, ANCHO3 + 20, ALTO_FILAS + 16).setOrigin(0).setInteractive({ useHandCursor: true });
     this.zona.on("pointerdown", (p: Phaser.Input.Pointer) => this.bajar(p));
     s.input.on("pointermove", (p: Phaser.Input.Pointer) => this.mover(p));
@@ -179,16 +192,18 @@ export class TableroNave {
     const tirar = (p: Phaser.Input.Pointer) => { if (this.tirador === null) return; const dy = p.y - this.tirador; this.tirador = null; if (Math.abs(dy) > 20 && this.abierta !== dy < 0) { this.abierta = dy < 0; this.ev.gaveta(this.gavetaActual); this.repintar(); } };
     s.input.on("pointerup", tirar);
     s.input.on("pointerupoutside", tirar);
-    // Pestañas de las gavetas: 6 de 60 px (todo el ancho del panel).
+    // Pestañas de las gavetas: 6 de 54 × 48 con 4 px entre ellas (a 11 px del borde de abajo: antes quedaban 4 px fuera del lienzo).
     this.tabs = GAVETAS.map(({ id, titulo }, i) => {
-      const tx = -X0 + GAV3.tabW / 2 + GAV3.tabW * i;
+      const tx = GAV3.tabX + GAV3.tabW / 2 + GAV3.tabPaso * i;
       const zona = s.add.zone(tx, GAV3.tabY, GAV3.tabW, GAV3.tabH).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
-      return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, 40), t: letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5), zona };
+      return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, GAV3.tabH - 2), t: letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5), zona };
     });
+    const yF = GAV3.franjaH / 2;
     this.slots = [0, 1, 2, 3].map((i) => {
-      const sx = ANCHO3 / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, GAV3.filaY, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
-      const slot = { fondo: marco(s, sx, GAV3.filaY, "boton_secundario", GAV3.slotW, 46), zona, dib: s.add.container(sx, GAV3.filaY - 7), nombre: letras(s, sx, GAV3.filaY + 12, "", 1.5).setOrigin(0.5), id: null as string | null, clave: "" };
+      const sx = GAV3.ancho / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, yF, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
+      const slot = { fondo: marco(s, sx, yF, "boton_secundario", GAV3.slotW, 46), zona, dib: s.add.container(sx, yF - 7), nombre: letras(s, sx, yF + 12, "", 1.5).setOrigin(0.5), id: null as string | null, clave: "" };
       arrastrable(s, zona, {
+        alza: ALZA,
         puede: () => this.c.visible && !this.ev.bloqueado() && !!slot.id && slot.id !== MAS,
         fantasma: () => dibujoPieza(s, slot.id!).setScale(1.2),
         sobre: (p) => { this.lleva = p ? slot.id : null; if (p) this.vista = slot.id ? this.ranuraBajo(slot.id, p) : null; this.marcar(p ? this.vista : null); },
@@ -198,20 +213,31 @@ export class TableroNave {
       zona.on("pointerdown", () => { if (slot.id === MAS && this.c.visible) { this.pagina++; this.elegida = null; this.repintar(); } });
       return slot;
     });
-    this.ayuda = letras(s, ANCHO3 / 2, GAV3.filaY, AYUDA_CABLES, 1.5, GRIS).setOrigin(0.5).setCenterAlign().setMaxWidth(340).setVisible(false);
-    // Menú de la pieza puesta: Girar (LED y diodo) y Quitar, botones de 64 × 56.
-    this.menuB = ["Girar", "Quitar"].map((t, i) => {
-      const yy = i ? 30 : -30, zona = s.add.zone(0, yy, 72, 58).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.accionMenu(i ? "quitar" : "girar"));
-      return { fondo: marco(s, 0, yy, "boton_primario", 68, 52), t: letras(s, 0, yy, t, 1.5, OSCURO).setOrigin(0.5), zona };
-    });
-    this.menu = s.add.container(0, 0, this.menuB.flatMap((b) => [b.fondo, b.t, b.zona])).setVisible(false);
+    this.ayuda = letras(s, GAV3.ancho / 2, yF, AYUDA_CABLES, 1.5, GRIS).setOrigin(0.5).setCenterAlign().setMaxWidth(340).setVisible(false);
+    // Acciones de lo elegido (pieza puesta o cable), en la franja y en el mismo sitio siempre (sustituyen a la bandeja): Girar y Quitar de 100 × 44 y ✕ de 44 × 44 para soltar
+    // la elección; ya no tapan agujeros. Actúan al SOLTAR el dedo sobre el mismo botón en que se apoyó (15-dic: actuaban al apoyarlo, y empezar un arrastre sobre
+    // «Quitar» borraba el diodo o el cable); deslizar fuera lo cancela.
+    const boton = (x: number, w: number, texto: string, accion: () => void, tecla = "boton_primario", color: number = OSCURO) => {
+      let abajo = -1;
+      const zona = s.add.zone(x, yF, w, 44).setInteractive({ useHandCursor: true })
+        .on("pointerdown", (p: Phaser.Input.Pointer) => { abajo = p.downTime; })
+        .on("pointerup", (p: Phaser.Input.Pointer) => { if (abajo === p.downTime) accion(); abajo = -1; });
+      return { fondo: marco(s, x, yF, tecla, w, 44), t: letras(s, x, yF, texto, 2, color).setOrigin(0.5), zona };
+    };
+    this.menuB = [boton(124, 100, "GIRAR", () => this.accionMenu("girar")), boton(230, 100, "QUITAR", () => this.accionMenu("quitar"))];
+    this.soltarB = boton(328, 44, "X", () => { this.sel = null; this.selCable = null; this.repintar(); }, "boton_secundario", PALETA.marfil);
+    this.rotulo = { fondo: marco(s, 38, yF, "boton_secundario", 60, 44), dib: s.add.container(38, yF - 7), nombre: letras(s, 38, yF + 12, "", 1.5).setOrigin(0.5), clave: "" };
+    this.menu = s.add.container(0, 0, [this.rotulo.fondo, this.rotulo.dib, this.rotulo.nombre, ...[...this.menuB, this.soltarB].flatMap((b) => [b.fondo, b.t, b.zona])]).setVisible(false);
     this.globo = s.add.container(0, 0).setVisible(false);
     this.lupa = s.add.container(0, 0).setVisible(false); // fuera del tablero (depth 0, como el panel) para poder subirla sobre el velo de la guía
     this.puenteT = letras(s, 0, 0, "< PUENTE", 1.5, PALETA.ambar).setOrigin(0, 0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false);
     this.zonasT = ZONAS.map((z) => letras(s, 0, 0, z.nombre, 1.5, PALETA.marfil).setOrigin(0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false));
-    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.zona, ...this.tabs.flatMap((t) => [t.fondo, t.t, t.zona]),
-      ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu, this.globo]);
+    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.zona, this.globo]);
+    this.g.add([...this.tabs.flatMap((t) => [t.fondo, t.t, t.zona]), ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu]);
   }
+
+  /** Franja y pestañas: `gx`/`gy` = esquina de la franja en el lienzo; `k` < 1 solo si el lienzo es más estrecho que 360. */
+  ubicarGaveta(gx: number, gy: number, k: number) { this.g.setPosition(gx, gy).setScale(k); }
 
   /** Protoboard en pixel-art (placaPx.ts): una textura por tipo de placa (con zonas o libre), creada una vez. */
   private dibujarPlaca() {
@@ -232,7 +258,7 @@ export class TableroNave {
     this.ev.aviso("", true);
     const t = letras(this.s, 0, 0, texto, 1.5, PALETA.marfil).setOrigin(0.5).setCenterAlign().setMaxWidth(190), w = t.width + 16, h = t.height + 12;
     this.globo.removeAll(true).add([this.s.add.rectangle(0, 0, w, h, OSCURO, 0.97).setStrokeStyle(2, PALETA.coral), t]);
-    const gy = y - 22 - h / 2 < 0 ? y + 22 + h / 2 : y - 22 - h / 2; // encima del dedo; arriba del todo, debajo
+    const gy = y - 22 - h < 60 ? y + 22 + h / 2 : y - 22 - h / 2; // encima del dedo; arriba (bajo la tira del paso, que tapa ~60 px), debajo
     this.globo.setPosition(Math.min(ANCHO3 - w / 2 - 2, Math.max(w / 2 + 2, x)), Math.min(ALTO3 - h / 2, gy)).setVisible(true);
     const n = ++this.globoN;
     this.s.time.delayedCall(4000, () => { if (n === this.globoN) this.globo.setVisible(false); });
@@ -245,7 +271,13 @@ export class TableroNave {
     if (!r) { const { x, y } = this.local(p); if (this.enPlaca(x, y)) this.rechazo(porQueNoCabe(this.m, id, x, y, this.zonas), x, y); return false; }
     this.elegida = null; this.sel = null;
     this.ev.cambio(poner3(this.m, id, r));
+    this.avisoSerie(id);
     return true;
+  }
+  /** Novato: el foco recién puesto comparte una sola fila con el otro (15-dic: quedaban en serie sin avisar). */
+  private avisoSerie(id: string) {
+    if (this.zonas === undefined || this.tecnico || !focoEnSerie(this.m, id)) return;
+    this.ev.aviso("Estos focos comparten una fila: quedaron en serie (si uno se funde, se apagan los dos). Mueve uno.", true);
   }
 
   private elegirGaveta(g: Gaveta) {
@@ -277,7 +309,8 @@ export class TableroNave {
   /** Pestaña de la gaveta por su título («CABLES», «OTROS»…), en coordenadas del panel: ahí apunta la flecha de la pista. */
   rectaPestana(titulo: string): [number, number, number, number] | null {
     const i = GAVETAS.findIndex((g) => g.titulo.toUpperCase() === titulo);
-    return i < 0 ? null : [this.c.x - X0 + GAV3.tabW / 2 + GAV3.tabW * i, this.c.y + GAV3.tabY, GAV3.tabW, GAV3.tabH];
+    const k = this.g.scaleX;
+    return i < 0 ? null : [this.g.x + (GAV3.tabX + GAV3.tabW / 2 + GAV3.tabPaso * i) * k, this.g.y + GAV3.tabY * k, GAV3.tabW * k, GAV3.tabH * k];
   }
   /** Tras medir o cambiar de modo: borra la punta roja pendiente. */
   limpiarPuntas() { this.punta = null; this.medida = null; this.marcar(null); }
@@ -359,8 +392,9 @@ export class TableroNave {
     for (const t of this.tabs) { t.fondo.setTexture(t.g === this.gavetaActual ? "boton_primario" : "boton_secundario"); t.t.setTint(t.g === this.gavetaActual ? OSCURO : PALETA.marfil); t.zona.input!.enabled = ver; }
     const todas = this.gavetaActual === "medir" || this.gavetaActual === "cable" ? [] : enGaveta(this.opciones, m, this.gavetaActual), paginas = this.conFichas && todas.length > 4 ? Math.ceil(todas.length / 3) : 1;
     const piezas = paginas > 1 ? [...todas.slice((this.pagina % paginas) * 3, (this.pagina % paginas) * 3 + 3), MAS] : todas;
+    const p = this.sel ? m.piezas.find((q) => q.id === this.sel) : undefined, k = this.selCable !== null ? m.cables[this.selCable] : undefined, acciones = !!p || !!k; // algo elegido: sus acciones sustituyen a la bandeja
     this.slots.forEach((sl, i) => {
-      const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir" && this.abierta;
+      const id = piezas[i] ?? null, vis = !!id && this.gavetaActual !== "medir" && this.abierta && !acciones;
       sl.id = id;
       sl.fondo.setVisible(vis).setTexture(id && id === this.elegida ? "boton_primario" : "boton_secundario");
       sl.zona.input!.enabled = ver && vis;
@@ -370,14 +404,17 @@ export class TableroNave {
       sl.nombre.setVisible(vis).setText(nom).setFontSize(nom.length > 8 ? 10 : 12).setTint(id === this.elegida ? OSCURO : PALETA.marfil); // «Interruptor», «Fusible 0,5 A»: no caben a 12 px
     });
     const vacia = this.gavetaActual !== "medir" && this.gavetaActual !== "cable" && !piezas.length, ninguna = vacia && !enGaveta(this.opciones, VACIO, this.gavetaActual).length;
-    this.ayuda.setVisible(this.abierta && (this.gavetaActual === "cable" || this.gavetaActual === "medir" || vacia)).setText(this.gavetaActual === "medir" ? "Toca dos puntos: el multímetro marca el voltaje entre ellos." : ninguna ? "En este nivel no hay piezas aquí." : vacia ? (this.gavetaActual === "S" ? "Tocar el interruptor lo enciende o lo apaga. Para quitarlo, arrástralo fuera de la placa." : "Ya están todas en la placa. Para quitar una, tócala y pulsa Quitar.") : `${AYUDA_CABLES} Para quitar un cable, tócalo.`);
-    // Menú de la pieza seleccionada, al lado de la pieza (hacia el centro de la placa).
-    const p = this.sel ? m.piezas.find((q) => q.id === this.sel) : undefined, k = this.selCable !== null ? m.cables[this.selCable] : undefined;
-    this.menu.setVisible(!!p || !!k);
-    this.menuB.forEach((b, i) => { const on = (!!p && (i === 1 || polar(p.id))) || (!!k && i === 1); b.fondo.setVisible(on); b.t.setVisible(on); b.zona.input!.enabled = on && ver; });
-    if (k) { const r = ruta(k[0], k[1], m, this.selCable!), mid = r[Math.floor(r.length / 2)]!; this.menu.setPosition(Math.min(ANCHO3 - 40, Math.max(40, mid.x)), Math.min(ALTO3 - 60, Math.max(0, mid.y - 30))); } // «Quitar» (y 30 del menú) sobre el centro del cable
-    if (p) this.menu.setPosition(colX(p.c) < CANAL ? Math.max(colX(p.c) + 52, colX(4) + 4) : Math.min(colX(p.c) - 52, colX(5) - 4), // junto al canal: no tapa la columna vecina
-      Math.min(ALTO3 - 60, Math.max(60, (filaY(p.f) + filaY(p.f + 1)) / 2)));
+    this.ayuda.setVisible(this.abierta && !acciones && (this.gavetaActual === "cable" || this.gavetaActual === "medir" || vacia)).setText(this.gavetaActual === "medir" ? "Toca dos puntos: el multímetro marca el voltaje entre ellos." : ninguna ? "En este nivel no hay piezas aquí." : vacia ? (this.gavetaActual === "S" ? "Tocar el interruptor lo enciende o lo apaga. Para quitarlo, arrástralo fuera de la placa." : "Ya están todas en la placa. Para quitar una, tócala y pulsa Quitar.") : `${AYUDA_CABLES} Para quitar un cable, tócalo.`);
+    // Acciones de lo elegido, en la franja: Girar solo si la pieza tiene sentido (si no, apagado, para que Quitar no cambie de sitio).
+    this.menu.setVisible(acciones);
+    this.menuB.forEach((b, i) => { const on = i === 1 || (!!p && polar(p.id)); b.fondo.setAlpha(on ? 1 : 0.4); b.t.setAlpha(on ? 1 : 0.4); b.zona.input!.enabled = acciones && on && ver; });
+    this.soltarB.zona.input!.enabled = acciones && ver;
+    const quien = p ? p.id : k ? "cable" : "";
+    if (quien !== this.rotulo.clave) {
+      this.rotulo.clave = quien; this.rotulo.dib.removeAll(true);
+      if (p) this.rotulo.dib.add(dibujoPieza(s, p.id).setAngle(-90).setScale(0.8));
+      this.rotulo.nombre.setText(p ? NOMBRE_CORTO[tipoDe(p.id)] ?? "" : k ? "Cable" : "").setFontSize(p && (NOMBRE_CORTO[tipoDe(p.id)] ?? "").length > 6 ? 10 : 12);
+    }
     this.pintarLupa();
     this.marcar(null);
   }
@@ -387,6 +424,8 @@ export class TableroNave {
   /** Centro del cable `i` (donde sale su «Quitar»), en coordenadas del tablero: para las pruebas que lo tocan como un jugador. */
   centroCable(i: number): P2 | null { const k = this.m.cables[i]; if (!k) return null; const r = ruta(k[0], k[1], this.m, i); return r[Math.floor(r.length / 2)]!; }
   /** Cierra los interruptores puestos (la nave arranca con la cabina encendida). */
+  /** Nivel nuevo sobre el mismo tablero: lo quemado no pasa al siguiente (las ids se repiten en la base) ni lo elegido; sin la placa aprobada (`sigue`), los interruptores tampoco. */
+  nuevoNivel(sigue: boolean) { this.quemadas.clear(); this.elegida = null; this.sel = null; if (!sigue) this.cerrados.clear(); }
   cerrarTodos() { for (const p of this.m.piezas) if (p.id.startsWith("S:int")) this.cerrados.add(p.id); this.repintar(); }
   /** Interruptores puestos que se ven abiertos (multímetro y pista usan lo que se ve). */
   abiertos() { return this.m.piezas.filter((p) => this.abierto(p.id)).map((p) => p.id); }
@@ -396,10 +435,13 @@ export class TableroNave {
     const id = this.elegida && tipoDe(this.elegida) === "R" && this.c.visible ? this.elegida : null;
     this.lupa.setVisible(!!id).removeAll(true);
     if (!id) return;
-    const w = this.c.getWorldTransformMatrix(), p = w.transformPoint(ANCHO3 / 2, ALTO3 - 56); // sobre la zona MOTOR (las resistencias van en EMERGENCIA): arriba la taparía el marco
+    // Con zonas, sobre la zona MOTOR (las resistencias van en EMERGENCIA): arriba la taparía el marco. Sin zonas (Experto, Maestro) cualquier fila sirve
+    // para la resistencia: va sobre las pestañas (15-dic: tapaba las filas 8-10 mientras se elegía dónde ponerla).
+    const abajo = this.zonas === undefined, w = (abajo ? this.g : this.c).getWorldTransformMatrix(), p = abajo ? w.transformPoint(GAV3.ancho / 2, GAV3.tabY - 9) : w.transformPoint(ANCHO3 / 2, ALTO3 - 56);
     this.lupa.setPosition(p.x, p.y).setScale(w.scaleX, w.scaleY);
     const ohm = Number(valorDe(id)), nombres = letras(this.s, 0, 26, leerColores(ohm).replace(/-/g, " - "), 1.5, PALETA.marfil).setOrigin(0.5);
-    this.lupa.add([this.s.add.rectangle(0, 6, 250, 76, OSCURO, 0.94).setStrokeStyle(2, PALETA.ambar), resistenciaBandas(this.s, 0, -8, 8, bandas(ohm)), nombres]);
+    if (abajo) nombres.setY(21); // más baja (54 px): cabe en la franja de pestañas
+    this.lupa.add([this.s.add.rectangle(0, 6, 250, abajo ? 54 : 76, OSCURO, 0.94).setStrokeStyle(2, PALETA.ambar), resistenciaBandas(this.s, 0, abajo ? -5 : -8, abajo ? 4 : 8, bandas(ohm)), nombres]);
   }
 
   /** Rectángulo de una tira («2I», «4D») o de una barra («+», «-»). */
@@ -466,18 +508,24 @@ export class TableroNave {
   }
 
   mostrar(ver: boolean) {
-    this.c.setVisible(ver);
+    this.c.setVisible(ver); this.g.setVisible(ver);
     if (!ver) { this.lupa.setVisible(false); this.globo.setVisible(false); }
     this.zona.input!.enabled = ver;
-    if (!ver) { this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of this.menuB) b.zona.input!.enabled = false; }
+    if (!ver) { this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of [...this.menuB, this.soltarB]) b.zona.input!.enabled = false; }
   }
 
   private accionMenu(a: "girar" | "quitar") {
     if (this.selCable !== null && a === "quitar" && !this.ev.bloqueado()) { const i = this.selCable; this.selCable = null; return this.ev.cambio(quitarCable3(this.m, i)); }
     const id = this.sel;
     if (!id || this.ev.bloqueado()) return;
-    if (a === "quitar") { this.sel = null; this.ev.cambio(quitar3(this.m, id)); }
+    if (a === "quitar") { this.sel = null; this.quitarPieza(id); }
     else this.ev.cambio(girar3(this.m, id));
+  }
+  /** Quita la pieza; sus cables quedan en sus filas (como en una protoboard real): se avisa cómo quitarlos (15-dic: quedaban colgando y seguía el corto). */
+  private quitarPieza(id: string) {
+    const p = this.m.piezas.find((q) => q.id === id), filas = p ? patas(p).map(nodoDe) : [];
+    this.ev.cambio(quitar3(this.m, id));
+    if (this.m.cables.some((k) => !esFijo(k) && k.some((h) => filas.includes(nodoDe(h))))) this.ev.aviso("Sus cables siguen en la placa: si sobran, tócalos y pulsa Quitar.");
   }
 
   /** Con zonas (nave): agujero permitido para la punta de un cable (no reservado, en una zona abierta y, si hay `desde`, en su misma zona). */
@@ -506,26 +554,36 @@ export class TableroNave {
     if (pz) { this.selCable = null; this.arr = { x0: x, y0: y, id: p.id, activo: false, pieza: pz.id }; return; }
     const hl = hoyoLibre(this.m, x, y, (h) => this.hoyoOk(h)), i0 = cableEn3(this.m, x, y), i = i0 >= 0 && this.zonas !== undefined && esFijo(this.m.cables[i0]!) ? -1 : i0; // los cables fijos de la entrada no se tocan
     // Un cable tendido pasa por encima de agujeros libres de su fila: sobre un agujero manda el agujero (si no, el toque borraba el cable y no nacía el nuevo).
-    const sobreHoyo = !!hl && Math.hypot(coordHoyo(hl).x - x, coordHoyo(hl).y - y) < 9;
+    const sobreHoyo = !!hl && Math.hypot(coordHoyo(hl).x - x, coordHoyo(hl).y - y) < 12; // 12: el agujero bajo el dedo gana al tramo de cable que le pasa cerca (15-dic)
     if (i >= 0 && !sobreHoyo) { this.arr = { x0: x, y0: y, id: p.id, activo: false, cable: i }; return; } // el toque lo selecciona al soltar
     if (this.sel || this.selCable !== null) { this.sel = null; this.selCable = null; this.repintar(); }
+    // Novato: el puente que late, su rótulo «< PUENTE» o la fila de entrada donde está (15-dic: tocar ahí decía «Esa fila es la entrada de la zona…» y no cómo cambiarlo)
+    const enPuente = !!this.puente && (sobrePuente(this.puente, x, y) || (!hl && !!tiraEn(x, y)?.some((h) => this.puente!.includes(h))));
     const pt = this.tecnico && i0 >= 0 ? ([1, 2] as const).find((z) => puenteEn(this.m, z) === i0) // Técnico: el puente fijo dice que se cambia por su pieza
-      : this.puente && sobrePuente(this.puente, x, y) ? (this.puente[0] === ENTRADA[1].puente[0] ? 1 : 2) : undefined; // Novato: el puente que late (antes decía «no queda un agujero libre»)
-    if (pt) { this.origen = null; this.ev.aviso(puenteTecnico(pt)); return this.marcar(null); }
-    if (!hl) { this.origen = null; if (tiraEn(x, y)) this.rechazo(this.zonas !== undefined && zonaDeY(y) >= this.zonas ? "Esa zona se abre en otro nivel." : "En esa fila no queda un agujero libre: usa otra.", x, y); return this.marcar(null); }
+      : enPuente ? (this.puente![0] === ENTRADA[1].puente[0] ? 1 : 2) : undefined;
+    if (pt) { this.origen = null; this.ev.aviso(this.tecnico ? puenteTecnico(pt) : tocarPuente(pt), !this.tecnico); return this.marcar(null); }
+    if (!hl) { this.origen = null; if (tiraEn(x, y)) this.rechazo(this.zonas !== undefined && zonaDeY(y) >= this.zonas ? "Esa zona se abre en otro nivel." : porQueNoCable(this.m, x, y, this.zonas), x, y); return this.marcar(null); }
     this.arr = { x0: x, y0: y, id: p.id, activo: false, hoyo: hl };
   }
 
   private mover(p: Phaser.Input.Pointer) {
     const d = this.arr;
     if (!d || p.id !== d.id) return;
-    const { x, y } = this.local(p);
-    if (!d.activo) { if (Math.hypot(x - d.x0, y - d.y0) < 10) return; d.activo = true; this.origen = null; this.sel = null; if (d.cable !== undefined) { this.selCable = d.cable; this.repintar(); this.ev.aviso("Suelta fuera de la placa para quitarlo."); } }
+    const dedo = this.local(p), lejos = Math.hypot(dedo.x - d.x0, dedo.y - d.y0);
+    if (!d.activo) {
+      if (lejos < 10) return;
+      // Un cable solo nace con la pestaña CABLES abierta (15-dic: fallar por poco una pieza al moverla tendía un cable que nadie pidió)
+      if (d.hoyo && this.gavetaActual !== "cable") { this.arr = undefined; return this.ev.aviso("Para tender un cable, abre la pestaña CABLES y arrastra desde aquí.", true); }
+      d.activo = true; this.origen = null; this.sel = null; if (d.cable !== undefined) { this.selCable = d.cable; this.repintar(); this.ev.aviso("Suelta fuera de la placa para quitarlo."); }
+    }
     if (d.cable !== undefined) return;
+    const x = dedo.x, y = dedo.y - (p.wasTouch ? alzado(lejos, ALZA) : 0); // táctil: la vista previa va sobre el dedo, y ahí cae al soltar
+    d.pv = { x, y };
     if (d.pieza) {
       d.fantasma ??= dibujoPieza(this.s, d.pieza, this.m.piezas.find((q) => q.id === d.pieza)?.g).setDepth(1000).setAlpha(0.85);
-      d.fantasma.setPosition(p.worldX, p.worldY);
-      d.ranura = ranuraPieza(this.m, d.pieza, x, y, this.zonas);
+      const w = this.c.getWorldTransformMatrix().transformPoint(x, y);
+      d.fantasma.setPosition(w.x, w.y);
+      d.ranura = this.enPlaca(dedo.x, dedo.y) ? ranuraPieza(this.m, d.pieza, x, y, this.zonas) : null; // con el dedo fuera de la placa, la pieza se quita (aunque su dibujo, alzado, aún la pise)
       return this.marcar(d.ranura, null, null, undefined, d.pieza);
     }
     if (!d.hoyo) return;
@@ -538,7 +596,8 @@ export class TableroNave {
     if (!d || p.id !== d.id) return;
     this.arr = undefined;
     d.fantasma?.destroy();
-    const { x, y } = this.local(p);
+    const dedo = this.local(p);
+    let { x, y } = dedo;
     if (d.cable !== undefined) { // toque: selecciona (otro toque lo suelta); arrastre: fuera de la placa se quita, dentro vuelve
       this.origen = null; this.sel = null;
       if (!d.activo) { this.selCable = this.selCable === d.cable ? null : d.cable; if (this.selCable !== null) this.ev.aviso("Pulsa Quitar o arrástralo fuera."); return this.repintar(); }
@@ -548,8 +607,9 @@ export class TableroNave {
     if (d.pieza) {
       if (!d.activo && d.pieza.startsWith("S:int")) return this.palanca(d.pieza);
       if (!d.activo) { this.sel = this.sel === d.pieza ? null : d.pieza; this.origen = null; if (this.sel) this.ev.aviso(this.textoToque(d.pieza)); return this.repintar(); }
-      if (d.ranura) return this.ev.cambio(poner3(this.m, d.pieza, d.ranura)); // cae justo donde se veía la vista previa
-      if (!tiraEn(x, y)) return this.ev.cambio(quitar3(this.m, d.pieza)); // soltada fuera de la placa: vuelve a la gaveta
+      if (d.ranura) { this.ev.cambio(poner3(this.m, d.pieza, d.ranura)); return this.avisoSerie(d.pieza); } // cae justo donde se veía la vista previa
+      if (!tiraEn(x, y)) return this.quitarPieza(d.pieza); // soltada fuera de la placa: vuelve a la gaveta
+      ({ x, y } = d.pv ?? dedo);
       this.repintar();
       return this.rechazo(porQueNoCabe(this.m, d.pieza, x, y, this.zonas), x, y);
     }
@@ -560,9 +620,10 @@ export class TableroNave {
     if (!d.activo) { if (d.hoyo) this.ev.aviso(this.gavetaActual === "cable" ? "Lo marcado está unido. Para un cable, arrastra hasta otra fila." : "Lo marcado está unido. Para un cable, abre CABLES y arrastra."); return this.marcar(null, d.hoyo ?? null); }
     if (!d.hoyo) return this.marcar(null);
     if (d.destino) return this.unir(d.hoyo, d.destino);
+    ({ x, y } = d.pv ?? dedo); // el rechazo habla de donde estaba la punta (sobre el dedo en táctil)
     this.marcar(null);
     if (this.zonas !== undefined && tiraEn(x, y) && zonaDeY(y) !== zonaHoyo(d.hoyo)) this.rechazo(`Un cable une puntos de una misma zona: este sale de ${ZONAS[zonaHoyo(d.hoyo)]!.nombre}.`, x, y);
-    else if (this.enPlaca(x, y)) this.rechazo(tiraEn(x, y) ? "En esa fila no queda un agujero libre: suelta el cable en otra o en una barra." : "Ahí no hay agujeros: suelta el cable en una fila o en una barra.", x, y);
+    else if (this.enPlaca(x, y)) this.rechazo(tiraEn(x, y) ? porQueNoCable(this.m, x, y, this.zonas) :"Ahí no hay agujeros: suelta el cable en una fila o en una barra.", x, y);
     else this.ev.aviso("Suelta el cable en otra fila o en una barra.", true);
   }
 

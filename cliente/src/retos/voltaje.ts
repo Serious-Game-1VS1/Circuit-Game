@@ -14,23 +14,27 @@ import "./voltaje.css";
 // ------------------------------------------------------------------ datos del boceto (viewBox 336×300 = el doble de la rejilla de bancoPx)
 const NIV = [
   { nom: "FUENTE DE BANCO", sub: "Dale al foco los 6 V que pide y comprueba que pasa corriente.", tray: ["foco", "fus"], piz: ["LA FUENTE DA EL VOLTAJE QUE ELIJAS", "> AL FOCO LE TOCAN SUS 6 V: MÍDELOS"],
-    pistas: ["La escala de la fuente es aproximada: el voltaje se comprueba con el multímetro.", "Voltaje: dial en DCV y una punta a cada lado del foco.", "Corriente: dial en mA y el multímetro dentro del circuito, en lugar del puente."] },
+    pistas: ["La escala de la fuente es aproximada: el voltaje se comprueba con el multímetro.", "Voltaje: dial en DCV y una punta a cada lado del foco.", "Corriente: toca el puente naranja para abrirlo y pon en su lugar el multímetro en mA."] },
   { nom: "PILAS EN SERIE", sub: "Arma con pilas los 4,5 V del foco y comprueba que pasa corriente.", tray: ["pila", "falsa", "foco", "fus"], piz: ["LAS PILAS EN FILA SUMAN SU VOLTAJE", "> AL FOCO LE TOCAN SUS 4,5 V"],
     pistas: ["Cada pila da 1,5 V; en fila, sus voltajes se suman.", "Mide pila por pila: todas deben marcar lo mismo y con el mismo signo.", "Si sobra un lugar, la pila puente conduce sin sumar voltaje."] },
   { nom: "DIVISOR DE VOLTAJE", sub: "Con la batería de 9 V y el potenciómetro, dale al módulo sus 3 V.", tray: ["modulo", "pot", "fus"], piz: ["EL POTENCIÓMETRO REPARTE LOS 9 V", "> AL MÓDULO LE LLEGAN SOLO SUS 3 V"],
-    pistas: ["El potenciómetro reparte el voltaje de la batería: nunca da más de 9 V.", "El cursor parte la pista en dos tramos que se reparten los 9 V.", "Ajusta midiendo con el módulo conectado: la carga hace bajar el voltaje."] },
+    pistas: ["El potenciómetro reparte el voltaje de la batería: nunca da más de 9 V.", "El cursor parte la pista en dos tramos: al módulo le llega lo que cae en el tramo del −. Más ohmios ahí, más voltaje.", "Ajusta midiendo con el módulo conectado: queda en paralelo con ese tramo y hace bajar el voltaje."] },
 ];
+// textos que comparte el Técnico (retos/voltajeTecnico.ts)
+export const HUECO = "Hay un lugar vacío: el circuito queda abierto y no pasa corriente; por eso entre los lados del hueco el multímetro marca el voltaje de las otras pilas (con «−» si va al revés).";
+export const FUNDIDO_FUS = "Pasó demasiada corriente y el fusible se fundió antes que el multímetro: está para protegerlo. Saca las puntas y ponle uno nuevo de la gaveta.";
+export const textoPuente = (carga: string) => `En mA junto al puente, el multímetro mide ese camino, no el ${carga}. El puente se abre tocándolo: así toda la corriente pasa por el multímetro.`;
 export const DIAG: Record<string, string | ((niv: number) => string)> = {
   // tono de compañero de taller: lo que se ve + qué probar, sin decir el valor
-  fusible: "Se quemó el fusible del multímetro: en mA, las puntas a los dos lados de una pieza hacen un corto. Sácalas y ponle uno nuevo.",
+  fusible: "En mA, las puntas a los dos lados de una pieza hacen un corto: pasó demasiada corriente y el fusible se fundió para salvar al multímetro. Saca las puntas y ponle uno nuevo.",
   negativo: "El multímetro marca con un «−» delante: las puntas están al revés. ¿Y si cambias la roja por la negra? La roja va hacia el +.",
-  fundido: (niv) => `Huele a quemado: el ${CARGAS[niv]!.nombre} se ${niv < 2 ? "fundió" : "quemó"} porque le llegó más voltaje del que pide. Baja el voltaje y ponle uno nuevo de la gaveta.`,
+  fundido: (niv) => `Huele a quemado: al ${CARGAS[niv]!.nombre} le llegó más voltaje del que pide: brilló de más, se calentó y se ${niv < 2 ? "fundió" : "quemó"}. Baja el voltaje y ponle uno nuevo de la gaveta.`,
   brillante: "Brilla de más y se calienta: parece que le llega más voltaje del que pide. Baja un poco antes de que se queme.",
   tenue: "Brilla poco: parece que le llega menos voltaje del que pide. ¿Probaste a darle un poco más?",
   abierto: "No pasa corriente: el circuito está abierto en algún punto. ¿Está puesto el puente naranja, o el multímetro en mA en su lugar?",
-  vSerie: "En DCV y en el lugar del puente, el multímetro casi no deja pasar corriente. Para medir la corriente ahí, gira el dial a mA.",
-  hueco: "Hay un lugar vacío en el portapilas: la corriente no tiene por dónde pasar. ¿Qué podrías poner ahí?",
-  reves: "Una pila está al revés: en vez de sumar, resta su voltaje. Mira hacia dónde apunta el + de cada una; tócala para girarla.",
+  vSerie: "En DCV el multímetro casi no deja pasar corriente: puesto en el lugar del puente, corta el circuito y el foco se apaga. Para medir una corriente, ella tiene que poder pasar por el multímetro.",
+  hueco: HUECO,
+  reves: "Algo en el portapilas resta en vez de sumar: una pila al revés empuja contra las demás. Mira hacia dónde apunta el + de cada una.",
   potQ: "El potenciómetro echó humo: pasó demasiada corriente por dentro. Ponle uno nuevo de la gaveta y revisa adónde va cada pata.",
   dosPatas: "El módulo enciende, pero con dos patas el potenciómetro solo frena: no reparte el voltaje. ¿Dónde iría la tercera pata?",
   salida: "Algo llega, pero así el potenciómetro solo frena y no reparte los 9 V. Revisa qué pata va a la salida, la que lleva al módulo.",
@@ -41,7 +45,7 @@ export const DIAG: Record<string, string | ((niv: number) => string)> = {
   vCasi: "El foco enciende, pero parece que aún le falta un poco. Mide en DCV y sube la perilla de a poco.",
   vBien: "El foco enciende, pero ¿recibe justo lo que pide? Compruébalo: voltaje en DCV, a sus dos lados; corriente en mA, en lugar del puente.",
   vAlto: "El foco brilla de más y se calienta: le llega más voltaje del que pide. Baja un poco la perilla.",
-  aPuente: "Con el puente puesto, casi toda la corriente pasa por él y no por el multímetro. Quítalo y deja el multímetro en mA en su lugar.",
+  aPuente: "Con el puente puesto, casi toda la corriente pasa por él y no por el multímetro. Para medirla, toda la corriente tiene que pasar por el multímetro.",
   // sin diagnóstico de fallo (`siguiente`): por qué no llega energía o qué le falta al multímetro
   cero: "El foco está apagado: la fuente está en 0 V y no le llega energía. Gira la perilla poco a poco y mira el foco.",
   vacio: "Parece que no llega energía al módulo: el potenciómetro aún no está conectado al circuito. Arrastra sus patas a los agujeros.",
@@ -60,6 +64,7 @@ const SNAPS: Record<string, Snap>[] = [
 ];
 type Modo = "off" | "V" | "A";
 const ROTULO: Record<Modo, [number, number]> = { V: [33, 252], off: [62, 238], A: [95, 252] }; // centro de los rótulos DCV · OFF · mA del dial
+const DIAL = [64, 264] as const; // centro de la rueda del dial (bancoPx.multimetro, ×2)
 const ANG = -27; // la punta descansa con el mango hacia abajo a la derecha
 const PARK: Record<"r" | "k", [number, number, number?]>[] = [{ r: [150, 212], k: [190, 212] }, { r: [140, 276, -90], k: [208, 276, -90] }, { r: [150, 212], k: [190, 212] }];
 const KNOB: ([number, number, number] | null)[] = [[47, 115, 32], null, [47, 115, 32]];
@@ -91,10 +96,52 @@ export type Medida = Resultado & { lect: number | null };
 /** Siguiente paso cuando nada falla y hay luz: medir lo que falta, sin confirmar el valor (eso lo dicen las casillas de la ficha al medir). */
 export const pasoMedir = (vMedido: boolean, iMedido: boolean, carga: string) => !vMedido
   ? `El ${carga} enciende, pero ¿recibe lo que pide su ficha? Compruébalo: dial en DCV y una punta a cada lado del ${carga}.`
-  : !iMedido ? `Falta la corriente: pasa el dial a mA y pon el multímetro en lugar del puente, para que la corriente del ${carga} pase por él.`
+  : !iMedido ? `Falta la corriente: toca el puente para abrirlo y pon en su lugar el multímetro en mA, para que la corriente del ${carga} pase por él.`
   : "Ya mediste las dos: mira si quedaron marcadas las casillas de la ficha.";
 /** Pista cuando nada falla: puntas puestas con el multímetro en OFF, o una sola punta apoyada; si no, null. */
 export const pistaPuntas = (modo: string, r: string | null, k: string | null) => (r && k && modo === "off" ? DIAG.off as string : !r !== !k ? DIAG.unaPunta as string : null);
+type Pto = { x: number; y: number };
+/** Distancia del toque `p` al mango de la punta `q` (largo `l`); Infinity si cae más allá del metal. A menos de `cerca` del metal da 0:
+ *  ahí manda la punta, no la pila de debajo (prueba 15-dic: al coger la punta apoyada en el portapilas se sacaba o giraba una pila). */
+export function toquePunta(q: Pto & { ang: number }, l: number, p: Pto, cerca: number): number {
+  if (Math.hypot(p.x - q.x, p.y - q.y) < cerca) return 0;
+  const t = q.ang * Math.PI / 180, dx = -l * Math.sin(t), dy = l * Math.cos(t), w = (p.x - q.x) * dx + (p.y - q.y) * dy;
+  if (w < -8 * l) return Infinity;
+  const u = Math.max(0, Math.min(1, w / (l * l)));
+  return Math.hypot(p.x - q.x - u * dx, p.y - q.y - u * dy);
+}
+/** Posición del dial que pide un toque: dentro de la rueda (radio `r`), el rótulo más cercano; fuera, solo sobre un rótulo (a menos de 22: con la rueda, objetivos de 44 px para el dedo).
+ *  null: el toque no fue al dial (prueba 15-dic: tocar el lateral del multímetro lo pasaba de DCV a mA sin querer). */
+export function toqueDial<M extends string>(p: Pto, rotulos: Record<M, [number, number]>, centro: readonly [number, number], r: number): M | null {
+  const [m, d] = (Object.entries(rotulos) as [M, [number, number]][]).map(([k, q]) => [k, Math.hypot(p.x - q[0], p.y - q[1])] as const).sort((a, b) => a[1] - b[1])[0]!;
+  return Math.hypot(p.x - centro[0], p.y - centro[1]) < r || d < 22 ? m : null;
+}
+/** Gaveta: ¿la suelta es un toque? Sí si el dedo recorrió menos de 24 px o acabó sobre la propia gaveta (auditoría táctil 15-dic: el pulgar rueda al tocar y el botón parecía roto). */
+export const toqueGaveta = (recorrido: number, y: number, topeGaveta: number) => recorrido < 24 || y >= topeGaveta;
+/** Pila del portapilas al soltarla tras `d` px: un toque (o un arrastre corto dentro de su lugar) la gira; lo demás la saca. Sin zona muda. */
+export const gestoPila = (d: number, fuera: boolean): "gira" | "saca" => (d >= 12 && (fuera || d >= 24) ? "saca" : "gira");
+/** Desfase de lo que se arrastra con el dedo (no con el ratón): se dibuja por encima de la yema para que no la tape (boceto táctil B1: 56 px; la yema mide ~Ø56). */
+export const SUBE = 56;
+/** Botón de la gaveta: un toque llama a `usar()`; un arrastre lleva un fantasma y llama a `usar(p)` con el centro del fantasma en el banco. La comparte el Técnico. */
+export function botonGaveta(b: HTMLButtonElement, raiz: HTMLElement, svg: SVGSVGElement, usar: (p?: DOMPoint) => void) {
+  let ini: [number, number] | null = null, sombra: SVGElement | null = null;
+  b.onpointerdown = (ev) => { ini = [ev.clientX, ev.clientY]; b.setPointerCapture(ev.pointerId); };
+  b.onpointermove = (ev) => {
+    if (!ini || (!sombra && Math.hypot(ev.clientX - ini[0], ev.clientY - ini[1]) < 16)) return;
+    if (!sombra) { sombra = b.querySelector("svg")!.cloneNode(true) as SVGElement; sombra.setAttribute("class", "fantasma"); (raiz.closest(".retos") ?? raiz).append(sombra); }
+    sombra.style.left = `${ev.clientX}px`; sombra.style.top = `${ev.clientY}px`;
+  };
+  b.onpointerup = (ev) => {
+    if (!ini) return;
+    const d = Math.hypot(ev.clientX - ini[0], ev.clientY - ini[1]); ini = null;
+    sombra?.remove(); sombra = null;
+    if (toqueGaveta(d, ev.clientY, b.parentElement!.getBoundingClientRect().top)) return usar(); // un toque: va al primer lugar libre (o cambia la pieza rota)
+    const p = punto(svg, { clientX: ev.clientX, clientY: ev.clientY - 16 }); // el centro del fantasma (retos.css: translate(-50%,-80%))
+    if (p.y < 300 && p.y > 0) usar(p); else sonar("rechazo");
+  };
+  b.onpointercancel = () => { ini = null; sombra?.remove(); sombra = null; };
+  b.onclick = (ev) => { if (ev.detail === 0) usar(); }; // teclado
+}
 /** Dónde se apoya la punta soltada en (x, y): el punto más cercano a menos de 32 que no ocupe la otra (`otra`), o null (vuelve a su sitio).
  *  Soltada sobre el foco o el módulo (dibujados en x 192-248, y 30-80, lejos de todo punto): a la pata más cercana, F1 o M-, en los agujeros bajo sus patas. */
 export function snapSonda(niv: number, x: number, y: number, otra: string | null): string | null {
@@ -127,8 +174,9 @@ export function diagnostico(E: Estado, r: Medida): string | null {
   if (E.modo === "A" && !E.fusOk) return "fusible";
   if (E.potQ) return "potQ"; // una pieza quemada va antes que cualquier otro diagnóstico: la pista habla de eso
   if (E.quemada) return "fundido";
+  if (E.nivel === 1 && E.slots.some((s) => !s)) return "hueco"; // antes que «negativo»: el hueco explica la lectura (p. ej. −3,00 V)
   if ((E.modo === "V" && lect < -0.05) || (E.modo === "A" && lect < -0.5)) return "negativo";
-  if (E.nivel === 1) { if (E.slots.some((s) => !s)) return "hueco"; if (E.slots.includes("-")) return "reves"; }
+  if (E.nivel === 1 && E.slots.includes("-")) return "reves";
   if (E.nivel === 2) { const n = Object.values(E.cab).filter(Boolean).length; if (n === 2 && e !== "apagado") return "dosPatas"; if (n === 3 && !divisor(E)) { if (e !== "apagado") return "salida"; if (E.puente) return "fija"; } }
   const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join();
   if (E.modo === "V" && !E.puente && par === "p,x") return "vSerie";
@@ -167,6 +215,16 @@ export function errorMedido(E: Estado, r: Medida): string | null {
 export const rota = (E: { fusOk: boolean; potQ?: boolean; quemada: boolean }) => (!E.fusOk ? "fusible" : E.potQ ? "potQ" : E.quemada ? "fundido" : null);
 /** Tras una sobrecarga, ¿ya se cortó la energía? Sí con la pieza repuesta o si a su sitio ya no llega más voltaje del que pide (bajó la perilla, quitó pilas o el puente). */
 export const cortado = (quemada: boolean, vL: number, vnom: number) => !quemada || vL <= vnom;
+/** Pone el repuesto `t` de la gaveta (fus, pot, foco o modulo). null = puesto; si no, el aviso [título, detalle, motivo de fallo si cuenta]. */
+export function reponer(E: Estado, t: string): [string, string, string?] | null {
+  const c = CARGAS[E.nivel]!, roto = t === "fus" ? !E.fusOk : t === "pot" ? E.potQ : E.quemada;
+  if (!roto) return ["NO HACE FALTA", t === "fus" ? "El fusible del multímetro está bien." : t === "pot" ? "El potenciómetro está bien." : `El ${c.nombre} funciona.`];
+  if (t === "fus" && (E.sonda.r || E.sonda.k)) return ["CAMBIAR FUSIBLE", "Saca primero las puntas.", "puntas"];
+  // pieza nueva con el voltaje que quemó la vieja: se quemaría al instante (otro fallo injusto); se avisa sin contar
+  if (t !== "fus" && t !== "pot" && sePasa(E.nivel, circuito({ ...E, quemada: false }, null))) return ["VOLTAJE AÚN ALTO", `Con el voltaje de ahora, el ${c.nombre} nuevo también se ${E.nivel < 2 ? "fundiría" : "quemaría"}. Por eso hay que bajarlo antes de ponerlo.`];
+  if (t === "fus") E.fusOk = true; else if (t === "pot") { E.potQ = false; E.cab = { A: null, W: null, B: null }; } else { E.quemada = false; E.calor = 0; } // el potenciómetro nuevo llega sin cables
+  return null;
+}
 /** `errorMedido` sostenido 2 s (5 s si el estado también es un paso del procedimiento) con todo quieto, una vez por configuración: devuelve el motivo que hay que contar ahora. */
 export function sostenido(E: Estado, r: Medida, dt: number, enGesto = false): string | null {
   const m = enGesto ? null : errorMedido(E, r), firma = m && `${m}|${E.modo}${E.sonda.r}${E.sonda.k}${E.puente}|${clave(E)}`;
@@ -202,7 +260,7 @@ export const aguja = (E: Estado) => -135 + E.vset / 12 * 270;
 export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Phaser.Scene): Vista {
   const niv = (z.reto as EjVoltaje).nivel, carga = CARGAS[niv]!, E = nuevoEstado(niv);
   let R = medicion(E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0, avisoPuente = false, sobre = false;
-  let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; pata?: Pata; a?: number } | null = null;
+  let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; pata?: Pata; a?: number; t0: number; mov?: boolean } | null = null;
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv) : d; };
 
   const FALLO: Record<string, [string, string]> = { // lo que ve el alumno cuando se cuenta: qué está mal, sin la respuesta
@@ -221,6 +279,9 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     <svg class="escena" viewBox="0 0 336 300" tabindex="0" aria-label="Banco de pruebas: flechas giran la perilla; V, O y A ponen el dial del multímetro en DCV, OFF o mA; P quita o pone el puente"></svg></div>
     <div class="bandeja" aria-label="Repuestos"></div></section>`;
   const svg = raiz.querySelector<SVGSVGElement>("svg.escena")!; // capa de los gestos: el dibujo va en el lienzo de debajo
+  svg.innerHTML = `<circle class="diana" r="22" display="none"/><g class="lleva" display="none"></g>`; // dónde caerá lo que se arrastra, y la pila en la mano
+  const diana = svg.querySelector<SVGElement>(".diana")!, lleva = svg.querySelector<SVGElement>(".lleva")!;
+  const destinoPata = (x: number, y: number) => { const [dst, d] = (Object.entries(DPOS) as [Destino, [number, number]][]).map(([k, q]) => [k, Math.hypot(q[0] - x, q[1] - y)] as const).sort((a, b) => a[1] - b[1])[0]!; return d < 28 ? dst : null; };
   const lienzoDe = (cv: HTMLCanvasElement) => { const c = cv.getContext("2d"); if (!c) return null; c.imageSmoothingEnabled = false; c.scale(2, 2); return px.lienzo(c); };
   const g = lienzoDe(raiz.querySelector("canvas")!), capaFondo = Object.assign(document.createElement("canvas"), { width: 2 * px.W, height: 2 * px.H }), gf = lienzoDe(capaFondo);
   if (gf) px.fondo(gf, ...(NIV[niv]!.piz as [string, string]));
@@ -231,7 +292,6 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     const s = E.sonda[c]; if (s) { const p = SNAPS[niv]![s]!; return { x: p[0], y: p[1], ang: p[3] ?? ANG }; }
     const p = PARK[niv]![c]; return { x: p[0], y: p[1], ang: p[2] ?? ANG };
   }
-  const finSonda = (q: { x: number; y: number; ang: number }, l = 44) => { const t = q.ang * Math.PI / 180; return [q.x - l * Math.sin(t), q.y + l * Math.cos(t)] as const; };
   function pinta(t: number) {
     if (g) {
       const r = R, flujo = Math.abs(r.iL) > 0.0005 || Math.abs(r.iExtra) > 0.0005, f = (flujo && !E.quemada) || (E.modo === "A" && Math.abs(r.iExtra) > 0.0005);
@@ -241,14 +301,14 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       px.multimetro(g, !on ? "" : coma(lect, E.modo === "V" ? 2 : 1), E.modo === "V" ? "V" : "mA", E.modo);
       puntas(true); // los cables de las puntas pasan por debajo de las piezas: no tapan la ficha ni las pilas
       if (niv === 0) px.fuente(g, aguja(E));
-      if (niv === 1) px.portapilas(g, E.slots);
+      if (niv === 1) px.portapilas(g, gesto?.tipo === "pila" && gesto.mov ? E.slots.map((s, k) => (k === gesto!.k ? null : s)) : E.slots);
       if (niv === 2) {
         px.bateria(g); px.pot(g, E.traw, E.t, E.potQ);
         for (const d of Object.keys(DPOS) as Destino[]) if (!Object.values(E.cab).includes(d)) px.destino(g, [DPOS[d][0] / 2 - 1, DPOS[d][1] / 2 - 1]);
       }
       px.cableado(g, niv, fase);
       if (niv === 2) for (const p of ["B", "W", "A"] as const) { // cables de las patas del potenciómetro: enganchados a la pata y al agujero
-        const [y, c, hi] = px.PATA[p], en = gesto?.tipo === "pata" && gesto.pata === p, d = en ? [gesto!.x, gesto!.y] : E.cab[p] ? DPOS[E.cab[p]!] : null;
+        const [y, c, hi] = px.PATA[p], en = gesto?.tipo === "pata" && gesto.pata === p && gesto.mov, d = en ? [gesto!.x, gesto!.y] : E.cab[p] ? DPOS[E.cab[p]!] : null;
         if (!d) continue;
         const h: px.Pt = [Math.round(d[0]! / 2) - 1, Math.round(d[1]! / 2) - 1];
         px.cablePata(g, y, h, [c, hi]); g.clavija(h, c);
@@ -264,6 +324,13 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       if (t - E.pop < 1600) px.humo(g, 34, 96);
       puntas(false);
     }
+    // lo que el dedo tapa: un aro en el punto donde caerá la punta o la pata, y la pila que se lleva
+    const gm = gesto?.mov ? gesto : null, id = gm?.tipo === "sonda" ? snapSonda(niv, gm.x, gm.y, E.sonda[gm.c === "r" ? "k" : "r"]) : null, dp = gm?.tipo === "pata" ? destinoPata(gm.x, gm.y) : null;
+    const aro = id ? SNAPS[niv]![id]! : dp ? DPOS[dp] : null;
+    diana.setAttribute("display", aro ? "inline" : "none");
+    if (aro) { diana.setAttribute("cx", String(aro[0])); diana.setAttribute("cy", String(aro[1])); }
+    lleva.setAttribute("display", gm?.tipo === "pila" ? "inline" : "none");
+    if (gm?.tipo === "pila") { lleva.setAttribute("transform", `translate(${gm.x.toFixed(1)} ${gm.y.toFixed(1)}) scale(1.25)`); lleva.innerHTML ||= ITEM[E.slots[gm.k!] === "0" ? "falsa" : "pila"]![2]; } else if (lleva.innerHTML) lleva.innerHTML = "";
     for (const b of raiz.querySelectorAll<HTMLButtonElement>(".bandeja button")) {
       const tp = b.dataset.t, sirve = tp === "fus" ? !E.fusOk : tp === "foco" || tp === "modulo" ? E.quemada : tp === "pot" ? E.potQ : E.slots.some((s) => !s);
       b.classList.toggle("no", !sirve || hecho);
@@ -275,7 +342,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaVoltaje(E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
-    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", "Se quemó el fusible del multímetro: saca las puntas y ponle uno nuevo de la gaveta.", "fallo"); mesa.fallo("fusible", true); return true; }
+    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS, "fallo"); mesa.fallo("fusible", true); return true; }
     E.calor = !E.quemada && sePasa(niv, r) ? E.calor + dt : 0;
     if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = sobre = true; E.calor = 0; E.fV = E.fI = null; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!, "fallo"); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
     if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
@@ -286,7 +353,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     const mal = sostenido(E, r, dt, !!gesto);
     if (mal) { sonar("rechazo"); cartel(...FALLO[mal]!, "fallo"); mesa.fallo(mal); }
     const k = clave(E), enPuente = diagnostico(E, r) === "aPuente";
-    if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", "En mA junto al puente, el multímetro mide ese camino, no el foco: mide en serie.", "fallo"); // explica los ~1,5 mA
+    if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", textoPuente(carga.nombre), "fallo"); // explica los ~1,5 mA
     avisoPuente = enPuente;
     if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s === "+" || s === "-").length;
@@ -298,27 +365,33 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
 
   // ---------------------------------------------------------------- gestos de la escena
   const dist = (p: { x: number; y: number }, x: number, y: number) => Math.hypot(p.x - x, p.y - y);
-  const distSeg = (p: DOMPoint, x1: number, y1: number, x2: number, y2: number) => { const dx = x2 - x1, dy = y2 - y1, u = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(p.x - x1 - u * dx, p.y - y1 - u * dy); };
   const angulo = (p: DOMPoint, k: [number, number, number]) => Math.atan2(p.x - k[0], k[1] - p.y) * 180 / Math.PI;
   const gira = (d: number) => { if (girar(E, d)) sonar("paso"); };
   svg.addEventListener("pointerdown", (ev) => {
     if (hecho || gesto) return;
-    const p = punto(svg, ev); E.toco = true;
-    const toma = (g: Partial<NonNullable<typeof gesto>> & { tipo: string }) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); gesto = { x: p.x, y: p.y, ...g, id: ev.pointerId, x0: p.x, y0: p.y }; };
-    for (const c of ["r", "k"] as const) { const q = posSonda(c), [ex, ey] = finSonda(q, 40); if (distSeg(p, q.x, q.y, ex, ey) < 24) return toma({ tipo: "sonda", c, dx: q.x - p.x, dy: q.y - p.y, x: q.x, y: q.y }); }
-    if (p.x > 16 && p.x < 112 && p.y > 216 && p.y < 288) { // dial rotativo DCV · OFF · mA: va directo al rótulo más cercano al toque
-      ev.preventDefault(); const [m] = (Object.entries(ROTULO) as [Modo, [number, number]][]).sort(([, a], [, b]) => dist(p, ...a) - dist(p, ...b))[0]!; if (m !== E.modo) { E.modo = m; sonar("clic"); } return;
-    }
+    const p = punto(svg, ev), sube = ev.pointerType === "mouse" ? 0 : SUBE; E.toco = true;
+    const toma = (g: Partial<NonNullable<typeof gesto>> & { tipo: string }) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); gesto = { x: p.x, y: p.y, ...g, id: ev.pointerId, x0: p.x, y0: p.y, t0: ev.timeStamp }; };
+    // la punta más cercana, con margen de dedo a lo largo del mango; más allá del metal (donde están las pilas) no se agarra (prueba 15-dic: al coger la punta se arrastraban las pilas)
+    const [c, dP] = (["r", "k"] as const).map((c) => [c, toquePunta(posSonda(c), 44, p, 12)] as const).sort((a, b) => a[1] - b[1])[0]!; // 12: la pila acaba 11 por encima de la lengüeta
+    if (dP < 30) { const q = posSonda(c); return toma({ tipo: "sonda", c, dx: sube ? -18 : q.x - p.x, dy: sube ? -sube : q.y - p.y, x: q.x, y: q.y }); } // con el dedo, la punta va por encima de la yema (siguiendo el mango) y no debajo
+    const m = toqueDial(p, ROTULO, DIAL, 24); // dial rotativo DCV · OFF · mA: la rueda o un rótulo, no todo el lateral
+    if (m) { ev.preventDefault(); if (m !== E.modo) { E.modo = m; sonar("clic"); } return; }
     const K = KNOB[niv]; if (K && dist(p, K[0], K[1]) < K[2]) return toma({ tipo: "perilla", a: angulo(p, K) });
-    if (niv === 2) for (const k of ["A", "W", "B"] as const) if (dist(p, 100, LEG[k]) < 24) { E.cab[k] = null; return toma({ tipo: "pata", pata: k }); }
-    if (niv === 1 && p.y > PILAS.y0 - 2 && p.y < PILAS.y1 + 2) { const k = Math.floor((p.x - PILAS.x) / 50); if (k >= 0 && k < 4 && E.slots[k]) return toma({ tipo: "pila", k }); }
-    if (p.x > 140 && p.x < 202 && p.y > 80 && p.y < 128) return toma({ tipo: "puente" });
+    if (niv === 2) { // el cable se coge por la pata o por su clavija puesta (la de W queda a 42 de su pata); la más cercana, y no se suelta hasta que se mueve
+      const [k, d] = (["A", "W", "B"] as const).map((k) => [k, Math.min(dist(p, 100, LEG[k]), E.cab[k] ? dist(p, ...DPOS[E.cab[k]!]) : Infinity)] as const).sort((a, b) => a[1] - b[1])[0]!;
+      if (d < 24) return toma({ tipo: "pata", pata: k, dy: -sube * 0.7 });
+    }
+    if (niv === 1 && p.y > PILAS.y0 - 2 && p.y < PILAS.y1 + 2) { const k = Math.floor((p.x - PILAS.x) / 50); if (k >= 0 && k < 4 && E.slots[k]) return toma({ tipo: "pila", k, dy: -sube * 0.6 }); }
+    if (p.x > 140 && p.x < 202 && p.y > 92 && p.y < 136) return toma({ tipo: "puente" }); // el arco y sus bornes, no las filas de arriba
   });
   svg.addEventListener("pointermove", (ev) => {
     if (!gesto || ev.pointerId !== gesto.id) return;
     const p = punto(svg, ev);
+    if (!gesto.mov && dist(p, gesto.x0, gesto.y0) < 10) return; // un toque que tiembla no mueve nada
+    if (!gesto.mov && gesto.tipo === "pata") E.cab[gesto.pata!] = null; // ahora sí se desenchufa
+    gesto.mov = true;
     if (gesto.tipo === "sonda") { gesto.x = Math.max(8, Math.min(330, p.x + gesto.dx!)); gesto.y = Math.max(8, Math.min(292, p.y + gesto.dy!)); }
-    if (gesto.tipo === "pata") { gesto.x = p.x; gesto.y = p.y; }
+    if (gesto.tipo === "pata" || gesto.tipo === "pila") { gesto.x = p.x; gesto.y = p.y + gesto.dy!; }
     if (gesto.tipo === "perilla") { const a = angulo(p, KNOB[niv]!), d = ((a - gesto.a! + 540) % 360) - 180; gesto.a = a; gira(d / 270); }
   });
   const suelta = (ev: PointerEvent) => {
@@ -327,12 +400,15 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     if (g.tipo === "sonda") { // la punta se apoya en el punto más cercano (si no lo ocupa la otra); si no, vuelve a su sitio
       E.sonda[g.c!] = snapSonda(niv, g.x, g.y, E.sonda[g.c === "r" ? "k" : "r"]); sonar(E.sonda[g.c!] ? "cable" : "clic");
     }
-    if (g.tipo === "pata") { const [dst, d] = (Object.entries(DPOS) as [Destino, [number, number]][]).map(([k, q]) => [k, Math.hypot(q[0] - p.x, q[1] - p.y)] as const).sort((a, b) => a[1] - b[1])[0]!; E.cab[g.pata!] = d < 28 ? dst : null; sonar(E.cab[g.pata!] ? "cable" : "clic"); }
-    if (g.tipo === "pila") { if (quieto) { const s = E.slots[g.k!]; if (s === "+" || s === "-") { E.slots[g.k!] = s === "+" ? "-" : "+"; sonar("elegir"); } } else if (p.y < PILAS.y0 - 14 || p.y > PILAS.y1 + 14) { E.slots[g.k!] = null; sonar("clic"); } }
-    if (g.tipo === "puente" && quieto) { E.puente = !E.puente; sonar(E.puente ? "cable" : "clic"); }
+    if (g.tipo === "pata" && g.mov) { E.cab[g.pata!] = destinoPata(g.x, g.y); sonar(E.cab[g.pata!] ? "cable" : "clic"); } // un toque sin mover la deja enchufada
+    if (g.tipo === "pila") {
+      const fuera = p.y < PILAS.y0 - 14 || p.y > PILAS.y1 + 14 || Math.floor((p.x - PILAS.x) / 50) !== g.k, s = E.slots[g.k!];
+      if (gestoPila(dist(p, g.x0, g.y0), fuera) === "saca") { E.slots[g.k!] = null; sonar("clic"); } else if (s === "+" || s === "-") { E.slots[g.k!] = s === "+" ? "-" : "+"; sonar("elegir"); }
+    }
+    if (g.tipo === "puente" && quieto && ev.timeStamp - g.t0 < 500) { E.puente = !E.puente; sonar(E.puente ? "cable" : "clic"); } // toque deliberado: ni deslizar ni dejar el dedo apoyado
   };
   svg.addEventListener("pointerup", suelta);
-  svg.addEventListener("pointercancel", suelta);
+  svg.addEventListener("pointercancel", (ev) => { if (gesto && ev.pointerId === gesto.id) gesto = null; }); // gesto del sistema: nada cambia (la pata ya movida queda suelta)
   svg.addEventListener("keydown", (ev) => { // teclado: flechas = perilla, V/O/A = dial, P = puente
     if (hecho) return;
     const d = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 } as Record<string, number>)[ev.key];
@@ -359,32 +435,16 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       if (k < 0 || E.slots[k]) { sonar("rechazo"); return cartel("PORTAPILAS LLENO", "Saca una pila para poner otra.", "fallo"); }
       E.slots[k] = t === "pila" ? "+" : "0"; mesa.sonar("pieza"); return;
     }
-    const roto = t === "fus" ? !E.fusOk : t === "pot" ? E.potQ : E.quemada;
-    if (!roto) { sonar("rechazo"); return cartel("NO HACE FALTA", t === "fus" ? "El fusible del multímetro está bien." : t === "pot" ? "El potenciómetro está bien." : `El ${carga.nombre} funciona.`, "fallo"); }
-    if (t === "fus" && (E.sonda.r || E.sonda.k)) { sonar("rechazo"); mesa.fallo("puntas"); return cartel("CAMBIAR FUSIBLE", "Saca primero las puntas.", "fallo"); }
-    if (t === "fus") E.fusOk = true; else if (t === "pot") { E.potQ = false; E.cab = { A: null, W: null, B: null }; } else { E.quemada = false; E.calor = 0; } // el potenciómetro nuevo llega sin cables
+    const no = reponer(E, t);
+    if (no) { sonar("rechazo"); if (no[2]) mesa.fallo(no[2]); return cartel(no[0], no[1], "fallo"); }
+    mesa.quitarFallo(); // el cartel de la pieza rota (o «saca las puntas») ya quedó atendido
     mesa.sonar("pieza");
   }
   const bandeja = raiz.querySelector(".bandeja")!;
   for (const t of NIV[niv]!.tray) {
     const [nom, det, ico] = ITEM[t]!, b = document.createElement("button"); b.type = "button"; b.dataset.t = t;
     b.innerHTML = `<svg viewBox="-40 -24 80 48" aria-hidden="true">${ico}</svg>${nom}<small>${det}</small>`;
-    let ini: [number, number] | null = null, sombra: SVGElement | null = null;
-    b.onpointerdown = (ev) => { ini = [ev.clientX, ev.clientY]; b.setPointerCapture(ev.pointerId); };
-    b.onpointermove = (ev) => {
-      if (!ini || (!sombra && Math.hypot(ev.clientX - ini[0], ev.clientY - ini[1]) < 8)) return;
-      if (!sombra) { sombra = b.querySelector("svg")!.cloneNode(true) as SVGElement; sombra.setAttribute("class", "fantasma"); (raiz.closest(".retos") ?? raiz).append(sombra); }
-      sombra.style.left = `${ev.clientX}px`; sombra.style.top = `${ev.clientY}px`;
-    };
-    b.onpointerup = (ev) => {
-      if (!ini) return;
-      ini = null; if (!sombra) return usar(t); // un toque: va al primer lugar libre (o cambia la pieza rota)
-      sombra.remove(); sombra = null;
-      const p = punto(svg, { clientX: ev.clientX, clientY: ev.clientY - 30 });
-      if (p.y < 300 && p.y > 0) usar(t, p); else sonar("rechazo");
-    };
-    b.onpointercancel = () => { ini = null; sombra?.remove(); sombra = null; };
-    b.onclick = (ev) => { if (ev.detail === 0) usar(t); }; // teclado
+    botonGaveta(b, raiz, svg, (p) => usar(t, p));
     bandeja.append(b);
   }
   pinta(performance.now());
@@ -420,7 +480,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     logro: () => { // con las cifras que marcó el multímetro (boceto)
       const n = E.slots.filter((s) => s === "+" || s === "-").length;
       return { titulo: "¡ENCENDIDO!", texto: [
-        `Con la fuente en ${coma(E.vset, 1)} V, el foco recibe ${coma(E.lecV, 2)} V y pasan ${coma(E.lecI, 1)} mA.`,
+        `Con la fuente en ${coma(E.vset, 1)} V, el foco recibe ${coma(E.lecV, 2)} V y pasan ${coma(E.lecI, 1)} mA. Con más voltaje brillaría de más, se calentaría y se fundiría: por eso, ni más ni menos.`,
         `${n} pilas suman ${coma(n * 1.5, 1)} V, pero al foco llegan ${coma(E.lecV, 2)} V: cada pila pierde un poco dentro.`,
         `El módulo recibe ${coma(E.lecV, 2)} V con ${coma(E.lecI, 1)} mA. Al tope, el potenciómetro no pasa de los 9 V de la batería.`,
       ][niv]! };

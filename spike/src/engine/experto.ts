@@ -143,8 +143,8 @@ export function porQueFallo(m: Montaje3, v: number, r: RevisionExperto, opciones
     case "corto": return "Corto: el + llega al - sin pasar por ninguna carga.";
     case "fusibleNormal": { const u = de("U").find((x) => f.quemados.includes(x))!, i = corrienteFusible(m, v, u); return `El fusible de ${coma(Number(valorDe(u)))} A se fundió sin falla: por él pasan ${i === Infinity ? "muchos amperios (corto)" : amp(i)}.`; }
     case "fusibleGrande": {
-      const u = de("U").find((x) => fusibleMenor(m, v, x, opciones))!, menor = fusibleMenor(m, v, u, opciones)!;
-      return `El fusible de ${coma(Number(valorDe(u)))} A es más grande de lo necesario: el de ${coma(Number(valorDe(menor)))} A también aguanta ${amp(corrienteFusible(m, v, u))} y corta antes un corto.`;
+      const u = de("U").find((x) => fusibleMenor(m, v, x, opciones))!; // 15-dic: sin nombrar el correcto (las pistas de Experto y Maestro se pagan)
+      return `El fusible de ${coma(Number(valorDe(u)))} A es más grande de lo necesario: por él pasan ${amp(corrienteFusible(m, v, u))} y aguanta mucho más, así que ante un corto tarda en fundirse. Elige el menor que aguante esa corriente.`;
     }
     case "ledQuema": return `El LED se quema: le pasan ${ma(f.piezas[L!] ?? 0)} (más de 30 mA).`;
     case "ledMucho": return `Al LED le pasan ${ma(f.piezas[L!] ?? 0)}: más de 20 mA.`;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { dentro, esArrastre, generosa, UMBRAL } from "../src/arrastre";
+import { alzado, dentro, esArrastre, generosa, UMBRAL } from "../src/arrastre";
 
 describe("arrastrar y soltar (lógica pura)", () => {
   it("un toque corto no es arrastre; moverse UMBRAL px sí", () => {
     expect(esArrastre(100, 100, 100 + UMBRAL - 1, 100)).toBe(false);
     expect(esArrastre(100, 100, 100 + UMBRAL, 100)).toBe(true);
-    expect(esArrastre(0, 0, 8, 8)).toBe(true); // diagonal: √128 ≈ 11 px
+    expect(esArrastre(0, 0, 9, 9)).toBe(true); // diagonal: √162 ≈ 12,7 px
   });
 
   it("soltar dentro o fuera de la ranura (rectángulo centrado)", () => {
@@ -24,7 +24,15 @@ describe("arrastrar y soltar (lógica pura)", () => {
     expect(dentro(generosa({ x: 180, y: 34, w: 108, h: 44 }), 180 + 80, 34 + 33)).toBe(true); // borde del hueco: acierta
   });
 
-  it("el umbral de arrastre es bajo (≈4 px) para ratón y táctil", () => {
-    expect(UMBRAL).toBeLessThanOrEqual(4);
+  it("el umbral deja pasar el deslizamiento normal de un dedo (8 px en pantalla = 10 de lienzo) sin volverse arrastre", () => {
+    expect(esArrastre(0, 0, 10, 0)).toBe(false);
+    expect(UMBRAL).toBeLessThanOrEqual(14);
+  });
+
+  it("táctil: la vista previa sube sobre el dedo poco a poco, hasta el tope", () => {
+    expect(alzado(0, 48)).toBe(0);
+    expect(alzado(12, 48)).toBe(12);
+    expect(alzado(300, 48)).toBe(48);
+    expect(alzado(300, 0)).toBe(0); // ratón: sin alza
   });
 });

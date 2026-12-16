@@ -22,18 +22,23 @@ export const NIV_COMPUERTA_TECNICO = [
   { nom: "TABLA DE VERDAD", p: "ABC", nc: "", rele: false, regla: ([a, b, c]: boolean[]) => !!((a && b) || c), fondo: "cabina", nota: "1 = pulsado · 0 = suelto",
     sub: "La regla ya no se dice: está en la tabla.", meta: "Cumple las 8 filas de la tabla.",
     logro: "Leíste la tabla: A y B en serie, y C en paralelo con los dos: (A y B) o C.",
+    aprende: "Aprendiste a pasar de la tabla al circuito: lo que hace falta a la vez va en serie; las alternativas, en paralelo.",
     pistas: ["Cada fila es una prueba (1 = pulsado). Abre si la corriente va del + a la resistencia por botones pulsados.", "A sola no abre y B sola tampoco: si una tiene camino propio a la resistencia, quítaselo. C sola sí abre.",
       // la 3.ª ya no dicta el cableado («A y B seguidos; C aparte»): explica serie y paralelo y manda a leer la tabla
       "En serie (uno tras otro) hacen falta los dos; en paralelo basta uno. Mira en la tabla cuáles van juntos."] },
   { nom: "PARO DE EMERGENCIA", p: "ABE", nc: "E", rele: false, regla: ([a, b, e]: boolean[]) => !!((a || b) && !e), fondo: "espacio", nota: "1 = pulsado · E es NC",
-    sub: "E es un paro de emergencia: conduce en reposo y corta al pulsarlo.", meta: "Cumple la tabla. E es NC: corta al pulsarlo.",
+    // prueba de aprendizaje del 15-dic: NC y NA con todas las letras (y, al superarlo, su relación con el NO lógico)
+    sub: "E es un paro normalmente cerrado (NC): deja pasar hasta que lo pulsas y entonces corta. A y B son normalmente abiertos (NA): al revés.",
+    meta: "Cumple la tabla. E es NC (normalmente cerrado): corta al pulsarlo.",
     logro: "El paro NC va en serie con todo: al pulsarlo se abre y corta cualquier camino.",
-    pistas: ["E es el paro (NC): conduce sin tocarlo y corta al pulsarlo. Con E pulsado, la tabla siempre dice NO.", "Si abre con E pulsado, la corriente rodea a E. Ponle el candado a E y sigue la corriente desde el +.",
+    aprende: "NC (normalmente cerrado) deja pasar hasta que lo pulsas; NA (normalmente abierto), al revés. Un NC es el NO lógico: pulsado (1), no pasa (0).",
+    pistas: ["E es normalmente cerrado (NC): deja pasar hasta que lo pulsas y entonces corta. Con E pulsado, siempre NO.", "Si abre con E pulsado, la corriente rodea a E. Ponle el candado a E y sigue la corriente desde el +.",
       // la 3.ª ya no dice «el paro va en serie»: dice cómo comprobar que nada lo esquiva
       "Un paro sirve si nada lo esquiva: al pulsar E se cortan todos los caminos. A y B abren cada uno solo."] },
   { nom: "RELÉ", p: "ABC", nc: "", rele: true, regla: ([a, b, c]: boolean[]) => !!(a && (b || c)), fondo: "capsula", nota: "1 = pulsado · 0 = suelto",
     sub: "El motor de la puerta pide 400 mA; un pulsador aguanta 100 mA.", meta: "Los pulsadores activan el relé; el relé, el motor.",
     logro: "Los pulsadores mueven la bobina con poca corriente; el contacto del relé lleva los 400 mA del motor.",
+    aprende: "Aprendiste: el relé usa poca corriente (bobina, 5 V) para cerrar un contacto del circuito grande (motor, 12 V).",
     pistas: ["Dos circuitos separados: 5 V (pulsadores y bobina K) y 12 V (contacto y motor). K cierra el contacto.", "Un pulsador aguanta 100 mA y el motor pide 400: ningún pulsador va en 12 V. Y no unas las dos pilas.",
       // la 3.ª ya no da la regla («A siempre y, con ella, B o C»): dice cómo leerla en la tabla
       "Arma primero el lado de 12 V. En la tabla, el pulsador que vale 1 en todas las filas con SÍ va en serie."] },

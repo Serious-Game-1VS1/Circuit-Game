@@ -8,8 +8,8 @@
  */
 import type * as Phaser from "phaser"; // solo tipos: así las pruebas no cargan Phaser
 
-/** Píxeles que hay que mover el dedo para que el toque pase a ser arrastre. */
-export const UMBRAL = 4;
+/** Píxeles de lienzo que hay que mover el dedo para que el toque pase a ser arrastre (15-dic: con 4 un toque con el deslizamiento normal del dedo, 5-8 px, no elegía la pieza). */
+export const UMBRAL = 12;
 export const esArrastre = (x0: number, y0: number, x: number, y: number) => Math.hypot(x - x0, y - y0) >= UMBRAL;
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -21,6 +21,8 @@ export const generosa = (r: Rect): Rect => ({ x: r.x, y: r.y, w: Math.max(r.w * 
 
 /** Punto del lienzo (lo único que necesitan quienes deciden dónde cae la pieza). */
 export interface Toque { worldX: number; worldY: number }
+/** Cuánto sube la vista previa sobre el dedo (táctil): crece con lo arrastrado hasta `max`, así no salta al empezar y el dedo no tapa dónde cae. */
+export const alzado = (dist: number, max: number) => Math.max(0, Math.min(max, dist));
 
 type Fantasma = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Depth & { setAlpha(a: number): unknown };
 
@@ -60,43 +62,46 @@ export interface Opciones {
   tocar: () => void;
   /** false = no se puede tomar ahora (bloqueo, zona reparada). */
   puede?: () => boolean;
+  /** Solo táctil: px de lienzo que la pieza va por encima del dedo (fantasma, `sobre` y `soltar` reciben ese punto). */
+  alza?: number;
 }
 
 /** Hace arrastrable un objeto interactivo de la gaveta. */
 export function arrastrable(s: Phaser.Scene, obj: Phaser.GameObjects.GameObject, op: Opciones) {
-  let d: { id?: number; x0: number; y0: number; g?: Fantasma; ultimo: Toque; quitar: () => void } | undefined;
+  let d: { id?: number; x0: number; y0: number; g?: Fantasma; ultimo: Toque; alza: number; quitar: () => void } | undefined;
   const canvas = s.game.canvas;
   canvas.style.touchAction = "none"; // sin esto el navegador se queda el gesto táctil (scroll) y manda pointercancel
   const suyo = (e: PointerEvent | MouseEvent) => !d || d.id === undefined || !("pointerId" in e) || e.pointerId === d.id;
-  const mover = (t: Toque) => {
+  const mover = (t0: Toque) => {
     if (!d) return;
+    if (!d.g && !esArrastre(d.x0, d.y0, t0.worldX, t0.worldY)) return;
+    const t = { worldX: t0.worldX, worldY: t0.worldY - alzado(Math.hypot(t0.worldX - d.x0, t0.worldY - d.y0), d.alza) };
     d.ultimo = t;
     if (!d.g) {
-      if (!esArrastre(d.x0, d.y0, t.worldX, t.worldY)) return;
       d.g = op.fantasma().setDepth(1000);
       d.g.setAlpha(0.85);
     }
     d.g.setPosition(t.worldX, t.worldY);
     op.sobre(t);
   };
-  const fin = (t?: Toque, cancelar = false) => {
+  const fin = (cancelar = false) => {
     if (!d) return;
-    const { g, x0, y0, ultimo, quitar } = d;
+    const { g, x0, y0, ultimo, quitar } = d; // `ultimo`: donde se veía la vista previa (ya alzada sobre el dedo)
     d = undefined;
     quitar();
     op.sobre(null);
     if (!g) return cancelar ? undefined : op.tocar();
     // Soltada sobre el hueco: se coloca al instante (sin esperar). Cancelada o fuera: regresa a la gaveta.
-    if (!cancelar && op.soltar(t ?? ultimo)) return g.destroy();
+    if (!cancelar && op.soltar(ultimo)) return g.destroy();
     s.tweens.add({ targets: g, x: x0, y: y0, alpha: 0, duration: 220, ease: "Cubic.Out", onComplete: () => g.destroy() });
   };
   obj.on("pointerdown", (p: Phaser.Input.Pointer) => {
     if (d || (op.puede && !op.puede())) return;
     const ev = p.event as PointerEvent | undefined, id = ev && "pointerId" in ev ? ev.pointerId : undefined;
     const onMove = (e: PointerEvent) => { if (suyo(e)) mover(aLienzo(s, e)); };
-    const onUp = (e: PointerEvent) => { if (suyo(e)) fin(aLienzo(s, e)); };
-    const onCancel = (e: PointerEvent) => { if (suyo(e)) fin(undefined, true); };
-    const onBlur = () => fin(undefined, true);
+    const onUp = (e: PointerEvent) => { if (suyo(e)) { mover(aLienzo(s, e)); fin(); } };
+    const onCancel = (e: PointerEvent) => { if (suyo(e)) fin(true); };
+    const onBlur = () => fin(true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
@@ -105,10 +110,10 @@ export function arrastrable(s: Phaser.Scene, obj: Phaser.GameObjects.GameObject,
       window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel); window.removeEventListener("blur", onBlur);
     };
-    d = { id, x0: p.worldX, y0: p.worldY, ultimo: { worldX: p.worldX, worldY: p.worldY }, quitar };
+    d = { id, x0: p.worldX, y0: p.worldY, ultimo: { worldX: p.worldX, worldY: p.worldY }, alza: p.wasTouch ? op.alza ?? 0 : 0, quitar };
   });
   // Respaldo si el navegador no manda pointer events (Phaser sí ve el soltar por su cola).
-  const respaldo = (p: Phaser.Input.Pointer) => fin(d?.g ? undefined : { worldX: p.worldX, worldY: p.worldY });
+  const respaldo = () => fin();
   s.input.on("pointerup", respaldo);
   s.input.on("pointerupoutside", respaldo);
   s.events.once("shutdown", () => { d?.quitar(); d = undefined; });

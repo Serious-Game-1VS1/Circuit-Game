@@ -16,16 +16,19 @@ export function quien(nivel: number, req: boolean[], con = true): string {
 /** La idea de cada nivel como pregunta: de lo que pide la regla a cuántos caminos hacen falta. No nombra la solución (serie o paralelo):
  *  eso lo dice `porQue` solo tras fallar un caso. Textos cortos: la pista entera (qué pasa, por qué, qué hacer) cabe en 3 líneas del globo a 360 px sin desplazarse. */
 export const IDEA = [
-  "Hacen falta los dos: ¿un solo camino o dos?",
-  "Basta uno: ¿un solo camino o uno para cada uno?",
-  "Basta un piloto; C, siempre: ¿quién comparte camino?",
+  "La regla pide A Y B a la vez: ¿un solo camino o dos?",
+  "Con un solo pulsador (A o B) ya debe abrir: ¿comparten camino?",
+  "Un piloto (A o B) y además C: ¿quién comparte camino?",
 ] as const;
-/** Por qué está mal que la puerta abra (`luz`) o no abra en el caso `req`, con la idea del nivel; sin punto final y sin decir qué unir. */
+/** Por qué está mal que la puerta abra (`luz`) o no abra en el caso `req`: la regla (Y/O) y qué hizo la corriente; sin punto final, sin decir qué unir
+ *  ni nombrar la solución (serie o paralelo): eso lo dice el logro al superar el nivel (prueba del 15-dic). */
 export function porQue(nivel: number, req: readonly boolean[], luz: boolean): string {
-  if (!luz) return ["En serie la corriente cruza A y luego B", "En paralelo basta uno, cada uno con su camino", "Basta un piloto (paralelo) y C (serie)"][nivel]!;
+  const n = req.filter(Boolean).length;
+  if (!luz) return nivel === 1 && n === 1 ? "Con uno debe bastar (A O B) y este solo no puede"
+    : nivel === 2 && n === 2 ? "Con C basta un piloto (A O B) y este no puede" : "Así debe pasar corriente y se corta";
   if (!req.some(Boolean)) return "Así no debe pasar corriente";
-  if (nivel === 2) return req[2] ? "Hace falta un piloto, A o B" : "C hace falta siempre (va en serie)";
-  return "Hacen falta los dos (van en serie)";
+  if (nivel === 2) return req[2] ? "La corriente no cruzó ningún piloto (A O B)" : "La corriente no cruzó C, que hace falta siempre";
+  return "La corriente esquivó el suelto (regla A Y B)";
 }
 
 /** Texto del aviso con los pulsadores `req` (en el orden del nivel) y la puerta abierta (`luz`) o cerrada: qué pasa y por qué; null si cumple la regla. */

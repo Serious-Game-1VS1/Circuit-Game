@@ -27,6 +27,7 @@ export const TXT = {
   primero: "1.º", segundo: "2.º",
   repasar: "Qué repasar",
   repasarNada: "Nada: todo salió a la primera.",
+  repasarPistas: "Sin fallos, pero usaste pistas ({pods}): repítelo sin ellas.",
   repasarTiempo: "El cliente se fue enojado en {pods}: si te atascas, pide PISTA.",
   repasarCero: "No completaste ningún nivel. Entra en APRENDER y practica.",
   repasarFaltan: "Te faltaron {n} de 3 niveles: practica en APRENDER para ir más rápido.",
@@ -160,7 +161,11 @@ export function lineasRepaso(fallados: { circuito: Familia; pods?: number[] }[],
   return [...lineas, ...(l.length > max ? [`y ${l.length - max} más`] : [])].join("\n");
 }
 
-export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod: number }[] = []) {
+export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod: number }[] = [], conPistas: number[] = []) {
+  const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
+  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [], hechos = yo && e.score[yo] ? resueltos(e, yo) : undefined;
+  // niveles sin fallos pero con pista: el árbitro les da llama; el jugador no los hizo solo (prueba 15-dic: «limpios 3» con pistas)
+  const sucios = new Set([...fallados.flatMap((x) => x.pods ?? []), ...enoj]), ayudados = [...new Set(conPistas)].filter((n) => !sucios.has(n) && n <= (hechos ?? 0) + enoj.length).sort((a, b) => a - b);
   const est = (["A", "B"] as const).filter((s) => e.score[s]);
   est.sort((a, b) => Number(b === e.winner) - Number(a === e.winner));
   const filas: Fila[] = est.map((s, i) => {
@@ -170,17 +175,15 @@ export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod:
       puntos: puntosDe(sc, c),
       puesto: e.winner === null ? TXT.primero : i === 0 ? TXT.primero : TXT.segundo, alias: sc.alias, gana: s === e.winner,
       // Solo tiene sentido el tiempo de quien completó los 3 niveles (el desempate es quién llega primero); si no, «—».
-      tiempo: resueltos(e, s) >= NIVELES_PARTIDA ? mmss(ms) : "—", pods: resueltos(e, s), limpios: c?.llamas ?? 0, perdidos: perdidosDe(e, s), quemados: sc.quemadas, yo: s === yo,
+      tiempo: resueltos(e, s) >= NIVELES_PARTIDA ? mmss(ms) : "—", pods: resueltos(e, s), limpios: Math.max(0, (c?.llamas ?? 0) - (s === yo ? ayudados.length : 0)), perdidos: perdidosDe(e, s), quemados: sc.quemadas, yo: s === yo,
     };
   });
-  const mio: Carril | undefined = yo ? e.carrera?.[yo] : undefined;
   // Un concepto por línea; zonas distintas con el mismo concepto se juntan.
-  const fallados = mio?.repasar ?? [], enoj = mio?.enojados ?? [], hechos = yo && e.score[yo] ? resueltos(e, yo) : undefined;
   const repasar = fallados.length || sinTiempo.length
     ? lineasRepaso(fallados, sinTiempo)
     : enoj.length ? f(TXT.repasarTiempo, { pods: `${enoj.length > 1 ? "los niveles" : "el nivel"} ${lista(enoj)}` }) : hechos === 0 ? TXT.repasarCero
     // Sin fallos pero sin terminar (el rival acabó antes): no es «todo salió a la primera». Si el rival abandonó, no hay nada que repasar.
-    : hechos !== undefined && hechos < NIVELES_PARTIDA && e.reason !== "abandono" ? (NIVELES_PARTIDA - hechos === 1 ? TXT.repasarFalta1 : f(TXT.repasarFaltan, { n: NIVELES_PARTIDA - hechos })) : TXT.repasarNada;
+    : hechos !== undefined && hechos < NIVELES_PARTIDA && e.reason !== "abandono" ? (NIVELES_PARTIDA - hechos === 1 ? TXT.repasarFalta1 : f(TXT.repasarFaltan, { n: NIVELES_PARTIDA - hechos })) : ayudados.length ? f(TXT.repasarPistas, { pods: niveles(ayudados) }) : TXT.repasarNada;
   const lento = mio?.podMs.reduce((m, ms, i) => (ms > m.ms ? { n: i + 1, ms } : m), { n: 0, ms: -1 });
   return { filas, repasar, podLento: lento && lento.n ? f(TXT.podLento, { n: lento.n, t: mmss(lento.ms) }) : null };
 }
@@ -189,6 +192,8 @@ export function podio(e: End, yo?: Station, sinTiempo: { circuito: Familia; pod:
 export interface Tarjeta { titulo: string; detalle?: string; destacada?: boolean }
 const corto = (t: string, n = 72) => (t.length > n ? `${t.slice(0, n - 3)}...` : t);
 
+/** Por qué una habilidad no tiene las 3 estrellas («0 de 3» sin explicación confundía, 15-dic). */
+export const PORQUE_ESTRELLAS = "Cada fallo o pieza quemada baja estrellas. Acertar a la primera las sube.";
 /** Lista de recompensas de la partida en tarjetas (la pantalla las revela de a una). Máximo `max`; las insignias van al final y mandan. */
 export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   const t: Tarjeta[] = [];
@@ -196,10 +201,13 @@ export function tarjetasRecompensa(ev: Eventos, max = 5): Tarjeta[] {
   if (ev.naves.length) t.push({ titulo: "Nave nueva", detalle: corto(ev.naves.join(", ")) });
   // solo las que tienen o tenían estrellas; «1 de 3 estrellas», no «1/3»: tras 3/3 niveles se leía como niveles (8-dic)
   const hab = ev.habilidades.filter((c) => c.estrellas || c.antes);
-  if (hab.length) t.push({ titulo: "Habilidades", detalle: hab.map((c) => `${HABILIDAD[c.clave] ?? c.nombre}: ${c.estrellas} de 3 estrellas${c.estrellas > c.antes ? " ↑" : c.estrellas < c.antes ? " ↓" : ""}`).join(", ") });
+  if (hab.length) t.push({ titulo: "Habilidades", detalle: hab.map((c) => `${HABILIDAD[c.clave] ?? c.nombre}: ${c.estrellas} de 3 estrellas${c.estrellas > c.antes ? " ↑" : c.estrellas < c.antes ? " ↓" : ""}`).join(", ") + (hab.some((c) => c.estrellas < 3) ? `. ${PORQUE_ESTRELLAS}` : "") });
   const ins = ev.insignias.map((i): Tarjeta => ({ titulo: `Insignia: ${i.nombre}`, detalle: corto(i.descripcion), destacada: true }));
   if (!t.length && !ins.length) return [{ titulo: "Sin novedades", detalle: "Sigue practicando" }];
   const libres = Math.max(0, max - Math.min(ins.length, max));
   const resto = ins.length > max ? ins.length - max + 1 : 0; // si no caben todas, la última resume las demás
   return [...t.slice(0, libres), ...ins.slice(0, resto ? max - 1 : max), ...(resto ? [{ titulo: `Y ${resto} insignias más`, destacada: true }] : [])];
 }
+
+/** x de la etiqueta (centrada, de ancho `ancho`) dentro del carril en `x`: sobre la nave, pero sin salirse por la izquierda mientras la nave entra («GIVAL: BOT»). */
+export const xEtiqueta = (x: number, ancho: number) => Math.max(0, ancho / 2 + 6 - x);

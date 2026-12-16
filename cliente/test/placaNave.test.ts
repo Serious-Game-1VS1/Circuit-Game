@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ENTRADA, FILAS_NAVE, NAVE_REF, ZONAS, esHoyo, zonaTipo } from "../../spike/src/engine/placa3";
-import { ALTO3, CANAL, TODOS, coordHoyo, filaY, hoyoCerca, hoyosPara, porQueNoCabe, pruebaNave, ranuraPieza, ruta, sobrePuente, VACIO } from "../src/placaNave";
+import { ALTO3, CANAL, TODOS, coordHoyo, filaY, hoyoCerca, hoyosPara, piezaEn3, porQueNoCabe, pruebaNave, ranuraPieza, ruta, sobrePuente, VACIO } from "../src/placaNave";
 import { ALTO3 as ALTO_RUTA } from "../src/placa3";
 
 describe("geometría de la placa de la nave (11 filas)", () => {
@@ -61,5 +61,29 @@ describe("tocar el puente que late (Novato, 14-dic)", () => {
     expect(sobrePuente(k, b!.x + 4, b!.y + 6)).toBe(true);
     expect(sobrePuente(k, a!.x + 40, a!.y)).toBe(false);
     expect(sobrePuente(ENTRADA[2].puente, a!.x, a!.y)).toBe(false);
+  });
+});
+
+describe("placa táctil (auditoría 15-dic)", () => {
+  const m = { piezas: [{ id: "F:foco:1", f: 0, c: 1, g: false }, { id: "S:int:1", f: 0, c: 2, g: false }], cables: [] };
+  const x = (c: number) => coordHoyo(`0,${c}`).x, cy = (filaY(0) + filaY(1)) / 2;
+  it("la pieza puesta se acierta con el dedo: zona de ≥ 44 px en pantalla (49 de tablero), también sobre sus patas", () => {
+    expect(piezaEn3(m, x(1), cy)?.id).toBe("F:foco:1");
+    expect(piezaEn3(m, x(1), filaY(0) - 8)?.id).toBe("F:foco:1"); // 12 px sobre el centro y más: antes nacía un cable
+    expect(piezaEn3(m, x(1) - 24, filaY(1) + 8)?.id).toBe("F:foco:1");
+    expect(piezaEn3(m, x(1), filaY(1) + 20)).toBeNull(); // la fila de abajo ya es otra cosa
+  });
+  it("la zona de la pieza mide 54 × 53 de tablero: ≥ 44 px en pantalla hasta la escala 0,84 (boceto táctil 16-dic)", () => {
+    const solo = { piezas: [m.piezas[0]!], cables: [] };
+    expect(54 * 0.84).toBeGreaterThanOrEqual(44);
+    expect(piezaEn3(solo, x(1) + 27, cy)?.id).toBe("F:foco:1");
+    expect(piezaEn3(solo, x(1) - 27, cy)?.id).toBe("F:foco:1");
+    expect(piezaEn3(solo, x(1), filaY(0) - 10)?.id).toBe("F:foco:1");
+    expect(piezaEn3(solo, x(1), filaY(1) + 10)?.id).toBe("F:foco:1");
+  });
+  it("entre dos piezas vecinas gana la más cercana, y no se cruza el canal", () => {
+    expect(piezaEn3(m, x(1) + 12, cy)?.id).toBe("F:foco:1");
+    expect(piezaEn3(m, x(2) - 12, cy)?.id).toBe("S:int:1");
+    expect(piezaEn3({ piezas: [{ id: "F:foco:1", f: 0, c: 4, g: false }], cables: [] }, CANAL + 1, cy)).toBeNull();
   });
 });

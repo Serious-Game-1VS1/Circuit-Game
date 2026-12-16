@@ -64,6 +64,14 @@ describe("carrera final y podio", () => {
     expect(podio(END, "B")).toMatchObject({ repasar: "Nada: todo salió a la primera." });
   });
 
+  it("podio: sin fallos pero con pistas no dice «todo a la primera» ni cuenta esos niveles como limpios (prueba 15-dic)", () => {
+    const p = podio(END, "B", [], [2, 3, 3]);
+    expect(p.repasar).toBe("Sin fallos, pero usaste pistas (niveles 2 y 3): repítelo sin ellas.");
+    expect(p.filas.find((x) => x.yo)!.limpios).toBe(1);
+    expect(podio(END, "A", [], [2]).filas.find((x) => !x.yo)!.limpios).toBe(3); // las pistas son mías, no del rival
+    expect(podio(END, "A", [], [1]).filas.find((x) => x.yo)!.limpios).toBe(1); // el nivel 1 ya tenía fallos: no resta dos veces
+  });
+
   it("podio: perder sin fallos con pods sin terminar no dice «Nada»; con abandono del rival, sí", () => {
     const e: End = { ...END, carrera: { ...END.carrera!, A: { pod: 2, llamas: 1, podMs: [9_000], repasar: [] } }, score: { ...END.score, A: { alias: "ana", despachados: 1, quemadas: 0 } } };
     expect(podio(e, "A").repasar).toBe("Te faltaron 2 de 3 niveles: practica en APRENDER para ir más rápido.");
@@ -148,7 +156,8 @@ describe("tarjetas de recompensas y regla del podio", () => {
   it("habilidades: sin estrellas no salen; con estrellas, «n de 3 estrellas» (no «n/3», que se leía como niveles)", () => {
     const c = (estrellas: number, antes: number) => ({ clave: "placa", nombre: "x", estrellas, antes });
     expect(tarjetasRecompensa({ ...base, habilidades: [c(0, 0)] })[0]!.titulo).toBe("Sin novedades");
-    expect(tarjetasRecompensa({ ...base, habilidades: [c(1, 0), c(0, 1)] })[0]!.detalle).toBe("Conectar protoboard: 1 de 3 estrellas ↑, Conectar protoboard: 0 de 3 estrellas ↓");
+    expect(tarjetasRecompensa({ ...base, habilidades: [c(1, 0), c(0, 1)] })[0]!.detalle).toBe("Conectar protoboard: 1 de 3 estrellas ↑, Conectar protoboard: 0 de 3 estrellas ↓. Cada fallo o pieza quemada baja estrellas. Acertar a la primera las sube."); // «0 de 3» dice por qué (15-dic)
+    expect(tarjetasRecompensa({ ...base, habilidades: [c(3, 2)] })[0]!.detalle).toBe("Conectar protoboard: 3 de 3 estrellas ↑");
   });
   it("nunca pasa de 5 tarjetas y resume las insignias de más", () => {
     const ins = Array.from({ length: 7 }, (_, i) => ({ id: `i${i}`, nombre: `I${i}`, descripcion: "d", cumple: () => true }));

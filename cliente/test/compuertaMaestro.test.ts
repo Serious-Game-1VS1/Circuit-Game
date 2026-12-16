@@ -37,7 +37,7 @@ describe("explicación de la primera fila o paso que falla", () => {
     expect(textos[0]).toMatch(/^Con B y D pulsados, no abrió: falta un camino/);
     expect(textos[1]).toMatch(/^Con B y C pulsados, no abrió/);
     expect(textos[2]).toMatch(/^Con B y E pulsados, abrió: E pulsado no cortó/); // avería 0
-    expect(textos[3]).toMatch(/^Con B pulsado, no abrió: .*E es NC/); // avería 1
+    expect(textos[3]).toMatch(/^Con B pulsado, no abrió: .*E, suelto, ahora no conduce/); // avería 1
     expect(textos[4]).toMatch(/^Sin pulsar nada, abrió: .*Ojo: A va NA/); // avería 2
     expect(textos[5]).toMatch(/^Paso 4 \(PARO pulsado\): el motor siguió/);
     expect(textos[6]).toMatch(/^Paso 3 \(soltaste MARCHA\): el motor se paró/);

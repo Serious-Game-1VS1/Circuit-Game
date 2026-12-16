@@ -32,7 +32,7 @@ describe("placa Experto: el sorteo", () => {
       for (const u of Us) {
         const m = referencia("nave3", ids(rBuena, u)), r = revisarExperto("nave3", m, V, ops);
         if (u === uMin) expect(r.falla, `semilla ${s} U ${u}`).toBeNull();
-        else if (u > uMin) { expect(r.falla, `semilla ${s} U ${u}`).toBe("fusibleGrande"); expect(porQueFallo(m, V, r, ops)).toMatch(/más grande de lo necesario/); }
+        else if (u > uMin) { expect(r.falla, `semilla ${s} U ${u}`).toBe("fusibleGrande"); const t = porQueFallo(m, V, r, ops); expect(t).toMatch(/más grande de lo necesario: por él pasan .* y aguanta mucho más/); expect(t).not.toContain(`${String(uMin).replace(".", ",")} A`); } // no regala el correcto
         else expect(r.falla, `semilla ${s} U ${u}`).toBe("fusibleNormal");
       }
       expect(Us.some((u) => u < uMin), `semilla ${s}: sobra un fusible que se funde`).toBe(true);

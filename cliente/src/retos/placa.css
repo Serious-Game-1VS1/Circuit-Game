@@ -3,29 +3,47 @@
 .retos.con-lienzo>:is(header,.bahia,.tiempo,.capa){pointer-events:auto}
 .retos.con-lienzo>header{background:var(--noche)}
 .retos.con-lienzo>main{pointer-events:none;padding:3px 6px 2px}
-/* 14-dic, variante B (BOCETO-PLACAS-ASTRONAUTAS): 96 px entre carriles (40) y bahía (56). Carriles finos pero con su rótulo y su nave; la bahía baja lleva
-   el enunciado a la izquierda y dos astronautas a la derecha (accidentes.css), sin la nave: la placa gana el alto */
-.retos.con-lienzo .carriles{gap:3px;padding:2px 0 3px}
-.retos.con-lienzo .car{height:16px;--nave:34px}
-.retos.con-lienzo .car .pista,.retos.con-lienzo .car .pista::after{height:16px}
-.retos.con-lienzo .car img{width:34px;height:16px}
-.retos.con-lienzo .bahia{height:56px;border-width:2px;background-size:100% auto;background-position:center 70%}
+/* 14-dic, variante B (BOCETO-PLACAS-ASTRONAUTAS): carriles finos y bahía baja. 16-dic (BOCETO-TACTIL-PLACA): carriles de 3 × 11 px, bahía de 50 y barra de
+   paciencia de 18 para ganar ≈ 30 px: con ellos la placa conserva su escala (≈ 0,86) pese a la franja y las pestañas de 54 × 48 que ahora van debajo. */
+.retos.con-lienzo{--seg-b:env(safe-area-inset-bottom,0px)}
+.retos.con-lienzo>header{padding-top:3px}
+.retos.con-lienzo .carriles{gap:3px;padding:0 0 2px}
+.retos.con-lienzo .car{height:11px;--nave:24px;font-size:10px;line-height:11px}
+.retos.con-lienzo .car .pista,.retos.con-lienzo .car .pista::after{height:11px}
+.retos.con-lienzo .car .pista{border-top-width:1px;border-bottom-width:1px}
+.retos.con-lienzo .car .pista::after{top:-1px;width:10px;background-size:5px 5px}
+.retos.con-lienzo .car img{width:24px;height:11px}
+.retos.con-lienzo .bahia{height:50px;border-width:2px;background-size:100% auto;background-position:center 70%}
 .retos.con-lienzo .bahia :is(.placa,.nave){display:none}
-.retos.con-lienzo .objetivo{right:132px;top:3px;padding:2px 5px;font-size:11px;line-height:13px}
-.retos.con-lienzo .objetivo small{display:inline;font-size:11px;line-height:13px}
-.retos.con-lienzo .objetivo small::before{content:" · "}
+.retos.con-lienzo .tiempo{height:18px}
+.retos.con-lienzo .tiempo span{font:700 12px/18px var(--texto)}
+/* enunciado: título y 2 renglones como mucho; si no cabe, la «?» (44 × 44) abre el texto entero en la tira (placa.ts) */
+.retos.con-lienzo .objetivo{right:132px;top:2px;padding:2px 5px;font-size:11px;line-height:13px}
+.retos.con-lienzo .objetivo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;line-height:13px}
+.retos.con-lienzo .bahia .mas{position:absolute;right:4px;top:0;z-index:4;width:44px;height:44px;min-height:0;margin:0;padding:0;border-radius:0;border:2px solid #4a5580;background:var(--panel);color:var(--aviso);box-shadow:2px 2px #000;font:700 22px var(--titulo)}
 /* carteles (y la pista, que en esta bahía baja no cabe) bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
-.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:220px}
-/* 14-dic: empiezan bajo la tira del paso; en la práctica (sin carril del rival) la cabecera mide 19 px menos */
-.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:201px}
-/* 14-dic: sin franja inferior (las gavetas bajan y la placa crece). El paso y los avisos van en una tira pixel-art bajo la barra de paciencia; el botón CHECK, solo en los modos sin pasos */
-.retos .pl{gap:3px}
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:189px}
+/* 14-dic: empiezan bajo la tira del paso (16-dic: de 40, a 189 con el carril del rival); en la práctica la cabecera mide 14 px menos */
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:175px}
+/* 14-dic: sin franja inferior; 16-dic: la franja (bandeja o Girar · Quitar) y las pestañas vuelven, en el lienzo y a tamaño real. La tira bajo la barra de paciencia mide 40 fijos y
+   lleva el paso, los avisos, la PISTA (✕ de 44 × 44, la zona señalada late en la placa) o «Quitado · DESHACER» (100 × 44). El botón CHECK, solo en los modos sin pasos. */
+.retos.con-lienzo>main{pointer-events:none;padding:2px 6px 2px}
+.retos .pl{gap:2px}
 .retos .pl .hueco{flex:1 1 0;min-height:0}
-/* alto fijo (2 renglones): la placa no salta de tamaño; un aviso de 3 renglones crece hacia abajo sobre el borde de la placa */
-.retos .pl .tira{flex:none;position:relative;height:36px}
-.retos .pl .tira>div{position:absolute;inset:0 0 auto;min-height:36px;display:flex;gap:6px;align-items:center;padding:1px 6px;background:var(--noche);border:2px solid #4a5580;box-shadow:3px 3px #000a}
-.retos .pl .tira p{flex:1;font:700 12px/1.2 var(--titulo);color:var(--claro)}
+.retos .pl .tira{flex:none;position:relative;height:40px}
+.retos .pl .tira>div{position:absolute;inset:0;display:flex;gap:6px;align-items:center;padding:0 5px 0 6px;background:var(--noche);border:2px solid #4a5580;box-shadow:3px 3px #000a}
+.retos .pl .tira p{flex:1;min-width:0;max-height:36px;overflow:hidden;font:700 12px/13px var(--titulo);color:var(--claro)}
+/* más de 2 renglones: letra estrecha de 11 px, 3 renglones (y puntos suspensivos si aún no cabe) */
+.retos .pl .tira p.largo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;font:700 11px/12px var(--texto)}
 .retos .pl .tira p.falta{padding:1px 5px;border-radius:0;background:var(--aviso);color:var(--noche)}
-.retos .pl .tira button{position:relative;flex:none;width:88px;min-height:30px;margin:0;padding:0 4px;border-radius:0;box-shadow:2px 2px #000;font-size:13px;line-height:1.05;pointer-events:auto}
-.retos .pl .tira button::after{content:"";position:absolute;inset:-8px}/* zona táctil de 46 px */
+.retos .pl .tira button{position:relative;flex:none;width:88px;min-height:34px;margin:0;padding:0 4px;border-radius:0;box-shadow:2px 2px #000;font-size:13px;line-height:1.05;pointer-events:auto}
+.retos .pl .tira button::after{content:"";position:absolute;inset:-5px -3px}/* zona táctil de 44 px de alto */
 .retos .pl .tira button.gris{background:var(--panel);color:var(--gris)}
+.retos .pl .tira .des{width:100px;font:700 13px var(--titulo);background:var(--aviso);color:var(--noche)}
+.retos .pl .tira .cierra{width:44px;padding:0;font-size:18px;background:var(--panel);color:var(--claro)}
+.retos .pl .tira .otra{width:68px;white-space:pre-line;padding:0 2px;font:700 11px/1.1 var(--titulo);background:var(--bien);color:var(--noche)}
+/* pista: borde ámbar, como lo que late en la placa; sustituye a CHECK y DESHACER mientras se lee */
+.retos .pl .tira.pis>div{border-color:var(--aviso);background:#2a2410}
+.retos .pl .tira.pis p::before{content:"PISTA · ";color:var(--aviso)}
+.retos .pl .tira.pis[data-tipo=meta] p::before{content:"ENUNCIADO · "}
+.retos .pl .tira.pis :is(.chk,.des){display:none}

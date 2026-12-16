@@ -11,16 +11,17 @@ import type { Net } from "./net";
 import { PALETA } from "./paleta";
 import { despachable, podRestante, reloj, textoRival, textoTu, type Pantalla } from "./pantalla";
 import { ahoraJuego, pasoCuadro } from "./relojJuego";
-import { compuerta } from "./retos/compuerta";
+import { alTocar, compuerta } from "./retos/compuerta";
 import { compuertaMaestro } from "./retos/compuertaMaestro";
 import { compuertaTecnico } from "./retos/compuertaTecnico";
-import { aislar, buscador, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
+import { aislar, buscador, CEROS, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { tripulacion, type Tripulacion } from "./retos/accidentes";
-import { ALTAVOZ, BOMBILLA, elegirPista, enunciado, logro, MARCO, moverNave, MUDO, naveSrc, NOMBRE, RONDA0 } from "./retos/marco";
+import { ALTAVOZ, BOMBILLA, elegirPista, enunciado, esperaLogro, logro, MARCO, moverNave, MUDO, naveSrc, NOMBRE, RONDA0, topPista } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
 import { reparacionTecnico } from "./retos/reparacionTecnico";
+import { salirCapa } from "./retos/salirCapa";
 import { voltaje } from "./retos/voltaje";
 import { voltajeTecnico } from "./retos/voltajeTecnico";
 import { esMaestro, esTecnico } from "../../spike/src/engine/ejercicios";
@@ -98,6 +99,7 @@ export class Taller extends Phaser.Scene {
     raiz.className = "retos";
     raiz.innerHTML = `${DEFS}${MARCO}`;
     aislar(raiz);
+    raiz.addEventListener("contextmenu", (e) => e.preventDefault()); // pulsación larga en el móvil: sin menú de imagen ni de texto
     document.body.append(raiz);
     this.raiz = raiz;
     const altavoz = () => { this.$("hudSon").innerHTML = silenciado() ? MUDO : ALTAVOZ; this.$("hudSon").setAttribute("aria-label", silenciado() ? "Sonido apagado" : "Sonido"); };
@@ -108,15 +110,19 @@ export class Taller extends Phaser.Scene {
       sonar("clic");
       const t = this.vista?.tabla; // la mecánica puede traer su propia tabla (voltaje: cómo medir)
       if (t) this.modal(t.titulo, t.html);
-      else creaTabla(this.modal("TABLA DE COLORES", `<p>Franjas 1 y 2: cifras. Franja 3: multiplicador.</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
+      else creaTabla(this.modal("TABLA DE COLORES", `<p>Franjas 1 y 2: cifras. ${CEROS}</p><div class="tabla mult" id="hudColores"></div>`).querySelector("#hudColores")!, () => {});
     };
     // cada toque, UNA pista como notificación (la del momento del problema; sin cambios, otra más concreta); no pausa el reto
-    this.$("hudPista").onclick = () => { sonar("clic"); this.$("hudPista").classList.remove("nueva"); if (this.vista?.costoPista) return this.avisoPagadas(); this.darPista(); };
+    // al tocar (alTocar): con otro dedo manteniendo un pulsador, el navegador no da «click» y la pista no salía
+    alTocar(this.$("hudPista") as HTMLElement, () => { sonar("clic"); this.$("hudPista").classList.remove("nueva"); if (this.vista?.costoPista) return this.avisoPagadas(); this.darPista(); });
     const alias = this.net.estado.alias;
     const mia = naveDeCarrera(alias || "Aprendiz", true);
     this.$<HTMLImageElement>("hudNave").src = naveSrc(mia, "reparado_0");
     this.$<HTMLImageElement>("hudNaveTu").src = naveSrc(mia, "carrera_0");
   }
+
+  /** Pista nueva: cuenta en el dominio y marca el nivel como «con pistas» (podio: no es «todo a la primera»). */
+  private anotar(z: ZonaView) { this.net.dominio = anotarPista(this.net.dominio, z.circuito); const n = this.net.estado.pod?.numero; if (n) this.net.conPistas.add(n); }
 
   /** Una pista gratis, según el momento (`elegirPista`); cada texto nuevo cuenta una vez en el dominio (releer no suma). */
   private darPista() {
@@ -124,7 +130,7 @@ export class Taller extends Phaser.Scene {
     if (!z || z.reparada || !v) return;
     this.ronda = elegirPista(this.ronda, v.diagnostico?.() || "", (n) => v.pista(n, this.dadas));
     const t = this.ronda.texto;
-    if (!this.dadas.includes(t)) { this.dadas.push(t); this.net.dominio = anotarPista(this.net.dominio, z.circuito); }
+    if (!this.dadas.includes(t)) { this.dadas.push(t); this.anotar(z); }
     this.notificar(t);
   }
 
@@ -136,14 +142,14 @@ export class Taller extends Phaser.Scene {
   private notificar(texto: string, nota = "", boton?: { rotulo: string; alTocar: () => void }) {
     const a = this.$("hudAviso"), b = a.parentElement!, o = this.$("hudTexto");
     this.$("hudCartel").hidden = true;
+    if (this.vista?.pistaEnTira?.(texto, nota, boton)) { a.hidden = true; return; } // placa: la pista va en la tira de arriba
     a.innerHTML = `<p><b>${BOMBILLA}PISTA</b> </p><button class="x" id="hudEntendido" aria-label="Cerrar la pista">✕</button>${nota ? "<small></small>" : ""}${boton ? `<button class="otro" id="hudOtra">${boton.rotulo}</button>` : ""}`;
     a.querySelector("p")!.append(texto);
     if (nota) a.querySelector("small")!.textContent = nota;
     a.hidden = false;
-    const arriba = o.offsetTop + o.offsetHeight + 4, libre = b.clientHeight - arriba - 4;
-    const enBahia = libre >= Math.min(a.scrollHeight, 64); // shortcut: si no cabe entero, en la bahía se desplaza dentro (máx. 64 px visibles)
-    a.style.top = `${enBahia ? arriba : b.offsetHeight + this.$("hudTiempo").offsetHeight + 4}px`;
-    a.style.maxHeight = enBahia ? `${libre}px` : "";
+    const top = topPista(o.offsetTop + o.offsetHeight + 4, b.clientHeight, a.scrollHeight + a.offsetHeight - a.clientHeight), enBahia = top !== null; // alto con bordes: sin ellos se cortaba la última línea
+    a.style.top = `${top ?? b.offsetHeight + this.$("hudTiempo").offsetHeight + 4}px`;
+    a.style.maxHeight = enBahia ? `${b.clientHeight - top - 4}px` : ""; // shortcut: una pista más alta que la bahía se desplaza dentro
     a.style.pointerEvents = enBahia ? "auto" : ""; // en la bahía solo tapa adorno (y así se desplaza si es larga); sobre la placa deja pasar los toques
     a.querySelector<HTMLButtonElement>("#hudEntendido")!.onclick = () => { a.hidden = true; };
     if (boton) a.querySelector<HTMLButtonElement>("#hudOtra")!.onclick = boton.alTocar;
@@ -171,7 +177,7 @@ export class Taller extends Phaser.Scene {
       if (typeof r === "string") return this.avisoPagadas(r);
       if (r.podRestanteMs === undefined) this.podDesde -= r.multaMs; // práctica (sin cuenta atrás): el tiempo del nivel sube lo cobrado
       const t = this.vista.pista(++this.pistas, this.dadas);
-      if (!this.dadas.includes(t)) this.net.dominio = anotarPista(this.net.dominio, z.circuito);
+      if (!this.dadas.includes(t)) this.anotar(z);
       this.dadas = [...this.dadas.filter((d) => d !== t), t]; // la última pagada es la que se relee gratis
       this.avisoPagadas();
     } } : undefined);
@@ -190,9 +196,10 @@ export class Taller extends Phaser.Scene {
   }
 
   private salir() {
-    if (this.net.estado.practica) return void this.net.salir();
-    const capa = this.modal("¿SALIR DE LA PARTIDA?", `<p>${this.net.enLinea ? "Tu rival gana la partida." : "La partida contra el bot se pierde."}</p>`, `<button id="hudCerrar">SEGUIR JUGANDO</button><button class="otro" id="hudAbandonar">SALIR</button>`);
-    capa.querySelector<HTMLButtonElement>("#hudAbandonar")!.onclick = () => void this.net.abandonar();
+    const e = this.net.estado, practica = e.practica; // también se confirma: SALIR está donde se apoya el pulgar y un toque perdía el avance
+    const c = salirCapa(practica, this.net.enLinea, !practica && !!e.podLimite);
+    const capa = this.modal(c.titulo, c.cuerpo, c.botones);
+    capa.querySelector<HTMLButtonElement>("#hudAbandonar")!.onclick = () => void (practica ? this.net.salir() : this.net.abandonar());
   }
 
   /** "bien" e "info" se van solos; "fallo", o cualquiera con `nota`, queda hasta tocarlo (como en los bocetos) y entonces llama a `alTocar`. */
@@ -203,7 +210,10 @@ export class Taller extends Phaser.Scene {
     c.className = `cartel ${tipo}${fijo ? " fijo" : ""}`; c.hidden = false;
     // compuerta Novato: el cartel empieza en la franja de llegada (encima de la puerta), nunca más abajo: a 360×640 tapaba los bornes de arriba
     const ll = this.$("hudCuerpo").querySelector<HTMLElement>(".cpn #llegada:not([hidden])");
-    c.style.top = ll && c.offsetParent ? `${ll.getBoundingClientRect().top - c.offsetParent.getBoundingClientRect().top}px` : "";
+    // compuerta Técnico y Maestro: el fallo crece hacia arriba desde el borde de la escena (tapa la nave de la bahía, que es adorno); antes tapaba las filas de la tabla que hay que mirar
+    const te = tipo === "fallo" && c.offsetParent ? this.$("hudCuerpo").querySelector<HTMLElement>(".cpt #esc") : null;
+    c.style.top = te ? "auto" : ll && c.offsetParent ? `${ll.getBoundingClientRect().top - c.offsetParent.getBoundingClientRect().top}px` : "";
+    c.style.bottom = te ? `${c.offsetParent!.getBoundingClientRect().bottom - te.getBoundingClientRect().top + 2}px` : "";
     c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
     // tiempo real (no cuadros de Phaser): con el navegador a pocos fps, «NIVEL 2 DE 3» o «FALTA COMPLETAR» se quedaban encima de lo nuevo
@@ -285,7 +295,7 @@ export class Taller extends Phaser.Scene {
     }
     if (z.reparada && !this.despacharEn) {
       const l = this.vista?.logro?.() ?? { titulo: "¡NIVEL SUPERADO!", texto: logro(z.reto) };
-      this.despacharEn = l.nota ? Infinity : ahoraJuego() + EXITO_MS; // con nota, el despacho espera a que la toquen
+      this.despacharEn = ahoraJuego() + esperaLogro(l, EXITO_MS); // con nota, da tiempo a leerla y sigue solo (tocarla lo adelanta)
       this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
       this.$("hudPista").classList.remove("nueva");
       this.cartel(l.titulo, l.texto, "bien", l.nota, () => { this.despacharEn = ahoraJuego(); });

@@ -67,6 +67,8 @@ export interface Vista {
   sinTabla?: boolean;
   /** Avance dentro del nivel, de 0 a 1 (placa Novato: pasos cumplidos): tu nave adelanta esa parte del tramo en el carril. Solo se dibuja. */
   avance?(): number;
+  /** La mecánica muestra la pista en su propia tira (placa: sin tapar el tablero). true = ya la mostró; el taller no abre su globo. */
+  pistaEnTira?(texto: string, nota?: string, boton?: { rotulo: string; alTocar: () => void }): boolean;
 }
 
 /** Capa HTML sobre el juego: Phaser escucha ratón y tacto en `window`; sin esto los toques llegan al menú de debajo. */
@@ -81,6 +83,8 @@ export const voltios = (v: number) => coma(v, v % 1 ? 1 : 0);
 export const azar = <T>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]!;
 
 export const COLORES: readonly (readonly [string, string])[] = [["Negro", "#16161a"], ["Marrón", "#8a5a2b"], ["Rojo", "#d33a2c"], ["Naranja", "#ef7f1a"], ["Amarillo", "#f2d01e"], ["Verde", "#2f9e4f"], ["Azul", "#2f62c9"], ["Violeta", "#7b3fa0"], ["Gris", "#8b8f99"], ["Blanco", "#f5f5f5"]];
+/** Rótulo «ceros» frente a la columna × de la tabla: son lo mismo. */
+export const CEROS = "Franja 3 = ceros: marrón ×10 = 1 cero, rojo ×100 = 2";
 const POR = ["×1", "×10", "×100", "×1 k", "×10 k", "×100 k", "×1 M", "×10 M", "×100 M", "×1 G"];
 export type Bandas = (number | null)[];
 export const bandasDe = (o: number): number[] => { const s = String(o); return [+s[0]!, +s[1]!, s.length - 2]; };
@@ -152,7 +156,7 @@ export function dibujaResis(b: Bandas, sel: number, titulo: string) {
   ${b.map((c, k) => { const x = 22 + 12 * k, s = sel === k, f = c === null ? "#fbf1dc" : COLORES[c]![1];
     return `${R(x, 4, 6, 20, f)}${c === null ? `${R(x, 4, 6, 1, "#5a4322")}${R(x, 23, 6, 1, "#5a4322")}<text x="${x + 3}" y="17" text-anchor="middle" font-size="7" fill="#4a3718">?</text>` : R(x, 4, 1, 20, "#fff3")}
     ${s ? R(x - 2, 1, 10, 1, "#ffcf5c") + R(x - 2, 26, 10, 1, "#ffcf5c") + R(x - 2, 1, 1, 26, "#ffcf5c") + R(x + 7, 1, 1, 26, "#ffcf5c") : ""}
-    ${R(x - 2, 0, 10, 28, "transparent", ` data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"`)}<text x="${x + 3}" y="31.6" text-anchor="middle" font-size="3.4" fill="${s ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
+    ${R(x - 3 - (k === 0 ? 12 : 0), 0, k === 1 ? 12 : 24, 28, "transparent", ` data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"`)}<text x="${x + 3}" y="31.6" text-anchor="middle" font-size="3.4" fill="${s ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
   ${R(55, 4, 3, 20, "#d4a017")}${R(55, 4, 1, 20, "#ffe27a")}`;
 }
 export function franjas(svg: SVGElement, elige: (k: number) => void, repinta: () => void) {

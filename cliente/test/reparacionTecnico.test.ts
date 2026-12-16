@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CAPS_TEC, estLedTec, evaluarReparacionTecnico, iLedDe, okTau, sortearReparacionTecnico, tauDe, veces, type EjReparacionTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
-import { DIAG, diagN3, jugada, NIV, pistaTec } from "../src/retos/reparacionTecnico";
+import { DIAG, diagN3, jugada, NIV, pistaTec, tauVigente } from "../src/retos/reparacionTecnico";
 import { corrFoco } from "../../spike/src/engine/ejercicios";
 
 const S = sortearReparacionTecnico(mulberry32(11), 0), e = (n: number): EjReparacionTecnico => ({ ...S, nivel: n });
@@ -59,5 +59,30 @@ describe("arreglos de la prueba final (14-dic)", () => {
     const c = corrFoco(1000, false, S.ifoco);
     expect(c.ic).toBeCloseTo(c.ib, 6);
     expect(DIAG.qReves).not.toMatch(/no deja pasar/);
+  });
+});
+
+describe("prueba de aprendizaje del 15-dic (estudiante sin conocimientos)", () => {
+  it("tras la pista 3 avisa que no hay más; los avisos de ohmios dicen la regla", () => {
+    for (const n of [0, 1, 2]) { expect(pistaTec(e(n), 4)).toMatch(/Ya no hay más pistas/); expect(pistaTec(e(n), 3)).not.toMatch(/Ya no hay/); }
+    for (const t of [DIAG.quemado, DIAG.tenue]) expect(t).toMatch(/más ohmios = menos corriente/i);
+    expect(NIV[1]!.pistas[2]).toMatch(/ficha de la resistencia/); // el valor de la R fija del N2 está a la vista
+  });
+});
+
+describe("arreglos de la prueba del 15-dic", () => {
+  it("el reloj τ solo se ve con el capacitor que se midió", () => {
+    const v = { tau: 1.55, uf: 4700 };
+    expect(tauVigente(v, { uf: 4700, ok: true })).toBe(1.55);
+    expect(tauVigente(v, undefined)).toBeNull(); // lo sacó
+    expect(tauVigente(v, { uf: 2200, ok: true })).toBeNull(); // puso otro
+    expect(tauVigente(v, { uf: 4700, ok: false })).toBeNull(); // lo giró
+    expect(tauVigente(null, { uf: 4700, ok: true })).toBeNull();
+  });
+  it("sin capacitor, el aviso no habla de polaridad", () => expect(DIAG.golpe).not.toMatch(/«−»|riel|polaridad/i));
+  it("la ficha del transistor no tapa el foco, su cable ni el humo", () => {
+    const L = NIV[2]!, [x, y] = L.tagQ!, [fx] = L.foco!, [qx, qy] = L.huecos[0]!.c!;
+    expect(x + 52).toBeLessThanOrEqual(fx - 12); // a la izquierda del foco y del cable que baja de él
+    expect(x + 52 <= qx + 6 || y >= qy + 10).toBe(true); // el humo sale desde (qx + 6, qy − 20…+10)
   });
 });

@@ -3,9 +3,14 @@
  * Se dibuja dentro de un <svg> del reto (coordenadas de su viewBox). La geometría pura se prueba en test/usb.test.ts.
  */
 import { cablePx, rejilla } from "./compuertaPx";
+import { TOQUE_PX } from "./gestos";
 
 /** Distancia (unidades del viewBox) a la que el enchufe «entra» en el puerto. */
-export const RADIO_ENCHUFE = 34;
+export const RADIO_ENCHUFE = 44;
+/** Al arrastrar, el enchufe sube esto (viewBox) sobre el punto de agarre: el dedo no tapa ni el enchufe ni el módulo. */
+export const SUBE_USB = 30;
+/** Px que hay que mover el dedo para que cuente como arrastre: el enchufe puesto pide más, porque tocarlo es sacarlo. */
+export const umbralArrastre = (estaba: boolean) => (estaba ? 30 : TOQUE_PX);
 /** Zona táctil mínima del enchufe, en píxeles de pantalla. */
 export const ZONA_PX = 44;
 export interface Punto { x: number; y: number }
@@ -47,35 +52,43 @@ export interface OpcionesUsb {
   alConectar(): void;
   alDesconectar(): void;
 }
-export interface Usb { conectado(): boolean; /** Enchufa o desenchufa por código (p. ej. el LED se quemó) sin llamar a los callbacks. */ poner(c: boolean): void; /** Vuelve a dibujar (lectura de la PC). */ repinta(): void; destruir(): void }
+export interface Usb { conectado(): boolean; /** Señala el enchufe puesto (marco que parpadea y flecha «TOCA»): se quita al sacarlo. */ llama(): void; /** Enchufa o desenchufa por código (p. ej. el LED se quemó) sin llamar a los callbacks. */ poner(c: boolean): void; /** Vuelve a dibujar (lectura de la PC). */ repinta(): void; destruir(): void }
 
 /** Dibuja PC, módulo y cable dentro de `svg` y atiende el arrastre. Al agarrar el enchufe ya conectado se desconecta. */
 export function montarUsb(svg: SVGSVGElement, o: OpcionesUsb): Usb {
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g"), lim = o.limites ?? { x0: 24, y0: 40, x1: 351, y1: 300 };
-  let on = !!o.conectado, pos: Punto = on ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 };
+  let on = !!o.conectado, aviso = false, cerca = false, pos: Punto = on ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 };
   const aSvg = (ev: { clientX: number; clientY: number }) => { const m = svg.getScreenCTM(); const p = m ? new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()) : new DOMPoint(ev.clientX, ev.clientY); return { x: p.x, y: p.y }; };
   const pinta = () => {
     const n = (o.ruta ?? rutaCable)(o.pc, pos.x, pos.y).match(/-?[\d.]+/g)!.map(Number), r = radioTactil(svg.getScreenCTM()?.a ?? 1);
     // la curva del cable, en cuadrados sobre la rejilla del pixel-art (como los cables de compuertaPx)
     const cable = cablePx(rejilla(Array.from({ length: 161 }, (_, i) => { const t = i / 160, u = 1 - t; return [0, 1].map((k) => u * u * u * n[k]! + 3 * u * u * t * n[2 + k]! + 3 * u * t * t * n[4 + k]! + t * t * t * n[6 + k]!); })), "#d8dde6", "");
-    g.innerHTML = `${pcSvg(o.pc, on, o.lectura?.())}${moduloSvg(o.puerto, on, !on && !!o.pide?.())}${cable}${enchufe(pos.x, pos.y, r, !on)}${on || o.sinRotulo ? "" : T(o.pc.x + 70, o.pc.y + 40, "Arrastra el cable USB al módulo", "#ffd23f", 10)}`;
+    g.innerHTML = `${pcSvg(o.pc, on, o.lectura?.())}${moduloSvg(o.puerto, on, !on && (cerca || !!o.pide?.()))}${cable}${enchufe(pos.x, pos.y, r, !on || aviso)}${on && aviso ? `<g class="pide" pointer-events="none"><path d="M${pos.x + 16} ${pos.y - 12}l12 -8v5h14v6h-14v5z" fill="#ffd23f" stroke="#05070f" stroke-width="1.5"/><text x="${pos.x + 46}" y="${pos.y - 8}" font-size="11" font-family="monospace" font-weight="700" fill="#ffd23f" stroke="#05070f" stroke-width="3" paint-order="stroke">TOCA</text></g>` : ""}${on || o.sinRotulo ? "" : T(o.pc.x + 70, o.pc.y + 40, "Arrastra el cable USB al módulo", "#ffd23f", 10)}`;
   };
   const baja = (e: Event) => {
     const ev = e as PointerEvent;
     if (!(ev.target as Element).closest("[data-usb]")) return;
     ev.preventDefault();
-    const estaba = on, x0 = ev.clientX, y0 = ev.clientY; let movido = false;
-    if (on) { on = false; o.alDesconectar(); }
-    const mv = (m: PointerEvent) => { const p = aSvg(m); movido ||= Math.hypot(m.clientX - x0, m.clientY - y0) > 8; pos = { x: Math.max(lim.x0, Math.min(lim.x1, p.x)), y: Math.max(lim.y0, Math.min(lim.y1, p.y)) }; pinta(); };
+    const estaba = on, x0 = ev.clientX, y0 = ev.clientY, a0 = aSvg(ev), p0 = pos; let movido = false;
+    if (on) { on = aviso = false; o.alDesconectar(); }
+    // el enchufe no salta al dedo: conserva el punto de agarre y, al arrastrar, sube para verse sobre el dedo; el módulo se enmarca al tenerlo a tiro
+    const mv = (m: PointerEvent) => {
+      movido ||= Math.hypot(m.clientX - x0, m.clientY - y0) > umbralArrastre(estaba);
+      if (!movido) return;
+      const p = aSvg(m); pos = { x: Math.max(lim.x0, Math.min(lim.x1, p0.x + p.x - a0.x)), y: Math.max(lim.y0, Math.min(lim.y1, p0.y + p.y - a0.y - SUBE_USB)) };
+      cerca = encaja(pos, o.puerto); pinta();
+    };
     const sube = (u: PointerEvent) => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", sube); removeEventListener("pointercancel", sube);
-      if (reenchufa(encaja(aSvg(u), o.puerto), estaba, movido)) { on = true; pos = o.puerto; o.alConectar(); }
+      const entra = u.type === "pointerup" ? reenchufa(movido ? encaja(pos, o.puerto) : encaja(p0, o.puerto), estaba, movido) : estaba; // cancelado por el sistema: queda como estaba
+      cerca = false;
+      if (entra) { on = true; pos = o.puerto; o.alConectar(); }
       else pos = o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 }; // suelto en cualquier sitio tapaba rótulos (120 Ω, mA): vuelve a su sitio
       pinta();
     };
-    addEventListener("pointermove", mv); addEventListener("pointerup", sube); addEventListener("pointercancel", sube); mv(ev);
+    addEventListener("pointermove", mv); addEventListener("pointerup", sube); addEventListener("pointercancel", sube); pinta();
   };
   g.addEventListener("pointerdown", baja);
   svg.append(g); pinta();
-  return { conectado: () => on, poner(c) { on = c; pos = c ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 }; pinta(); }, repinta: pinta, destruir: () => g.remove() };
+  return { conectado: () => on, llama() { aviso = true; pinta(); }, poner(c) { on = c; aviso = false; pos = c ? o.puerto : o.suelto ?? { x: o.puerto.x + 110, y: o.puerto.y - 60 }; pinta(); }, repinta: pinta, destruir: () => g.remove() };
 }

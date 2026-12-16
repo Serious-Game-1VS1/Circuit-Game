@@ -15,7 +15,7 @@ import { ponerMusica, turbinaOff, turbinaOn } from "./musica";
 import { COLOR_RIVAL, COLOR_TU } from "./colores";
 import { ahoraJuego } from "./relojJuego";
 import { volverAJugar } from "./inicio";
-import { chasisCarril, CHASIS, contraRecord, decision, f, mmss, podio, TXT } from "./podio";
+import { chasisCarril, CHASIS, contraRecord, decision, f, mmss, podio, TXT, xEtiqueta } from "./podio";
 
 /** Nave que se ve en el carril o el podio: la mía es la de la partida (no la que se desbloquee al acabar); la del rival, nunca igual a la mía. */
 const naveDe = (net: Net, s: Station, yo: Station | undefined) => {
@@ -94,7 +94,7 @@ interface Lane { id: string; ch: string; llamas: number; etq: string; gana: bool
 export class Carrera extends Phaser.Scene {
   private capas: Phaser.GameObjects.TileSprite[] = [];
   private corriendo = false;
-  private pods: { l: Lane; grupo: Phaser.GameObjects.Container }[] = [];
+  private pods: { l: Lane; grupo: Phaser.GameObjects.Container; etq: Phaser.GameObjects.BitmapText }[] = [];
   private sem?: Phaser.GameObjects.Image;
   private gana?: Phaser.GameObjects.Container;
   private gane = false;
@@ -155,8 +155,8 @@ export class Carrera extends Phaser.Scene {
       const grupo = this.add.container(-110, y, [...llamas, pod, etq]).setDepth(CAPA.texto).setAlpha(l.alpha ?? 1);
       // Llamas detrás del pod, apiladas; la etiqueta encima.
       llamas.forEach((x, k) => x.setPosition(-92, -46 - (k - (llamas.length - 1) / 2) * 17)); // columna de llamas en la cola, sin solaparse (16 px de alto)
-      etq.setPosition(0, -126);
-      return { l, grupo };
+      etq.setPosition(xEtiqueta(grupo.x, etq.width), -126);
+      return { l, grupo, etq };
     });
 
     // Semáforo 3-2-1-¡YA! (0,3 s cada luz) y luego la carrera. Todo va por tiempo real (Date.now en update), no por tweens ni timers
@@ -204,9 +204,10 @@ export class Carrera extends Phaser.Scene {
     this.tick = luz;
     if (el < T_YA) return;
     if (!this.corriendo && !this.fin) { this.sem?.setVisible(false); this.corriendo = true; turbinaOn(); }
-    for (const { l, grupo } of this.pods) {
+    for (const { l, grupo, etq } of this.pods) {
       const dur = l.gana ? 4200 : 4800, p = Math.min(1, Math.max(0, (el - T_YA) / dur));
       grupo.x = -110 + ((l.gana ? META - 90 : META - 190) + 110) * (1 - Math.cos(Math.PI * p)) / 2; // Sine.easeInOut
+      etq.x = xEtiqueta(grupo.x, etq.width);
     }
     if (!this.fin && el >= T_YA + 4800) { this.fin = true; this.llegada(this.gana, this.gane); }
   }
@@ -243,7 +244,7 @@ export class Podio extends Phaser.Scene {
     const ch = chasisCarril(e.carrera?.[quien]?.pod ?? 1, mia);
     this.add.sprite(W / 2 + 35, 308 - 3 * 26, `${ch}_carrera_0`).setOrigin(0.5, 1).setScale(1.25).play(`${ch}_carrera`); // sobre el bloque 1.º
 
-    const { filas, repasar } = podio(e, yo, this.net.sinTiempo);
+    const { filas, repasar } = podio(e, yo, this.net.sinTiempo, [...this.net.conPistas]);
     let yTabla = 316; // una ficha por jugador: TÚ en cian y el rival en magenta
     for (const x of filas) {
       const t = texto(this, W / 2, yTabla, `${x.puesto} ${x.yo ? "TÚ" : "RIVAL"}: ${x.alias}\nPuntos ${x.puntos} · Tiempo ${x.tiempo}\nNiveles limpios ${x.limpios}${x.perdidos ? ` · Perdidos ${x.perdidos}` : ""}`, 2, x.yo ? COLOR_TU : COLOR_RIVAL);

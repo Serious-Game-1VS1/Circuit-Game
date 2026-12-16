@@ -9,7 +9,7 @@
 import { bornesCompuertaMaestro, cambiosMaestro, cerradosMaestro, circuitoMaestro, corridaMaestro, debeMaestro, filasMaestro, informeAveria, jugadaMaestro, nivCompuertaMaestro, pulsadosMaestro, textosMaestro, topeMaestro, averiaDe, type EjCompuertaMaestro, type FilaMaestro } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alTocar, borneCerca, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
 import { bornePx, cablePx, cajaPx, conectarTec, escena, LUGAR, motorPx, pulsadorPx, simb, TOPE_CABLES_TEC } from "./compuertaTecnico";
 import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
@@ -56,19 +56,20 @@ export function diagnosticoMaestro(nivel: number, f: FilaMaestro, nc: string): s
     const pa = `Paso ${f.i + 1}`, [mm, ss] = f.req;
     if (f.abre) {
       if (!f.bob) return `${pa}: el motor giró sin el relé: un camino de 12 V esquiva sus contactos. Búscalo y quítalo.`;
-      if (mm && ss) return `${pa} (MARCHA y PARO): giró. MARCHA llega a K sin pasar por PARO: el paro va antes que todo.`;
+      if (mm && ss) return `${pa} (MARCHA y PARO): giró. La corriente llega a K sin pasar por PARO: así el paro no corta.`;
       if (ss) return `${pa} (PARO pulsado): el motor siguió. El contacto que mantiene el relé no pasa por PARO.`;
       return `${pa} (nada pulsado): giró. Hay un camino hasta K que no pasa por MARCHA ni por el contacto del relé.`;
     }
     if (f.bob) return `${pa}: el relé se activó y el motor no: falta su camino de 12 V por un contacto del relé.`;
-    if (mm) return `${pa} (MARCHA pulsada): el relé no se activó. Falta un camino + → PARO → MARCHA → K.`;
-    return `${pa} (soltaste MARCHA): el motor se paró. Un contacto del relé debe dar a K otro camino junto a MARCHA.`;
+    if (mm) return `${pa} (MARCHA pulsada): el relé no se activó. A K no le llega corriente: síguela desde el +.`;
+    return `${pa} (soltaste MARCHA): el motor se paró. K se quedó sin corriente: nada la mantiene al abrirse MARCHA.`;
   }
   const si = p.filter((_, i) => f.req[i]), quien = si.length ? `Con ${y(si)} pulsado${si.length > 1 ? "s" : ""}` : "Sin pulsar nada";
   const c = cerradosMaestro(L.p, nc, f.req), a = p.filter((k) => !c.includes(k)), paro = nivel === 1, ePul = paro && !!f.req[2];
   const malas = paro ? p.filter((k) => k !== "E" && nc.includes(k)) : [], ojo = malas.length ? ` Ojo: ${y(malas)} ${malas.length > 1 ? "van" : "va"} NA.` : "";
   if (f.abre) return (ePul ? `${quien}, abrió: E pulsado no cortó. O E no corta o un cable lo rodea.` : `${quien}, abrió: la corriente no pasó por ${ni(a)}.`) + ojo + (ePul ? "" : " Sigue la corriente.");
-  return `${quien}, no abrió: falta un camino solo por ${y(c)}.` + (paro && !ePul ? " E es NC." : "") + ojo + " Busca el corte.";
+  // E en NA y suelto: se dice lo que hace ahora (no conduce), no cómo debe ir («E es NC» daba el arreglo)
+  return `${quien}, no abrió: falta un camino solo por ${y(c)}.` + (paro && !ePul && !nc.includes("E") ? " E, suelto, ahora no conduce." : "") + ojo;
 }
 /** Cómo se llama la fila `i` en lo que se ve: la rejilla 4×4 no numera filas (va por sus rótulos AB y CD); la secuencia del relé va por pasos. */
 export function lugarFila(nivel: number, i: number): string {
@@ -120,8 +121,9 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const nFilas = filasMaestro(niv), averia = niv === 1, inicial: Cable[] = averia ? averiaDe(ej).cables.map(([a, b]) => [a, b] as Cable) : [];
   const informe = averia ? informeAveria(ej) : [];
   raiz.innerHTML = `<section class="cp cpt cpm"><svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, ${N.rele ? "secuencia" : "tabla"} y placa">${escena(N.fondo, N.nota, N.rele)}<text id="cuenta" x="57" y="121.5" text-anchor="middle"></text><g id="tabla"></g>${placa(N.rele)}</svg>
-    <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COLM[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="">${k}<small></small></button>`).join("")}${averia ? `<button id="pieza" aria-pressed="false" aria-label="Cambiar una pieza entre NA y NC">NA⇄NC</button>` : ""}<button id="probar">PROBAR</button></div></section>`;
+    <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COLM[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="" draggable="false">${k}<small></small></button>`).join("")}${averia ? `<button id="pieza" aria-pressed="false" aria-label="Cambiar una pieza entre NA y NC">NA⇄NC</button>` : ""}<button id="probar">PROBAR</button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), probarBtn = $<HTMLButtonElement>("probar");
+  raiz.oncontextmenu = (ev) => ev.preventDefault(); // pulsación larga: sin menú de imagen ni de texto
 
   const cables: Cable[] = inicial.map((c) => [...c] as Cable), nc = new Set<string>(averia ? averiaDe(ej).nc : N.nc);
   let modo: "cablear" | "probar" | "hecho" = "cablear", sel: string | null = null, arrastre: { b: string; id: number } | null = null, cambiaPieza = false, mem = false;
@@ -265,21 +267,23 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
     if (t) ev.preventDefault();
     if (modo !== "cablear") return;
-    if (t?.dataset.p && cambiaPieza) return cambia(t.dataset.p);
-    if (t?.dataset.p) { toques[t.dataset.p]!.add(ev.pointerId); t.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    // sobre un cable, solo cuentan sus extremos y muy cerca (14, el borne dibujado): en N1 hay bornes a 40 px y con el radio de 30 del Técnico
-    // ningún punto de un cable corto (B2-D1) quedaba lejos de sus extremos y no se podía quitar
-    const sobre = t?.dataset.cable ? cables[+t.dataset.cable] : undefined, [px, py] = punto(ev);
-    const b = sobre ? sobre.find((e) => Math.hypot(U.pos[e]![0] - px, U.pos[e]![1] - py) < 14) ?? null : cerca(px, py);
-    if (!t && !b) { if (sel) { sel = null; pinta(); } return; }
+    // geometría, no DOM (auditoría táctil del 15-dic): los círculos de los bornes tapaban el pulsador y los cables cortos (solo se quitaban en ~4 px).
+    // El borne gana a ≤ 16; el cable, a ≤ 24 de su curva (~22 px)
+    const pt = punto(ev), kp = pulsadorEn(U.cen, ks, ...pt, 26, 30) ?? t?.dataset.p;
+    if (kp) ev.preventDefault();
+    if (kp && cambiaPieza) return cambia(kp);
+    if (kp) { toques[kp]!.add(ev.pointerId); esc.querySelector(`[data-p="${kp}"]`)?.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
+    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaMae(niv, a, b), U.pos[b]!]), ...pt, 16, 24);
+    if (!q) { if (sel) { sel = null; pinta(); } return; }
     ev.preventDefault();
-    if (!b) return quita(+t!.dataset.cable!);
-    arrastre = { b, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
+    if ("cable" in q) return quita(q.cable);
+    arrastre = { b: q.borne, id: ev.pointerId }; esc.setPointerCapture?.(ev.pointerId);
   });
   esc.addEventListener("pointermove", (ev) => {
     if (!arrastre || ev.pointerId !== arrastre.id) return;
     const [x, yy] = punto(ev), [ax, ay] = U.pos[arrastre.b]!;
     $("temp").setAttribute("d", `M${ax} ${ay}L${x} ${yy}`);
+    marcaDestino(esc, cerca(x, yy), arrastre.b);
   });
   const suelta = (ev: PointerEvent) => {
     let cambio = false;
@@ -304,12 +308,12 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   });
   esc.addEventListener("keyup", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k) { toques[k]!.delete("tecla"); pinta(); } });
   for (const k of ks) alTocar($<HTMLElement>("cand" + k), () => { if (modo !== "cablear") return; candado[k] = !candado[k]; sonar(candado[k] ? "elegir" : "clic"); pinta(); });
-  if (averia) $("pieza").onclick = () => {
+  if (averia) alTocar($<HTMLElement>("pieza"), () => {
     if (modo !== "cablear") return;
     cambiaPieza = !cambiaPieza; sonar("clic"); pinta();
     if (cambiaPieza) mesa.cartel("TOCA UNA PIEZA", "Pasa de NA a NC o al revés. Cuenta como un cambio.", "info");
-  };
-  probarBtn.onclick = probar;
+  });
+  alSoltar(probarBtn, probar); // al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
   pintaPuls(); pinta();
 
   return {
@@ -326,6 +330,6 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     pista: (n) => T.pistas[Math.min(n, T.pistas.length) - 1]!,
     diagnostico: () => tope ?? (fallo && diagnosticoMaestro(niv, fallo, ncs())),
     nombre: N.nom, meta: N.meta, sub: N.sub, sinTabla: true,
-    logro: () => ({ titulo: "¡COMPUERTA LISTA!", texto: T.logro }),
+    logro: () => ({ titulo: "¡COMPUERTA LISTA!", texto: T.logro, nota: T.aprende }),
   };
 }

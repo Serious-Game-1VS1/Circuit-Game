@@ -14,15 +14,15 @@ export const MAX_CABLES = 12;
 /** Datos de cada nivel del boceto: pulsadores, regla de apertura y textos. */
 export const NIV_COMPUERTA = [
   { nom: "ESCLUSA", sub: "La puerta da al espacio.", p: "AB", regla: ([a, b]: boolean[]) => !!(a && b), fondo: "espacio",
-    logro: "En serie hacen falta los dos pulsadores: si sueltas uno, el camino se corta.",
+    logro: "En serie hacen falta los dos pulsadores: si sueltas uno, el camino se corta.", aprende: "Aprendiste: en serie = Y. Hacen falta todos.",
     meta: "Abre solo con A y B a la vez.",
     pistas: ["Debe abrir solo si A y B están pulsados a la vez.", "¿Abre con uno solo? Entonces la corriente tiene otro camino.", "Al soltar cualquiera de los dos, el camino debe cortarse."] },
   { nom: "ALARMA", sub: "Hay humo: la salida debe abrir con cualquiera.", p: "AB", regla: ([a, b]: boolean[]) => !!(a || b), fondo: "capsula",
-    logro: "En paralelo basta un pulsador: cada uno cierra su propio camino.",
+    logro: "En paralelo basta un pulsador: cada uno cierra su propio camino.", aprende: "Aprendiste: en paralelo = O. Basta uno.",
     meta: "Abre con A, con B o con los dos.",
-    pistas: ["Aquí basta un pulsador para abrir.", "¿Hacen falta los dos? Entonces la corriente los cruza seguidos.", "Cada pulsador necesita su propio camino hasta la resistencia."] },
+    pistas: ["Aquí basta un pulsador para abrir.", "¿Hacen falta los dos? Entonces la corriente los cruza seguidos.", "A cada pulsador le hace falta un camino que no dependa del otro."] },
   { nom: "CABINA", sub: "Un piloto (A o B) y el ingeniero (C).", p: "ABC", regla: ([a, b, c]: boolean[]) => !!((a || b) && c), fondo: "cabina",
-    logro: "A y B en paralelo, y ese conjunto en serie con C: (A o B) y C.",
+    logro: "A y B en paralelo, y ese conjunto en serie con C: (A o B) y C.", aprende: "Aprendiste: serie (Y) y paralelo (O) se combinan en un mismo circuito.",
     meta: "Abre con C y un piloto: A o B.",
     pistas: ["Abre si pulsa un piloto (A o B) y además el ingeniero (C).", "¿Abre sin C? Entonces hay un camino que no cruza C.", "¿Hacen falta A y B a la vez? Un solo piloto debería bastar."] },
 ] as const;

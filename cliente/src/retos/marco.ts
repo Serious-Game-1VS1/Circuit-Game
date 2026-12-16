@@ -10,6 +10,15 @@ export const logro = (e: EjercicioVisto): string => ({
   placa: "Las cargas van de + a − pasando por la resistencia y la luz.",
 })[e.tipo];
 
+/** Cuánto queda a la vista el cartel de logro antes de pasar de nivel: con nota, lo que se tarda en leerla (se va sola: la paciencia sigue corriendo; tocarla la salta). */
+export const esperaLogro = (l: { texto: string; nota?: string }, base: number) => (l.nota ? Math.min(10000, base + (l.texto.length + l.nota.length) * 35) : base);
+
+/**
+ * Dónde empieza el globo de pista dentro de la bahía (alto con bordes): bajo el enunciado si cabe entero; si no, arriba del todo (tapa el
+ * enunciado mientras se lee, sin dejarlo a medias) para no cortar su última línea. null = bahía baja (placa): va bajo la barra de paciencia.
+ */
+export const topPista = (bajoEnunciado: number, altoBahia: number, altoGlobo: number): number | null => (bajoEnunciado + altoGlobo + 4 <= altoBahia ? bajoEnunciado : altoBahia >= 100 ? 2 : null);
+
 /** El enunciado que queda fijo en la bahía: la META o, si el reto no trae una, el `sub` del cartel de nivel. */
 export const enunciado = (v: { meta?: string; sub?: string }) => v.meta ?? v.sub;
 

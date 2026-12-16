@@ -70,6 +70,22 @@ export function porQueNoCabe(m: Montaje3, id: string, x: number, y: number, zona
   if (f !== undefined && zonas !== undefined && cols.every((c) => reservado(`${f},${c}`) || reservado(`${f + 1},${c}`))) return "Esos agujeros grises son la entrada de la zona: ahí no van piezas. Usa los de anillo verde.";
   return "Ese hueco está ocupado: la pieza necesita dos agujeros libres, uno encima del otro. Usa los de anillo verde.";
 }
+/** Por qué una punta de cable no entra en la tira bajo (x, y) y qué hacer (15-dic: «no queda un agujero libre» no decía qué hacer). */
+export function porQueNoCable(m: Montaje3, x: number, y: number, zonas?: number): string {
+  const t = tiraEn(x, y) ?? [], us = ocupados(m), aqui = t.filter((h) => Math.abs(coordHoyo(h).y - y) < PASO); // en la barra, los agujeros a la altura del dedo
+  const entrada = zonas !== undefined && aqui.length > 0 && aqui.every(reservado);
+  if (entrada) return t[0]![0] === "+" ? "Aquí la barra + no se usa: el + de esta zona entra por su cable fijo. Toma el + de la fila roja que sigue a la entrada."
+    : "Esa fila es la entrada de la zona: ya la ocupa su cable fijo. Toma el + de la fila roja que sigue a la entrada.";
+  return t.every((h) => us.has(h)) ? "Esa fila está llena: sus 5 agujeros ya tienen algo. Suelta el cable en otra fila unida a ella o en una barra, o mueve una de sus piezas."
+    : "Ahí no entra este cable: suelta la punta en un agujero con anillo verde.";
+}
+/** Otro foco que comparte UNA sola fila con el foco `id` (quedan uno tras otro, en serie, sin que el jugador lo note); null si no hay. */
+export function focoEnSerie(m: Montaje3, id: string): string | null {
+  const p = m.piezas.find((q) => q.id === id);
+  if (!p || tipo(id) !== "F") return null;
+  const mias = patas(p).map(nodoDe);
+  return m.piezas.find((q) => q.id !== id && tipo(q.id) === "F" && patas(q).map(nodoDe).filter((n) => mias.includes(n)).length === 1)?.id ?? null;
+}
 /** Hoyos donde cabe la pieza `id` (sus dos patas): los que se marcan con anillo verde al elegirla o arrastrarla. */
 export function hoyosPara(m: Montaje3, id: string, zonas?: number): Set<Hoyo> {
   const out = new Set<Hoyo>();
@@ -102,11 +118,13 @@ export function ranuraPieza(m: Montaje3, id: string, x: number, y: number, zonas
 /** Cable nuevo; null si une un agujero consigo mismo, alguno está ocupado o no se permite ahí. */
 export const ponerCable3 = (m: Montaje3, a: Hoyo, b: Hoyo, zonas?: number): Montaje3 | null => (puedeCable(m, a, b, zonas) ? { ...m, cables: [...m.cables, [a, b]] } : null);
 
-/** Pieza cuyo cuerpo (entre sus dos patas) está bajo (x, y). */
+/** Pieza bajo (x, y), con zona de toque de 54 × 53 de placa (≥ 44 px en pantalla a escala 0,84; el cuerpo dibujado mide 25 × 19 y fallarlo tendía un cable, 15-dic):
+ * de sus patas, 10 px más arriba y abajo, y 27 a cada lado. Entre dos columnas vecinas gana la pieza más cercana. */
 export const piezaEn3 = (m: Montaje3, x: number, y: number): Puesta | null =>
-  m.piezas.find((p) => Math.abs(x - colX(p.c)) <= 14 && y >= filaY(p.f) + 6 && y <= filaY(p.f + 1) - 6) ?? null;
+  m.piezas.filter((p) => Math.abs(x - colX(p.c)) <= 27 && x < CANAL === colX(p.c) < CANAL && y >= filaY(p.f) - 10 && y <= filaY(p.f + 1) + 10)
+    .sort((a, b) => Math.abs(x - colX(a.c)) - Math.abs(x - colX(b.c)) || Math.abs(y - (filaY(a.f) + filaY(a.f + 1)) / 2) - Math.abs(y - (filaY(b.f) + filaY(b.f + 1)) / 2))[0] ?? null;
 /** Pieza bajo (x, y) o junto a sus patas. */
-export const piezaJunto = (m: Montaje3, x: number, y: number) => piezaEn3(m, x, y) ?? m.piezas.find((q) => Math.abs(x - colX(q.c)) <= 14 && y >= filaY(q.f) - 10 && y <= filaY(q.f + 1) + 10);
+export const piezaJunto = piezaEn3;
 
 /** Pata de pieza en la tira de `h` (la más cercana a ese agujero): ahí se ve enganchado el cable. null en rieles o tiras sin piezas. */
 export function pataEn(m: Montaje3, h: Hoyo): Hoyo | null {

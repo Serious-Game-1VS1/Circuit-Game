@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { alTocar, pistaCables } from "../src/retos/compuerta";
-import { IDEA } from "../src/retos/compuertaAviso";
+import { alTocar, AYUDA_PRUEBA, diagnostico as diagNovato, pistaCables } from "../src/retos/compuerta";
+import { avisoDeMas, IDEA } from "../src/retos/compuertaAviso";
+import { NIV_COMPUERTA } from "../../spike/src/engine/ejercicios/compuerta";
 import { HABILIDAD } from "../src/podio";
 import { diagnosticoMaestro, lugarFila, textoTope } from "../src/retos/compuertaMaestro";
 import { diagnosticoTecnico } from "../src/retos/compuertaTecnico";
 import { AVERIAS, NIV_COMPUERTA_MAESTRO } from "../../spike/src/engine/ejercicios/compuertaMaestro";
 import { NIV_COMPUERTA_TECNICO } from "../../spike/src/engine/ejercicios/compuertaTecnico";
-import { elegirPista, RONDA0 } from "../src/retos/marco";
+import { elegirPista, esperaLogro, RONDA0 } from "../src/retos/marco";
 import { nuevoPintor, pintaColor, pistaPintor } from "../src/retos/pintor";
 import { DIAG, pasoReparacion } from "../src/retos/reparacion";
 import { cortado, DIAG as DIAG_V, diagnostico, medicion, nuevoEstado, pasoMedir, pistaPuntas, rota } from "../src/retos/voltaje";
@@ -107,10 +108,9 @@ describe("con una pieza quemada, la pista habla de eso", () => {
 });
 
 describe("pista de cables en la compuerta", () => {
-  it("con pocos cables dice cuántos faltan; cambia al poner uno", () => {
+  it("dice qué falta sin dar el número de cables de la solución; cambia al poner uno", () => {
     const a = pistaCables(0, []), b = pistaCables(0, [["P", "A1"]]);
-    expect(a).toMatch(/Tienes 0 de 3 cables/);
-    expect(b).toMatch(/Tienes 1 de 3/);
+    for (const n of [0, 1, 2]) expect(pistaCables(n, [])).not.toMatch(/\d/);
     expect(a).not.toBe(b);
   });
 });
@@ -130,6 +130,9 @@ describe("Compuerta Técnico y Maestro: el aviso PISTA cabe sin scroll a 360×64
     const tope = (["cables", "cambios"] as const).flatMap((que) => textoTope({ que, n: 99, max: 99 }));
     expect(t.length + m.length).toBeGreaterThan(1000);
     expect(largos([...new Set([...t, ...m, ...tope])])).toEqual([]);
+    // prueba del 15-dic: ni la cadena del enclavamiento ni «E es NC» cuando E es justo la avería; «falta un camino» sin mezclarlo con «corte»
+    expect(m.filter((x) => /→|E es NC|junto a MARCHA|antes que todo/.test(x))).toEqual([]);
+    expect([...t, ...m].filter((x) => /Busca el corte/.test(x))).toEqual([]);
   });
 });
 
@@ -154,5 +157,53 @@ describe("arreglos de la prueba final del 14-dic en la compuerta", () => {
     expect(n).toBe(1);
     b.onclick!.call(null as never, { detail: 0 } as PointerEvent); // Enter o Espacio
     expect(n).toBe(2);
+  });
+});
+
+describe("arreglos de la prueba del 15-dic en la compuerta", () => {
+  const combos = (n: number) => Array.from({ length: 1 << n }, (_, m) => Array.from({ length: n }, (_, j) => !!(m >> j & 1)));
+  it("Novato: el fallo dice qué hizo la corriente y la regla (Y/O), nunca «serie», «paralelo» ni cuántos cables", () => {
+    for (const n of [0, 1, 2]) for (const r of combos(n + 2 > 3 ? 3 : n < 2 ? 2 : 3)) for (const l of [false, true]) {
+      for (const t of [diagNovato(n, r, l), diagNovato(n, r, l, true), avisoDeMas(n, r, l) ?? ""]) expect(t, t).not.toMatch(/serie|paralelo|\d cables|[ABC][12]/i);
+    }
+    expect(diagNovato(0, [true, false], true)).toMatch(/esquivó el suelto.*A Y B/);
+    expect(diagNovato(1, [true, false], false)).toMatch(/A O B/);
+  });
+  it("«Basta uno» ya no queda suelto: la idea del nivel 2 dice de qué", () => {
+    expect(IDEA[1]).toMatch(/un solo pulsador \(A o B\)/);
+  });
+  it("escalada: 3 pistas distintas por nivel y ninguna nombra bornes ni la cadena de cables", () => {
+    for (const N of [...NIV_COMPUERTA, ...NIV_COMPUERTA_TECNICO, ...NIV_COMPUERTA_MAESTRO, ...AVERIAS]) {
+      expect(new Set(N.pistas).size).toBe(3);
+      for (const t of N.pistas) expect(t, t).not.toMatch(/\b[A-EMSKRQ][12]\b|→|uno mueve el motor|otro camino además de MARCHA/);
+    }
+  });
+});
+
+describe("prueba de aprendizaje del 15-dic en la compuerta", () => {
+  const TODOS = [...NIV_COMPUERTA, ...NIV_COMPUERTA_TECNICO, ...NIV_COMPUERTA_MAESTRO];
+  it("cada nivel cierra con lo aprendido (nota: el cartel queda hasta tocarlo o el tiempo de leerlo) y cabe en el cartel", () => {
+    for (const N of TODOS) { expect(N.aprende.length, N.nom).toBeGreaterThan(20); expect(N.logro.length + N.aprende.length, N.nom).toBeLessThanOrEqual(260); }
+    expect(esperaLogro({ texto: "x".repeat(80), nota: "y".repeat(60) }, 2600)).toBeGreaterThanOrEqual(7000);
+  });
+  it("NC y NA con todas las letras en el paro del Técnico (ficha, aviso, pista y cierre) y su relación con el NO lógico al cerrar", () => {
+    const P = NIV_COMPUERTA_TECNICO[1];
+    for (const t of [P.sub, P.meta, P.pistas[0], P.aprende]) expect(t).toMatch(/normalmente cerrado/);
+    expect(P.sub).toMatch(/normalmente abiertos \(NA\)/);
+    expect(P.aprende).toMatch(/normalmente abierto.*NO lógico/);
+  });
+  it("relé y enclavamiento se explican solo al cerrar: ni el enunciado ni las pistas lo dicen", () => {
+    expect(NIV_COMPUERTA_TECNICO[2].aprende).toMatch(/poca corriente.*contacto del circuito grande/);
+    const E = NIV_COMPUERTA_MAESTRO[2];
+    expect(E.aprende).toMatch(/contacto del relé en paralelo con MARCHA/);
+    for (const t of [E.sub, E.meta, ...E.pistas]) expect(t).not.toMatch(/paralelo/);
+  });
+  it("Novato dice cómo se prueba; la avería, qué mirar sin nombrar la pieza; el tope de 7 cables, por qué", () => {
+    expect(AYUDA_PRUEBA).toMatch(/lo pulsa o lo suelta/);
+    expect(AYUDA_PRUEBA.length).toBeLessThanOrEqual(90);
+    expect(NIV_COMPUERTA_MAESTRO[1].meta).toMatch(/fila ✗.*candados.*corriente/);
+    expect(NIV_COMPUERTA_MAESTRO[1].meta).not.toMatch(/\b[ABE]\b|cable/);
+    for (const t of [NIV_COMPUERTA_MAESTRO[0].sub, NIV_COMPUERTA_MAESTRO[0].meta]) expect(t).toMatch(/7 cables.*más simple/);
+    for (const t of [NIV_COMPUERTA_MAESTRO[0].sub, NIV_COMPUERTA_MAESTRO[0].aprende]) expect(t).toMatch(/A,B.*fila.*C,D.*columna.*SÍ = abre|fila = A,B; columna = C,D; SÍ = abre/); // cómo se lee la rejilla, en la ficha y al cerrar
   });
 });

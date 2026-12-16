@@ -42,7 +42,8 @@ export function evaluarPlacaTecnico(e: EjPlacaVisto, jugada: string): Veredicto 
 const coma = (n: number, d: number) => n.toFixed(d).replace(".", ",");
 /** Lo que la idea (2.ª pista) añade en Técnico: en el apagón ninguna pista decía DÓNDE va el capacitor (las pruebas: un diseño razonable falló). */
 export const ideaPlacaTecnico = (p: PlantillaNave): string =>
-  p === "nave2" ? " En el apagón, el capacitor va en paralelo con toda la rama de la luz de emergencia (resistencia y LED), detrás del diodo." : "";
+  p === "nave2" ? " En el apagón, el capacitor va en paralelo con toda la rama de la luz de emergencia (resistencia y LED), detrás del diodo."
+    : p === "nave3" ? " El fusible debe aguantar más que la corriente normal del motor, pero no tanto que no proteja: mira su ficha." : "";
 /** Ayuda al tocar el puente fijo de la zona `z` (Técnico ya no lo marca con «< PUENTE» y «Ahí no se puede» atascaba). */
 export const puenteTecnico = (z: 1 | 2): string => `Ese puente se cambia por ${z === 1 ? "el diodo" : "el fusible"}: ponlo en esas mismas dos filas y el puente se quita solo.`;
 /** 3.ª pista (la pantalla da antes lo que falla y la idea): la cuenta con las cifras de la partida, sin decir qué pieza elegir. La potencia de la R solo se nombra aquí. */

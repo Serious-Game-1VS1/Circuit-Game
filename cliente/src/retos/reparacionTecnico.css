@@ -2,8 +2,8 @@
    de piezas, que en el boceto tomaba el aspecto de la pantalla de pintar (pintor.ts mete ese CSS solo mientras está abierta). */
 .retos .pintor.gaveta{position:absolute;inset:0;z-index:30;background:#16302b;display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:hidden;font:700 13px monospace;color:#f2ecdd;image-rendering:pixelated}
 .retos .pintor.gaveta .caja{background:#10142a;border:4px solid #2d3866;padding:8px 10px;font-weight:400;line-height:1.4;color:#dfe6ff;white-space:pre-line;flex:none}
-.retos .pintor.gaveta .tabla{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(5,minmax(24px,38px));gap:4px}
-.retos .pintor.gaveta .tabla button{display:flex;align-items:center;gap:4px;min-width:0;min-height:0;padding:0 5px;background:#10142a;border:3px solid #2d3866;border-radius:0;color:#f2ecdd;font:inherit;cursor:default}
+.retos .pintor.gaveta .tabla{flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(5,minmax(24px,38px));gap:4px}
+.retos .pintor.gaveta .tabla button{display:flex;align-items:center;gap:4px;min-width:0;min-height:0;padding:0 5px;background:none;border:0;border-bottom:1px solid #2d3866;border-radius:0;color:#f2ecdd;font:inherit;cursor:default;pointer-events:none} /* solo consulta: sin marco de botón ni toque */
 .retos .pintor.gaveta .tabla i{flex:none;width:18px;height:18px;border:2px solid #fff6}
 .retos .pintor.gaveta .tabla span{margin-left:auto;padding-left:4px;white-space:nowrap}
 .retos .pintor.gaveta .tabla em{font-style:normal;font-weight:400;display:inline-block;min-width:44px;text-align:right;margin-left:4px;font-size:11px}

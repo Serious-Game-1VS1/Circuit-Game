@@ -1,9 +1,12 @@
 /** Mecánica «reparacion»: la jugada que se manda y el aviso que sale con lo puesto (la física es la del motor). */
 import { describe, expect, it } from "vitest";
 import { corrientesReparacion, evaluarReparacion } from "../../spike/src/engine/ejercicios";
-import { decir, DIAG, diagnostico, franjaMal, jugada, PASOS_BASE, type Piezas } from "../src/retos/reparacion";
-import { nuevoPintor, pistaPintor } from "../src/retos/pintor";
+import { decir, DIAG, diagnostico, franjaMal, jugada, NIV, pasoReparacion, PASOS_BASE, PASOS_LED, PATAS_Q, PORQUE_R, sinCarga, type Piezas } from "../src/retos/reparacion";
+import { esperaLogro, topPista } from "../src/retos/marco";
+import { nuevoPintor, pistaPintor, SIN_MAS } from "../src/retos/pintor";
+import { elegirPista, RONDA0 } from "../src/retos/marco";
 import { reenchufa } from "../src/retos/usb";
+import { CEROS } from "../src/retos/dibujo";
 
 const R = (ohm: number) => ({ ohm, b: [] });
 const ev = (nivel: number, p: Piezas) => evaluarReparacion({ tipo: "reparacion", nivel }, jugada(nivel, p));
@@ -88,5 +91,66 @@ describe("arreglos de la prueba final (14-dic)", () => {
   it("sin «Pusiste…», el aviso de la franja empieza con mayúscula", () => {
     for (const p of [2000, 20, 100]) expect(franjaMal(p, 200, false)).toMatch(/^ [A-Z]/);
     expect(franjaMal(100, 200)).toMatch(/^ Pusiste 100 Ω: los ceros/);
+  });
+});
+
+describe("prueba de aprendizaje del 15-dic (estudiante sin conocimientos)", () => {
+  it("«se quemó», «brilla poco» y el cierre dicen la regla: más ohmios = menos corriente", () => {
+    for (const t of [DIAG.quemado, DIAG.tenue, PORQUE_R]) expect(t).toMatch(/[Mm]ás ohmios = menos corriente/);
+    expect(DIAG.quemado).toMatch(/demasiada corriente.*se quemó/);
+    expect(PORQUE_R).toMatch(/pocos ohmios.*se quema.*muchos, brilla poco/);
+    expect(PATAS_Q("LED")).toMatch(/B \(base\) controla.*C \(colector\).*E \(emisor\)/);
+  });
+  it("la base trae sus datos en el enunciado del pintor (0,7 V y 1 a 2 mA), sin pedir pista", () => expect(NIV[2]!.huecos.find((h) => h.id === "R2")!.txt).toMatch(/5 V.*0,7 V.*1 a 2 mA/));
+  it("las pistas del pintor no hacen la cuenta ni dan el resultado (200 Ω; 3 V; 0,015 A; 4,3 V)", () => {
+    for (const t of [...PASOS_LED.slice(0, 3), ...PASOS_BASE.slice(0, 3)]) expect(t).not.toMatch(/200|0,015|= 3 V|5 V − 2 V|4,3|0,00[12]\b/);
+  });
+  it("tras la última pista avisa que no hay más y solo entonces vuelve a la primera (pintor y nivel)", () => {
+    let r = pistaPintor(nuevoPintor(), PASOS_LED); const vistas = [r.texto];
+    for (let i = 0; i < 4; i++) vistas.push((r = pistaPintor(nuevoPintor(), PASOS_LED, r)).texto);
+    expect(vistas).toEqual([PASOS_LED[0], PASOS_LED[1], PASOS_LED[2], SIN_MAS, PASOS_LED[0]]);
+    const nivel = (n: number) => NIV[0]!.pistas[n - 1] ?? SIN_MAS; // como Vista.pista
+    let m = elegirPista(RONDA0, "Falta una resistencia.", nivel); const del = [m.texto];
+    for (let i = 0; i < 4; i++) del.push((m = elegirPista(m, "Falta una resistencia.", nivel)).texto);
+    expect(del).toEqual(["Falta una resistencia.", NIV[0]!.pistas[1], NIV[0]!.pistas[2], SIN_MAS, "Falta una resistencia."]);
+  });
+});
+
+describe("arreglos de la prueba del 15-dic", () => {
+  it("nivel 2 sin capacitor: el aviso no habla de polaridad ni nombra la pieza", () => {
+    expect(sinCarga()).toBe("sinCap");
+    expect(sinCarga({ ok: false })).toBe("golpe");
+    expect(DIAG.sinCap).not.toMatch(/«−»|riel|polaridad|capacitor/i);
+    expect(DIAG.sinCap).toMatch(/hueco que parpadea/);
+    for (const t of ["R", "C", "Q"] as const) expect(pasoReparacion({ falta: t, ultimo: null, usb: false, pulsar: false })).not.toMatch(/tócal/); // «un capacitor… tócala»
+  });
+  it("el logro con nota se va solo tras el tiempo de leerlo (máx. 10 s); sin nota, como siempre", () => {
+    expect(esperaLogro({ texto: "x".repeat(60) }, 2600)).toBe(2600);
+    const corta = esperaLogro({ texto: "x".repeat(40), nota: "y".repeat(40) }, 2600), larga = esperaLogro({ texto: "x".repeat(200), nota: "y".repeat(200) }, 2600);
+    expect(corta).toBeGreaterThan(2600);
+    expect(larga).toBe(10000);
+    expect(Number.isFinite(larga)).toBe(true);
+  });
+  it("el globo de pista no se corta: bajo el enunciado si cabe; si no, arriba del todo; bahía baja (placa), fuera", () => {
+    expect(topPista(47, 118, 64)).toBe(47); // 3 líneas a 360×640
+    expect(topPista(47, 118, 81)).toBe(2); // 4 líneas: antes se cortaba la última
+    expect(topPista(64, 118, 98)).toBe(2); // enunciado de 3 líneas
+    expect(topPista(30, 52, 47)).toBeNull();
+  });
+});
+
+describe("prueba de aprendizaje del 15-dic, 2.ª pasada", () => {
+  it("«ceros» y «×» se unen en un rótulo sin error: marrón ×10 es UN cero", () => expect(CEROS).toMatch(/ceros: marrón ×10 = 1 cero, rojo ×100 = 2$/));
+  it("transistor al revés que enciende: dice qué pasa (casi no amplifica; corriente como la de la base), sin el valor", () => {
+    expect(DIAG.qRevesLuz).toMatch(/casi no amplifica.*corriente parecida a la de la base/);
+    expect(PATAS_Q("foco")).toMatch(/Al revés casi no amplifica/);
+    expect(DIAG.qRevesLuz + PATAS_Q("LED")).not.toMatch(/\d{3,} ?Ω/);
+  });
+  it("las unidades se definen donde primero salen: ohmio (enunciado), mA y µF (pistas)", () => {
+    expect(NIV[0]!.pistas[0]).toMatch(/frena la corriente y sus ohmios \(Ω\) dicen cuánto/);
+    expect(NIV[0]!.pistas[0]).toMatch(/mA = milésimas de amperio/);
+    expect(NIV[1]!.pistas[1]).toMatch(/µF.*tamaño/);
+    expect(PASOS_LED[1]).toMatch(/mA \(milésimas de amperio\)/); // las del pintor son las que se ven siempre (la 1.ª del nivel se salta si hay diagnóstico)
+    expect(PASOS_LED[2]).toMatch(/Ohmios \(Ω\).*cuánto frena/);
   });
 });

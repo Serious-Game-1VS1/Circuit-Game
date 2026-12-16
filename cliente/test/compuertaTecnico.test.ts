@@ -23,7 +23,7 @@ describe("explicación de la primera fila que falla", () => {
       diag(1, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"], ["P", "E1"], ["E2", "N"]]),
       diag(2, [["P", "A1"], ["A2", "B1"], ["A2", "C1"], ["B2", "K"], ["C2", "K"]]), diag(2, [["P12", "MOT"]]), diag(2, [["P12", "A1"], ["A2", "MOT"]]),
     ];
-    expect(textos[0]).toBe("Con C pulsado, no abrió: falta un camino solo por C. Busca el corte.");
+    expect(textos[0]).toBe("Con C pulsado, no abrió: falta un camino solo por C.");
     expect(textos[1]).toBe("Con B pulsado, abrió: llegó a la resistencia sin pasar por A ni C. Quita ese cable.");
     expect(textos[2]).toMatch(/sin pasar por A ni B\. E es NC/);
     expect(diag(1, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]])).toMatch(/^Con B y E pulsados, .*rodea a E/);

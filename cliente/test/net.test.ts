@@ -475,6 +475,25 @@ describe("cliente conectado al árbitro", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("«OTRA VEZ» contra el bot repite el modo recién jugado: Técnico sigue en Técnico y Novato en Novato (prueba del 15-dic)", async () => {
+    vi.useFakeTimers();
+    try {
+      const solo = new Net(new Mem("p8"));
+      for (const modo of ["tecnico", "aprendiz"] as const) {
+        await solo.jugarSolo("pepa", "reparacion", "facil", modo);
+        await vi.advanceTimersByTimeAsync(5000);
+        const antes = solo.estado.modo;
+        expect(antes).toBe(modo === "tecnico" ? "tecnico" : undefined);
+        await solo.otraVez();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(solo.estado).toMatchObject({ fase: "taller", practica: false, mecanica: "reparacion" });
+        expect(solo.estado.modo).toBe(antes);
+        expect("led" in solo.estado.pod!.zonas[0]!.reto!).toBe(modo === "tecnico"); // la ficha sorteada del LED solo existe en Técnico
+      }
+      await solo.salir();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("jugar solo: duelo contra el bot (rival, start, 3 niveles del pod elegido, no es práctica)", async () => {
     vi.useFakeTimers();
     try {

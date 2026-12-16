@@ -10,13 +10,13 @@ import type { Idea } from "../../spike/src/engine/guiaNave";
 export const IDEA: Record<Idea, string> = {
   fila: "Los 5 agujeros de una fila están unidos por dentro: lo que toca la misma fila queda conectado. El canal del centro separa los dos lados.",
   camino: "La corriente sale de la barra roja (+), pasa por las piezas y vuelve a la barra azul (−). Si el camino se corta en un punto, no pasa.",
-  paralelo: "Cada foco con su propio camino de + a −: si uno se funde, la corriente sigue por el otro.",
+  paralelo: "Cada foco con su propio camino de + a − (en paralelo): si uno se funde, la corriente sigue por el otro. En serie, uno detrás del otro, se apagarían los dos.",
   interruptor: "El interruptor va en el camino de la corriente de lo que controla: apagado, corta ese camino.",
   resistencia: "La resistencia frena la corriente del LED. Sin ella, o con una muy pequeña, le llega demasiada.",
-  girar: "El LED y el diodo dejan pasar la corriente en un solo sentido. El capacitor tiene pata + y pata −. Girar cambia el sentido.",
+  girar: "El LED y el diodo dejan pasar la corriente en un solo sentido: al revés la bloquean y el LED no enciende. El capacitor tiene pata + y pata −. Girar cambia el sentido.",
   capacitor: "Con pila, el capacitor se carga. Sin pila, entrega la carga a lo que va de una de sus patas a la otra.",
   diodo: "El diodo deja pasar la corriente en un solo sentido: la carga del capacitor no puede volver hacia los focos.",
-  fusible: "El fusible se funde si pasa demasiada corriente y corta solo el camino en el que está.",
+  fusible: "El fusible se funde si pasa demasiada corriente y corta solo el camino en el que está. Debe aguantar más que la corriente normal del motor, pero no tanto que no proteja.",
   corto: "Un camino de + a − sin foco, LED, resistencia ni motor deja pasar muchísima corriente: es un corto.",
   sitio: "Dos piezas en las mismas dos filas, una junto a la otra, quedan unidas igual que con cables: así usas menos filas.",
 };

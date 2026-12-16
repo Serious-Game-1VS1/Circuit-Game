@@ -36,12 +36,12 @@ export const PASOS: Record<PlantillaNave, Paso[]> = {
   ],
   nave2: [
     { meta: "En la zona EMERGENCIA, enciende el LED con una resistencia.", check: false },
-    { meta: "Pon el capacitor (pestaña OTROS): en un apagón debe darle energía al LED. Pulsa CHECK.", check: true },
-    { meta: "Cambia el puente marcado por el diodo. Pulsa CHECK.", check: true },
+    { meta: "Pon el capacitor (pestaña OTROS) de punta a punta de la resistencia y el LED juntos: en un apagón les dará su energía. Pulsa CHECK.", check: true },
+    { meta: "Arrastra el diodo (pestaña DIODOS) encima del puente marcado: deja pasar la corriente en un solo sentido y así la carga del capacitor no se escapa hacia los focos. Pulsa CHECK.", check: true },
   ],
   nave3: [
     { meta: "En la zona MOTOR, agrega el motor: que gire.", check: false },
-    { meta: "Cambia el puente marcado por el fusible.", check: false },
+    { meta: "Arrastra el fusible (pestaña OTROS) encima del puente marcado: lo reemplaza.", check: false },
     { meta: "Prueba: si el motor hace corto, solo él se apaga. Pulsa CHECK.", check: true },
   ],
   tormenta: [{ meta: "Tormenta: llegan los 3 golpes seguidos. Mira tu nave.", check: true }],
@@ -159,6 +159,8 @@ export function puentePedido(p: PlantillaNave, k: number, m: Montaje3): { z: 1 |
   const i = z ? puenteEn(m, z) : -1;
   return z && i >= 0 ? { z, i, k: ENTRADA[z].puente } : null;
 }
+/** Novato: lo que se dice al tocar el puente que el paso pide cambiar (o su fila de entrada): cómo se cambia. */
+export const tocarPuente = (z: 1 | 2): string => { const t = ENTRADA[z].pieza; return `Este puente no se quita a mano: abre la pestaña ${PESTANA[t]}, arrastra ${EL[t]} y suéltalo encima del puente. Lo reemplaza.`; };
 /** Camino del + al − solo por cables, interruptores, diodos y fusibles (lo que no frena la corriente): el atajo del corto. */
 export function atajo(m: Montaje3): Marca {
   const prev = new Map<string, { de: string; cable?: number; pieza?: string }>([["+", { de: "" }]]), cola = ["+"];
@@ -182,7 +184,7 @@ export function atajo(m: Montaje3): Marca {
  * árbitro, cerrados; `abiertos` (los que se ven abiertos) solo para decir que falta encenderlo. */
 export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: readonly string[], k: number): Pista {
   const f = fotoNave(m, v), g = grafo(m);
-  if (f.corto) return pista("corto", "Hay un corto: lo marcado une el + con el − sin pasar por un foco, el LED, una resistencia ni el motor.", "Cambia una de esas conexiones.", atajo(m), "corto");
+  if (f.corto) return pista("corto", "Hay un corto: lo marcado une el + con el − sin pasar por un foco, el LED, una resistencia ni el motor.", "Quita una de esas conexiones: toca un cable marcado y pulsa Quitar (o arrástralo fuera de la placa).", atajo(m), "corto");
   const fundido = f.quemados.find((id) => tipoDe(id) === "U");
   if (fundido) return pista("fusibleQuemado", "El fusible se funde apenas hay pila: por él pasa demasiada corriente.", "Mira qué une con sus patas.", { piezas: [fundido] }, "fusible", fundido);
 
@@ -191,7 +193,7 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
   for (const t of new Set(pide)) {
     if (ids(m, t).length >= [...pide].filter((c) => c === t).length || (t === "D" && p === "nave2")) continue; // el diodo que falta: tras la fuga (abajo)
     const pu = puentePedido(p, k, m), zona = ZONAS[zonaTipo(`${t}:x:1`)]?.nombre ?? "";
-    if (pu && ENTRADA[pu.z].pieza === t) return pista("falta", `Falta ${UN[t]}: cámbialo por el puente marcado (pestaña ${PESTANA[t]}).`, "Arrástralo encima del puente.", { cables: [pu.i] }, t === "D" ? "diodo" : "fusible", t);
+    if (pu && ENTRADA[pu.z].pieza === t) return pista("falta", `Falta ${UN[t]}: búscalo en la pestaña ${PESTANA[t]} y arrástralo encima del puente marcado.`, "Al soltarlo ahí, reemplaza al puente.", { cables: [pu.i] }, t === "D" ? "diodo" : "fusible", t);
     if (!hayHueco(m, t, ZONAS_NAVE[p])) return pista("sitio", `Falta ${UN[t]}, pero no queda sitio libre en la zona ${zona}.`, "Dos piezas en las mismas dos filas quedan unidas igual que con cables.", {}, "sitio", t);
     return pista("falta", `Falta ${UN[t]}: está en la pestaña ${PESTANA[t]!.replace(/\.?$/, ".")}`, `Arrástral${t === "R" ? "a" : "o"} a la zona ${zona}: ocupa dos filas, una pata en cada una.`, {}, "fila", t);
   }
@@ -231,8 +233,8 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
   }
   if (paso === "nave21" && !alimenta(m, v)) {
     const c = m.piezas.find((x) => tipoDe(x.id) === "C")!, suelta = patas(c).map(nodoDe).find((n) => solo(m, n));
-    if (suelta) return pista("capSuelta", "Una pata del capacitor está en una fila sin nada más (marcada).", "Únela al camino del LED.", { piezas: [c.id], tiras: [suelta] }, "capacitor", suelta);
-    return pista("capNoAlimenta", "Sin pila, el capacitor no le da corriente al LED.", "Para eso debe ir de punta a punta del camino del LED (resistencia y LED juntos), no en una sola pieza.", { piezas: [c.id, ...ids(m, "L")] }, "capacitor", c.id);
+    if (suelta) return pista("capSuelta", "Una pata del capacitor está en una fila sin nada más (marcada).", "Únela con un cable (pestaña CABLES) a la punta que le toca: la pata + a la fila roja donde empieza la resistencia; la − a la barra azul.", { piezas: [c.id], tiras: [suelta] }, "capacitor", suelta);
+    return pista("capNoAlimenta", "Sin pila, el capacitor no le da corriente al LED: debe ir de punta a punta de la resistencia y el LED juntos.", "Ocupa dos filas seguidas y no llega a las dos puntas: muévelo para que sus patas queden en filas libres y une cada una con un cable (pestaña CABLES) a la punta que le toca.", { piezas: [c.id, ...ids(m, "L")] }, "capacitor", c.id);
   }
   if (paso === "nave22") {
     const r = revisarNave("nave2", m, v);
@@ -240,12 +242,12 @@ export function pistaNave(p: PlantillaNave, m: Montaje3, v: number, abiertos: re
       const corte = r.cuadros.find((c) => c.e.sinPila), escapa = corte ? m.piezas.filter((x) => "FM".includes(tipoDe(x.id)) && mA(corte, x.id) >= 1).map((x) => x.id) : [], D = ids(m, "D");
       const pu = puentePedido(p, k, m);
       const hacia = escapa.some((x) => tipoDe(x) === "M") ? (escapa.some((x) => tipoDe(x) === "F") ? "los focos y el motor" : "el motor") : "los focos";
-      if (escapa.length) return pista("fuga", `Sin pila, la carga del capacitor se escapa hacia ${hacia} (marcado${hacia === "el motor" ? "" : "s"}) y el LED se apaga pronto.`, D.length ? "El diodo debe impedir que la carga vuelva hacia ahí." : "Cambia el puente marcado por el diodo (pestaña DIODOS).", { piezas: [...escapa, ...D], cables: pu ? [pu.i] : [] }, "diodo");
+      if (escapa.length) return pista("fuga", `Sin pila, la carga del capacitor se escapa hacia ${hacia} (marcado${hacia === "el motor" ? "" : "s"}) y el LED se apaga pronto.`, D.length ? "El diodo debe impedir que la carga vuelva hacia ahí." : "Abre la pestaña DIODOS y arrastra el diodo encima del puente marcado (lo reemplaza): deja pasar la corriente en un solo sentido y la carga ya no podrá volver hacia ahí.", { piezas: [...escapa, ...D], cables: pu ? [pu.i] : [] }, "diodo");
       return pista("apagonCorto", "Sin pila, el LED se apaga antes de 3 s.", "Mira qué une el capacitor con el LED.", { piezas: [...C, ...ids(m, "L")] }, "capacitor");
     }
   }
-  if (p === "nave2" && k === 2 && !ids(m, "D").length) { const pu = puentePedido(p, k, m); return pista("falta", "Falta el diodo: cámbialo por el puente marcado (pestaña DIODOS).", "Arrástralo encima del puente.", { cables: pu ? [pu.i] : [] }, "diodo", "D"); }
-  if (paso === "nave31" && !fusibleEnMotor(m, v)) { const pu = puentePedido(p, k, m); return pista("fusibleFuera", "La corriente del motor no pasa por el fusible (marcado).", pu ? "Cámbialo por el puente marcado." : "Ponlo en el camino del motor, uno detrás del otro.", { piezas: [...ids(m, "U"), ...ids(m, "M")], cables: pu ? [pu.i] : [] }, "fusible"); }
+  if (p === "nave2" && k === 2 && !ids(m, "D").length) { const pu = puentePedido(p, k, m); return pista("falta", "Falta el diodo: abre la pestaña DIODOS y arrástralo encima del puente marcado.", "Al soltarlo ahí, reemplaza al puente. Deja pasar la corriente en un solo sentido: así la carga del capacitor no se escapa hacia los focos.", { cables: pu ? [pu.i] : [] }, "diodo", "D"); }
+  if (paso === "nave31" && !fusibleEnMotor(m, v)) { const pu = puentePedido(p, k, m); return pista("fusibleFuera", "La corriente del motor no pasa por el fusible (marcado).", pu ? "Arrástralo encima del puente marcado: lo reemplaza." : "Ponlo en el camino del motor, uno detrás del otro.", { piezas: [...ids(m, "U"), ...ids(m, "M")], cables: pu ? [pu.i] : [] }, "fusible"); }
   if (paso === "nave32") {
     const r = revisarNave("nave3", m, v), U = ids(m, "U");
     if (r.falla === "fusibleTodo") return pista("fusibleTodo", "Si el motor hace corto, el fusible se funde y también se apaga lo marcado.", "Su corriente pasa por el fusible: el fusible debe ir solo en el camino del motor.", { piezas: [...U, ...r.apagadas] }, "fusible");
@@ -276,7 +278,7 @@ function sinCorriente(m: Montaje3, g: Grafo, id: string, v: number): Pista {
   const polares = [...(tipoDe(id) === "L" ? [id] : []), ...ids(m, "D"), ...ids(m, "L").filter((o) => o !== id)];
   for (const q of polares) {
     const girado = { ...m, piezas: m.piezas.map((o) => (o.id === q ? { ...o, g: !o.g } : o)) };
-    if (mA(fotoNave(girado, v), id) >= 0.5) return pista("girar", `${may(EL[tipoDe(q)]!)} está al revés: así no deja pasar la corriente.`, "Tócalo y pulsa Girar.", { piezas: [q] }, "girar", q);
+    if (mA(fotoNave(girado, v), id) >= 0.5) return pista("girar", `${may(EL[tipoDe(q)]!)} está al revés: deja pasar la corriente en un solo sentido, así que al revés la bloquea.`, "Tócalo y pulsa Girar.", { piezas: [q] }, "girar", q);
   }
   const [a, b] = g.patas.get(id)!, s = [id], ida = (n: string, r: string, conC = false) => llega(g, m, n, r, s, conC);
   if (!conectada(g, m, id, [])) {
