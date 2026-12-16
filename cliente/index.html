@@ -24,6 +24,10 @@
       canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; }
       #girar { display: none; position: fixed; inset: 0; z-index: 99999; background: #1b1f2a; color: #e8f6ff; font: 700 22px "Courier New", monospace; text-align: center; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
       @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) { #girar { display: flex; } }
+      /* El teclado encoge la ventana en algunos navegadores y parecería horizontal: mientras se escribe no sale «Gira el teléfono». */
+      body:has(input:focus, textarea:focus) #girar { display: none !important; }
+      input, textarea { -webkit-user-select: text; user-select: text; } /* iOS: con user-select:none heredado no deja teclear */
+      * { -webkit-tap-highlight-color: transparent; }
     </style>
   </head>
   <body>
