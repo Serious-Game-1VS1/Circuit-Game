@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Arbiter } from "../../spike/src/arbiter/arbiter";
 import type { Transport } from "../../spike/src/transport/transport";
 import { PracticaTransport } from "../src/practica";
-import { claseGuardada, crearTransporte, elegirSalaRapida, elegirTransporte, guardarClase, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
+import { crearTransporte, elegirSalaRapida, elegirTransporte, Net, salaDeUrl, salasAbiertas, salaVacia, SIN_SALA_VACIA, sanearCodigo, textoCompartir, textoSala } from "../src/net";
+import { guardarMiClase, miClase, salirDeClase } from "../src/clase";
 import { evaluar } from "../../spike/src/engine/pods";
 import { despachable, reloj } from "../src/pantalla";
 import { PROTOCOL_VERSION } from "../../spike/src/protocol";
@@ -60,15 +61,18 @@ describe("cliente conectado al árbitro", () => {
     expect(ana.estado).toMatchObject({ fase: "sala", aviso: null, station: "A", alias: "ana" });
   });
 
-  it("código de clase: en línea viaja en el hello en mayúsculas; inválido o borrado, no viaja", async () => {
-    guardarClase("k7q2zd");
+  it("clase del docente: en línea el hello lleva su código y el id del alumno; al salir de la clase, ninguno", async () => {
+    const visto = vi.spyOn(arb, "handle");
+    const hello = (peer: string) => visto.mock.calls.find(([p, m]) => p === peer && (m as { t?: string }).t === "hello")![1];
+    guardarMiClase({ codigo: "K7Q2ZD", alumnoId: "a1", nombre: "Ana P." });
     await ana.entrar(CODE, "ana");
-    guardarClase("ab");
-    expect(claseGuardada()).toBeNull();
+    expect(hello("p1")).toMatchObject({ sesion: "K7Q2ZD", alumnoId: "a1" });
+    salirDeClase();
+    expect(miClase()).toBeNull();
     await beto.entrar(CODE, "beto");
+    expect(hello("p2")).not.toHaveProperty("sesion");
+    expect(hello("p2")).not.toHaveProperty("alumnoId");
     expect(arb.sesion).toBe("K7Q2ZD");
-    guardarClase("");
-    expect(claseGuardada()).toBeNull();
   });
 
   it("protocolo 4: todo hello lleva la versión; en línea, un welcome sin ella (o de otra) bloquea y suelta la sala", async () => {

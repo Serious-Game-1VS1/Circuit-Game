@@ -1,0 +1,28 @@
+{
+  "DEMO2026": {
+    "abierta": true,
+    "nombreClase": "Demo 2026",
+    "alumnos": [
+      { "id": "demo-01", "nombre": "Ana P." },
+      { "id": "demo-02", "nombre": "Beto R." },
+      { "id": "demo-03", "nombre": "Carla M." },
+      { "id": "demo-04", "nombre": "Dani V." },
+      { "id": "demo-05", "nombre": "Elena S." },
+      { "id": "demo-06", "nombre": "Fabio T." },
+      { "id": "demo-07", "nombre": "Gabi L." },
+      { "id": "demo-08", "nombre": "Hugo N." }
+    ]
+  },
+  "PRUEBA1": {
+    "abierta": false,
+    "nombreClase": "Prueba 1",
+    "alumnos": [
+      { "id": "prueba-01", "nombre": "Iris C." },
+      { "id": "prueba-02", "nombre": "Joel A." },
+      { "id": "prueba-03", "nombre": "Kira D." },
+      { "id": "prueba-04", "nombre": "Leo F." },
+      { "id": "prueba-05", "nombre": "Mara G." },
+      { "id": "prueba-06", "nombre": "Nico B." }
+    ]
+  }
+}

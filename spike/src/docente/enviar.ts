@@ -106,7 +106,7 @@ export function payloadDe(p: Partida, csv: string, cfg: Pick<ConfigEnvio, "modo"
  * Su tabla pide alias NOT NULL (en modo agregado va el seudónimo o la estación).
  * intentos (restricciones reales de Supabase): estacion A|B, resultado ok|fallo, zona_nombre radar|cabina|turbina|reactor,
  * familia = FK a familias(familia). Un solo intento inválido tumba TODA la partida (400), así que se OMITEN los que no encajan.
- * pieza_correcta NOT NULL pero la solución no sale del árbitro: va ''. alumno_id va null (sin datos personales). medidas_previas va null.
+ * pieza_correcta NOT NULL pero la solución no sale del árbitro: va ''. alumno_id: el del jugador de esa estación solo en modo completo; null en agregado. medidas_previas va null.
  */
 const ZONAS_VALIDAS = ["radar", "cabina", "turbina", "reactor"];
 // shortcut: lista provisional (familias previas a perilla/diagnóstico según familias.json); reemplazar por el contenido real de la tabla `familias`
@@ -120,7 +120,7 @@ const entero = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v
 export function intentosSupabase(x: Payload, familias = process.env.DOCENTE_FAMILIAS?.split(",").map((s) => s.trim()).filter(Boolean) ?? FAMILIAS_VALIDAS) {
   return (x.intentos ?? []).filter((i) => (i.resultado === "ok" || i.resultado === "fallo") && (i.jugador === "A" || i.jugador === "B")
     && ZONAS_VALIDAS.includes(i.zona_nombre) && familias.includes(i.familia ?? "")).map((i) => ({
-    estacion: i.jugador, alumno_id: null, n: entero(i.intento), pod: entero(i.pod), nivel_pod: entero(i.nivel), zona: entero(i.zona),
+    estacion: i.jugador, alumno_id: x.modo === "completo" ? x.partida.jugadores.find((j) => j.estacion === i.jugador)?.alumnoId ?? null : null, n: entero(i.intento), pod: entero(i.pod), nivel_pod: entero(i.nivel), zona: entero(i.zona),
     zona_nombre: i.zona_nombre, familia: i.familia as string, pieza_elegida: i.piezas ?? "", pieza_correcta: "", resultado: i.resultado,
     quemada: i.quemada === "si", t_ms: entero(i.tiempo_ms), medidas_previas: null,
   }));

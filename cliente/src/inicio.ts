@@ -12,14 +12,15 @@ import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { abrirClase, CLAVE_CLASE, claseAbierta, comoAbrir, enLinea, modoDe as modoGuardado, modoLinea, modoRed, MODOS_DE, modosAbiertos, NOMBRE_MODO, type Modo } from "./modos";
-import { claseGuardada, elegirSalaRapida, guardarClase, salaDeUrl, salasAbiertas, sanearCodigo, type Net, type SalaInfo } from "./net";
+import { elegirSalaRapida, salaDeUrl, salasAbiertas, sanearCodigo, type Net, type SalaInfo } from "./net";
 import { zonaToque, ALIAS, ALTO_CODIGO, ANCHO, CELDA, centroY, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, PAG, SEP_MIN, tarjetaSala, VOLVER, X0, type Franja } from "./menuTactil";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
-import { bienvenida, cargarPerfil, DESC_MECANICA, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, NOMBRE_MECANICA, preferenciasSolo, progresoRango, recordarAlias, ultimoAlias } from "./perfil";
+import { aliasDeAlumno, bienvenida, cargarPerfil, DESC_MECANICA, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, NOMBRE_MECANICA, preferenciasSolo, progresoRango, recordarAlias, ultimoAlias } from "./perfil";
 import { validarEntrada, type Pantalla } from "./pantalla";
-import { codigoSesion } from "../../spike/src/protocol";
+import { codigoSesion, validAlias } from "../../spike/src/protocol";
+import { claseDeUrl, guardarMiClase, jugarSinClase, miClase, obtenerClase, salirDeClase, sinClase, type InfoClase, type MiClase } from "./clase";
 import { cargarInforme, LECCIONES } from "./lab";
 import { tablaColores } from "./ui";
 import { lanzarIntro } from "./intro";
@@ -34,10 +35,12 @@ const CAMPO = `width:100%;box-sizing:border-box;height:100%;font:700 22px "Couri
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
 export const TEXTO_PRIVACIDAD = [
-  "1/4 FINALIDAD Y DATOS\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nEn los duelos en línea se guardan tu alias (apodo de hasta 12 caracteres) y tus resultados: sala, código de clase (si lo pones), fecha, pods, errores, piezas elegidas y tiempos. El docente responsable puede verlos.\n\nNo pedimos contraseñas, correo ni datos de pago. No uses tu nombre real como alias. Si usas el código que te dio tu docente, sabrá que eres tú.",
-  "2/4 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.) y los resultados se guardan en Supabase, una base de datos de un tercero, fuera del Ecuador. No usamos tus datos para publicidad ni los vendemos.",
-  "3/4 CONSERVACIÓN\n\nTu progreso, insignias, volumen y respuestas del test de aprendizaje se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados se conservan como máximo 12 meses. En el servidor del juego se borran solos; en Supabase los borra el responsable al vencer el plazo. Antes, si lo pides por correo.",
-  "4/4 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias.",
+  "1/6 FINALIDAD\n\nCircuitSync es un juego educativo y se usa para evaluar la tesis que lo desarrolla (UDLA).\n\nSolo se envían los duelos en línea. Solitario, práctica y tutoriales no se envían.\n\nNo pedimos contraseñas, correo ni datos de pago.",
+  "2/6 SIN CLASE\n\nEn un duelo en línea se guardan tu alias (apodo de hasta 12 caracteres) y tus resultados: sala, fecha, pods, errores, piezas elegidas y tiempos.\n\nUsa un alias o apodo, no tu nombre real.",
+  "3/6 CON CLASE\n\nSi entras con el código que te dio tu docente, además se guardan ese código, el nombre corto que elijas de la lista (por ejemplo, «Ana P.») y su identificador. Tu docente puede ver tu avance.\n\nSi eliges «No estoy en la lista», entras con un alias libre y no se guarda ningún nombre de la lista.",
+  "4/6 BASE LEGAL Y TERCEROS\n\nBase legal: tu consentimiento, conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador. Al jugar lo aceptas; si eres menor de edad, necesitas la autorización de tu institución o representante.\n\nPhoton (Exit Games), un tercero, procesa el tráfico de conexión de la partida. El servidor del juego está en Microsoft Azure (EE. UU.) y los resultados se guardan en Supabase, una base de datos de un tercero, fuera del Ecuador. No usamos tus datos para publicidad ni los vendemos.",
+  "5/6 CONSERVACIÓN\n\nTu progreso, insignias, volumen y respuestas del test de aprendizaje se guardan solo en tu navegador; se borran al limpiar los datos del sitio.\n\nLos resultados se conservan como máximo 12 meses. En el servidor del juego se borran solos; en Supabase los borra el responsable al vencer el plazo. Antes, si lo pides por correo.",
+  "6/6 TUS DERECHOS\n\nResponsable: Ricardo Quintana (UDLA).\n\nTienes derecho de acceso, rectificación, eliminación y oposición sobre tus datos. Para ejercerlos escribe a ricardo.quintana.maldonado@udla.edu.ec indicando tu alias o tu nombre de la lista.",
 ];
 
 /** «VOLVER A JUGAR» del podio en línea sin revancha: el menú se abre directamente en MULTIJUGADOR. */
@@ -148,6 +151,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
   let abierto: Phaser.GameObjects.Container | null = null;
+  let pCodClase: Phaser.GameObjects.Container | null = null, pAlias: Phaser.GameObjects.Container | null = null; // pasos de la clase que muestran un campo HTML
   // Versión a la vista y recarga sola si el sitio publicó otra (solo aquí, en el menú y sin paneles abiertos).
   letras(s, 6, 6, `v ${VERSION}`, 1, PALETA.marfil).setAlpha(0.7);
   const comprobar = () => { if (!document.hidden) void actualizarSiHayNueva(() => s.scene.isActive() && !abierto); };
@@ -160,8 +164,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (abierto === pSalas && c !== pSalas) { consulta++; net.dejarDeListar(); } // fuera de ELEGIR SALA no queda conexión de lobby abierta
     abierto = c;
     c?.setVisible(true);
-    const juego = !!c && PANELES_JUEGO.includes(c); // el alias fijo arriba se ve en todos los paneles de JUGAR menos las hojas; el código y la clase solo en TENGO UN CÓDIGO
-    aliasDom.setVisible(juego); codigoDom.setVisible(c === pCodigo); claseDom.setVisible(c === pCodigo);
+    const juego = !!c && PANELES_JUEGO.includes(c); // el alias fijo arriba se ve en todos los paneles de JUGAR menos las hojas; el código de sala solo en TENGO UN CÓDIGO
+    aliasDom.setVisible(juego || (!!c && c === pAlias)); codigoDom.setVisible(c === pCodigo); claseDom.setVisible(!!c && c === pCodClase);
     aviso.setY((c && AVISO_Y.get(c)) || 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === pSalas) void consultar();
     if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
@@ -169,8 +173,9 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (!c) chispa.cont.setVisible(!aviso.text);
   };
 
-  // Duelo: código de sala + alias (y, opcional, el código de clase). Los campos HTML son uno por entrada, sobre el canvas.
-  // Posiciones en menuTactil.ts (boceto C): el alias va fijo arriba en los paneles de JUGAR; código y clase solo salen en TENGO UN CÓDIGO.
+  // Duelo: código de sala + alias. Los campos HTML son uno por entrada, sobre el canvas.
+  // Posiciones en menuTactil.ts (boceto C): el alias va fijo arriba en los paneles de JUGAR; el código de sala solo sale en TENGO UN CÓDIGO.
+  // El código de clase tiene su propio paso (más abajo, «Clase del docente»): aquí se confundía con el de sala.
   const campoDom = (y: number, nombre: string, extra: string, h: number) => {
     const d = s.add.dom(W / 2, y).createFromHTML(`<div style="width:${ANCHO}px;height:${h}px"><input name="${nombre}" autocomplete="off" ${extra} style="${CAMPO}"></div>`).setVisible(false);
     const i = d.node.querySelector("input")!; // sin onfocus/onblur en línea: la CSP (script-src 'self') los bloquea
@@ -181,7 +186,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const SIN_CORREGIR = `autocorrect="off" spellcheck="false"`; // el teclado no propone ni «corrige» el alias o los códigos
   const aliasDom = campoDom(centroY(ALIAS), "alias", `maxlength="12" placeholder="Tu alias" aria-label="Alias" enterkeyhint="done" autocapitalize="words" ${SIN_CORREGIR}`, ALIAS.h);
   const codigoDom = campoDom(centroY(GEOM.codigo.sala), "codigo", `maxlength="6" placeholder="ABC123" aria-label="Código de sala" enterkeyhint="go" autocapitalize="characters" inputmode="text" ${SIN_CORREGIR}`, ALTO_CODIGO);
-  const claseDom = campoDom(centroY(GEOM.codigo.clase), "clase", `maxlength="12" placeholder="Si te lo dan" aria-label="Código de clase (opcional)" enterkeyhint="done" autocapitalize="characters" ${SIN_CORREGIR}`, ALTO_CODIGO);
+  const claseDom = campoDom(centroY(GEOM.codigo.sala), "clase", `maxlength="12" placeholder="De tu docente" aria-label="Código de clase" enterkeyhint="go" autocapitalize="characters" ${SIN_CORREGIR}`, ALTO_CODIGO);
   const campo = (d: Phaser.GameObjects.DOMElement) => d.node.querySelector("input")!;
   const codigoIn = campo(codigoDom), aliasIn = campo(aliasDom);
   codigoIn.style.cssText = CAMPO + ";text-transform:uppercase"; // un solo atributo style: el del HTML de arriba se ignoraría
@@ -190,7 +195,6 @@ export function menu(s: Phaser.Scene, net: Net) {
   const alias = () => aliasIn.value.trim();
   const claseIn = campo(claseDom);
   claseIn.style.cssText = CAMPO + ";text-transform:uppercase";
-  claseIn.value = claseGuardada() ?? "";
 
   // JUGAR: alias + elegir modo. Multijugador = menú de 4 botones y un subpanel por tarea; solitario = resumen recordado y una hoja por opción.
   const modos = panel(8, 314, "JUGAR");
@@ -233,15 +237,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   const volver = (c: Cont, a: Cont) => c.add(boton(W / 2, centroY(VOLVER), ANCHO, VOLVER.h, "VOLVER", false, () => abrir(a), 2.5));
   const G = GEOM;
-  // Código de clase: la etiqueta avisa si no vale (no bloquea la partida); vaciar el campo lo borra del dispositivo.
-  const claseEt = letras(s, X0, G.codigo.clase.y - 22, "CÓDIGO DE CLASE (OPCIONAL)", 2, GRIS);
-  pCodigo.add(claseEt);
-  claseIn.addEventListener("input", () => {
-    guardarClase(claseIn.value);
-    const mal = !!claseIn.value.trim() && !codigoSesion(claseIn.value);
-    claseEt.setText(mal ? "CLASE: 3 A 12 LETRAS O NÚMEROS" : "CÓDIGO DE CLASE (OPCIONAL)").setTint(mal ? ROJO : GRIS);
-  });
-  etiqueta(pCodigo, X0, G.codigo.sala.y - 22, "CÓDIGO DE SALA (6)");
+  etiqueta(pCodigo, X0, G.codigo.sala.y - 22, "CÓDIGO DE SALA (6 LETRAS)");
   modos.add(boton(W / 2, centroY(G.modos.solo), ANCHO, G.modos.solo.h, "JUGAR EN SOLITARIO", true, () => abrir(solo), 2.5));
   modos.add(boton(W / 2, centroY(G.modos.multi), ANCHO, G.modos.multi.h, "JUGAR MULTIJUGADOR", true, () => abrir(multi), 2.5));
   modos.add(boton(W / 2, centroY(G.modos.cancelar), ANCHO, G.modos.cancelar.h, "CANCELAR", false, () => abrir(null), 2.5));
@@ -257,10 +253,12 @@ export function menu(s: Phaser.Scene, net: Net) {
   pCodigo.add(boton(W / 2, centroY(G.codigo.entrar), ANCHO, G.codigo.entrar.h, "ENTRAR", true, entrar, 3));
   volver(pCodigo, multi);
   // Enter/«Listo» cierra el teclado y deja el alias guardado en los paneles; solo en TENGO UN CÓDIGO y con código escrito además entra (como antes).
-  for (const i of [codigoIn, aliasIn, claseIn]) i.addEventListener("keydown", (e) => confirmarConEnter(e, i, () => {
+  for (const i of [codigoIn, aliasIn]) i.addEventListener("keydown", (e) => confirmarConEnter(e, i, () => {
+    if (abierto && abierto === pAlias) return seguirAlias?.(); // paso «TU ALIAS» de la clase
     if (alias()) recordarAlias(alias());
-    if (abierto === pCodigo && i !== claseIn && (i === codigoIn || codigoIn.value.trim())) entrar();
+    if (abierto === pCodigo && (i === codigoIn || codigoIn.value.trim())) entrar();
   }));
+  claseIn.addEventListener("keydown", (e) => confirmarConEnter(e, claseIn, () => void validar(claseIn.value)));
   aliasIn.addEventListener("input", () => { if (alias()) recordarAlias(alias()); refrescar(); }); // se guarda al teclear: si el menú se recrea (volver, recarga) el alias no se pierde
 
   // Partida rápida: entra sola a la sala «esperando» más llena; si se llenó o falló, una segunda consulta y luego el error de siempre.
@@ -317,7 +315,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   // Menú de MULTIJUGADOR: cuatro botones grandes y un subpanel por tarea.
   const rapidaT = tarjeta(multi, G.multi.rapida, "PARTIDA RÁPIDA", "", siAbierto(() => void rapida()), { pri: true });
   tarjeta(multi, G.multi.sala, "ELEGIR SALA", "Mira las salas abiertas", () => abrir(pSalas));
-  tarjeta(multi, G.multi.codigo, "TENGO UN CÓDIGO", "De un compañero o del docente", () => abrir(pCodigo));
+  tarjeta(multi, G.multi.codigo, "TENGO UN CÓDIGO", "Código de sala de 6 letras", () => abrir(pCodigo));
   tarjeta(multi, G.multi.crear, "CREAR SALA", "Elige pod y espera a tu rival", () => abrir(pCrear));
   volver(multi, modos);
 
@@ -542,14 +540,125 @@ export function menu(s: Phaser.Scene, net: Net) {
   }
   refrescar();
 
+  // --- Clase del docente (clase.ts): pregunta al arrancar, código escrito o `?clase=` del enlace/QR, lista de nombres y franja fija del menú ---
+  // Cada paso es un panel que se crea al entrar y se destruye al salir (la lista de nombres no se conoce hasta consultar).
+  const FRANJA = { y: 140, w: 344, h: 30 }; // bajo la placa del título (acaba en 123); el mini panel de «⋯» la tapa mientras está abierto
+  marco(s, W / 2, FRANJA.y, "boton_secundario", FRANJA.w, FRANJA.h, 4);
+  const franjaT = letras(s, W / 2, FRANJA.y, "", 2).setOrigin(0.5);
+  s.add.zone(W / 2, FRANJA.y, FRANJA.w, zonaToque(FRANJA.h)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => (miClase() ? verMiClase() : preguntar())));
+  const pintarFranja = () => {
+    const m = miClase();
+    franjaT.setText(m ? `CLASE: ${m.nombreClase ?? m.codigo} · ${m.nombre}` : "UNIRSE A CLASE").setTint(m ? CIAN : PALETA.marfil);
+    if (m && franjaT.width > FRANJA.w - 16) franjaT.setText(`${m.codigo} · ${aliasDeAlumno(m)}`); // nombres largos: lo corto siempre cabe
+  };
+  let pasoC: Cont | null = null, seguirAlias: (() => void) | null = null, alCerrar: (() => void) | null = null, consultaClase = 0;
+  /** Muestra el paso `c` (null = cierra y vuelve al menú). Con clase, el alias es el nombre de la lista y no se edita (se cambia saliendo de la clase). */
+  const ponerPaso = (c: Cont | null, campo?: "codigo" | "alias") => {
+    const viejo = pasoC, m = miClase();
+    pasoC = c; pCodClase = campo === "codigo" ? c : null; pAlias = campo === "alias" ? c : null;
+    aliasIn.readOnly = !!m && campo !== "alias"; aliasIn.style.opacity = aliasIn.readOnly ? "0.7" : "1";
+    if (m && aliasIn.readOnly) { aliasIn.value = aliasDeAlumno(m); recordarAlias(aliasIn.value); }
+    abrir(c); viejo?.destroy();
+    if (c) return;
+    pintarFranja(); refrescar();
+    const fn = alCerrar; alCerrar = null; fn?.();
+  };
+  const txt = (c: Cont, y: number, t: string, color: number = PALETA.marfil, k = 2) => { const l = letras(s, W / 2, y, t, k, color).setOrigin(0.5, 0).setMaxWidth(ANCHO).setCenterAlign(); c.add(l); return l; };
+  const fila = (c: Cont, fr: Franja, t: string, pri: boolean, fn: () => void, color?: number) => c.add(boton(W / 2, centroY(fr), ANCHO, fr.h, t, pri, fn, 2.5, color));
+  const nombreDe = (codigo: string, info: { nombreClase?: string }) => `CLASE: ${info.nombreClase ?? codigo}`;
+  function preguntar() {
+    const c = panel(8, 330, "TU CLASE");
+    txt(c, 56, "¿TIENES CÓDIGO DE CLASE?", PALETA.marfil);
+    txt(c, 80, "Te lo da tu docente. No es el código de sala.", GRIS);
+    fila(c, { y: 128, h: 60 }, "SÍ", true, () => pedirCodigo());
+    fila(c, { y: 200, h: 60 }, "JUGAR SIN CLASE", false, () => { jugarSinClase(); ponerPaso(null); });
+    txt(c, 272, "Podrás unirte luego desde el menú.", GRIS);
+    ponerPaso(c);
+  }
+  function pedirCodigo(valor = "", error = "") {
+    const c = panel(8, 624, "CÓDIGO DE CLASE");
+    etiqueta(c, X0, G.codigo.sala.y - 22, "EL QUE TE DIO TU DOCENTE");
+    claseIn.value = valor;
+    fila(c, G.codigo.entrar, "ENTRAR", true, () => void validar(claseIn.value));
+    txt(c, G.codigo.entrar.y + G.codigo.entrar.h + 14, error, ROJO);
+    fila(c, VOLVER, "VOLVER", false, preguntar);
+    ponerPaso(c, "codigo");
+  }
+  async function validar(crudo: string) {
+    const codigo = codigoSesion(crudo);
+    if (!codigo) return pedirCodigo(crudo, "El código de clase tiene de 3 a 12 letras o números.");
+    const mia = ++consultaClase, c = panel(8, 120, "BUSCANDO CLASE");
+    txt(c, 64, `Código ${codigo}…`, GRIS);
+    ponerPaso(c);
+    let info: InfoClase;
+    try { info = await obtenerClase(codigo); } catch { if (c.active && mia === consultaClase) pedirCodigo(codigo, "No se pudo consultar la clase. Revisa tu conexión y reintenta."); return; }
+    if (!c.active || mia !== consultaClase) return; // el menú se cerró o hay otra consulta
+    if (!info.existe) return pedirCodigo(codigo, "No existe esa clase. Revisa el código con tu docente.");
+    if (!info.abierta) return pedirCodigo(codigo, "Esta clase está cerrada. Avisa a tu docente.");
+    if (info.alumnos.length) lista(codigo, info); else aliasLibre(codigo, info, () => pedirCodigo(codigo));
+  }
+  /** Nombres de la lista del docente: 12 por página en dos columnas (nombre corto en el botón; el completo se confirma después). */
+  function lista(codigo: string, info: InfoClase, pag = 0) {
+    const c = panel(8, 624, "¿QUIÉN ERES?");
+    txt(c, 52, nombreDe(codigo, info), CIAN);
+    const { items, pagina: p, total } = paginar(info.alumnos, pag, 12);
+    items.forEach((a, k) => c.add(boton(X0 + (k % 2) * (CELDA + SEP_MIN) + CELDA / 2, 106 + Math.floor(k / 2) * 62, CELDA, 56, aliasDeAlumno(a), false,
+      () => confirmar({ codigo, nombreClase: info.nombreClase, alumnoId: a.id, nombre: a.nombre }, () => lista(codigo, info, p)), 2)));
+    if (total > 1) c.add([...boton(X0 + LADO / 2, 477, LADO, 50, "ANTES", false, () => lista(codigo, info, p - 1), 2), ...boton(X0 + ANCHO - LADO / 2, 477, LADO, 50, "MÁS", false, () => lista(codigo, info, p + 1), 2),
+      letras(s, W / 2, 477, `${p + 1}/${total}`, 2, GRIS).setOrigin(0.5)]);
+    fila(c, { y: 510, h: 50 }, "NO ESTOY EN LA LISTA", false, () => aliasLibre(codigo, info, () => lista(codigo, info, p)));
+    fila(c, VOLVER, "VOLVER", false, () => pedirCodigo(codigo));
+    ponerPaso(c);
+  }
+  function confirmar(m: MiClase, no: () => void) {
+    const c = panel(8, 330, "CONFIRMA");
+    txt(c, 56, nombreDe(m.codigo, m), CIAN);
+    txt(c, 84, `¿Eres ${m.nombre}?`, PALETA.marfil, 3);
+    fila(c, { y: 190, h: 60 }, "SÍ", true, () => unirse(m));
+    fila(c, { y: 262, h: 60 }, "NO SOY YO", false, no);
+    ponerPaso(c);
+  }
+  /** «No estoy en la lista» (o lista vacía): alias libre de hasta 12, sin id de alumno. */
+  function aliasLibre(codigo: string, info: InfoClase, atras: () => void) {
+    const c = panel(8, 624, "TU ALIAS");
+    txt(c, 114, `${nombreDe(codigo, info)}\nEscribe un alias de hasta 12 letras. Tu docente lo verá.`, GRIS);
+    const error = txt(c, 252, "", ROJO);
+    seguirAlias = () => (validAlias(aliasIn.value) ? unirse({ codigo, nombreClase: info.nombreClase, nombre: alias() }) : void error.setText("Escribe tu alias (1 a 12 caracteres)."));
+    fila(c, { y: 184, h: 56 }, "CONTINUAR", true, () => seguirAlias?.());
+    fila(c, VOLVER, "VOLVER", false, atras);
+    ponerPaso(c, "alias");
+  }
+  function unirse(m: MiClase) { guardarMiClase(m); ponerPaso(null); }
+  function verMiClase() {
+    const m = miClase();
+    if (!m) return preguntar();
+    const c = panel(8, 330, "TU CLASE");
+    txt(c, 56, `${nombreDe(m.codigo, m)}\nERES: ${m.nombre}`, CIAN);
+    txt(c, 116, "Tus duelos en línea llegan a tu docente con este nombre.", GRIS);
+    // Al salir también se borra el alias: en un equipo compartido el siguiente alumno no hereda ni la clase ni el nombre.
+    fila(c, { y: 190, h: 60 }, "SALIR DE LA CLASE", false, () => { salirDeClase(); aliasIn.value = ""; recordarAlias(""); preguntar(); }, ROJO);
+    fila(c, { y: 262, h: 60 }, "VOLVER", false, () => ponerPaso(null));
+    ponerPaso(c);
+  }
+  pintarFranja();
+  if (miClase()) { aliasIn.readOnly = true; aliasIn.style.opacity = "0.7"; aliasIn.value = aliasDeAlumno(miClase()!); recordarAlias(aliasIn.value); refrescar(); }
+
   // Enlace compartido (?sala=CODIGO): abre TENGO UN CÓDIGO con el código puesto y el foco en el alias.
   const compartida = salaDeUrl(location.search);
-  if (compartida) {
+  const abrirCompartida = () => {
     codigoIn.value = compartida;
     abrir(pCodigo);
     let enfocado = false; // un solo foco: repetirlo le quitaba el campo al jugador y reabría el teclado tras «Listo»
-    s.time.addEvent({ delay: 200, repeat: 9, callback: () => { if (!enfocado && document.activeElement === document.body) { aliasIn.focus(); enfocado = document.activeElement === aliasIn; } } }); // el campo HTML aparece en el primer fotograma visible
-  } else if (volverAJugar.multi) abrir(multi);
+    s.time.addEvent({ delay: 200, repeat: 9, callback: () => { if (!enfocado && !alias() && document.activeElement === document.body) { aliasIn.focus(); enfocado = document.activeElement === aliasIn; } } }); // el campo HTML aparece en el primer fotograma visible
+  };
+  // Primero la clase: enlace/QR del docente (?clase=CODIGO) o, sin clase guardada ni «jugar sin clase» en esta pestaña, la pregunta. Luego lo de siempre.
+  const deUrl = claseDeUrl(location.search), guardada = miClase();
+  const conClase = !!deUrl || (!guardada && !sinClase());
+  if (conClase && compartida) alCerrar = abrirCompartida;
+  if (deUrl) { if (guardada?.codigo === deUrl) confirmar(guardada, () => void validar(deUrl)); else void validar(deUrl); } // misma clase ya guardada (equipo compartido): solo confirma quién es
+  else if (conClase) preguntar();
+  else if (compartida) abrirCompartida();
+  else if (volverAJugar.multi) abrir(multi);
   volverAJugar.multi = false;
 
   return {

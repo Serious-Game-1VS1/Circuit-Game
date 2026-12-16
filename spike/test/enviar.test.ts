@@ -278,6 +278,21 @@ describe("formato supabase-p (función del compañero registrar_partida(p))", ()
     return err;
   }
 
+  it("alumno_id (jugadores e intentos) solo en modo completo; sesion ausente va sesion_codigo null", () => {
+    const sinClase = { ...partida(), sesion: undefined } as Partida;
+    const c = cuerpoSupabaseP(payloadDe(sinClase, CSV, { modo: "completo", formato: "supabase-p" })).p, ci = c.intentos ?? [];
+    expect(validar({ p: c })).toEqual([]);
+    expect(c.partida.sesion_codigo).toBeNull();
+    expect(c.jugadores[0]!.alumno_id).toBe("al-1");
+    expect(ci.length).toBeGreaterThan(0);
+    expect(ci.every((i) => i.alumno_id === "al-1")).toBe(true);
+    const g = cuerpoSupabaseP(payloadDe(partida(), CSV, { modo: "agregado", sal: "s", formato: "supabase-p" })).p, gi = g.intentos ?? [];
+    expect(g.jugadores[0]!.alumno_id).toBeNull();
+    expect(gi.length).toBeGreaterThan(0);
+    expect(gi.every((i) => i.alumno_id === null)).toBe(true);
+    expect(JSON.stringify(g)).not.toContain("al-1");
+  });
+
   it("manda { p: { partida, jugadores, intentos } } válido, sin alias en intentos ni solución", () => {
     const x = payloadDe(dosJug(), CSV_VARIOS, { modo: "agregado", sal: "s", formato: "supabase-p" });
     const body = cuerpoSupabaseP(x), { p } = body;

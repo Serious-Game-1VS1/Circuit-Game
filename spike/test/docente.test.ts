@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Arbiter } from "../src/arbiter/arbiter.js";
 import { borrarVivo, escribirJsonAtomico, guardarPartida, guardarSesiones, guardarVivo, leerJson, leerSesiones, listarPartidas, listarVivo, rutaCsv } from "../src/docente/almacen.js";
 import { fallosPorZona } from "../src/docente/analitica.js";
@@ -71,20 +71,39 @@ describe("árbitro -> Partida y vivo", () => {
     a.handle(peer, { t: "despachar", seq: 1, t0: 0 });
   };
 
-  it("código de clase: se valida en el árbitro, manda A (si no, B), sobrevive a la revancha; sin él, el de sala", () => {
-    const sesion = (deA?: unknown, deB?: unknown) => {
-      const a = mk();
-      a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION, sesion: deA });
-      a.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION, sesion: deB });
-      (a as unknown as { reiniciar(): void }).reiniciar();
-      (a as { outcome?: unknown }).outcome = { phase: "fin", winner: "A", reason: "x", score: {} };
-      return partidaDe(a, "ABC234", 0, 0).sesion;
-    };
-    expect(sesion()).toBe("ABC234");
+  const partidaCon = (deA: Record<string, unknown>, deB: Record<string, unknown>) => {
+    const a = mk();
+    a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION, ...deA });
+    a.handle("p2", { t: "hello", alias: "beto", version: PROTOCOL_VERSION, ...deB });
+    (a as unknown as { reiniciar(): void }).reiniciar();
+    (a as { outcome?: unknown }).outcome = { phase: "fin", winner: "A", reason: "x", score: { A: { alias: "ana", despachados: 0, quemadas: 0 }, B: { alias: "beto", despachados: 0, quemadas: 0 } } };
+    return partidaDe(a, "ABC234", 0, 0);
+  };
+
+  it("código de clase: se valida en el árbitro, sobrevive a la revancha; sin clase o con dos distintas va null (nunca la sala)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sesion = (deA?: unknown, deB?: unknown) => partidaCon({ sesion: deA }, { sesion: deB }).sesion;
+    expect(sesion()).toBeNull();
     expect(sesion(" k7q2zd ")).toBe("K7Q2ZD");
     expect(sesion(undefined, "K7Q2ZD")).toBe("K7Q2ZD");
-    expect(sesion("AULA-1", "AULA-2")).toBe("AULA-1");
-    for (const malo of ["ab", "x".repeat(13), "a b c", "a';--", 1234, {}]) expect(sesion(malo)).toBe("ABC234");
+    expect(sesion("aula-1", "AULA-1")).toBe("AULA-1");
+    expect(warn).not.toHaveBeenCalled();
+    expect(sesion("AULA-1", "AULA-2")).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("AULA-1, AULA-2"));
+    for (const malo of ["ab", "x".repeat(13), "a b c", "a';--", 1234, {}]) expect(sesion(malo)).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("alumnoId: llega a jugadores[] (sobrevive a la revancha); uno inválido rechaza el hello", () => {
+    const p = partidaCon({ alumnoId: "al_1-X" }, {});
+    expect(p.jugadores.map((j) => j.alumnoId)).toEqual(["al_1-X", undefined]);
+    expect(p.jugadores[1]).not.toHaveProperty("alumnoId");
+    for (const malo of ["", "x".repeat(17), "a b", "a';--", 12, null]) {
+      out.length = 0;
+      const a = mk();
+      a.handle("p1", { t: "hello", alias: "ana", version: PROTOCOL_VERSION, alumnoId: malo });
+      expect(out.map((o) => o.m)).toEqual([{ t: "full", reason: "alumno no válido" }]);
+    }
   });
 
   it("al terminar una partida genera la Partida esperada; el vivo no trae piezas", () => {
@@ -106,7 +125,7 @@ describe("árbitro -> Partida y vivo", () => {
     expect(p.jugadores.map((j) => [j.alias, j.despachados])).toEqual([["ana", 5], ["beto", 0]]);
     expect(p.jugadores[0]!.podMs).toHaveLength(5);
     expect(p.jugadores[0]!.repasar).toHaveLength(1);
-    expect(p.sesion).toBe("ABC234");
+    expect(p.sesion).toBeNull(); // sin clase: nunca el código de sala
     const csv = a.toCsv().trimEnd().split("\r\n");
     expect(csv[0]).toMatch(/;nivel;zona_nombre;pieza_correcta;familia$/);
     expect(csv[1]!.split(";").slice(-4)).toEqual(["1", expect.stringMatching(/^(radar|cabina|turbina|reactor)$/), expect.any(String), expect.any(String)]);

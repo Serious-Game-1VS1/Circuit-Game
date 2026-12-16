@@ -8,7 +8,7 @@ export interface Sesion { codigo: string; nivel: Nivel; creada: string; estado: 
 export interface JugadorPartida {
   estacion: Station;
   alias: string;
-  /** Id opaco del alumno (alumnos.json) si entró con `?alumno=<id>`; opcional: las partidas viejas no lo traen. */
+  /** Id opaco del alumno (`Hello.alumnoId`, ^[A-Za-z0-9_-]{1,16}$) si lo eligió de la lista del docente; opcional: las partidas viejas no lo traen. */
   alumnoId?: string;
   despachados: number;
   quemadas: number;
@@ -23,7 +23,7 @@ export interface JugadorPartida {
 export interface Partida {
   id: string;
   sala: string;
-  /** Código de la sesión docente que originó la partida (hoy = sala); null si no hay. Opcional: las partidas viejas no lo traen. */
+  /** Código de clase que trajeron los jugadores en el `hello`; null si ninguno o si traen dos distintas (nunca la sala). Opcional: las partidas viejas no lo traen. */
   sesion?: string | null;
   /** 1, 2 o "mixto" (pods 1-4 de nivel 1 y el pod 5 con una falla de nivel 2). */
   nivel: Perfil;

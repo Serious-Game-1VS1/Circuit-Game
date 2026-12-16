@@ -23,7 +23,7 @@ export const GEOM = {
   modos: { solo: f(116, 60), multi: f(188, 60), cancelar: f(260, 50) },
   multi: { rapida: f(116, 84), sala: f(212, 76), codigo: f(300, 76), crear: f(388, 76) },
   salas: { filtro: f(112, 50), filas: [f(170, 64), f(242, 64), f(314, 64), f(386, 64)] as const, pagina: f(458, 50) },
-  codigo: { sala: f(134, 56), entrar: f(200, 56), clase: f(294, 56) },
+  codigo: { sala: f(134, 56), entrar: f(200, 56) }, // el paso «CÓDIGO DE CLASE» (inicio.ts) reutiliza estas dos franjas en su propio panel
   crear: { pod0: f(134, 56), pod1: f(198, 56), modo: f(288, 50), crear: f(350, 56) },
   solo: { pod: f(114, 80), modo: f(202, 80), rival: f(290, 80), jugar: f(380, 72), practicar: f(462, 50) },
   hojaPod: { filas: [f(60, 84), f(152, 84), f(244, 84), f(336, 84)] as const },

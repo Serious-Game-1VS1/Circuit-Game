@@ -1,0 +1,89 @@
+/**
+ * Clase del docente: el alumno entra con el código de clase (escrito o por `?clase=` del enlace/QR), elige su nombre de la
+ * lista y queda guardado en este dispositivo hasta SALIR DE LA CLASE. No es el código de sala (ese es de un duelo).
+ */
+import { codigoSesion } from "../../spike/src/protocol";
+
+export interface InfoClase { existe: boolean; abierta: boolean; nombreClase?: string; alumnos: { id: string; nombre: string }[] }
+/** Lo que se guarda: sin `alumnoId` = «no estoy en la lista» (alias libre). */
+export interface MiClase { codigo: string; nombreClase?: string; alumnoId?: string; nombre: string }
+
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** Deja solo lo que vale de una respuesta (viene de fuera: no se confía en su forma). */
+export function leerInfo(o: unknown): InfoClase {
+  const x = o as { abierta?: unknown; nombreClase?: unknown; alumnos?: unknown } | null;
+  if (!x || typeof x !== "object") return { existe: false, abierta: false, alumnos: [] };
+  const alumnos = (Array.isArray(x.alumnos) ? x.alumnos : []).flatMap((a: { id?: unknown; nombre?: unknown } | null) => {
+    const id = texto(a?.id, 40), nombre = texto(a?.nombre, 40);
+    return ID.test(id) && nombre ? [{ id, nombre }] : [];
+  });
+  return { existe: true, abierta: x.abierta === true, nombreClase: texto(x.nombreClase, 24) || undefined, alumnos };
+}
+
+/** Clase y su lista de alumnos. Formato inválido: no existe. Código fuera del JSON demo (o JSON sin red): clase abierta sin lista. */
+export async function obtenerClase(codigo: string): Promise<InfoClase> {
+  const c = codigoSesion(codigo);
+  if (!c) return { existe: false, abierta: false, alumnos: [] };
+  // provisional: reemplazar por la RPC info_clase de Supabase (el JSON de demo es público y trae todas las clases: solo nombres inventados)
+  let demo: unknown;
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}clases-demo.json`, { cache: "no-store" });
+    if (r.ok) demo = ((await r.json()) as Record<string, unknown> | null)?.[c];
+  } catch { /* sin red: se trata como código desconocido */ }
+  // provisional: sin info_clase, un código desconocido se acepta sin lista; al existir la RPC, devolver existe:false aquí
+  return demo === undefined ? { existe: true, abierta: true, alumnos: [] } : leerInfo(demo);
+}
+
+const CLAVE = "circuitsync.claseDocente", SIN_CLASE = "circuitsync.sinClase";
+type Disco = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const local = (): Disco | null => { try { return localStorage; } catch { return null; } };
+const sesion = (): Disco | null => { try { return sessionStorage; } catch { return null; } };
+// La clave vieja guardaba un código escrito en TENGO UN CÓDIGO que ya no se ve en ningún sitio: se borra para que no se herede a escondidas.
+try { localStorage.removeItem("circuitsync.sesion"); } catch { /* sin disco */ }
+
+let mia: MiClase | null | undefined, sin = false; // en memoria por si el disco falla
+
+export function miClase(d: Disco | null = local()): MiClase | null {
+  if (mia !== undefined) return mia;
+  try {
+    const o = JSON.parse(d?.getItem(CLAVE) ?? "null") as Partial<MiClase> | null;
+    const codigo = codigoSesion(o?.codigo), nombre = texto(o?.nombre, 40), alumnoId = texto(o?.alumnoId, 40);
+    return codigo && nombre ? { codigo, nombre, nombreClase: texto(o?.nombreClase, 24) || undefined, ...(ID.test(alumnoId) && { alumnoId }) } : null;
+  } catch { return null; }
+}
+export function guardarMiClase(c: MiClase, d: Disco | null = local()): void {
+  mia = c;
+  try { d?.setItem(CLAVE, JSON.stringify(c)); } catch { /* sin disco */ }
+  quitarClaseDeUrl();
+}
+export function salirDeClase(d: Disco | null = local()): void {
+  mia = null;
+  try { d?.removeItem(CLAVE); } catch { /* sin disco */ }
+  quitarClaseDeUrl();
+}
+
+/** «JUGAR SIN CLASE»: vale solo mientras dure esta pestaña (sessionStorage); en un equipo compartido el siguiente alumno vuelve a ver la pregunta. */
+export function sinClase(d: Disco | null = sesion()): boolean {
+  try { return sin || d?.getItem(SIN_CLASE) === "1"; } catch { return sin; }
+}
+export function jugarSinClase(d: Disco | null = sesion()): void {
+  sin = true;
+  try { d?.setItem(SIN_CLASE, "1"); } catch { /* sin disco */ }
+  quitarClaseDeUrl();
+}
+
+/** Código de `?clase=` del enlace o QR del docente, o null. */
+export function claseDeUrl(search: string): string | null {
+  try { return codigoSesion(new URLSearchParams(search).get("clase")); } catch { return null; }
+}
+/** El enlace ya se usó: al recargar no vuelve a preguntar (ni vuelve a meter a quien salió de la clase). */
+function quitarClaseDeUrl(): void {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has("clase")) return;
+    u.searchParams.delete("clase");
+    history.replaceState(null, "", u);
+  } catch { /* sin navegador (pruebas) */ }
+}
