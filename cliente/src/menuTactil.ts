@@ -5,6 +5,10 @@
 import { NOMBRE_MECANICA } from "./modos";
 import type { SalaInfo } from "../../spike/src/transport/transport";
 
+/** Zona táctil mínima de diseño: FIT escala k = alto/640 y con 553 px de alto (iPhone SE con barra de Safari) k = 0,864: 52 × 0,864 ≥ 44 px reales. */
+export const TOQUE = 52;
+export const zonaToque = (h: number) => Math.max(h, TOQUE);
+
 export const X0 = 32, ANCHO = 296, ALTO_MIN = 50, SEP_MIN = 6, BAJO = 632, PAG = 4;
 
 export type Franja = { readonly y: number; readonly h: number };
@@ -26,6 +30,13 @@ export const GEOM = {
   hojaModo: { filas: [f(60, 84), f(152, 84), f(244, 84), f(336, 84)] as const },
   hojaRival: { filas: [f(60, 64), f(132, 64), f(204, 64)] as const },
 };
+/**
+ * Botón «⋯» del menú (junto al altavoz, que está en x 310) y su mini panel con PRIVACIDAD e INTRO. El mini panel va justo bajo la placa del
+ * título (que acaba en y 123): ahí no tapa ni el título ni el altavoz. `fondo` es el marco; `filas`, las dos franjas táctiles (≥ 52, 6 de aire).
+ */
+export const MAS = { x: 256, y: 26 };
+export const MINI = { x: 176, w: 164, fondo: f(126, 126), filas: [f(134, TOQUE), f(192, TOQUE)] as const };
+
 /** Paneles que no muestran el alias arriba (las hojas de opciones). */
 export const SIN_ALIAS: readonly string[] = ["hojaPod", "hojaModo", "hojaRival"];
 /** Altura de los campos HTML de código (el alias mide ALIAS.h). */

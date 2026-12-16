@@ -135,6 +135,8 @@ position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items
 @media (max-width:359px){.retos .tabla button{font-size:12px;gap:4px;padding:0 4px}.retos .tabla i{width:13px;height:13px}.retos .tabla em{font-size:11px;min-width:40px}.retos .barra button{padding:0 6px;font-size:12px}}
 /* COLORES es más ancho que TABLA: a 360 px la barra se aprieta para que el botón (44 px de alto) quepa sin salirse */
 @media (max-width:380px){.retos .barra{gap:4px}.retos .barra button{padding:0 6px}.retos .barra #hudTabla{padding:0 5px;font-size:12px}.retos .reloj b{font-size:17px}.retos .reloj{gap:4px}}
+/* a 320 px el reloj (118) + 4 botones sumaban 346: sin icono del reloj y con menos relleno el botón de la tabla queda dentro (F1, 16-dic) */
+@media (max-width:350px){.retos .reloj img{display:none}.retos .reloj b{font-size:14px}.retos .barra button{padding:0 4px}}
 @media (max-height:700px){.retos .bahia{height:124px}.retos .bahia .nave{width:120px;bottom:22px}}
 @media (max-height:600px){.retos section{gap:5px}.retos section>svg.escena{min-height:128px}.retos .bandeja{height:62px}.retos .gaveta.chica .bandeja{height:48px}.retos .bandeja svg{height:22px}.retos .bandeja small{display:none}.retos .frentes button{min-height:38px}.retos .tabla{grid-template-rows:repeat(5,29px)}.retos button{min-height:44px}}
 /* marcos de la interfaz (pistas, tabla de colores, carteles) en pixel-art: esquinas rectas y sombra dura */

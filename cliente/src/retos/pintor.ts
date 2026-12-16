@@ -58,7 +58,8 @@ const CSS = `.pintor{position:absolute;inset:0;z-index:30;background:#16302b;dis
 .pintor .nota .bt{flex:none;display:flex;flex-direction:column;gap:4px}.pintor .nota .bt[hidden]{display:none}
 .pintor .nota .bt button{width:52px;height:44px;padding:0;background:#2d3866;border:2px solid #05070f;color:#f2ecdd;font:inherit;font-size:12px;cursor:pointer}
 .pintor .fila{display:flex;gap:10px;flex:none}.pintor .fila button{flex:1;min-height:48px;background:#2d3866;border:4px solid #05070f;color:#f2ecdd;font:inherit;cursor:pointer}
-.pintor .fila button.ok{background:#2f9e4f}.pintor .fila button:disabled{opacity:.4;cursor:default}`;
+.pintor .fila button.ok{background:#2f9e4f}.pintor .fila button:disabled{opacity:.4;cursor:default}
+@media (max-height:600px){.pintor .nota{flex-basis:66px;min-height:66px}.pintor .nota .bt{flex-direction:row}.pintor .nota .bt button{width:48px}} /* ✕ y Otra en fila: la fila de abajo cabe a 375×553 y 360×560 */`;
 
 /** Abre la pantalla de pintura dentro de `raiz` (posición relativa o absoluta). `cerrar()` la quita; Cancelar y Ponerla también. */
 export function abrirPintor(raiz: HTMLElement, o: OpcionesPintor): { cerrar(): void } {

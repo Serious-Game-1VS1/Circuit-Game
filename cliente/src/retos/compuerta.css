@@ -76,6 +76,8 @@
 .cpn .escwrap{position:relative;flex:1 1 0;min-height:150px}
 /* pantalla baja (360×640 con rival): con el cartel de fallo la escena cede y la fila de botones no se sale por abajo */
 @media (max-height:700px){.cpn .escwrap{min-height:100px}}
+/* con menos de ~510 px la escena no cede más y PULSAR A y B quedaban fuera sin scroll (360×500, 320×460): la escena encoge hasta 30 px */
+@media (max-height:540px){.cpn .escwrap{min-height:30px}}
 .cpn .escwrap>#esc{position:absolute;inset:0;width:100%;height:100%;min-height:0}
 .cpn .perd{position:absolute;left:70px;top:4px;font:700 13px var(--texto);color:var(--claro);background:#222a47e6;border:2px solid #4a5580;padding:2px 7px;pointer-events:none}
 /* franja de llegada y cartel de fallo comparten un hueco de 54 px fijos: la placa no baja ni sube al fallar, impacientarse o acabar */

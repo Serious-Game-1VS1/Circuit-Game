@@ -175,9 +175,9 @@ desbloquearEnGestos(); // los móviles bloquean el audio hasta un gesto; se rein
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   backgroundColor: CSS.noche,
-  parent: document.body,
+  parent: "juego",
   dom: { createContainer: true },
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
+  scale: { mode: Phaser.Scale.FIT, expandParent: false, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
   scene: [Intro, Entrar, Sala, Cuenta, new Taller(net), new Carrera(net), new Podio(net), Fin, Ruta],
 });
 if (DEPURAR) Object.assign(window, { game }); // solo en desarrollo: capturas e inspección

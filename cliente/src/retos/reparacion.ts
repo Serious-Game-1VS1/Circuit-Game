@@ -212,7 +212,9 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
       const [x, y, w, hh] = caja(hu), pins = hu.t === "Q" ? [hu.c!, hu.bb!, hu.e!] : [hu.a!, hu.b!];
       if (!piezas[hu.id]) h += `<rect class="${hu === act && !hecho ? "hueco" : "futuro"}" x="${x}" y="${y}" width="${w}" height="${hh}"/>` + pins.map(([px, py]) => `<rect class="agujero" x="${px - 4}" y="${py - 4}" width="8" height="8"/>`).join("");
       else h += `<g data-h="${hu.id}" class="${hu.id === girado ? "gira" : ""}">${piezaSvg(hu, r)}</g>`;
-      h += `<rect class="hit" data-h="${hu.id}" x="${x}" y="${y}" width="${w}" height="${hh}" fill="#0000" tabindex="0" role="button" aria-label="${NOMBRE[hu.t]} ${hu.id}"/>`;
+      // zona táctil de 64 unidades como mínimo (52 de alto si hay dos resistencias una sobre otra): la escena se escala ×0,7 en pantallas bajas y 44 medían 32 px
+      const zw = Math.max(w, 64), zh = Math.max(hh, hu.t === "R" && L.huecos.filter((q) => q.t === "R").length > 1 ? 52 : 64);
+      h += `<rect class="hit" data-h="${hu.id}" x="${x - (zw - w) / 2}" y="${y - (zh - hh) / 2}" width="${zw}" height="${zh}" fill="#0000" tabindex="0" role="button" aria-label="${NOMBRE[hu.t]} ${hu.id}"/>`;
     }
     if (L.pul) {
       const [cx, cy] = L.pul;

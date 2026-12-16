@@ -30,7 +30,7 @@ const PATA_A = CIAN, PATA_B = 0xf28c28;
  * Franja (bandeja de piezas, o «Girar · Quitar · ✕» si hay algo elegido) y pestañas bajo la placa (boceto BOCETO-TACTIL-PLACA, opción A, 16-dic).
  * Van en px de lienzo FUERA de la escala de la placa (`g`): franja de 48, 4 de aire y pestañas de 54 × 48 con 4 entre ellas. (0, 0) = esquina de la franja.
  */
-export const GAV3 = { ancho: 360, alto: 100, franjaH: 48, tabX: 8, tabW: 54, tabH: 48, tabPaso: 58, tabY: 76, slotW: 82, slotH: 48 } as const;
+export const GAV3 = { ancho: 360, alto: 100, franjaH: 48, tabX: 8, tabW: 54, tabH: 48, tabPaso: 58, tabY: 76, slotW: 82, slotH: 52 } as const;
 /** Margen bajo las pestañas (px) sin contar la zona segura del teléfono. */
 export const MARGEN_BAJO = 11;
 export type Estado3 = "normal" | "encendido" | "quemado";
@@ -195,7 +195,8 @@ export class TableroNave {
     // Pestañas de las gavetas: 6 de 54 × 48 con 4 px entre ellas (a 11 px del borde de abajo: antes quedaban 4 px fuera del lienzo).
     this.tabs = GAVETAS.map(({ id, titulo }, i) => {
       const tx = GAV3.tabX + GAV3.tabW / 2 + GAV3.tabPaso * i;
-      const zona = s.add.zone(tx, GAV3.tabY, GAV3.tabW, GAV3.tabH).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
+      // la zona baja hasta el borde del lienzo (MARGEN_BAJO más que lo dibujado): a 553 px de alto el lienzo se escala ×0,86 y 48 medían 41,5 px
+      const zona = s.add.zone(tx, GAV3.tabY + MARGEN_BAJO / 2, GAV3.tabW, GAV3.tabH + MARGEN_BAJO).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
       return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, GAV3.tabH - 2), t: letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5), zona };
     });
     const yF = GAV3.franjaH / 2;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALIAS, ALTO_MIN, ANCHO, BAJO, CELDA, FLECHA, GEOM, girar, LADO, paginar, SEP_MIN, SIN_ALIAS, tarjetaSala, VOLVER, type Franja } from "../src/menuTactil";
+import { ALIAS, ALTO_MIN, TOQUE, zonaToque, ANCHO, BAJO, CELDA, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, SEP_MIN, SIN_ALIAS, tarjetaSala, VOLVER, type Franja } from "../src/menuTactil";
 
 const franjas = (p: unknown): Franja[] => Object.values(p as Record<string, Franja | readonly Franja[]>).flat();
 
@@ -36,5 +36,28 @@ describe("menú táctil: listas", () => {
   it("la tarjeta de sala separa código y pod", () => {
     expect(tarjetaSala({ codigo: "K7M2QX", mecanica: "placa", modo: "experto", jugadores: 1, max: 2, estado: "esperando" })).toEqual({ titulo: "K7M2QX", sub: "PLACA EXPERTO · 1/2" });
     expect(tarjetaSala({ codigo: "T4ZP9B", mecanica: "compuerta", jugadores: 0, max: 2, estado: "esperando" }).sub).toBe("COMPUERTA · 0/2");
+  });
+});
+
+describe("zona táctil mínima", () => {
+  it("con 553 px de alto (k = 0,864) toda zona mide ≥ 44 px reales y no encoge las grandes", () => {
+    expect(TOQUE * (553 / 640)).toBeGreaterThanOrEqual(44);
+    expect(zonaToque(44)).toBe(TOQUE);
+    expect(zonaToque(56)).toBe(56);
+  });
+});
+
+describe("botón ⋯ y mini panel (PRIVACIDAD / INTRO)", () => {
+  const [a, b] = MINI.filas, zona = (x: number, y: number, l: number) => ({ x0: x - l / 2, x1: x + l / 2, y0: y - l / 2, y1: y + l / 2 });
+  it("filas ≥ 52 px, ≥ 6 px entre ellas, dentro del marco y del lienzo 360×640", () => {
+    expect(a.h).toBeGreaterThanOrEqual(TOQUE); expect(b.h).toBeGreaterThanOrEqual(TOQUE);
+    expect(b.y - (a.y + a.h)).toBeGreaterThanOrEqual(SEP_MIN);
+    expect(a.y).toBeGreaterThanOrEqual(MINI.fondo.y); expect(b.y + b.h).toBeLessThanOrEqual(MINI.fondo.y + MINI.fondo.h);
+    expect(MINI.x - 8).toBeGreaterThanOrEqual(0); expect(MINI.x + MINI.w + 8).toBeLessThanOrEqual(360); expect(MINI.fondo.y + MINI.fondo.h).toBeLessThanOrEqual(BAJO);
+  });
+  it("no tapa la placa del título (acaba en y 123) y la zona del ⋯ (≥ 52) no pisa la del altavoz (x 310, y 26)", () => {
+    expect(MINI.fondo.y).toBeGreaterThanOrEqual(123);
+    const mas = zona(MAS.x, MAS.y, zonaToque(44)), alt = zona(310, 26, zonaToque(44));
+    expect(mas.x1).toBeLessThanOrEqual(alt.x0); expect(mas.x0).toBeGreaterThanOrEqual(0); expect(mas.y0).toBeGreaterThanOrEqual(0);
   });
 });

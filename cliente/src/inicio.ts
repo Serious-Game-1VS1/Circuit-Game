@@ -13,7 +13,7 @@ import * as Phaser from "phaser";
 import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { abrirClase, CLAVE_CLASE, claseAbierta, comoAbrir, enLinea, modoDe as modoGuardado, modoLinea, modoRed, MODOS_DE, modosAbiertos, NOMBRE_MODO, type Modo } from "./modos";
 import { claseGuardada, elegirSalaRapida, guardarClase, salaDeUrl, salasAbiertas, sanearCodigo, type Net, type SalaInfo } from "./net";
-import { ALIAS, ALTO_CODIGO, ANCHO, CELDA, centroY, FLECHA, GEOM, girar, LADO, paginar, PAG, SEP_MIN, tarjetaSala, VOLVER, X0, type Franja } from "./menuTactil";
+import { zonaToque, ALIAS, ALTO_CODIGO, ANCHO, CELDA, centroY, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, PAG, SEP_MIN, tarjetaSala, VOLVER, X0, type Franja } from "./menuTactil";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
@@ -65,7 +65,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   s.add.rectangle(SX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
   const iconoSil = s.add.graphics().setDepth(D - 2);
   pintarAltavoz(iconoSil, SX, SY);
-  s.add.zone(SX, SY, 44, 44).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarAltavoz(iconoSil, SX, SY); });
+  s.add.zone(SX, SY, zonaToque(44), zonaToque(44)).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarAltavoz(iconoSil, SX, SY); });
 
   // --- Título y eslogan ---
   s.add.rectangle(W / 2, 84, 344, 78, PALETA.noche, 0.72).setStrokeStyle(2, PALETA.pizarra); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
@@ -108,20 +108,26 @@ export function menu(s: Phaser.Scene, net: Net) {
   const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = primario ? PALETA.noche : PALETA.marfil) => {
     const m = marco(s, x, y, primario ? "boton_primario" : "boton_secundario", w, h, 4);
     const l = letras(s, x, y, t, k, color).setOrigin(0.5);
-    const z = s.add.zone(x, y, w, Math.max(h, 48)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil 48: a 360 px de ancho con la barra del navegador FIT escala ~0,9 y quedan ~44 px reales
+    const z = s.add.zone(x, y, w, zonaToque(h)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil 52: con 553 px de alto FIT escala ~0,86 y quedan ~45 px reales
     return Object.assign([m, l, z], { m, l, z }); // arreglo para `contenedor.add` y acceso por nombre para repintar
   };
   boton(W / 2, 476, 328, 56, "JUGAR", true, () => abrir(modos));
   boton(W / 2 - 84, 536, 160, 48, "APRENDER", false, () => abrir(aprender));
   boton(W / 2 + 84, 536, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
-  // Privacidad (S-02): enlace pequeño abajo a la derecha; abre un panel con el aviso.
-  const chip = (y: number, w: number, dx = 0) => s.add.rectangle(W - 8 - dx, y, w, 20, PALETA.noche, 0.88).setOrigin(1, 0.5).setStrokeStyle(1, PALETA.pizarra); // placa oscura: sobre el cielo naranja el gris no se leía
-  chip(627, 112); chip(627, 64, 118); // INTRO a la izquierda de PRIVACIDAD, en la misma fila (libera el hueco del bocadillo de Chispa)
-  letras(s, W - 14, 620, "PRIVACIDAD", 2, PALETA.marfil).setOrigin(1, 0);
-  s.add.zone(W - 64, 618, 112, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => abrir(privacidad)));
+  // Privacidad (S-02) e Intro: un solo «⋯» junto al altavoz abre un mini panel con las dos filas. Abajo no cabían (el bocadillo de Chispa
+  // ocupa 568-620). Los tres puntos se dibujan: la fuente pixel no trae «⋯». Todo va bajo D: con un panel de JUGAR abierto (fondo a D) no se cuela.
+  const mini = s.add.container(0, 0).setDepth(D - 0.4).setVisible(false);
+  const cerrarMini = () => mini.setVisible(false);
+  s.add.rectangle(MAS.x, MAS.y, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
+  s.add.graphics().setDepth(D - 2).fillStyle(PALETA.marfil).fillRect(MAS.x - 10, MAS.y - 2, 4, 4).fillRect(MAS.x - 2, MAS.y - 2, 4, 4).fillRect(MAS.x + 6, MAS.y - 2, 4, 4);
+  s.add.zone(MAS.x, MAS.y, zonaToque(44), zonaToque(44)).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => mini.setVisible(!mini.visible)));
+  // Tocar fuera (o el propio ⋯: queda bajo este bloqueo) solo lo cierra.
+  mini.add(s.add.rectangle(W / 2, 320, W, 640, 0x000000, 0).setInteractive().on("pointerdown", cerrarMini));
+  mini.add(marco(s, MINI.x + MINI.w / 2, centroY(MINI.fondo), "panel_oscuro", MINI.w + 16, MINI.fondo.h, 2));
+  mini.add(s.add.zone(MINI.x + MINI.w / 2, centroY(MINI.fondo), MINI.w + 16, MINI.fondo.h).setInteractive()); // tocar el marco no cierra
   // Intro: se vuelve a ver sin recargar (lanzarIntro); al acabar vuelve a este menú.
-  letras(s, W - 132, 620, "INTRO", 2, PALETA.marfil).setOrigin(1, 0);
-  s.add.zone(W - 158, 618, 76, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => lanzarIntro(s)));
+  mini.add(boton(MINI.x + MINI.w / 2, centroY(MINI.filas[0]), MINI.w, MINI.filas[0].h, "PRIVACIDAD", false, () => { cerrarMini(); abrir(privacidad); }, 2.5));
+  mini.add(boton(MINI.x + MINI.w / 2, centroY(MINI.filas[1]), MINI.w, MINI.filas[1].h, "INTRO", false, () => lanzarIntro(s), 2.5));
   const aviso = letras(s, W / 2, 568, "", 2, ROJO).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign().setDepth(D + 200);
   const placaAviso = s.add.rectangle(W / 2, 568, 10, 10, PALETA.noche, 0.96).setOrigin(0.5, 0).setStrokeStyle(2, ROJO).setDepth(D + 199).setVisible(false); // placa oscura: en rojo sobre el fondo apenas se leía
 
@@ -463,7 +469,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     const nombre = letras(s, 96, y - 15, n.nombre.toUpperCase(), 2, PALETA.marfil);
     const estado = letras(s, 96, y + 1, "", 1.5, GRIS); // 1,5 sube a 2 (MIN_K): en y+4 tocaba el borde de abajo
     const candado = s.add.image(310, y, "icono_candado").setScale(1.5);
-    const z = s.add.zone(W / 2, y, 296, 44).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
+    const z = s.add.zone(W / 2, y, 296, zonaToque(44)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
     elegir.add([m, dibujo, nombre, estado, candado, z]);
     return { m, dibujo, estado, candado };
   });
@@ -481,7 +487,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
     const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
     const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
-    const z = s.add.zone(x, y, 56, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
+    const z = s.add.zone(x, y, 56, zonaToque(48)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
     aprender.add([m, dibujo, candado, z]);
     return { m, dibujo, candado };
   });
