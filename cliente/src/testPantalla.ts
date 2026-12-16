@@ -98,6 +98,6 @@ export function abrirTest(aliasInicial: string, partidasDe: (alias: string) => n
 
   const campo = el("input", "width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:0 10px"); campo.maxLength = 12; campo.value = ultimoAliasTest(disco()) || aliasInicial; campo.setAttribute("aria-label", "Alias");
   const aviso = parrafo(""); aviso.style.color = CSS.coral;
-  pintar(titulo("Test de aprendizaje"), parrafo("Escribe el alias con el que vas a jugar (sin tu nombre real)."), campo, aviso,
+  pintar(titulo("Test de aprendizaje"), parrafo("Escribe el alias o apodo con el que vas a jugar (sin clase, no uses tu nombre real). Con clase, usa el nombre corto de la lista de tu docente."), campo, aviso,
     boton("Continuar", () => { const a = campo.value.trim(); if (!a) { aviso.textContent = "Escribe un alias."; return; } segunPaso(a); }), boton("Volver", cerrar, false));
 }
