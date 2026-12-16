@@ -3,6 +3,7 @@
  * lista y queda guardado en este dispositivo hasta SALIR DE LA CLASE. No es el código de sala (ese es de un duelo).
  */
 import { codigoSesion } from "../../spike/src/protocol";
+import { CLAVE_SUPABASE, URL_SUPABASE } from "./supabase";
 
 export interface InfoClase { existe: boolean; abierta: boolean; nombreClase?: string; alumnos: { id: string; nombre: string }[] }
 /** Lo que se guarda: sin `alumnoId` = «no estoy en la lista» (alias libre). */
@@ -22,17 +23,41 @@ export function leerInfo(o: unknown): InfoClase {
   return { existe: true, abierta: x.abierta === true, nombreClase: texto(x.nombreClase, 24) || undefined, alumnos };
 }
 
-/** Clase y su lista de alumnos. Formato inválido: no existe. Código fuera del JSON demo (o JSON sin red): clase abierta sin lista. */
+const NO_EXISTE: InfoClase = { existe: false, abierta: false, alumnos: [] };
+const DEMO = ["DEMO2026", "PRUEBA1"];
+
+/** RPC `info_clase` de Supabase. Lanza si falla (red, 4 s, función sin crear, 5xx) o si la respuesta no cumple el contrato. */
+async function rpcInfoClase(c: string): Promise<InfoClase> {
+  const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 4000);
+  try {
+    const r = await fetch(`${URL_SUPABASE}/rest/v1/rpc/info_clase`, {
+      method: "POST", signal: corte.signal, body: JSON.stringify({ p_codigo: c }),
+      headers: { apikey: CLAVE_SUPABASE, Authorization: `Bearer ${CLAVE_SUPABASE}`, "Content-Type": "application/json" },
+    });
+    if (!r.ok) throw new Error(`info_clase ${r.status}`);
+    const o = (await r.json()) as { existe?: unknown; abierta?: unknown; alumnos?: unknown } | null;
+    if (o?.existe === false) return NO_EXISTE;
+    if (o?.existe !== true || typeof o.abierta !== "boolean" || !Array.isArray(o.alumnos)) throw new Error("info_clase: respuesta rara");
+    return leerInfo(o);
+  } finally { clearTimeout(reloj); }
+}
+
+/** Clase y su lista de alumnos. Formato inválido: no existe (sin consultar). Manda la RPC; si falla, el respaldo no bloquea al alumno. */
 export async function obtenerClase(codigo: string): Promise<InfoClase> {
   const c = codigoSesion(codigo);
-  if (!c) return { existe: false, abierta: false, alumnos: [] };
-  // provisional: reemplazar por la RPC info_clase de Supabase (el JSON de demo es público y trae todas las clases: solo nombres inventados)
+  if (!c) return NO_EXISTE;
+  try {
+    const info = await rpcInfoClase(c);
+    // «no existe» es definitivo; solo en desarrollo los códigos demo siguen al JSON de abajo
+    if (info.existe || !(import.meta.env.DEV && DEMO.includes(c))) return info;
+  } catch { /* RPC caída o sin crear: respaldo */ }
+  // respaldo temporal mientras la función info_clase no exista en producción: JSON demo (público, nombres inventados)
+  // y, fuera de él o sin red, clase abierta sin lista. Quitar cuando la RPC esté publicada.
   let demo: unknown;
   try {
     const r = await fetch(`${import.meta.env.BASE_URL}clases-demo.json`, { cache: "no-store" });
     if (r.ok) demo = ((await r.json()) as Record<string, unknown> | null)?.[c];
   } catch { /* sin red: se trata como código desconocido */ }
-  // provisional: sin info_clase, un código desconocido se acepta sin lista; al existir la RPC, devolver existe:false aquí
   return demo === undefined ? { existe: true, abierta: true, alumnos: [] } : leerInfo(demo);
 }
 
