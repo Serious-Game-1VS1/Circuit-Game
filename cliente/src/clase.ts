@@ -2,11 +2,11 @@
  * Clase del docente: el alumno entra con el código de clase (escrito o por `?clase=` del enlace/QR), elige su nombre de la
  * lista y queda guardado en este dispositivo hasta SALIR DE LA CLASE. No es el código de sala (ese es de un duelo).
  */
-import { codigoSesion } from "../../spike/src/protocol";
+import { codigoSesion, idAlumno } from "../../spike/src/protocol";
 import { CLAVE_SUPABASE, URL_SUPABASE } from "./supabase";
 
 export interface InfoClase { existe: boolean; abierta: boolean; nombreClase?: string; alumnos: { id: string; nombre: string }[] }
-/** Lo que se guarda: sin `alumnoId` = «no estoy en la lista» (alias libre). */
+/** Lo que se guarda: sin `alumnoId` = «no estoy en la lista» (alias libre). Un id que el árbitro no acepta (`idAlumno`: 1-16 de A-Za-z0-9_-) se guarda igual, sin id. */
 export interface MiClase { codigo: string; nombreClase?: string; alumnoId?: string; nombre: string }
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -75,11 +75,12 @@ export function miClase(d: Disco | null = local()): MiClase | null {
   try {
     const o = JSON.parse(d?.getItem(CLAVE) ?? "null") as Partial<MiClase> | null;
     const codigo = codigoSesion(o?.codigo), nombre = texto(o?.nombre, 40), alumnoId = texto(o?.alumnoId, 40);
-    return codigo && nombre ? { codigo, nombre, nombreClase: texto(o?.nombreClase, 24) || undefined, ...(ID.test(alumnoId) && { alumnoId }) } : null;
+    return codigo && nombre ? { codigo, nombre, nombreClase: texto(o?.nombreClase, 24) || undefined, ...(idAlumno(alumnoId) && { alumnoId }) } : null;
   } catch { return null; }
 }
 export function guardarMiClase(c: MiClase, d: Disco | null = local()): void {
-  mia = c;
+  const { alumnoId, ...resto } = c;
+  mia = c = idAlumno(alumnoId) ? c : resto; // id largo o raro: el árbitro rechazaría el hello; entra como alias libre
   try { d?.setItem(CLAVE, JSON.stringify(c)); } catch { /* sin disco */ }
   quitarClaseDeUrl();
 }

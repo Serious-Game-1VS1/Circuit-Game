@@ -12,6 +12,7 @@ import { registrar, type Dominio } from "./dominio";
 import { PracticaTransport } from "./practica";
 import { ContraBotTransport, type DificultadBot } from "./contraBot";
 import { ahoraJuego } from "./relojJuego";
+import { registrarSolo, vaciarCola } from "./envioSolo";
 import { despachable, inicial, normalizarCodigo, reducir, terminada, validarEntrada, type Pantalla } from "./pantalla";
 
 const REINTENTOS = 60; // 60 × 5 s = 5 min: la ventana de reconexión del árbitro (RECONNECT_MS)
@@ -45,6 +46,8 @@ export class Net {
   /** Pista pedida al árbitro (placa Experto) que espera su «pista-cobrada» o su rechazo. */
   private pistaPedida?: { seq: number; fin: (r: PistaCobrada | string) => void };
   private saliendo = false;
+  /** Reloj de pared del último `start` (0: sin partida empezada): inicio de la partida en solitario que va al docente. */
+  private inicioMs = 0;
   /** Reentrando tras recargar (`volverASala`) hasta el primer mensaje que no sea `welcome`. */
   private volviendo = false;
   private listando?: Promise<{ salas: SalaInfo[]; motivo?: string }>;
@@ -104,7 +107,7 @@ export class Net {
     this.ultima = { alias: alias.trim(), mecanica, dificultad, ...conModo(mecanica, modo) };
     this.conectar(this.transport);
     await this.transport.join("");
-    this.enviar({ t: "hello", alias: alias.trim(), version: PROTOCOL_VERSION });
+    this.saludar(alias.trim()); // con clase lleva `sesion` y `alumnoId`: el árbitro local los pone en la partida que va al docente
   }
 
   /** Zonas que quedaron sin reparar en pods perdidos por tiempo (para «Qué repasar»: el árbitro solo cuenta los fallos). */
@@ -323,6 +326,15 @@ export class Net {
     const nuevoEstado = reducir(estadoActual, message as ServerMsg, tiempoActual);
 
     this.poner(nuevoEstado);
+    // Solitario contra el bot: al terminar, la partida va al docente si hay clase (envioSolo.ts). Nunca frena ni rompe el final.
+    if (m.t === "start") this.inicioMs = Date.now();
+    if (m.t === "end" && this.transport instanceof ContraBotTransport) {
+      try {
+        const c = miClase(), inicio = this.inicioMs;
+        this.inicioMs = 0; // un End repetido no se envía dos veces
+        void (c && inicio ? registrarSolo(this.transport.arbiter, c, inicio, Date.now()) : vaciarCola());
+      } catch { /* sin envío */ }
+    }
     // Terminó la práctica (volvió a la entrada): se suelta su árbitro local.
     if (nuevoEstado.fase === "entrar" && !nuevoEstado.practica && this.transport !== this.duelo) {
       void this.transport.close();
@@ -344,7 +356,7 @@ export class Net {
     if (this.estado.fase === "carrera") this.poner({ ...this.estado, fase: "podio" });
   }
 
-  /** «hello» del duelo en línea: con clase guardada (clase.ts) lleva su código y, si el alumno se eligió en la lista, su id. Sin clase, ni uno ni otro. */
+  /** «hello» del duelo en línea y del solitario contra el bot: con clase guardada (clase.ts) lleva su código y, si el alumno se eligió en la lista, su id. Sin clase, ni uno ni otro. */
   private saludar(alias: string): void {
     const c = miClase();
     this.enviar({ t: "hello", alias, version: PROTOCOL_VERSION, ...(c && { sesion: c.codigo, ...(c.alumnoId && { alumnoId: c.alumnoId }) }) });

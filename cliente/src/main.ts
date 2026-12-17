@@ -17,6 +17,7 @@ import { aplicarPartida, cargarPerfil, firmaEnd, guardarPerfil, resultadoDe } fr
 import { hayFantasma, guardarPendiente, panelRecompensas, tomarPendiente } from "./recompensas";
 import { resumen } from "./dominio";
 import { menu } from "./inicio";
+import { vaciarCola } from "./envioSolo";
 import { Intro } from "./intro";
 import { COLOR_RIVAL, COLOR_TU } from "./colores";
 
@@ -33,6 +34,7 @@ function transporteDuelo(): Transport {
   }
 }
 const net = new Net(transporteDuelo());
+void vaciarCola(); // partidas en solitario que no se pudieron entregar al docente (envioSolo.ts)
 const DEPURAR = import.meta.env.DEV; // solo en desarrollo: inspección desde la consola (el cliente no guarda soluciones)
 if (DEPURAR) Object.assign(window, { net });
 
