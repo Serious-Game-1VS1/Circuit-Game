@@ -141,13 +141,19 @@
 .cpn .fila .cand .dedo{width:24px;height:24px;transition:transform .08s}
 .cpn .fila .cand[aria-pressed=true] .dedo{transform:translateY(2px)} /* fijo: la mano baja 2 px, además del color */
 .cpn .fila #probar{font-size:16px}
-.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px;line-height:1.15;white-space:pre-line} /* 2.ª línea: avisa antes de tocar que cuenta como fallo */
-.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta{font-size:11px;padding:0 4px} /* CABINA (3 pulsadores): el botón mide ~140 px a 360 de ancho; así caben las 2 líneas */
+.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:13px;line-height:1.15;padding:0 2px;white-space:nowrap} /* 2 líneas dentro de los 48 px (a 15 px se salía de la caja); la 2.ª avisa antes de tocar que cuenta como fallo */
+.cpn .fila #probar.corta small{display:block;font:400 11px/1.15 var(--texto);color:var(--mal)}
+.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta{font-size:11px;padding:0 4px;white-space:normal}
+.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta small{font-size:10px}
+@media (max-width:350px){.cpn .fila #probar.corta{font-size:11px}.cpn .fila #probar.corta svg.ico{display:none}} /* a 320 de ancho el botón mide 140 px (104 en CABINA) */ /* CABINA (3 pulsadores): el botón mide ~140 px a 360 de ancho; así caben las 2 líneas */
 .cpn .fila:has(.cand:nth-of-type(3)) .cand{width:48px} /* con los 32 px de hueco, las 2 líneas de CORTAR no cabían: las manos ceden 10 px (48×48) */
 .cpn .fila #probar.corta:disabled{opacity:.45;color:var(--aviso);background:var(--panel);border:3px solid var(--aviso)} /* 0,7 s: un doble toque no corta la prueba recién empezada */
 .cpn .llegada .txt.orden{font:700 12px/1.2 var(--texto);white-space:pre-line}
-.cpn .llegada .txt.orden .o{font:700 14px/1.15 var(--titulo);color:var(--aviso)} /* la orden del caso en grande; debajo, el aviso o el estado de los botones */
-.cpn .fila #probar:disabled{line-height:1.1;font-size:14px}
+.cpn .llegada .txt.orden .o{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 14px/1.15 var(--titulo);color:var(--aviso)}
+/* qué botón está pulsado lo enseña el botón (antes era una 2.ª línea en la franja, que se montaba sobre la orden) */
+.cpn .fila .cand{position:relative}
+.cpn .fila .cand[aria-pressed=true]::after{content:"PULSADO";position:absolute;top:-8px;left:50%;transform:translateX(-50%);padding:0 3px;background:var(--aviso);color:var(--noche);font:700 9px/11px var(--texto)} /* la orden del caso en grande; debajo, el aviso o el estado de los botones */
+.cpn .fila #probar:disabled:not(.corta){line-height:1.1;font-size:14px} /* CORTAR, desactivado 0,7 s, guarda su letra: a 14 px se salía de la caja */
 .cpn .fila #probar[hidden]{display:none}
 .cpn .fila #probar.ya{background:var(--aviso)}
 .cpn .fila #probar.salta{background:var(--panel);color:var(--aviso);border:2px solid var(--aviso);font-size:14px}
@@ -196,4 +202,33 @@
   .cpn #esc .late,.cpn #esc .fase,.cpn #esc .corre{animation:none!important}
   .cpn #esc .late,.cpn #esc .fase.f0{opacity:1}
   .cpn .fila .cand.toca{animation:none!important}
+}
+/* doble toque en un borne (senalSoltado): aro rojo que se cierra y rótulo; no bloquea toques */
+.cp #esc .soltado{pointer-events:none}
+.cp #esc .soltado circle{fill:none;stroke:var(--mal);stroke-width:3;animation:cp-suelta .4s ease-in forwards}
+.cp #esc .soltado rect{fill:#14182b;stroke:none}
+.cp #esc .soltado text{fill:var(--mal);font-size:12px}
+@keyframes cp-suelta{to{transform:scale(.45);opacity:.5}}
+@media (prefers-reduced-motion:reduce){.cp #esc .soltado circle{animation:none}}
+/* ---- Pantalla baja (≤ 600 px de alto; boceto BOCETO-COMPUERTA-PANTALLA-BAJA, opción C). Solo la Compuerta (:has(.cp): la bahía es de todos los pods).
+   La bahía con la nave (124 px) pasa a una línea con nivel + enunciado; la barra de paciencia no deja hueco cuando no hay (práctica); la placa gana ese alto.
+   Con ≥ 601 px de alto no cambia nada. ---- */
+@media (max-height:600px){
+  .retos:has(.cp) .bahia{height:auto;min-height:40px;display:flex;align-items:center;padding:2px 12px;background:#1a1f3a;border-top:0;border-bottom:3px solid var(--aviso)}
+  .retos:has(.cp) .bahia .nave,.retos:has(.cp) .bahia .placa{display:none}
+  .retos:has(.cp) .objetivo{position:static;padding:0;background:none;line-height:1.15}
+  .retos:has(.cp) .objetivo small{display:inline;margin-left:8px}
+  .retos:has(.cp) .tiempo[style*="hidden"]{display:none}
+  .retos:has(.cp) main{padding-top:4px;padding-bottom:4px}
+  .retos:has(.cp) section{gap:4px}
+  /* en partida (barra de paciencia a la vista y, encima, el carril del rival: 53 px menos de alto) la línea y la barra se estrechan:
+     sin esto los bornes de Novato quedaban en 37 px a 320×460 */
+  .retos:has(.cp) .tiempo{height:20px}
+  .retos:has(.cp) .tiempo span{line-height:20px}
+  .retos:has(.cp):has(.tiempo:not([style*="hidden"])) .bahia{min-height:28px}
+  /* carteles: donde empieza el reto (cabecera 79 + línea 40 + 4), o bajo la barra de paciencia si la hay */
+  .retos:has(.cp) .cartel,.retos:has(.cp) .cartel.fallo{top:124px}
+  .retos:has(.cp):has(.tiempo:not([style*="hidden"])) .cartel{top:152px}
+  .cpn .tc{height:44px}
+  .cpn .ley{display:none}
 }

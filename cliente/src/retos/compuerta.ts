@@ -275,6 +275,15 @@ export function marcaDestino(esc: Element, b: string | null, origen: string): vo
 export const tocarBorne = (sel: string | null, b: string): { sel: string | null; une?: [string, string] } =>
   sel && sel !== b ? { sel: null, une: [sel, b] } : { sel: sel === b ? null : b };
 
+/** Doble toque en un borne (boceto BOCETO-COMPUERTA-PANTALLA-BAJA, arreglo 3): aro rojo que se cierra y rótulo «SOLTADO» sobre el borne.
+ *  No cambia la regla (tocarBorne): solo se ve. También Técnico y Maestro. */
+export function senalSoltado(esc: Element, [x, y]: readonly number[]): void {
+  esc.querySelector(".soltado")?.remove();
+  const izq = x! > 240; // junto al borde derecho el rótulo va a la izquierda
+  esc.insertAdjacentHTML("beforeend", `<g class="soltado" transform="translate(${x} ${y})"><circle r="24"/><rect x="${izq ? -92 : 28}" y="-10" width="64" height="20"/><text x="${izq ? -60 : 60}" y="4" text-anchor="middle">SOLTADO</text></g>`);
+  const g = esc.lastElementChild!; setTimeout(() => g.remove(), 700);
+}
+
 // ------------------------------------------------------------------ dibujo
 /** De Casteljau sin crear arrays por paso (las mismas cuentas de antes: rutaCable lo llama cientos de miles de veces). */
 const bez = (q: number[][], t: number) => { const xs = q.map((p) => p[0]!), ys = q.map((p) => p[1]!);
@@ -459,7 +468,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     boton.hidden = oculto;
     boton.disabled = apagado;
     boton.className = cab ? "ya" : salta ? "salta" : modo === "fallo" ? "vuelve" : corta ? "corta" : "";
-    const ico = (n: "ok" | "salta" | "tijera") => pixel(n, "ico"), rotulo = cab ? "¡YA ESTÁ!" : modo === "fallo" ? "VOLVER A CABLEAR" : modo === "llegada" ? `LLEGAN… ${ico("salta")}` : modo === "pausa" ? `${ico("ok")} ¡BIEN! ${ico("salta")}` : corta ? `${ico("tijera")} CORTAR Y CABLEAR\n(cuenta como fallo)` : sit ? ordenCaso() : "PROBANDO…";
+    const ico = (n: "ok" | "salta" | "tijera") => pixel(n, "ico"), rotulo = cab ? "¡YA ESTÁ!" : modo === "fallo" ? "VOLVER A CABLEAR" : modo === "llegada" ? `LLEGAN… ${ico("salta")}` : modo === "pausa" ? `${ico("ok")} ¡BIEN! ${ico("salta")}` : corta ? `${ico("tijera")} CORTAR Y CABLEAR<small>cuenta como fallo</small>` : sit ? ordenCaso() : "PROBANDO…";
     if (boton.dataset.r !== rotulo) { boton.dataset.r = rotulo; boton.innerHTML = rotulo; } // iconos pixel en vez de ⏭ ✓ ✂ (todo el texto es del juego)
     const etq = cab ? "¡Ya está! Llamar a los astronautas para probar el circuito"
       : modo === "llegada" ? "Saltar la llegada y empezar la prueba" : modo === "pausa" ? "Saltar la pausa e ir al siguiente caso" : corta ? "Cortar la prueba y volver a cablear: cuenta como un fallo" : "";
@@ -501,7 +510,8 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     via.setAttribute("aria-valuemax", String(dur ? Math.round(dur / 1000) : 0)); via.setAttribute("aria-valuenow", String(cab && dur ? s : 0));
     via.setAttribute("aria-valuetext", cab && dur ? quedanSegundos(s) : "los astronautas llegaron");
     const orden = puedeCortar(); $("llTxt").classList.toggle("orden", orden); // con CORTAR abajo, la orden del caso va aquí (y el aviso «abre de más» debajo, sin su porqué: en 54 px caben 3 líneas)
-    if (orden) { const sub = ojo ? ojo.slice(0, ojo.indexOf(". ") + 1 || undefined) : estadoBotones(niv, ciclo.sit!.req, ks.map(ap)); $("llTxt").innerHTML = `<span class="o">${ordenCaso()}</span>${sub ? "\n" + sub : ""}`; }
+    // un solo texto en los 54 px: la orden (o, con el aviso «abre de más», la orden y el aviso sin la nave). Qué botón sigue pulsado lo enseña el botón (rótulo PULSADO, compuerta.css)
+    if (orden) { const sub = ojo ? ojo.slice(0, ojo.indexOf(". ") + 1 || undefined) : null; $("llTxt").innerHTML = `<span class="o">${ciclo.hechas + 1}/${ciclo.total} · ${textoCaso(niv, ciclo.sit!.req)}</span>${sub ? "\n" + sub : ""}`; }
     else $("llTxt").textContent = agotado && (cab || modo === "asoma") ? "El cliente se fue enojado: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? (pocos ? "Faltan cables: sigue cableando." : "Falta completar el circuito: sigue cableando.") : !cab ? (modo === "probar" && ciclo.sit && estadoBotones(niv, ciclo.sit.req, ks.map(ap))) || (modo === "llegada" ? "¡Llegaron! " : "") + AYUDA_PRUEBA
       : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : "Los astronautas llegan solos y prueban";
   }
@@ -564,7 +574,8 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
   const tocaBorne = (b: string, voz = false) => { const r = tocarBorne(sel, b); sel = r.sel;
     if (r.une) { const ok = conecta(...r.une); if (voz) anunciar(ok ? `Cable puesto de ${nomB(r.une[0])} a ${nomB(r.une[1])}.` : "No se pudo unir."); }
     else if (voz) anunciar(sel ? `Borne ${bor(sel)} elegido. Elige otro borne para unirlos.` : "Borne soltado.");
-    pinta(); };
+    pinta();
+    if (!r.une && !sel) { senalSoltado(esc, POS[b]!); sonar("clic"); } };
   esc.addEventListener("pointerdown", (ev) => {
     const tg = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
     if (tg) ev.preventDefault();

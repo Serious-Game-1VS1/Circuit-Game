@@ -9,8 +9,8 @@
 import { bornesCompuertaMaestro, cambiosMaestro, cerradosMaestro, circuitoMaestro, corridaMaestro, debeMaestro, filasMaestro, informeAveria, jugadaMaestro, nivCompuertaMaestro, pulsadosMaestro, textosMaestro, topeMaestro, averiaDe, type EjCompuertaMaestro, type FilaMaestro } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
-import { bornePx, cablePx, cajaPx, conectarTec, escena, LUGAR, motorPx, pulsadorPx, simb, TOPE_CABLES_TEC } from "./compuertaTecnico";
+import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { bornePx, cablePx, cajaPx, conectarTec, escena, LUGAR, motorPx, pulsadorPx, simb, TAPA, TOPE_CABLES_TEC, VISTAS, vistasBajas } from "./compuertaTecnico";
 import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
 import "./compuertaMaestro.css";
@@ -120,7 +120,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const ej = z.reto as EjCompuertaMaestro, niv = ej.nivel, N = nivCompuertaMaestro(niv), T = textosMaestro(ej), U = LUGAR_M[niv] ?? LUGAR_M[0]!, ks = [...N.p] as string[];
   const nFilas = filasMaestro(niv), averia = niv === 1, inicial: Cable[] = averia ? averiaDe(ej).cables.map(([a, b]) => [a, b] as Cable) : [];
   const informe = averia ? informeAveria(ej) : [];
-  raiz.innerHTML = `<section class="cp cpt cpm"><svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, ${N.rele ? "secuencia" : "tabla"} y placa">${escena(N.fondo, N.nota, N.rele)}<text id="cuenta" x="57" y="121.5" text-anchor="middle"></text><g id="tabla"></g>${placa(N.rele)}</svg>
+  raiz.innerHTML = `<section class="cp cpt cpm">${VISTAS}<svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, ${N.rele ? "secuencia" : "tabla"} y placa">${escena(N.fondo, N.nota, N.rele)}<text id="cuenta" x="57" y="121.5" text-anchor="middle"></text><g id="tabla"></g>${placa(N.rele)}${TAPA}</svg>
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COLM[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="" draggable="false">${k}<small></small></button>`).join("")}${averia ? `<button id="pieza" aria-pressed="false" aria-label="Cambiar una pieza entre NA y NC">NA⇄NC</button>` : ""}<button id="probar">PROBAR</button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), probarBtn = $<HTMLButtonElement>("probar");
   raiz.oncontextmenu = (ev) => ev.preventDefault(); // pulsación larga: sin menú de imagen ni de texto
@@ -136,9 +136,11 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const curva = (a: string, b: string) => { const c = rutaMae(niv, a, b); return `M${U.pos[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${U.pos[b]!.join(" ")}`; };
   const pintaPuls = () => { $("puls").innerHTML = ks.map((k) => pulsadorPx(k, U.cen[k]!, nc.has(k), COLM[k]!)).join(""); };
   const limpia = () => { marcas = Array(nFilas).fill(null); filaMal = -1; };
+  const tiraBaja = vistasBajas(raiz, esc, nFilas);
 
   function pintaTabla(vivo: number) {
     const h: string[] = [];
+    tiraBaja((i) => marcas[i] ?? informe[i], (i) => (i === filaMal ? "mal" : i === filaT ? "test" : i === vivo ? "vivo" : ""), $("cuenta").textContent ?? "");
     if (ks.length === 4) { // rejilla 4×4: AB por filas, CD por columnas (00, 01, 10, 11)
       const et = ["00", "01", "10", "11"];
       h.push(`<text x="165" y="-15" font-size="10" fill="#a6aec9">CD→</text><text x="165" y="-4" font-size="10" fill="#a6aec9">AB↓</text>`);
@@ -261,7 +263,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     else if (cables.length >= TOPE_CABLES_TEC) mesa.cartel(`MÁXIMO ${TOPE_CABLES_TEC} CABLES`, "Toca un cable para quitarlo.", "info");
   };
   const quita = (i: number) => { cables.splice(i, 1); sel = null; limpia(); if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
-  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); };
+  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); if (!r.une && !sel) { senalSoltado(esc, U.pos[b]!); sonar("clic"); } };
   const cambia = (k: string) => { if (nc.has(k)) nc.delete(k); else nc.add(k); cambiaPieza = false; limpia(); pintaPuls(); sonar("elegir"); pinta(); };
   esc.addEventListener("pointerdown", (ev) => {
     const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");

@@ -9,7 +9,7 @@
 import { cerradosTecnico, circuitoTecnico, filaTabla, jugadaCompuerta, nivCompuertaTecnico, bornesCompuertaTecnico, type EjCompuertaTecnico, type FalloFila } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
 import type { Mesa, Vista } from "./dibujo";
 import { lienzo } from "./bancoPx";
 import "./compuertaTecnico.css";
@@ -82,8 +82,8 @@ export function discoPx(cx: number, cy: number, r: number) {
 }
 /** Cable en pixel-art (el `cable` de bancoPx): borde oscuro, alma de color y un brillo. */
 export const cablePx = (color: string, d: string) => `<path class="cborde" d="${d}"/><path class="cable" stroke="${color}" d="${d}"/><path class="cbrillo" d="${d}"/>`;
-/** Borne (también el del Maestro): cuadrado metálico con su agujero; la zona táctil (r 22) no cambia. */
-export const bornePx = (b: string, [x, yy]: readonly number[], sel: boolean) => `<g class="borne${sel ? " sel" : ""}" data-b="${b}" tabindex="0" role="button" aria-label="Borne ${b === "P" ? "+5 V" : b === "P12" ? "+12 V" : b === "N" ? "de la resistencia" : b === "MOT" ? "del motor" : b === "K" ? "de la bobina" : b}"><circle class="hit" cx="${x}" cy="${yy}" r="22"/><rect class="b" x="${x! - 8}" y="${yy! - 8}" width="16" height="16"/><rect x="${x! - 6}" y="${yy! - 6}" width="12" height="2" fill="#fff" stroke="none"/><rect x="${x! - 3}" y="${yy! - 3}" width="6" height="6" fill="#05070f" stroke="none"/>${b === "P" || b === "P12" ? `<rect x="${x! - 12}" y="${yy! - 12}" width="24" height="24" fill="none" stroke="#ff5a4e" stroke-width="2"/>` : ""}</g>`;
+/** Borne (también el del Maestro): cuadrado metálico con su agujero; la zona táctil es r 25 (antes 22: en pantalla baja son ≥ 44 px a 320 de ancho; el borne más cercano decide, así que el solape no roba toques). */
+export const bornePx = (b: string, [x, yy]: readonly number[], sel: boolean) => `<g class="borne${sel ? " sel" : ""}" data-b="${b}" tabindex="0" role="button" aria-label="Borne ${b === "P" ? "+5 V" : b === "P12" ? "+12 V" : b === "N" ? "de la resistencia" : b === "MOT" ? "del motor" : b === "K" ? "de la bobina" : b}"><circle class="hit" cx="${x}" cy="${yy}" r="25"/><rect class="b" x="${x! - 8}" y="${yy! - 8}" width="16" height="16"/><rect x="${x! - 6}" y="${yy! - 6}" width="12" height="2" fill="#fff" stroke="none"/><rect x="${x! - 3}" y="${yy! - 3}" width="6" height="6" fill="#05070f" stroke="none"/>${b === "P" || b === "P12" ? `<rect x="${x! - 12}" y="${yy! - 12}" width="24" height="24" fill="none" stroke="#ff5a4e" stroke-width="2"/>` : ""}</g>`;
 /** Pulsador (también el del Maestro): base con volumen, aro oscuro y tapa de color; la zona táctil (r 30) no cambia. */
 export function pulsadorPx(k: string, [cx, cy]: readonly number[], nc: boolean, color: string) {
   const x = cx!, yy = cy!, r = nc ? 9 : 8;
@@ -166,10 +166,42 @@ function placa(nivel: number, L: Lugar) {
   <text x="203" y="153" font-size="11" fill="#f2ecdd">K</text><text x="247" y="154" font-size="11" fill="#f2ecdd">R1</text><text x="247" y="322" font-size="11" fill="#f2ecdd">R2</text>${resto}`;
 }
 
+/**
+ * Pantalla baja (≤ 600 px de alto; boceto BOCETO-COMPUERTA-PANTALLA-BAJA, opción C; también el Maestro): pestañas PLACA | TABLA que cambian el
+ * viewBox del mismo SVG, y sobre la placa una tira de celdas ✓/✗ (solo lectura). En pantallas altas el CSS las oculta y el viewBox es el de siempre.
+ */
+export const VISTAS = `<div class="vistas"><button id="vPlaca">PLACA</button><button id="vTabla">TABLA</button></div><div class="celdas" id="celdas" aria-hidden="true"></div>`;
+/** Tapa lo que asoma fuera del viewBox de la pestaña (la escena se centra con «meet» y enseñaba un trozo de la otra mitad). */
+export const TAPA = `<path id="tapa" fill="#14182b" fill-rule="evenodd" pointer-events="none" d=""/>`;
+const VB = { todo: [0, -26, 336, 362], placa: [0, 130, 336, 206], tabla: [164, -26, 172, 156] } as const;
+/** Devuelve cómo pintar la tira y el rótulo de TABLA: `marca(i)` = true ✓, false ✗, null sin probar; `clase(i)` = vivo | test | mal; `cuenta` = «CAMBIOS 1/3». */
+export function vistasBajas(raiz: HTMLElement, esc: SVGSVGElement, n: number) {
+  const baja = matchMedia("(max-height:600px)"), q = (id: string) => raiz.querySelector<HTMLElement>("#" + id)!;
+  let tabla = false;
+  const pon = () => {
+    const v = !baja.matches ? VB.todo : tabla ? VB.tabla : VB.placa, [x, yy, w, h] = v;
+    esc.setAttribute("viewBox", v.join(" "));
+    esc.querySelector("#tapa")!.setAttribute("d", v === VB.todo ? "" : `M-2000 -2000H2400V2400H-2000ZM${x} ${yy}h${w}v${h}h${-w}Z`);
+    q("vPlaca").setAttribute("aria-pressed", String(!tabla)); q("vTabla").setAttribute("aria-pressed", String(tabla));
+    esc.parentElement!.classList.toggle("vtabla", tabla);
+  };
+  baja.onchange = pon; // girar o cambiar de tamaño: vuelve la escena entera
+  alTocar(q("vPlaca"), () => { tabla = false; sonar("clic"); pon(); });
+  alTocar(q("vTabla"), () => { tabla = true; sonar("clic"); pon(); });
+  pon();
+  return (marca: (i: number) => boolean | null | undefined, clase: (i: number) => string, cuenta = "") => {
+    let mal = 0, h = "";
+    for (let i = 0; i < n; i++) { const m = marca(i); if (m === false) mal++; h += `<i class="${m == null ? "" : m ? "ok " : "no "}${clase(i)}">${i + 1}${m == null ? "" : m ? "✓" : "✗"}</i>`; }
+    const c = q("celdas"), t = `TABLA${mal ? ` · ✗ ${mal}` : ""}${cuenta ? ` · ${cuenta.toLowerCase()}` : ""}`;
+    if (c.innerHTML !== h) c.innerHTML = h;
+    if (q("vTabla").textContent !== t) q("vTabla").textContent = t;
+  };
+}
+
 // ------------------------------------------------------------------ vista
 export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vista {
   const ej = z.reto as EjCompuertaTecnico, niv = ej.nivel, N = nivCompuertaTecnico(niv), U = LUGAR[niv] ?? LUGAR[0]!, ks = [...N.p] as string[];
-  raiz.innerHTML = `<section class="cp cpt"><svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, tabla de verdad y placa">${escena(N.fondo, N.nota, N.rele)}<g id="tabla"></g>${placa(niv, U)}</svg>
+  raiz.innerHTML = `<section class="cp cpt">${VISTAS}<svg class="escena" id="esc" viewBox="0 -26 336 362" shape-rendering="crispEdges" aria-label="Compuerta, tabla de verdad y placa">${escena(N.fondo, N.nota, N.rele)}<g id="tabla"></g>${placa(niv, U)}${TAPA}</svg>
     <div class="fila">${ks.map((k) => `<button class="cand" id="cand${k}" style="--c:${COL[k]}" aria-pressed="false" aria-label="Dejar pulsado ${k}"><img src="arte/ui/icono_candado.png" alt="" draggable="false">${k}${N.nc.includes(k) ? "<small>NC</small>" : ""}</button>`).join("")}<button id="probar">PROBAR</button></div></section>`;
   const $ = <T extends Element = HTMLElement>(id: string) => raiz.querySelector(`#${id}`) as T, esc = $<SVGSVGElement>("esc"), probarBtn = $<HTMLButtonElement>("probar");
   raiz.oncontextmenu = (ev) => ev.preventDefault(); // pulsación larga: sin menú de imagen ni de texto
@@ -181,6 +213,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   const luego = (f: () => void, ms: number) => timers.push({ en: reloj + ms, f });
   const toques: Record<string, Set<number | string>> = Object.fromEntries(ks.map((k) => [k, new Set()])), candado: Record<string, boolean> = Object.fromEntries(ks.map((k) => [k, false]));
   const ap = (k: string) => toques[k]!.size > 0 || candado[k]!;
+  const tiraBaja = vistasBajas(raiz, esc, 8);
   const curva = (a: string, b: string) => { const c = rutaTec(niv, a, b); return `M${U.pos[a]!.join(" ")}${c.length > 1 ? "C" : "Q"}${c.flat().join(" ")} ${U.pos[b]!.join(" ")}`; };
 
   function pintaTabla(vivo: number) {
@@ -196,6 +229,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
       if (m != null) h.push(`<text x="316" y="${yy}" text-anchor="middle" font-size="14" fill="${m ? "#6fd39a" : "#ff7a66"}">${m ? "✓" : "✗"}</text>`);
     }
     $("tabla").innerHTML = h.join("");
+    tiraBaja((i) => marcas[i], (i) => (i === filaMal ? "mal" : i === filaT ? "test" : i === vivo ? "vivo" : ""));
   }
 
   function pinta() {
@@ -279,7 +313,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     else if (cables.length >= TOPE_CABLES_TEC) mesa.cartel(`MÁXIMO ${TOPE_CABLES_TEC} CABLES`, "Toca un cable para quitarlo.", "info");
   };
   const quita = (i: number) => { cables.splice(i, 1); sel = null; marcas = Array(8).fill(null); filaMal = -1; if (quitar === 1) quitar = 2; sonar("clic"); pinta(); };
-  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); };
+  const tocaBorne = (b: string) => { const r = tocarBorne(sel, b); sel = r.sel; if (r.une) conecta(...r.une); pinta(); if (!r.une && !sel) { senalSoltado(esc, U.pos[b]!); sonar("clic"); } };
   esc.addEventListener("pointerdown", (ev) => {
     const t = (ev.target as Element).closest<SVGElement>("[data-p],[data-b],[data-cable]");
     if (t) ev.preventDefault();
