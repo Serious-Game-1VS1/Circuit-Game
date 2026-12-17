@@ -37,3 +37,24 @@
 @media (max-height:600px){.retos:has(.repa) .cartel.fallo{top:250px;font-size:0}}
 /* rótulos oscuros sobre la protoboard: filo claro para leerse encima de agujeros y cables */
 .retos .repa #repCir text[fill="#14182b"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}
+/* PANTALLA BAJA (BOCETO-REPARACION-MENU-PANTALLA-BAJA, opción B). gestos.ts (modoBajo) pone .bajo con menos de 620 px de alto útil: el hangar se
+   pliega a una franja de 44 px con el título y el objetivo (queda un astronauta, a 2×) y la bandeja a una fila de 56 px; lo ganado es para la placa */
+.retos:has(.repa.bajo) .bahia{height:auto;min-height:44px;border-width:2px;background-size:100% auto;background-position:center 70%}
+.retos:has(.repa.bajo) .bahia :is(.placa,.nave),.retos:has(.repa.bajo) .tripu>:not(.a1){display:none}
+.retos:has(.repa.bajo) .tripu .a1{left:auto;right:4px;bottom:2px;width:30px;height:30px}
+/* el objetivo ocupa la franja (si algún texto pidiera un renglón más, la franja crece: nunca se corta) */
+.retos:has(.repa.bajo) .objetivo{position:relative;left:0;top:0;min-height:40px;margin-right:38px;padding:1px 8px;font-size:11px;line-height:12.5px}
+.retos:has(.repa.bajo) .objetivo small{font-size:11px;line-height:12.5px}
+.retos:has(.repa.bajo) main{padding-top:4px;padding-bottom:6px}
+.retos .repa.bajo{gap:4px}
+.retos .repa.bajo .bandeja{height:56px;padding:4px 0;gap:6px}
+.retos .repa.bajo .bandeja button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;font-size:13px}
+.retos .repa.bajo .bandeja svg{flex:none;width:52px;height:30px}
+.retos .repa.bajo .bandeja small{display:inline;font-size:12px}
+.retos .repa.bajo .bandeja small::before{content:"· "}
+/* con dos piezas en la fila no cabe el detalle (se partía en dos renglones): queda el nombre */
+.retos .repa.bajo .bandeja button:not(:only-child) small{display:none}
+.retos .repa.bajo .bandeja button:not(:only-child) svg{width:44px}
+/* carteles bajo la barra de paciencia (cabecera 79, o 104 con el carril del rival, + franja 44 + barra 28), contando la zona segura de arriba */
+.retos:has(.repa.bajo) :is(.cartel,.cartel.fallo){top:calc(env(safe-area-inset-top,0px) + 180px)}
+.retos:has(.repa.bajo):has(.car.rival[hidden]) :is(.cartel,.cartel.fallo){top:calc(env(safe-area-inset-top,0px) + 155px)}

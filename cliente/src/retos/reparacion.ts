@@ -11,7 +11,7 @@ import { sonar } from "../audio";
 import { coma, ohmios, type Bandas, type Mesa, type Vista } from "./dibujo";
 import { abrirPintor, SIN_MAS } from "./pintor";
 import { curvaUsb, montarUsb, type Usb } from "./usb";
-import { botonBandeja, gestoPieza } from "./gestos";
+import { botonBandeja, gestoPieza, huecoTocado, modoBajo, zonaToque } from "./gestos";
 import { calorSvg, capSvg, fondoSvg, haloSvg, papelSvg, pataSvg, pngFijo, pulSvg, rayosSvg, resisSvg, transSvg, tramoPx, TXT } from "./reparacionPx";
 import "./reparacion.css";
 
@@ -200,7 +200,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     return (quemado.q ? humoSvg(h.c![0] + 20, h.c![1] - 6) : "") + transSvg(h.c!, piezas.Q!.ok, quemado.q); // el humo detrás: no tapa C, B, E
   }
   function pinta() {
-    const r = calcula(), on = usb?.conectado(), act = activo();
+    const r = calcula(), on = usb?.conectado(), act = activo(), escala = svg.getScreenCTM()?.a ?? 1;
     const flujo = { led: r.iLed > 0.0005, base: r.base && r.ib > 0, cap: r.cap }, vivo = on && (flujo.led || flujo.base || flujo.cap);
     const grosor: Record<string, number> = { base: 2 }; // la corriente de la base, más fina que la del LED
     const tramo = (d: string, c: string, f: boolean, g = "", inv = false) => tramoPx(d, c, f, grosor[g] ?? 4, inv); // el − vuelve hacia el USB
@@ -212,9 +212,9 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
       const [x, y, w, hh] = caja(hu), pins = hu.t === "Q" ? [hu.c!, hu.bb!, hu.e!] : [hu.a!, hu.b!];
       if (!piezas[hu.id]) h += `<rect class="${hu === act && !hecho ? "hueco" : "futuro"}" x="${x}" y="${y}" width="${w}" height="${hh}"/>` + pins.map(([px, py]) => `<rect class="agujero" x="${px - 4}" y="${py - 4}" width="8" height="8"/>`).join("");
       else h += `<g data-h="${hu.id}" class="${hu.id === girado ? "gira" : ""}">${piezaSvg(hu, r)}</g>`;
-      // zona táctil de 64 unidades como mínimo (52 de alto si hay dos resistencias una sobre otra): la escena se escala ×0,7 en pantallas bajas y 44 medían 32 px
-      const zw = Math.max(w, 64), zh = Math.max(hh, hu.t === "R" && L.huecos.filter((q) => q.t === "R").length > 1 ? 52 : 64);
-      h += `<rect class="hit" data-h="${hu.id}" x="${x - (zw - w) / 2}" y="${y - (zh - hh) / 2}" width="${zw}" height="${zh}" fill="#0000" tabindex="0" role="button" aria-label="${NOMBRE[hu.t]} ${hu.id}"/>`;
+      // zona táctil de 64 unidades como mínimo (52 de alto si hay dos resistencias una sobre otra) y nunca menos de 48 px reales: si dos se pisan, gana la más cercana al dedo (huecoTocado)
+      const [zx, zy, zw, zh] = zonaToque([x, y, w, hh], escala, 64, hu.t === "R" && L.huecos.filter((q) => q.t === "R").length > 1 ? 52 : 64);
+      h += `<rect class="hit" data-h="${hu.id}" x="${zx}" y="${zy}" width="${zw}" height="${zh}" fill="#0000" tabindex="0" role="button" aria-label="${NOMBRE[hu.t]} ${hu.id}"/>`;
     }
     if (L.pul) {
       const [cx, cy] = L.pul;
@@ -313,7 +313,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     if (pul) { ev.preventDefault(); if (hecho) return; svg.setPointerCapture(ev.pointerId); pulsado = ev.pointerId; sonar("clic"); pinta(); return; }
     const t = el.closest<SVGElement>("[data-h]"); if (!t) return;
     ev.preventDefault();
-    const id = t.dataset.h as Hueco["id"], p = piezas[id] as { malo?: boolean; fija?: boolean } | undefined;
+    const id = (huecoTocado(svg, ev) ?? t.dataset.h) as Hueco["id"], p = piezas[id] as { malo?: boolean; fija?: boolean } | undefined;
     // toque = actuar: gira (C, Q) o vuelve a pintar (R); arrastre = sacar: la sombra sigue al dedo y la pieza se quita al soltarla lejos
     gestoPieza(ev, { raiz, pieza: cir.querySelector<SVGGElement>(`g[data-h="${id}"]`), dibujo: p && !p.malo && !p.fija && !hecho ? bandeja.querySelector(`button[data-t="${L.huecos.find((x) => x.id === id)!.t}"] svg`) : null, alTocar: () => tocaPieza(id), alQuitar: () => quitaPieza(id) });
   });
@@ -345,7 +345,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     lectura: () => lectura, pide: () => niv === 0,
     alConectar: alPoner, alDesconectar: () => alQuitar(),
   });
-  pinta();
+  modoBajo(raiz.querySelector<HTMLElement>(".repa")!, pinta); // pinta ya con la escala de la pantalla (hangar plegado o no)
 
   return {
     cuadro(_dt, t) { // descarga del capacitor, calor del capacitor al revés y lo que se mantiene (luz justa, pulsador)

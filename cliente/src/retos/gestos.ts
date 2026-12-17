@@ -15,6 +15,23 @@ export const aTiro = (p: { x: number; y: number }, [x, y, w, h]: Caja) => p.x > 
 /** Qué hace una pieza puesta al soltar: toque = actuar, arrastre largo = quitar, arrastre corto = nada (vuelve a su sitio). */
 export const alSoltarPieza = (arrastro: boolean, dx: number, dy: number): "toca" | "quita" | "nada" => !arrastro ? "toca" : Math.hypot(dx, dy) > QUITA_PX ? "quita" : "nada";
 
+/** Pantalla baja (boceto BOCETO-REPARACION-MENU-PANTALLA-BAJA, opción B): con menos alto útil (sin la zona segura) que esto, el hangar pasa a una franja y la bandeja a una fila (reparacion.css: .bajo). */
+export const ALTO_BAJO = 620;
+export const esBajo = (altoUtil: number) => altoUtil < ALTO_BAJO;
+/** Lado mínimo de una zona de toque, en px reales. */
+export const TOQUE_MIN_PX = 48;
+/** Zona de toque de un hueco: su caja (viewBox) ampliada por igual a los lados, sin cambiar el dibujo, hasta TOQUE_MIN_PX reales con la escala de la escena (`minW`/`minH`: mínimos propios, en unidades). */
+export function zonaToque([x, y, w, h]: Caja, escala: number, minW = 0, minH = 0): Caja {
+  const m = TOQUE_MIN_PX / (escala > 0 ? escala : 1), zw = Math.max(w, minW, m), zh = Math.max(h, minH, m);
+  return [x - (zw - w) / 2, y - (zh - h) / 2, zw, zh];
+}
+/** Entre las zonas que contienen el punto, el índice de la de centro más cercano (−1: ninguna): si dos zonas ampliadas se pisan, gana la más cercana al dedo. */
+export function masCerca(p: { x: number; y: number }, zonas: readonly Caja[]): number {
+  let mejor = -1, d = Infinity;
+  zonas.forEach(([x, y, w, h], i) => { const q = Math.hypot(p.x - x - w / 2, p.y - y - h / 2); if (p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h && q < d) { d = q; mejor = i; } });
+  return mejor;
+}
+
 type Pt = { clientX: number; clientY: number };
 function sombraDe(raiz: HTMLElement, dibujo: Element) {
   const s = dibujo.cloneNode(true) as SVGSVGElement;
@@ -23,6 +40,27 @@ function sombraDe(raiz: HTMLElement, dibujo: Element) {
 }
 const mueve = (s: SVGSVGElement, ev: Pt) => { s.style.left = `${ev.clientX}px`; s.style.top = `${ev.clientY}px`; };
 const enSvg = (svg: SVGSVGElement, ev: Pt) => new DOMPoint(ev.clientX, ev.clientY - SUBE_PX).matrixTransform(svg.getScreenCTM()!.inverse());
+
+/** El hueco (`data-h`) cuya zona de toque queda más cerca del dedo. */
+export function huecoTocado(svg: SVGSVGElement, ev: Pt): string | undefined {
+  const zs = [...svg.querySelectorAll<SVGElement>(".hit[data-h]")];
+  return zs[masCerca({ x: ev.clientX, y: ev.clientY }, zs.map((z) => { const r = z.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] as const; }))]?.dataset.h;
+}
+/**
+ * Pone o quita `.bajo` en la sección de Reparación según el alto útil del marco (su alto sin el relleno de la zona segura) y llama a `alCambiar`
+ * (repintar: las zonas de toque dependen de la escala) ahora y cada vez que cambie el tamaño. Deja de mirar cuando la sección sale del documento.
+ */
+export function modoBajo(sec: HTMLElement, alCambiar: () => void) {
+  const marco = sec.closest<HTMLElement>(".retos");
+  const pon = () => {
+    if (marco) { const cs = getComputedStyle(marco); sec.classList.toggle("bajo", esBajo(marco.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom))); }
+    alCambiar();
+  };
+  pon();
+  if (typeof ResizeObserver === "undefined") return;
+  const ro = new ResizeObserver(() => { if (sec.isConnected) pon(); else ro.disconnect(); });
+  ro.observe(sec);
+}
 
 /** Botón de la bandeja: un toque (o soltar sobre el propio botón) pone la pieza; arrastrada, entra si su sombra cae en el hueco activo, que se enciende al tenerla a tiro. */
 export function botonBandeja(b: HTMLButtonElement, o: { raiz: HTMLElement; svg: SVGSVGElement; caja(): Caja | null; colocar(): void; rechazo(): void }) {
