@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ALIAS, ALTO_MIN, TOQUE, zonaToque, ANCHO, BAJO, CELDA, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, SEP_MIN, SIN_ALIAS, tarjetaSala, VOLVER, type Franja } from "../src/menuTactil";
+import { ALIAS, ALTO_MIN, anchoDe, centroX, esCompacto, TOQUE, X0, zonaToque, ANCHO, BAJO, CELDA, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, SEP_MIN, tarjetaSala, VOLVER, type Franja } from "../src/menuTactil";
 
 const franjas = (p: unknown): Franja[] => Object.values(p as Record<string, Franja | readonly Franja[]>).flat();
 
 describe("menú táctil: geometría", () => {
   for (const [nombre, panel] of Object.entries(GEOM)) {
     it(`${nombre}: objetivos ≥ ${ALTO_MIN} px, ≥ ${SEP_MIN} px de aire, dentro del lienzo`, () => {
-      const todas = [...franjas(panel), VOLVER, ...(SIN_ALIAS.includes(nombre) || nombre === "modos" ? [] : [ALIAS])].filter((x) => !(nombre === "modos" && x === VOLVER)).sort((a, b) => a.y - b.y);
+      const todas = [...franjas(panel), VOLVER, ALIAS].filter((x) => !(nombre === "modos" && x === VOLVER)).sort((a, b) => a.y - b.y);
       for (const x of todas) expect(x.h).toBeGreaterThanOrEqual(ALTO_MIN);
       for (let i = 1; i < todas.length; i++) expect(todas[i]!.y - (todas[i - 1]!.y + todas[i - 1]!.h)).toBeGreaterThanOrEqual(SEP_MIN);
       expect(Math.max(...todas.map((x) => x.y + x.h))).toBeLessThanOrEqual(BAJO);
@@ -15,8 +15,20 @@ describe("menú táctil: geometría", () => {
   it("el alias de los paneles de JUGAR cabe sobre la primera franja (modos incluido)", () => {
     expect(GEOM.modos.solo.y - (ALIAS.y + ALIAS.h)).toBeGreaterThanOrEqual(SEP_MIN);
   });
-  it("las celdas y flechas horizontales miden ≥ 50 px", () => {
-    expect(Math.min(CELDA, FLECHA, LADO, ANCHO - 2 * (FLECHA + SEP_MIN))).toBeGreaterThanOrEqual(ALTO_MIN);
+  it("las celdas y flechas horizontales miden ≥ 60 px", () => {
+    expect(Math.min(CELDA, FLECHA, LADO, ANCHO - 2 * (FLECHA + SEP_MIN), anchoDe(4))).toBeGreaterThanOrEqual(ALTO_MIN);
+  });
+  it("con 472 px útiles (375×553 con zona segura 47/34, k = 0,738) el mínimo de 60 da ≥ 44 px reales, también en SOLITARIO", () => {
+    expect(ALTO_MIN).toBeGreaterThanOrEqual(60);
+    for (const x of [...franjas(GEOM.solo), ALIAS, VOLVER]) expect(x.h * (472 / 640)).toBeGreaterThanOrEqual(44);
+    expect(anchoDe(4) * (472 / 640)).toBeGreaterThanOrEqual(44); // 4 chips de modo (PLACA): el más estrecho
+  });
+  it("las filas de n celdas llenan el ancho sin salirse", () => {
+    for (const n of [2, 3, 4]) { expect(centroX(0, n) - anchoDe(n) / 2).toBeCloseTo(X0); expect(centroX(n - 1, n) + anchoDe(n) / 2).toBeCloseTo(X0 + ANCHO); }
+  });
+  it("el menú compacto solo entra por debajo de k 0,85 (y nunca con el lienzo sin medir)", () => {
+    expect([472 / 640, 500 / 640].map(esCompacto)).toEqual([true, true]);
+    expect([0, 548 / 640, 568 / 640, 1, 667 / 640].map(esCompacto)).toEqual([false, false, false, false, false]);
   });
 });
 
@@ -49,8 +61,8 @@ describe("zona táctil mínima", () => {
 
 describe("botón ⋯ y mini panel (PRIVACIDAD / INTRO)", () => {
   const [a, b] = MINI.filas, zona = (x: number, y: number, l: number) => ({ x0: x - l / 2, x1: x + l / 2, y0: y - l / 2, y1: y + l / 2 });
-  it("filas ≥ 52 px, ≥ 6 px entre ellas, dentro del marco y del lienzo 360×640", () => {
-    expect(a.h).toBeGreaterThanOrEqual(TOQUE); expect(b.h).toBeGreaterThanOrEqual(TOQUE);
+  it("filas ≥ 60 px, ≥ 6 px entre ellas, dentro del marco y del lienzo 360×640", () => {
+    expect(a.h).toBeGreaterThanOrEqual(ALTO_MIN); expect(b.h).toBeGreaterThanOrEqual(ALTO_MIN);
     expect(b.y - (a.y + a.h)).toBeGreaterThanOrEqual(SEP_MIN);
     expect(a.y).toBeGreaterThanOrEqual(MINI.fondo.y); expect(b.y + b.h).toBeLessThanOrEqual(MINI.fondo.y + MINI.fondo.h);
     expect(MINI.x - 8).toBeGreaterThanOrEqual(0); expect(MINI.x + MINI.w + 8).toBeLessThanOrEqual(360); expect(MINI.fondo.y + MINI.fondo.h).toBeLessThanOrEqual(BAJO);

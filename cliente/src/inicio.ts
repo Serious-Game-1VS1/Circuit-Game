@@ -13,7 +13,7 @@ import * as Phaser from "phaser";
 import { MECANICAS, type Mecanica } from "../../spike/src/engine/ejercicios";
 import { abrirClase, CLAVE_CLASE, claseAbierta, comoAbrir, enLinea, modoDe as modoGuardado, modoLinea, modoRed, MODOS_DE, modosAbiertos, NOMBRE_MODO, type Modo } from "./modos";
 import { elegirSalaRapida, salaDeUrl, salasAbiertas, sanearCodigo, type Net, type SalaInfo } from "./net";
-import { zonaToque, ALIAS, ALTO_CODIGO, ANCHO, CELDA, centroY, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, PAG, SEP_MIN, tarjetaSala, VOLVER, X0, type Franja } from "./menuTactil";
+import { zonaToque, ALIAS, ALTO_CODIGO, ANCHO, anchoDe, CELDA, centroX, centroY, esCompacto, FLECHA, GEOM, girar, LADO, MAS, MINI, paginar, PAG, SEP_MIN, tarjetaSala, VOLVER, X0, type Franja } from "./menuTactil";
 import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
@@ -30,7 +30,7 @@ import { crearChispa, mensajesMenu, type Mensaje } from "./chispa";
 import { panelLogros } from "./recompensas";
 
 const W = 360, D = 1900; // el panel de recompensas/logros va a 2200: queda encima
-const AMBAR = PALETA.ambar, CIAN = PALETA.cian, GRIS = PALETA.niebla, ROJO = PALETA.coral, VERDE = PALETA.salvia;
+const AMBAR = PALETA.ambar, CIAN = PALETA.cian, GRIS = PALETA.niebla, ROJO = PALETA.coral, VERDE = PALETA.salvia, OCRE = 0x4a3a14;
 const CAMPO = `width:100%;box-sizing:border-box;height:100%;font:700 22px "Courier New",monospace;letter-spacing:2px;color:${CSS.marfil};background:${CSS.noche};border:2px solid ${CSS.niebla};border-radius:8px;padding:0 10px;outline:none`;
 
 /** Aviso de privacidad (S-02, LOPDP de Ecuador). Páginas cortas para que quepan en 360x640 sin scroll. */
@@ -50,6 +50,14 @@ export function menu(s: Phaser.Scene, net: Net) {
   const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const t0 = Date.now(); // el toque de «TOCA PARA EMPEZAR» de la intro llega aquí: se ignora el primer instante
   const sono = (fn: () => void) => () => { if (Date.now() - t0 < 450) return; desbloquear(); sonar("clic"); fn(); };
+  // Menú compacto (propuestas/BOCETO-REPARACION-MENU-PANTALLA-BAJA.html): si FIT escala bajo 0,85 (p. ej. 375×553 con zona segura: k 0,738),
+  // 52 de diseño ya no dan 44 px reales. Entonces: botones de 60 o más, logo sin eslogan, nave sin riel y perfil en 2 líneas. Con k ≥ 0,85 nada cambia.
+  const kReal = () => s.scale.displaySize.height / 640, C = esCompacto(kReal());
+  const cn = <T,>(normal: T, compacto: T) => (C ? compacto : normal);
+  // La pantalla cambió de tamaño (giro, barra del navegador) y cruza el umbral: el menú se rehace, solo si no hay un panel abierto (no se pierde lo escrito).
+  const alCambiar = () => { if (s.scene.isActive() && !abierto && esCompacto(kReal()) !== C) s.scene.restart(); };
+  s.scale.on("resize", alCambiar);
+  s.events.once("shutdown", () => s.scale.off("resize", alCambiar));
 
   // --- Fondo: cielo y capa lejana de 360x800 recortadas al lienzo de 640; la lejana avanza despacio ---
   // 20-nov: cielo con degradado continuo (el PNG escalonaba en franjas y traía un sol grande): sin sol, colores más suaves.
@@ -63,17 +71,17 @@ export function menu(s: Phaser.Scene, net: Net) {
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
   // Silencio: 32x32 visibles, zona táctil 44x44.
-  const SX = W - 50, SY = 26; // por encima de la placa del título: a 46 la zona táctil tapaba el LED
+  const SX = cn(W - 50, 322), SY = cn(26, 34), MX = cn(MAS.x, 258), ICONO = cn(zonaToque(44), 60); // compacto: zonas de 60 (228-288 y 292-352), bajan a 34 para caber enteras; por encima de la placa del título: a 46 la zona táctil tapaba el LED
   // Bajo los paneles (D-): encima de ellos parecía el botón de cerrar.
   s.add.rectangle(SX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
   const iconoSil = s.add.graphics().setDepth(D - 2);
   pintarAltavoz(iconoSil, SX, SY);
-  s.add.zone(SX, SY, zonaToque(44), zonaToque(44)).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarAltavoz(iconoSil, SX, SY); });
+  s.add.zone(SX, SY, ICONO, ICONO).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", () => { desbloquear(); alternarSilencio(); pintarAltavoz(iconoSil, SX, SY); });
 
   // --- Título y eslogan ---
-  s.add.rectangle(W / 2, 84, 344, 78, PALETA.noche, 0.72).setStrokeStyle(2, PALETA.pizarra); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
-  const titulo = letras(s, W / 2, 58, "CIRCUITSYNC", 4, AMBAR).setOrigin(0.5, 0);
-  const led = s.add.image(W / 2 + titulo.width / 2 + 16, 74, "led_rojo_encendido").setScale(2);
+  s.add.rectangle(W / 2, cn(84, 93), 344, cn(78, 50), PALETA.noche, 0.72).setStrokeStyle(2, PALETA.pizarra); // placa oscura: el ámbar y el cian se leen sobre cualquier cielo
+  const titulo = letras(s, W / 2, cn(58, 78), "CIRCUITSYNC", 4, AMBAR).setOrigin(0.5, 0);
+  const led = s.add.image(W / 2 + titulo.width / 2 + 16, cn(74, 94), "led_rojo_encendido").setScale(2);
   const cabecera = s.add.container(0, 0, [titulo, led]);
   if (!reducido) {
     cabecera.setAlpha(0).y = -60;
@@ -81,31 +89,34 @@ export function menu(s: Phaser.Scene, net: Net) {
     let on = true;
     s.time.addEvent({ delay: 600, loop: true, callback: () => led.setTexture((on = !on) ? "led_rojo_encendido" : "led_rojo_tenue") });
   }
-  letras(s, W / 2, 100, "Repara el pod. Entiende el circuito.", 2, CIAN).setOrigin(0.5, 0);
+  if (!C) letras(s, W / 2, 100, "Repara el pod. Entiende el circuito.", 2, CIAN).setOrigin(0.5, 0);
 
   // --- Nave sobre la bahía ---
-  anim(s, W / 2, 218, "bahia", 4);
+  const NY = cn(214, 252);
+  if (!C) anim(s, W / 2, 218, "bahia", 4);
   const nave = s.add.sprite(0, 0, "pod1_cometa_reparado_0").setOrigin(0.5, 1).setScale(2);
   const humo = anim(s, -64, -62, "humo", 3);
   const llama = anim(s, -70, -30, "llama_turbo_cian", 2); // pegada a las toberas (a -92 flotaba suelta)
-  const flota = s.add.container(W / 2, 214, [llama, nave, humo]);
+  const flota = s.add.container(W / 2, NY, [llama, nave, humo]);
   if (reducido) { humo.stop(); llama.stop(); }
-  else s.tweens.add({ targets: flota, y: 214 - 6, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.InOut" }); // ±3 px
+  else s.tweens.add({ targets: flota, y: NY - 6, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.InOut" }); // ±3 px
 
-  const placaBien = s.add.rectangle(W / 2, 288, 10, 10, PALETA.noche, 0.85).setOrigin(0.5, 0); // sobre las rayas no se leía
-  const bien = letras(s, W / 2, 290, "", 2, PALETA.marfil).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
+  const placaBien = s.add.rectangle(W / 2, cn(288, 268), 10, 10, PALETA.noche, 0.85).setOrigin(0.5, 0); // sobre las rayas no se leía
+  const bien = letras(s, W / 2, cn(290, 270), "", 2, PALETA.marfil).setOrigin(0.5, 0).setMaxWidth(328).setCenterAlign();
 
   // --- Placa de perfil (toca para abrir Logros) ---
-  marco(s, W / 2, 384, "panel_oscuro", 328, 112, 2); // rejilla de 8 px: placa 328-440, JUGAR 448-504, secundarios 512-560, notificación de Chispa 568-620
-  const rango = letras(s, 34, 341, "", 2, PALETA.marfil);
-  const xp = letras(s, 326, 341, "", 2, GRIS).setOrigin(1, 0);
-  s.add.rectangle(34, 368, 292, 10, PALETA.pizarra).setOrigin(0, 0.5);
-  const barra = s.add.rectangle(34, 368, 292, 10, CIAN).setOrigin(0, 0.5);
-  s.add.image(45, 392, "icono_estrella").setScale(2);
-  const insignias = letras(s, 62, 384, "", 2, PALETA.marfil);
-  const iconoN2 = s.add.image(45, 418, "icono_pasa").setScale(2);
-  const nivel2 = letras(s, 62, 410, "", 2, GRIS);
-  s.add.zone(W / 2, 384, 328, 112).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
+  // rejilla de 8 px: placa 328-440, JUGAR 448-504, secundarios 512-560, notificación de Chispa 568-620. Compacto: placa 312-398 (insignias y modos en una línea), JUGAR 406-486, secundarios 494-564.
+  const PY = cn(384, 355), PH = cn(112, 86), yp = (y: number) => y - cn(0, 19);
+  marco(s, W / 2, PY, "panel_oscuro", 328, PH, 2);
+  const rango = letras(s, 34, yp(341), "", 2, PALETA.marfil);
+  const xp = letras(s, 326, yp(341), "", 2, GRIS).setOrigin(1, 0);
+  s.add.rectangle(34, yp(368), 292, 10, PALETA.pizarra).setOrigin(0, 0.5);
+  const barra = s.add.rectangle(34, yp(368), 292, 10, CIAN).setOrigin(0, 0.5);
+  s.add.image(45, cn(392, 375), "icono_estrella").setScale(2);
+  const insignias = letras(s, 62, cn(384, 367), "", 2, PALETA.marfil);
+  const iconoN2 = s.add.image(cn(45, 181), cn(418, 375), "icono_pasa").setScale(2);
+  const nivel2 = letras(s, cn(62, 198), cn(410, 367), "", 2, GRIS);
+  s.add.zone(W / 2, PY, 328, PH).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => panelLogros(s, refrescar())));
 
   // --- Botones ---
   const boton = (x: number, y: number, w: number, h: number, t: string, primario: boolean, fn: () => void, k = 3, color = primario ? PALETA.noche : PALETA.marfil) => {
@@ -114,16 +125,16 @@ export function menu(s: Phaser.Scene, net: Net) {
     const z = s.add.zone(x, y, w, zonaToque(h)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn)); // zona táctil 52: con 553 px de alto FIT escala ~0,86 y quedan ~45 px reales
     return Object.assign([m, l, z], { m, l, z }); // arreglo para `contenedor.add` y acceso por nombre para repintar
   };
-  boton(W / 2, 476, 328, 56, "JUGAR", true, () => abrir(modos));
-  boton(W / 2 - 84, 536, 160, 48, "APRENDER", false, () => abrir(aprender));
-  boton(W / 2 + 84, 536, 160, 48, "LOGROS", false, () => panelLogros(s, refrescar()));
+  boton(W / 2, cn(476, 446), 328, cn(56, 80), "JUGAR", true, () => abrir(modos));
+  boton(W / 2 - 84, cn(536, 529), 160, cn(48, 70), "APRENDER", false, () => abrir(aprender));
+  boton(W / 2 + 84, cn(536, 529), 160, cn(48, 70), "LOGROS", false, () => panelLogros(s, refrescar()));
   // Privacidad (S-02) e Intro: un solo «⋯» junto al altavoz abre un mini panel con las dos filas. Abajo no cabían (el bocadillo de Chispa
   // ocupa 568-620). Los tres puntos se dibujan: la fuente pixel no trae «⋯». Todo va bajo D: con un panel de JUGAR abierto (fondo a D) no se cuela.
   const mini = s.add.container(0, 0).setDepth(D - 0.4).setVisible(false);
   const cerrarMini = () => mini.setVisible(false);
-  s.add.rectangle(MAS.x, MAS.y, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
-  s.add.graphics().setDepth(D - 2).fillStyle(PALETA.marfil).fillRect(MAS.x - 10, MAS.y - 2, 4, 4).fillRect(MAS.x - 2, MAS.y - 2, 4, 4).fillRect(MAS.x + 6, MAS.y - 2, 4, 4);
-  s.add.zone(MAS.x, MAS.y, zonaToque(44), zonaToque(44)).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => mini.setVisible(!mini.visible)));
+  s.add.rectangle(MX, SY, 32, 32, PALETA.pizarra).setStrokeStyle(1, PALETA.niebla).setDepth(D - 3);
+  s.add.graphics().setDepth(D - 2).fillStyle(PALETA.marfil).fillRect(MX - 10, SY - 2, 4, 4).fillRect(MX - 2, SY - 2, 4, 4).fillRect(MX + 6, SY - 2, 4, 4);
+  s.add.zone(MX, SY, ICONO, ICONO).setDepth(D - 1).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => mini.setVisible(!mini.visible)));
   // Tocar fuera (o el propio ⋯: queda bajo este bloqueo) solo lo cierra.
   mini.add(s.add.rectangle(W / 2, 320, W, 640, 0x000000, 0).setInteractive().on("pointerdown", cerrarMini));
   mini.add(marco(s, MINI.x + MINI.w / 2, centroY(MINI.fondo), "panel_oscuro", MINI.w + 16, MINI.fondo.h, 2));
@@ -164,7 +175,8 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (abierto === pSalas && c !== pSalas) { consulta++; net.dejarDeListar(); } // fuera de ELEGIR SALA no queda conexión de lobby abierta
     abierto = c;
     c?.setVisible(true);
-    const juego = !!c && PANELES_JUEGO.includes(c); // el alias fijo arriba se ve en todos los paneles de JUGAR menos las hojas; el código de sala solo en TENGO UN CÓDIGO
+    if (visto && c !== solo && c !== elegir) { visto = null; pintarBot(); } // el modo cerrado «de paso» no sale de SOLITARIO
+    const juego = !!c && PANELES_JUEGO.includes(c); // el alias fijo arriba se ve en todos los paneles de JUGAR; el código de sala solo en TENGO UN CÓDIGO
     aliasDom.setVisible(juego || (!!c && c === pAlias)); codigoDom.setVisible(c === pCodigo); claseDom.setVisible(!!c && c === pCodClase);
     aviso.setY((c && AVISO_Y.get(c)) || 568); // 568: entre los botones (hasta 565) y el bocadillo de Chispa (desde ~586)
     if (c === pSalas) void consultar();
@@ -196,38 +208,29 @@ export function menu(s: Phaser.Scene, net: Net) {
   const claseIn = campo(claseDom);
   claseIn.style.cssText = CAMPO + ";text-transform:uppercase";
 
-  // JUGAR: alias + elegir modo. Multijugador = menú de 4 botones y un subpanel por tarea; solitario = resumen recordado y una hoja por opción.
-  const modos = panel(8, 314, "JUGAR");
+  // JUGAR: alias + elegir modo. Multijugador = menú de 4 botones y un subpanel por tarea; solitario = todo en una pantalla (boceto A).
+  const modos = panel(8, 320, "JUGAR");
   const solo = panel(8, 624, "SOLITARIO");
   const multi = panel(8, 624, "MULTIJUGADOR");
   const pSalas = panel(8, 624, "ELEGIR SALA"), pCodigo = panel(8, 624, "TENGO UN CÓDIGO"), pCrear = panel(8, 624, "CREAR SALA");
-  const hPod = panel(8, 624, "ELIGE EL POD"), hModo = panel(8, 624, "ELIGE EL MODO"), hRival = panel(8, 624, "ELIGE EL RIVAL");
   const PANELES_JUEGO = [modos, solo, multi, pSalas, pCodigo, pCrear];
-  const AVISO_Y = new Map([[modos, 332], [multi, 478], [pSalas, 520], [pCodigo, 362], [pCrear, 416], [solo, 518]]); // las hojas no llevan aviso
+  const AVISO_Y = new Map([[modos, 338], [multi, 470], [pSalas, 532], [pCodigo, 286], [pCrear, 442], [solo, 362]]); // en SOLITARIO comparte hueco con la línea del modo (la placa del aviso la tapa)
   type Cont = Phaser.GameObjects.Container;
   /** Chevron «›» (dir 1) o «‹» (-1) dibujado: la fuente pixel no trae esos glifos. */
   const flecha = (cx: number, cy: number, dir: 1 | -1, color: number) => s.add.graphics().lineStyle(4, color).beginPath().moveTo(cx - 4 * dir, cy - 8).lineTo(cx + 4 * dir, cy).lineTo(cx - 4 * dir, cy + 8).strokePath();
-  /** Fila táctil de 296 px: título (tamaño 3) y subtítulo (2, parte en líneas) a la izquierda; `der` (en la línea del título) y chevron a la derecha. */
-  const tarjeta = (c: Cont, fr: Franja, titulo: string, sub: string, fn: () => void, o: { pri?: boolean; der?: string; plano?: boolean } = {}) => {
-    const cy = centroY(fr), acento = o.pri ? PALETA.noche : CIAN, ocre = 0x4a3a14;
+  /** Fila táctil de 296 px: título (tamaño 3) y subtítulo (2, parte en líneas) a la izquierda; chevron a la derecha. */
+  const tarjeta = (c: Cont, fr: Franja, titulo: string, sub: string, fn: () => void, o: { pri?: boolean } = {}) => {
+    const cy = centroY(fr), acento = o.pri ? PALETA.noche : CIAN;
     const m = marco(s, W / 2, cy, o.pri ? "boton_primario" : "boton_secundario", ANCHO, fr.h, 4);
     const t = letras(s, X0 + 14, cy, titulo, 3, o.pri ? PALETA.noche : PALETA.marfil);
-    const sb = letras(s, X0 + 14, cy, sub, 2, o.pri ? ocre : GRIS).setMaxWidth(ANCHO - 14 - 36);
-    const der = o.der ? letras(s, X0 + ANCHO - 34, cy, o.der, 2, acento).setOrigin(1, 0.5) : null;
-    const fl = flecha(X0 + ANCHO - 20, cy, 1, acento).setVisible(!o.plano), candado = s.add.image(X0 + ANCHO - 22, cy, "icono_candado").setScale(1.5).setVisible(false);
+    const sb = letras(s, X0 + 14, cy, sub, 2, o.pri ? OCRE : GRIS).setMaxWidth(ANCHO - 14 - 36);
+    const fl = flecha(X0 + ANCHO - 20, cy, 1, acento);
     const z = s.add.zone(W / 2, cy, ANCHO, fr.h).setInteractive({ useHandCursor: true }).on("pointerdown", sono(fn));
-    c.add([m, t, sb, ...(der ? [der] : []), fl, candado, z]);
-    let cerr = false;
-    const poner = (ti: string, su: string) => { t.setText(ti); sb.setText(su); const alto = 24 + (su ? 4 + sb.height : 0); t.setY(cy - alto / 2); sb.setY(cy - alto / 2 + 28); der?.setY(cy - alto / 2 + 12); };
+    c.add([m, t, sb, fl, z]);
+    const poner = (ti: string, su: string) => { t.setText(ti); sb.setText(su); const alto = 24 + (su ? 4 + sb.height : 0); t.setY(cy - alto / 2); sb.setY(cy - alto / 2 + 28); };
     poner(titulo, sub);
-    /** Elegida = botón ámbar; cerrada = apagada con candado (su subtítulo dice cómo abrirla). */
-    const marcar = (sel: boolean, cerrada = false) => {
-      cerr = cerrada;
-      m.setTexture(sel ? "boton_primario" : "boton_secundario"); t.setTint(sel ? PALETA.noche : cerr ? GRIS : PALETA.marfil); sb.setTint(sel ? ocre : cerr ? AMBAR : GRIS);
-      candado.setVisible(cerr); fl.setVisible(!cerr && !o.plano);
-    };
-    const ver = (b: boolean) => { for (const p of [m, t, sb, fl, ...(der ? [der] : [])]) p.setVisible(b); candado.setVisible(b && cerr); fl.setVisible(b && !cerr && !o.plano); z.input!.enabled = b; };
-    return { poner, marcar, ver };
+    const ver = (b: boolean) => { for (const p of [m, t, sb, fl]) p.setVisible(b); z.input!.enabled = b; };
+    return { poner, ver };
   };
   /** Celda de una fila de dos (pods y modos de CREAR SALA). */
   const celda = (c: Cont, fr: Franja, col: 0 | 1, t: string, fn: () => void) => {
@@ -366,10 +369,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   // El pod, el modo y la dificultad elegidos valen para jugar solo, practicar y crear sala (recordados).
   const DIFS: [DificultadBot, string][] = [["facil", "SUAVE"], ["normal", "MEDIO"], ["dificil", "DURO"]];
   const MECS = MECANICAS.map((m) => [m, NOMBRE_MECANICA[m]] as [Mecanica, string]);
-  const DESC_DIF: Record<DificultadBot, string> = { facil: "El rival falla más y va lento", normal: "El rival juega a ritmo normal", dificil: "Rápido y casi no falla" };
   let { dif, mec } = preferenciasSolo(almacen); // sin preferencia guardada: Fácil y compuerta
   filtro = filtroDe(mec, modoDe(mec)); pintarSalas();
-  const elegirMec = (v: Mecanica) => { aviso.setText(""); mec = v; filtro = filtroDe(v, modoDe(v)); pagina = 0; try { localStorage.setItem("circuitsync.mecanica", v); } catch { /* sin disco */ } refrescar(); pintarSalas(); };
+  const elegirMec = (v: Mecanica) => { aviso.setText(""); visto = null; mec = v; filtro = filtroDe(v, modoDe(v)); pagina = 0; try { localStorage.setItem("circuitsync.mecanica", v); } catch { /* sin disco */ } refrescar(); pintarSalas(); };
   const elegirModo = (mm: Mecanica, v: Modo) => { ponerModo(mm, v); aviso.setText(""); filtro = filtroDe(mm, v); pagina = 0; refrescar(); pintarSalas(); };
 
   // CREAR SALA: pod (2x2) y modo en línea (Experto solo en PLACA); lo elegido es lo mismo que para jugar solo.
@@ -385,43 +387,79 @@ export function menu(s: Phaser.Scene, net: Net) {
   pCrear.add(boton(W / 2, centroY(G.crear.crear), ANCHO, G.crear.crear.h, "CREAR SALA", true, siAbierto(() => void crear()), 3));
   volver(pCrear, multi);
 
-  // Solitario: resumen recordado (POD / MODO / RIVAL con CAMBIAR) y JUGAR SOLO a un toque; cada CAMBIAR abre su hoja de opciones.
-  const rPod = tarjeta(solo, G.solo.pod, "", "", () => abrir(hPod), { der: "CAMBIAR" });
-  const rModo = tarjeta(solo, G.solo.modo, "", "", () => abrir(hModo), { der: "CAMBIAR" });
-  const rRival = tarjeta(solo, G.solo.rival, "", "", () => abrir(hRival), { der: "CAMBIAR" });
-  solo.add(boton(W / 2, centroY(G.solo.jugar), ANCHO, G.solo.jugar.h, "JUGAR SOLO", true, () => {
+  // Solitario en una pantalla (boceto A, propuestas/BOCETO-SOLITARIO-SELECCION.html + REVISION-SOLITARIO-A.md): mosaico 2×2 de mecánicas con TU nave
+  // y los modos abiertos, fila de modos (los cerrados llevan candado y la línea de abajo dice cómo abrirlos), fila de rival y PRACTICAR + JUGAR.
+  /** Modo cerrado elegido de paso: se ve (BLOQUEADO) pero no se guarda, así multijugador y APRENDER siguen con el último abierto. */
+  let visto: Modo | null = null;
+  const modoVisto = () => (visto && cerrado(mec, visto) ? visto : null);
+  const SM = G.solo.modos, SR = G.solo.rival, SJ = G.solo.jugar;
+  etiqueta(solo, X0, G.solo.mec0.y - 18, "MECÁNICA"); etiqueta(solo, X0, SM.y - 18, "MODO"); etiqueta(solo, X0, SR.y - 18, "RIVAL");
+  const sMecs = MECS.map(([v, nombre], k) => {
+    const fr = k < 2 ? G.solo.mec0 : G.solo.mec1, x = centroX(k % 2, 2);
+    const b = boton(x, centroY(fr), CELDA, fr.h, "", false, () => elegirMec(v));
+    const nom = letras(s, x, fr.y + 8, nombre, 2).setOrigin(0.5, 0);
+    const dib = s.add.image(x - 46, fr.y + 45, "pod1_cometa_reparado_0").setScale(0.5);
+    const prog = letras(s, x - 20, fr.y + 45, "", 2, GRIS).setOrigin(0, 0.5);
+    solo.add([...b, nom, dib, prog]);
+    return { v, b, nom, dib, prog };
+  });
+  // Una fila de modos por mecánica (2 a 4 celdas iguales); solo se ve la de la mecánica elegida.
+  const sModos = MECANICAS.map((m) => {
+    const c = s.add.container(0, 0), n = MODOS_DE[m].length;
+    const fila = MODOS_DE[m].map((v, i) => {
+      const b = boton(centroX(i, n), centroY(SM), anchoDe(n), SM.h, NOMBRE_MODO[v], false, () => {
+        if (cerrado(m, v)) { visto = v; aviso.setText(""); pintarBot(); }
+        else { visto = null; elegirModo(m, v); }
+      }, 2);
+      if (n > 3) b.l.setLetterSpacing(0); // 4 celdas de 69 px (PLACA): con el espaciado normal «EXPERTO» tocaba los bordes
+      const candado = s.add.image(centroX(i, n), centroY(SM) + 13, "icono_candado").setScale(1.5);
+      c.add([...b, candado]);
+      return { v, b, candado };
+    });
+    solo.add(c);
+    return { m, c, fila };
+  });
+  const marcaCerrado = s.add.rectangle(0, centroY(SM), 10, SM.h, 0, 0).setStrokeStyle(2, ROJO); // marco coral del modo cerrado que se está mirando
+  const lineaModo = letras(s, W / 2, SM.y + SM.h + 6, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(ANCHO).setCenterAlign(); // 2 renglones como mucho
+  solo.add([marcaCerrado, lineaModo]);
+  const sRival = DIFS.map(([v, nombre], i) => {
+    const b = boton(centroX(i, 3), centroY(SR), anchoDe(3), SR.h, nombre, false, () => { dif = v; try { localStorage.setItem("circuitsync.dificultad", dif); } catch { /* sin disco */ } pintarBot(); }, 2.5);
+    solo.add(b);
+    return { v, b };
+  });
+  // PRACTICAR (1/3) es la misma práctica de APRENDER con el pod elegido arriba; JUGAR (2/3) pasa a BLOQUEADO con un modo cerrado.
+  const wP = anchoDe(3), wJ = ANCHO - wP - SEP_MIN, xJ = X0 + ANCHO - wJ / 2;
+  const bPracticar = boton(X0 + wP / 2, centroY(SJ), wP, SJ.h, "PRACTICAR", false, () => { if (!modoVisto()) conNave(() => { relojDeAprender(false); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true); }, 2);
+  const bJugar = boton(xJ, centroY(SJ), wJ, SJ.h, "JUGAR", true, () => {
+    if (modoVisto()) return;
     if (alias()) recordarAlias(alias());
     const quien = alias() || ultimoAlias() || "Aprendiz";
     conNave(() => void net.jugarSolo(quien, mec, dif, modoRed(modoDe(mec))), true);
-  }, 3));
-  // la misma práctica de APRENDER, con el pod elegido arriba: quien entra a jugar también la encuentra
-  solo.add(boton(W / 2, centroY(G.solo.practicar), ANCHO, G.solo.practicar.h, "PRACTICAR", false, () => conNave(() => { relojDeAprender(false); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true), 2.5));
+  }, 3);
+  const flJugar = flecha(xJ + 50, centroY(SJ), 1, PALETA.noche);
+  solo.add([...bPracticar, ...bJugar, flJugar]);
   volver(solo, modos);
-  // Hojas: nombres enteros; el modo cerrado lleva candado y dice cómo abrirlo.
-  const hojaPod = G.hojaPod.filas.map((fr, k) => tarjeta(hPod, fr, MECS[k]![1], DESC_MECANICA[MECS[k]![0]], () => { elegirMec(MECS[k]![0]); abrir(solo); }, { plano: true }));
-  const hojaModo = G.hojaModo.filas.map((fr, k) => tarjeta(hModo, fr, "", "", () => {
-    const v = MODOS_DE[mec][k];
-    if (v && !cerrado(mec, v)) { elegirModo(mec, v); abrir(solo); }
-  }, { plano: true }));
-  const hojaRival = G.hojaRival.filas.map((fr, k) => tarjeta(hRival, fr, DIFS[k]![1], DESC_DIF[DIFS[k]![0]], () => {
-    dif = DIFS[k]![0]; try { localStorage.setItem("circuitsync.dificultad", dif); } catch { /* sin disco */ }
-    pintarBot(); abrir(solo);
-  }, { plano: true }));
-  volver(hPod, solo); volver(hModo, solo); volver(hRival, solo);
   const pintarBot = () => {
-    const x = modoDe(mec);
-    rPod.poner(`POD  ${NOMBRE_MECANICA[mec]}`, DESC_MECANICA[mec]);
-    rModo.poner(`MODO  ${NOMBRE_MODO[x]}`, descPod(mec));
-    rRival.poner(`RIVAL  ${DIFS.find(([v]) => v === dif)![1]}`, DESC_DIF[dif]);
-    rapidaT.poner("PARTIDA RÁPIDA", `Con tu pod: ${nombrePod(...podSala())}`);
-    hojaPod.forEach((r, k) => r.marcar(MECS[k]![0] === mec));
-    hojaModo.forEach((r, k) => {
-      const v = MODOS_DE[mec][k]; r.ver(!!v);
-      if (!v) return;
-      const no = cerrado(mec, v);
-      r.poner(NOMBRE_MODO[v], no ? `${no}.` : descPod(mec, v)); r.marcar(v === x, !!no);
+    const vv = modoVisto(), x = vv ?? modoDe(mec), miNave = `${chasis(naveElegida(pf))}_reparado_0`;
+    sMecs.forEach((c) => {
+      const sel = c.v === mec;
+      c.b.m.setTexture(sel ? "boton_primario" : "boton_secundario"); c.nom.setTint(sel ? PALETA.noche : PALETA.marfil); c.dib.setTexture(miNave);
+      c.prog.setText(`MODOS ${abiertosDe(c.v).length}/${MODOS_DE[c.v].length}`).setTint(sel ? OCRE : GRIS);
     });
-    hojaRival.forEach((r, k) => r.marcar(DIFS[k]![0] === dif));
+    sModos.forEach((g) => {
+      g.c.setVisible(g.m === mec);
+      g.fila.forEach((ch) => {
+        const no = !!cerrado(g.m, ch.v), sel = ch.v === x && !no;
+        ch.b.m.setTexture(sel ? "boton_primario" : "boton_secundario"); ch.b.l.setTint(sel ? PALETA.noche : no ? GRIS : PALETA.marfil).setY(centroY(SM) - (no ? 9 : 0)); ch.candado.setVisible(no);
+      });
+    });
+    const n = MODOS_DE[mec].length;
+    marcaCerrado.setVisible(!!vv).setX(centroX(MODOS_DE[mec].indexOf(x), n)).setSize(anchoDe(n), SM.h);
+    lineaModo.setText(vv ? `${comoAbrir(mec, vv)}.` : descPod(mec, x)).setTint(vv ? AMBAR : GRIS);
+    sRival.forEach((r) => { const sel = r.v === dif; r.b.m.setTexture(sel ? "boton_primario" : "boton_secundario"); r.b.l.setTint(sel ? PALETA.noche : PALETA.marfil); });
+    bJugar.m.setTexture(vv ? "boton_secundario" : "boton_primario"); bJugar.l.setText(vv ? "BLOQUEADO" : "JUGAR").setTint(vv ? GRIS : PALETA.noche); flJugar.setVisible(!vv);
+    bPracticar.l.setTint(vv ? GRIS : PALETA.marfil);
+    rapidaT.poner("PARTIDA RÁPIDA", `Con tu pod: ${nombrePod(...podSala())}`);
     const xs = podSala()[1];
     cPods.forEach((c) => c.marcar(c.v === mec));
     cModos.forEach((c) => c.marcar(c.v === xs, !enLinea(mec, c.v) || !!cerrado(mec, c.v)));
@@ -438,17 +476,19 @@ export function menu(s: Phaser.Scene, net: Net) {
   const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
   // El test sale solo en desarrollo: su consentimiento es un borrador que el tutor aún no revisa (no publicar sin su visto bueno).
   const conTest = import.meta.env.DEV;
-  const aprender = panel(60, conTest ? 530 : 490, "APRENDER");
-  aprender.add(boton(W / 2, 136, 296, 56, "RUTA PROTOBOARD", true, () => { jugar(); s.scene.start("Ruta"); }, 2.5));
+  // Compacto: botones de 60 (PRACTICAR 64), el texto de 3 renglones y «Tu nave» se unen en una línea (ya = y normal o compacta).
+  const AH = cn(conTest ? 530 : 490, conTest ? 544 : 478), AY = cn(60, (640 - AH) / 2), ya = (normal: number, compacto: number) => (C ? compacto + AY - 48 : normal), AB = cn(40, 60);
+  const aprender = panel(AY, AH, "APRENDER");
+  aprender.add(boton(W / 2, ya(136, 122), 296, cn(56, 60), "RUTA PROTOBOARD", true, () => { jugar(); s.scene.start("Ruta"); }, 2.5));
 
   // Selector de pod de la práctica: el mismo «POD (toca)» del filtro de salas; tocar pasa al siguiente.
-  const fichaPod = letras(s, W / 2, 212, "", 2).setOrigin(0.5);
-  aprender.add([marco(s, W / 2, 212, "boton_secundario", 296, 48, 4), fichaPod,
-    s.add.zone(W / 2, 212, 296, 48).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { // solo los modos abiertos
+  const fichaPod = letras(s, W / 2, ya(212, 188), "", 2).setOrigin(0.5);
+  aprender.add([marco(s, W / 2, ya(212, 188), "boton_secundario", 296, cn(48, 60), 4), fichaPod,
+    s.add.zone(W / 2, ya(212, 188), 296, cn(zonaToque(48), 60)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => { // solo los modos abiertos
       const ab = PODS.filter(([m, x]) => !cerrado(m, x)), i = ab.findIndex(([a, b]) => a === mec && b === modoDe(mec));
       const [m, x] = ab[(i + 1) % ab.length]!; ponerModo(m, x); elegirMec(m);
     }))]);
-  const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const textoSel = letras(s, W / 2, 252, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign().setVisible(!C);
   aprender.add(textoSel);
   // Elegir nave (la usa el hangar de APRENDER y la pantalla previa a la partida): solo valen las desbloqueadas; las otras dicen cómo conseguirlas.
   const tocarNave = (k: number, info: Phaser.GameObjects.GameObject & { setText(t: string): unknown }) => {
@@ -479,23 +519,23 @@ export function menu(s: Phaser.Scene, net: Net) {
   elegir.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
 
   // Tu nave: solo se eligen las desbloqueadas; las otras llevan candado y al tocarlas dicen cómo conseguirlas.
-  const infoNave = letras(s, W / 2, 368, "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  const infoNave = letras(s, W / 2, ya(368, 227), "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   const hangar = NAVES.map((_, k) => {
-    const x = W / 2 + (k - 2) * 59, y = 340;
-    const m = marco(s, x, y, "boton_secundario", 56, 44, 4);
+    const x = W / 2 + (k - 2) * 59, y = ya(340, 282);
+    const m = marco(s, x, y, "boton_secundario", 56, cn(44, 60), 4);
     const dibujo = s.add.image(x, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
     const candado = s.add.image(x + 18, y + 12, "icono_candado").setScale(1.5);
-    const z = s.add.zone(x, y, 56, zonaToque(48)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
+    const z = s.add.zone(x, y, cn(56, 60), cn(zonaToque(48), 60)) // compacto: 60 de ancho (se pisan 1 px) para 44 px reales.setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoNave)));
     aprender.add([m, dibujo, candado, z]);
     return { m, dibujo, candado };
   });
   aprender.add(infoNave);
-  aprender.add(boton(W / 2, 420, 296, 40, "PRACTICAR", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
+  aprender.add(boton(W / 2, ya(420, 350), 296, cn(40, 64), "PRACTICAR", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
   // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre el normal (11/14/20 s).
-  aprender.add(boton(123, 466, 182, 40, "COLORES", false, () => tablaColores(s, () => {}), 2));
-  aprender.add(boton(274, 466, 108, 40, "RELOJ", false, abrirAjusteReloj, 2));
-  if (conTest) aprender.add(boton(W / 2, 512, 296, 40, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
-  aprender.add(boton(W / 2, conTest ? 560 : 520, 296, 40, "VOLVER", false, () => abrir(null)));
+  aprender.add(boton(123, ya(466, 418), 182, AB, "COLORES", false, () => tablaColores(s, () => {}), 2));
+  aprender.add(boton(274, ya(466, 418), 108, AB, "RELOJ", false, abrirAjusteReloj, 2));
+  if (conTest) aprender.add(boton(W / 2, ya(512, 484), 296, AB, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
+  aprender.add(boton(W / 2, conTest ? ya(560, 550) : ya(520, 484), 296, AB, "VOLVER", false, () => abrir(null)));
 
   // Perfil del alias escrito: rango, XP, insignias, nivel 2 y pod de práctica.
   function refrescar() {
@@ -509,17 +549,17 @@ export function menu(s: Phaser.Scene, net: Net) {
     rango.setText(r.actual.toUpperCase());
     xp.setText(r.siguiente ? `${r.n}/${r.m} XP` : `${pf.xp} XP`);
     barra.width = Math.max(2, 292 * (r.siguiente ? r.n / r.m : 1));
-    insignias.setText(`INSIGNIAS ${pf.insignias.length}/${INSIGNIAS.length}`);
+    insignias.setText(`${cn("INSIGNIAS ", "")}${pf.insignias.length}/${INSIGNIAS.length}`);
     const modosAbiertos = PODS.filter(([m, x]) => !cerrado(m, x)).length, todos = modosAbiertos === PODS.length; // decía «todos abiertos» con Maestro cerrado
     iconoN2.setTexture(todos ? "icono_pasa" : "icono_candado");
-    nivel2.setText(`MODOS ABIERTOS ${modosAbiertos}/${PODS.length}`).setTint(todos ? VERDE : PALETA.marfil);
+    nivel2.setText(`${cn("MODOS ABIERTOS", "MODOS")} ${modosAbiertos}/${PODS.length}`).setTint(todos ? VERDE : PALETA.marfil);
     const mia = naveElegida(pf), abiertas = navesDesbloqueadas(pf);
     nave.play(`${chasis(mia)}_reparado`);
     hangar.forEach((h, k) => {
       const abierta = abiertas.includes(k + 1);
       h.m.setTexture(k + 1 === mia ? "boton_primario" : "boton_secundario"); h.dibujo.setTint(abierta ? 0xffffff : PALETA.pizarra); h.candado.setVisible(!abierta);
     });
-    infoNave.setText(`Tu nave: ${NAVES[mia - 1]!.nombre}`);
+    infoNave.setText(`${cn("", "3 niveles · ")}Tu nave: ${NAVES[mia - 1]!.nombre}`);
     const riv = rivalBot ? naveRival("Bot", mia, true) : 0;
     filasElegir.forEach((h, k) => {
       const abierta = abiertas.includes(k + 1);
@@ -545,7 +585,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const FRANJA = { y: 140, w: 344, h: 30 }; // bajo la placa del título (acaba en 123); el mini panel de «⋯» la tapa mientras está abierto
   marco(s, W / 2, FRANJA.y, "boton_secundario", FRANJA.w, FRANJA.h, 4);
   const franjaT = letras(s, W / 2, FRANJA.y, "", 2).setOrigin(0.5);
-  s.add.zone(W / 2, FRANJA.y, FRANJA.w, zonaToque(FRANJA.h)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => (miClase() ? verMiClase() : preguntar())));
+  s.add.zone(W / 2, FRANJA.y, FRANJA.w, cn(zonaToque(FRANJA.h), 60)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => (miClase() ? verMiClase() : preguntar())));
   const pintarFranja = () => {
     const m = miClase();
     franjaT.setText(m ? `CLASE: ${m.nombreClase ?? m.codigo} · ${m.nombre}` : "UNIRSE A CLASE").setTint(m ? CIAN : PALETA.marfil);
@@ -621,10 +661,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   /** «No estoy en la lista» (o lista vacía): alias libre de hasta 12, sin id de alumno. */
   function aliasLibre(codigo: string, info: InfoClase, atras: () => void) {
     const c = panel(8, 624, "TU ALIAS");
-    txt(c, 114, `${nombreDe(codigo, info)}\nEscribe un alias de hasta 12 letras. Tu docente lo verá.`, GRIS);
-    const error = txt(c, 252, "", ROJO);
+    txt(c, 122, `${nombreDe(codigo, info)}\nEscribe un alias de hasta 12 letras. Tu docente lo verá.`, GRIS);
+    const error = txt(c, 262, "", ROJO);
     seguirAlias = () => (validAlias(aliasIn.value) ? unirse({ codigo, nombreClase: info.nombreClase, nombre: alias() }) : void error.setText("Escribe tu alias (1 a 12 caracteres)."));
-    fila(c, { y: 184, h: 56 }, "CONTINUAR", true, () => seguirAlias?.());
+    fila(c, { y: 194, h: 60 }, "CONTINUAR", true, () => seguirAlias?.());
     fila(c, VOLVER, "VOLVER", false, atras);
     ponerPaso(c, "alias");
   }
