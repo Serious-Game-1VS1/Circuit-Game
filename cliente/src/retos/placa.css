@@ -8,7 +8,7 @@
 .retos.con-lienzo{--seg-b:env(safe-area-inset-bottom,0px)}
 .retos.con-lienzo>header{padding-top:3px}
 .retos.con-lienzo .carriles{gap:3px;padding:0 0 2px}
-.retos.con-lienzo .car{height:11px;--nave:24px;font-size:10px;line-height:11px}
+.retos.con-lienzo .car{height:11px;--nave:24px;font-size:11px;line-height:11px}
 .retos.con-lienzo .car .pista,.retos.con-lienzo .car .pista::after{height:11px}
 .retos.con-lienzo .car .pista{border-top-width:1px;border-bottom-width:1px}
 .retos.con-lienzo .car .pista::after{top:-1px;width:10px;background-size:5px 5px}
@@ -22,9 +22,12 @@
 .retos.con-lienzo .objetivo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;line-height:13px}
 .retos.con-lienzo .bahia .mas{position:absolute;right:4px;top:0;z-index:4;width:44px;height:44px;min-height:0;margin:0;padding:0;border-radius:0;border:2px solid #4a5580;background:var(--panel);color:var(--aviso);box-shadow:2px 2px #000;font:700 22px var(--titulo)}
 /* carteles (y la pista, que en esta bahía baja no cabe) bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
-.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:189px}
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:calc(env(safe-area-inset-top,0px) + 189px)} /* 17-dic: con muesca (relleno de .retos) quedaban 47 px altos, sobre la tira */
 /* 14-dic: empiezan bajo la tira del paso (16-dic: de 40, a 189 con el carril del rival); en la práctica la cabecera mide 14 px menos */
-.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:175px}
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:calc(env(safe-area-inset-top,0px) + 175px)}
+/* 17-dic: el de nivel superado con nota («Ahora la tormenta: mira tu placa») crece hacia ARRIBA desde el borde de la placa: tapa la bahía (el enunciado ya está cumplido), nunca la tormenta */
+.retos.con-lienzo .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - 189px)}
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - 175px)}
 /* 14-dic: sin franja inferior; 16-dic: la franja (bandeja o Girar · Quitar) y las pestañas vuelven, en el lienzo y a tamaño real. La tira bajo la barra de paciencia mide 40 fijos y
    lleva el paso, los avisos, la PISTA (✕ de 44 × 44, la zona señalada late en la placa) o «Quitado · DESHACER» (100 × 44). El botón CHECK, solo en los modos sin pasos. */
 .retos.con-lienzo>main{pointer-events:none;padding:2px 6px 2px}

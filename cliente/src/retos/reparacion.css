@@ -8,7 +8,7 @@
 .retos .repa #repEsc image{image-rendering:pixelated;pointer-events:none} /* adornos: los toques van a las zonas .hit; sin menú de imagen en pulsación larga */
 /* sombra de arrastre por encima del dedo (gestos.ts: SUBE_PX) y hueco encendido cuando la tiene a tiro */
 .retos svg.fantasma.alto{transform:translate(-50%,-130%)}
-.retos .repa #repEsc .hueco.tiro{fill:#ffcf5c59;stroke:#ffcf5c;stroke-width:4}
+.retos .repa #repEsc .hueco.tiro{fill:#e6b04b59;stroke:#e6b04b;stroke-width:4}
 /* cables en pixel-art (reparacionPx.ts): cuadrados; la corriente son 4 fases de rayas que se turnan */
 .retos .repa #repEsc .cpx{pointer-events:none}
 .retos .repa #repEsc .fase{fill:#fff6c9;opacity:0;animation:repa-fase .48s steps(1) infinite}
@@ -29,14 +29,14 @@
 @keyframes repa-tiembla{to{transform:translateX(4px)}}
 .retos .repa #repEsc .calor{fill:#ff5a1f;animation:repa-calor .5s steps(2) infinite alternate}
 @keyframes repa-calor{to{transform:translateY(-3px);opacity:.4}}
-@media (prefers-reduced-motion:reduce){.retos .repa #repEsc .fase,.retos .repa #repEsc .calor{animation:none}.retos .repa #repEsc .fase.f0{opacity:1}}
+@media (prefers-reduced-motion:reduce){.retos .repa #repEsc .fase,.retos .repa #repEsc .calor,.retos .repa #repEsc .pide{animation:none}.retos .repa #repEsc .fase.f0{opacity:1}}
 /* el aviso de fallo va pegado bajo la barra de paciencia (no la corta), ancho y compacto: solo tapa la PC. El enchufe queda debajo, puesto (módulo) o suelto (SUELTO, sobre la placa) */
 .retos:has(.repa) .cartel.fallo{width:min(348px,97%);padding-top:3px;padding-bottom:4px}
 @media (max-height:700px){.retos:has(.repa) .cartel.fallo{top:257px}}
 /* pantalla muy baja (320×568): sin la línea del título, para acabar encima del enchufe puesto */
 @media (max-height:600px){.retos:has(.repa) .cartel.fallo{top:250px;font-size:0}}
 /* rótulos oscuros sobre la protoboard: filo claro para leerse encima de agujeros y cables */
-.retos .repa #repCir text[fill="#14182b"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}
+.retos .repa #repCir text[fill="#151a2c"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}
 /* PANTALLA BAJA (BOCETO-REPARACION-MENU-PANTALLA-BAJA, opción B). gestos.ts (modoBajo) pone .bajo con menos de 620 px de alto útil: el hangar se
    pliega a una franja de 44 px con el título y el objetivo (queda un astronauta, a 2×) y la bandeja a una fila de 56 px; lo ganado es para la placa */
 .retos:has(.repa.bajo) .bahia{height:auto;min-height:44px;border-width:2px;background-size:100% auto;background-position:center 70%}

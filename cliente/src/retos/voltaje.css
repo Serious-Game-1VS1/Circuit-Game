@@ -27,7 +27,7 @@
 .retos:has(section.vt) .cartel.fallo{top:auto;bottom:calc(100% - 304px)}
 @media (max-height:700px){.retos:has(section.vt) .cartel.fallo{bottom:calc(100% - 278px)}}
 /* táctil (auditoría 15-dic): aro donde caerá la punta o la pata que el dedo tapa; imágenes sin menú de pulsación larga */
-.retos .vt .diana{fill:#ffd23f33;stroke:#ffd23f;stroke-width:2.5;pointer-events:none}
+.retos .vt .diana{fill:#e6b04b33;stroke:var(--aviso);stroke-width:2.5;pointer-events:none}
 .retos .vt .lleva{pointer-events:none;opacity:.9}
 .retos .vt svg image{pointer-events:none;-webkit-user-drag:none}
 /* pantallas bajas (Chrome con barra, 560 px): la gaveta vacía no reserva sitio; las fichas siguen enteras (con el valor visible); el HUD conserva sus 44 px */

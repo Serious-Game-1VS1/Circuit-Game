@@ -30,7 +30,9 @@ const PATA_A = CIAN, PATA_B = 0xf28c28;
  * Franja (bandeja de piezas, o «Girar · Quitar · ✕» si hay algo elegido) y pestañas bajo la placa (boceto BOCETO-TACTIL-PLACA, opción A, 16-dic).
  * Van en px de lienzo FUERA de la escala de la placa (`g`): franja de 48, 4 de aire y pestañas de 54 × 48 con 4 entre ellas. (0, 0) = esquina de la franja.
  */
-export const GAV3 = { ancho: 360, alto: 100, franjaH: 48, tabX: 8, tabW: 54, tabH: 48, tabPaso: 58, tabY: 76, slotW: 82, slotH: 52 } as const;
+export const GAV3 = { ancho: 360, alto: 100, franjaH: 48, tabX: 8, tabW: 54, tabH: 48, tabPaso: 58, tabY: 76, slotW: 82, slotH: 60 } as const;
+/** Zona táctil (px de diseño) que da 44 px reales con el lienzo a ×0,738 (375×553 con muesca). Las de la franja van de −9 a 51: 7 px sobre el borde de la placa (bajo su última fila) y hasta las pestañas. */
+const TOQUE_BAJO = 60;
 /** Margen bajo las pestañas (px) sin contar la zona segura del teléfono. */
 export const MARGEN_BAJO = 11;
 export type Estado3 = "normal" | "encendido" | "quemado";
@@ -57,6 +59,18 @@ export interface Eventos3 {
 }
 /** LED con más de 20 mA (y hasta 30, que ya lo quema): se avisa en la placa. */
 const MUCHA_A = 0.02;
+/** Paquete gráfico 17-dic (BOCETO-GRAFICOS-VOLTAJE-PLACA-MENU): sin sacudidas, destellos, lluvia ni chispas con movimiento reducido. */
+const REDUCIDO = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const N_CHISPAS = 24, TRAMA = "trama_noche";
+/** Trama ordenada (tablero de 3 px sobre un velo) en azul noche: cubre las zonas que aún no se abren (M6) y oscurece la placa en la tormenta (M9). Oscurece lo mismo que el gris liso de antes (≈ 62 %). */
+function texturaTrama(s: Phaser.Scene) {
+  if (s.textures.exists(TRAMA)) return TRAMA;
+  const t = s.textures.createCanvas(TRAMA, 6, 6)!, c = t.getContext(); // 3 px: con 2 la escala de la placa (≈ 0,86) sacaba aguas
+  c.fillStyle = "rgba(21,26,44,.5)"; c.fillRect(0, 0, 6, 6);
+  c.fillStyle = "rgba(21,26,44,.73)"; c.fillRect(0, 0, 3, 3); c.fillRect(3, 3, 3, 3);
+  t.refresh(); t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  return TRAMA;
+}
 
 /** Textura pixel-art de la pieza (placaPx.ts): se crea una vez por pieza y estado. */
 function texturaPieza(s: Phaser.Scene, id: string, estado: Estado3, cerrado: boolean) {
@@ -156,6 +170,17 @@ export class TableroNave {
   private pagina = 0;
   private puente: [Hoyo, Hoyo] | null = null;
   private readonly zonasG: Phaser.GameObjects.Graphics;
+  /** Trama de cada zona cerrada y la de la tormenta (toda la placa). */
+  private readonly tramas: Phaser.GameObjects.TileSprite[];
+  private readonly nubeT: Phaser.GameObjects.TileSprite;
+  /** Efectos sobre la placa, repintados con la energía (≈ 9 por segundo, a saltos): destello y viñeta del fallo, chispas de lo que se quema, lluvia y relámpago. */
+  private readonly fxG: Phaser.GameObjects.Graphics;
+  /** Chispas: x, y, vx, vy, vida; arreglo fijo (sin basura por fotograma). */
+  private readonly ch = new Float32Array(N_CHISPAS * 5);
+  /** Fotogramas desde el último fallo y desde que empezó la tormenta (−1: no hay). */
+  private golpeN = 99;
+  private tormentaN = -1;
+  private humoX = 0; private humoY = 0; private humoN = 99;
   private readonly zonasT: Phaser.GameObjects.BitmapText[] = [];
   private readonly puenteT: Phaser.GameObjects.BitmapText;
   /** Ranura que muestra la vista previa al arrastrar desde la gaveta: ahí cae la pieza (antes se recalculaba al soltar y a veces caía en otra columna). */
@@ -181,6 +206,9 @@ export class TableroNave {
     this.energiaG = s.add.graphics();
     this.pistaG = s.add.graphics();
     this.zonasG = s.add.graphics();
+    this.tramas = ZONAS.map(() => s.add.tileSprite(0, 0, ANCHO3, 6, texturaTrama(s)).setOrigin(0).setVisible(false));
+    this.nubeT = s.add.tileSprite(0, 0, ANCHO3, ALTO3, TRAMA).setOrigin(0).setAlpha(0.6).setVisible(false);
+    this.fxG = s.add.graphics();
     s.time.addEvent({ delay: 110, loop: true, callback: () => this.pintarEnergia() }); // se borra solo al apagar la escena
     this.piezasC = s.add.container(0, 0);
     this.voltsT = letras(s, RIEL_MAS + 9, ALTO3 - 6, "", 1.5, PALETA.marfil).setOrigin(0, 1).setDropShadow(1, 1, OSCURO, 1); // abajo, junto al «+» de la barra: arriba pisaba sus agujeros (14-dic)
@@ -196,12 +224,15 @@ export class TableroNave {
     this.tabs = GAVETAS.map(({ id, titulo }, i) => {
       const tx = GAV3.tabX + GAV3.tabW / 2 + GAV3.tabPaso * i;
       // la zona baja hasta el borde del lienzo (MARGEN_BAJO más que lo dibujado): a 553 px de alto el lienzo se escala ×0,86 y 48 medían 41,5 px
-      const zona = s.add.zone(tx, GAV3.tabY + MARGEN_BAJO / 2, GAV3.tabW, GAV3.tabH + MARGEN_BAJO).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
-      return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, GAV3.tabH - 2), t: letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5), zona };
+      // 17-dic: a 375×553 con muesca el lienzo va a ×0,738 y hacen falta 60 px de diseño para 44 reales: las 6 zonas se reparten el ancho entero (60 cada una; el dibujo no cambia) y suben 1 px
+      const zona = s.add.zone(TOQUE_BAJO * (i + 0.5), GAV3.tabY + MARGEN_BAJO / 2 - 0.5, TOQUE_BAJO, GAV3.tabH + MARGEN_BAJO + 1).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { this.tirador = p.y; this.elegirGaveta(id); });
+      const t = letras(s, tx, GAV3.tabY, titulo, 1.5).setOrigin(0.5).setLetterSpacing(0);
+      if (t.width > GAV3.tabW - 8) t.setFontSize((t.fontSize * (GAV3.tabW - 8)) / t.width); // «DIODOS» y «CABLES» medían 53 en una pestaña de 52: tocaban el borde (17-dic)
+      return { g: id, fondo: marco(s, tx, GAV3.tabY, "boton_secundario", GAV3.tabW - 2, GAV3.tabH - 2), t, zona };
     });
     const yF = GAV3.franjaH / 2;
     this.slots = [0, 1, 2, 3].map((i) => {
-      const sx = GAV3.ancho / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, yF, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
+      const sx = GAV3.ancho / 2 + (i - 1.5) * 90, zona = s.add.zone(sx, yF - 3, GAV3.slotW, GAV3.slotH).setInteractive({ useHandCursor: true });
       const slot = { fondo: marco(s, sx, yF, "boton_secundario", GAV3.slotW, 46), zona, dib: s.add.container(sx, yF - 7), nombre: letras(s, sx, yF + 12, "", 1.5).setOrigin(0.5), id: null as string | null, clave: "" };
       arrastrable(s, zona, {
         alza: ALZA,
@@ -220,7 +251,7 @@ export class TableroNave {
     // «Quitar» borraba el diodo o el cable); deslizar fuera lo cancela.
     const boton = (x: number, w: number, texto: string, accion: () => void, tecla = "boton_primario", color: number = OSCURO) => {
       let abajo = -1;
-      const zona = s.add.zone(x, yF, w, 44).setInteractive({ useHandCursor: true })
+      const zona = s.add.zone(x, yF - 3, Math.max(w, TOQUE_BAJO), TOQUE_BAJO).setInteractive({ useHandCursor: true })
         .on("pointerdown", (p: Phaser.Input.Pointer) => { abajo = p.downTime; })
         .on("pointerup", (p: Phaser.Input.Pointer) => { if (abajo === p.downTime) accion(); abajo = -1; });
       return { fondo: marco(s, x, yF, tecla, w, 44), t: letras(s, x, yF, texto, 2, color).setOrigin(0.5), zona };
@@ -233,7 +264,7 @@ export class TableroNave {
     this.lupa = s.add.container(0, 0).setVisible(false); // fuera del tablero (depth 0, como el panel) para poder subirla sobre el velo de la guía
     this.puenteT = letras(s, 0, 0, "< PUENTE", 1.5, PALETA.ambar).setOrigin(0, 0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false);
     this.zonasT = ZONAS.map((z) => letras(s, 0, 0, z.nombre, 1.5, PALETA.marfil).setOrigin(0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false));
-    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.zona, this.globo]);
+    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, ...this.tramas, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.nubeT, this.fxG, this.zona, this.globo]);
     this.g.add([...this.tabs.flatMap((t) => [t.fondo, t.t, t.zona]), ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu]);
   }
 
@@ -341,10 +372,11 @@ export class TableroNave {
     this.flujos = [];
     const calor = m.piezas.some((p) => tipoDe(p.id) === "C") && !inc && fotoNave(m, this.volts).vcap < -1; // capacitor al revés con tensión: se calienta (se ve antes de CHECK, como en el laboratorio)
     // Rótulos sin encimarse: cada uno busca un lado de su pieza que no pise otra pieza, otro rótulo, el riel ni el canal.
-    const tomados = m.piezas.map((q) => ({ x: colX(q.c) - 12, y: filaY(q.f) - 4, w: 24, h: PASO + 8 }));
+    const medio = (id: string) => (tipoDe(id) === "F" ? 15 : 12); // el foco (28 px) es más ancho que las demás: su rótulo se montaba 2 px sobre él
+    const tomados = m.piezas.map((q) => ({ x: colX(q.c) - medio(q.id), y: filaY(q.f) - 4, w: 2 * medio(q.id), h: PASO + 8 }));
     const choca = (a: { x: number; y: number; w: number; h: number }) => a.x < 26 || a.x + a.w > ANCHO3 - 26 || (a.x < CANAL + 3 && a.x + a.w > CANAL - 3) || tomados.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
-    const libre = (x: number, y: number, w: number, h: number, arriba = false) => {
-      for (const x0 of [x + 12, x - 12 - w]) { const r = { x: x0, y: y - h / 2, w, h }; if (!choca(r)) { tomados.push(r); return { x: x0, y, w, h }; } }
+    const libre = (x: number, y: number, w: number, h: number, arriba = false, sep = 12) => {
+      for (const x0 of [x + sep, x - sep - w]) { const r = { x: x0, y: y - h / 2, w, h }; if (!choca(r)) { tomados.push(r); return { x: x0, y, w, h }; } }
       if (arriba) for (const ya of [y - PASO * 0.75, y + PASO * 1.15]) { // sin sitio a los lados: encima o debajo de la pieza
         const r = { x: Math.min(ANCHO3 - 26 - w, Math.max(26, x - w / 2)), y: ya - h / 2, w, h };
         if (!choca(r)) { tomados.push(r); return { ...r, y: ya }; }
@@ -361,7 +393,7 @@ export class TableroNave {
       if (calor && tipoDe(p.id) === "C") this.piezasC.add(s.add.circle(d.x, d.y, 22, PALETA.coral, 0.35 + 0.25 * Math.sin(Date.now() / 120)));
       this.piezasC.add(d);
       if (tipoDe(p.id) !== "R" && !q) { // nombre al lado libre: sin él un foco pasaba por motor; si no cabe sin pisar otra pieza o rótulo, no va (quemada: ese lado es para «QUEMADO»)
-        const n = letras(s, 0, 0, NOMBRE_CORTO[tipoDe(p.id)] ?? "", 1, OSCURO).setOrigin(0, 0.5), r = libre(x, d.y + 7, n.width + 4, n.height + 2);
+        const n = letras(s, 0, 0, NOMBRE_CORTO[tipoDe(p.id)] ?? "", 1, OSCURO).setOrigin(0, 0.5), r = libre(x, d.y + 7, n.width + 4, n.height + 2, false, medio(p.id) === 15 ? 16 : 12);
         if (r) this.piezasC.add([s.add.rectangle(r.x, r.y, r.w, r.h, 0xf1e8cf, 0.92).setOrigin(0, 0.5), n.setPosition(r.x + 2, r.y)]); else n.destroy();
       }
       const mucha = tipoDe(p.id) === "L" && Math.abs(i) > MUCHA_A; // se quemaría al validar: «ON» daba a entender que estaba bien
@@ -371,7 +403,7 @@ export class TableroNave {
       if (corto) this.piezasC.add(anim(s, x, d.y - 14, "humo", 2));
       const marca = roto ? "FUNDIDO" : q ? "QUEMADO" : corto ? "CORTO" : fuga ? "¡FUGA!" : vivo && luz && this.zonas !== undefined && !this.tecnico && "LFM".includes(tipoDe(p.id)) ? (mucha ? "¡MUCHA\nCORRIENTE!" : "ON") : "";
       if (marca) {
-        const t = letras(s, 0, 0, marca, 1.5, marca === "ON" ? PALETA.salvia : PALETA.coral).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1), r = libre(x, d.y - 6, t.width, t.height, q);
+        const t = letras(s, 0, 0, marca, 1.5, marca === "ON" ? PALETA.salvia : PALETA.coral).setOrigin(0, 0.5).setDropShadow(2, 2, OSCURO, 1), r = libre(x, d.y - 6, t.width, t.height, q, medio(p.id) === 15 ? 16 : 12);
         if (r) this.piezasC.add(t.setPosition(r.x, r.y)); else t.destroy();
       }
     }
@@ -421,7 +453,7 @@ export class TableroNave {
   }
   private abierto(id: string) { return id.startsWith("S:int") && !this.cerrados.has(id); }
   /** Cuadro del incidente que se ve (null: la placa normal). */
-  incidente(c: CuadroNave | null) { this.inc = c; if (c) { this.sel = null; this.selCable = null; this.elegida = null; } this.repintar(); }
+  incidente(c: CuadroNave | null) { if (c?.e.fundido && c.e.fundido !== this.inc?.e.fundido) this.chispazo(c.e.fundido); this.inc = c; if (c) { this.sel = null; this.selCable = null; this.elegida = null; } this.repintar(); }
   /** Centro del cable `i` (donde sale su «Quitar»), en coordenadas del tablero: para las pruebas que lo tocan como un jugador. */
   centroCable(i: number): P2 | null { const k = this.m.cables[i]; if (!k) return null; const r = ruta(k[0], k[1], this.m, i); return r[Math.floor(r.length / 2)]!; }
   /** Cierra los interruptores puestos (la nave arranca con la cabina encendida). */
@@ -474,7 +506,7 @@ export class TableroNave {
     ZONAS.forEach((z, i) => {
       const [y0, y1] = bordesZona(i), t = this.zonasT[i]!, on = z0 === undefined || i < z0;
       t.setVisible(z0 !== undefined).setAngle(-90).setPosition(CANAL, (y0 + y1) / 2).setTint(on ? OSCURO : GRIS).setDropShadow(on ? 0 : 1, 1, OSCURO, on ? 0 : 1);
-      if (z0 !== undefined && !on) g.fillStyle(OSCURO, 0.62).fillRect(0, y0 - 2, ANCHO3, y1 - y0 + 4);
+      this.tramas[i]!.setPosition(0, y0 - 2).setSize(ANCHO3, y1 - y0 + 4).setVisible(z0 !== undefined && !on); // trama azul noche, no gris liso
     });
     if (z0 === undefined) return;
     const us = ocupados(this.m);
@@ -488,9 +520,57 @@ export class TableroNave {
     if (this.puente) this.puenteT.setPosition(colX(2) - 6, filaY(Number(this.puente[0].split(",")[0])));
   }
 
+  /** El fallo se siente (M5): un destello, viñeta coral ~1 s y una sacudida de 2 px de la cámara. Solo pintura. */
+  golpe() { this.golpeN = 0; if (!REDUCIDO) this.s.cameras.main.shake(200, 0.005); }
+  /** Chispas en la pieza `id` (se quemó o se fundió). */
+  chispazo(id: string) {
+    const p = this.m.piezas.find((q) => q.id === id), a = this.ch;
+    if (!p || REDUCIDO) return;
+    const x = colX(p.c), y = (filaY(p.f) + filaY(p.f + 1)) / 2 - 6;
+    for (let i = 0, o = 0; i < N_CHISPAS; i++, o += 5) { a[o] = x; a[o + 1] = y; a[o + 2] = Math.cos(i * 0.6) * (3 + (i % 3) * 2.5); a[o + 3] = -6 - (i % 3) * 3; a[o + 4] = 5 + (i % 5); }
+    this.humoX = x; this.humoY = y; this.humoN = 0;
+  }
+  /** Tormenta sobre la placa (M9): la oscurece con trama y trae nubes, lluvia y relámpago mientras se anima el incidente. Solo pintura: no cambia tiempos ni lógica. */
+  tormenta(si: boolean) { this.tormentaN = si ? 0 : -1; this.nubeT.setVisible(si && this.c.visible); }
+  private pintarFx() {
+    const g = this.fxG.clear(), n = this.golpeN++, a = this.ch;
+    if (!this.c.visible) return;
+    if (this.tormentaN >= 0) {
+      const f = REDUCIDO ? 0 : this.tormentaN++, rayo = !REDUCIDO && (f % 30 === 3 || f % 30 === 5); // dos destellos cortos cada ~3 s: muy por debajo de 3 por segundo
+      this.nubeT.setVisible(!rayo);
+      g.fillStyle(rayo ? GRIS : PALETA.pizarra);
+      for (let i = 0; i < 6; i++) { const x = ((i * 72 + f * 4) % (ANCHO3 + 72)) - 64, x0 = Math.max(0, x), w = Math.min(ANCHO3, x + 64) - x0; if (w > 0) g.fillRect(x0, 0, w, 12).fillRect(x0, 12, Math.max(0, w - 20), 6); }
+      g.fillStyle(CIAN);
+      for (let i = 0; i < 40; i++) { const x = (i * 89 + f * 10) % (ANCHO3 - 8) + 4, y = (i * 71 + (i % 7) * 113 + f * 18) % (ALTO3 - 8); g.fillRect(x, y, 2, 2).fillRect(x - 2, y + 2, 2, 2).fillRect(x - 4, y + 4, 2, 2); } // lluvia diagonal de 3 puntos
+      if (rayo) {
+        g.fillStyle(0xfff6c9, 0.33).fillRect(0, 0, ANCHO3, ALTO3).fillStyle(0xfff6c9);
+        for (let x = ANCHO3 * 0.7, y = 0; y < 140; y += 14) { const nx = x + ((y * 7 + f * 31) % 27) - 13; g.fillRect(Math.min(x, nx), y, Math.abs(nx - x) + 4, 14); x = nx; }
+      }
+    }
+    for (let o = 0; o < a.length; o += 5) {
+      if (a[o + 4]! <= 0) continue;
+      const v = --a[o + 4]!, k = v > 3 ? 4 : 2;
+      a[o]! += a[o + 2]!; a[o + 1]! += a[o + 3]!; a[o + 3]! += 1.8;
+      g.fillStyle(v > 2 ? 0xfff3b0 : 0xffb000).fillRect(a[o]!, a[o + 1]!, k, k);
+    }
+    if (this.humoN < 16) { // humo negro: tres bocanadas que suben a saltos ~1,7 s sobre lo quemado
+      const h = this.humoN++;
+      g.fillStyle(OSCURO, h < 11 ? 0.8 : 0.4);
+      for (let j = 0; j < 3; j++) g.fillRect(this.humoX - 6 + j * 4 + ((h + j) & 1) * 2, this.humoY - 10 - h * 2 - j * 6, 6 - j, 6 - j);
+    }
+    if (n === 0 && !REDUCIDO) g.fillStyle(0xfff6c9, 0.8).fillRect(0, 0, ANCHO3, ALTO3); // un solo fotograma de destello
+    else if (n < 9) { // viñeta coral tramada
+      const d = REDUCIDO ? 0 : (n & 1) * 4;
+      g.fillStyle(PALETA.coral);
+      for (let x = d; x < ANCHO3; x += 8) g.fillRect(x, 0, 4, 4).fillRect(ANCHO3 - 4 - x, ALTO3 - 4, 4, 4);
+      for (let y = 4 + d; y < ALTO3 - 4; y += 8) g.fillRect(0, y, 4, 4).fillRect(ANCHO3 - 4, ALTO3 - 4 - y, 4, 4);
+    }
+  }
+
   /** Puntos amarillos que corren por donde pasa energía (en el sentido de la corriente). */
   private pintarEnergia() {
     const g = this.energiaG.clear();
+    this.pintarFx();
     this.pintarSenalada();
     if (this.puente) this.pintarZonas(); // latido del puente
     if (!this.c.visible) return;
@@ -510,6 +590,7 @@ export class TableroNave {
 
   mostrar(ver: boolean) {
     this.c.setVisible(ver); this.g.setVisible(ver);
+    if (!ver) this.nubeT.setVisible(false);
     if (!ver) { this.lupa.setVisible(false); this.globo.setVisible(false); }
     this.zona.input!.enabled = ver;
     if (!ver) { this.menu.setVisible(false); this.selCable = null; for (const t of this.tabs) t.zona.input!.enabled = false; for (const sl of this.slots) sl.zona.input!.enabled = false; for (const b of [...this.menuB, this.soltarB]) b.zona.input!.enabled = false; }

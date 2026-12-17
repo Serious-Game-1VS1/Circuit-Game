@@ -3,6 +3,9 @@
  * deslizando hacia arriba o tocando; la pieza se toca o se arrastra). Lo que decide si algo está bien vive en engine/ejercicios.ts.
  */
 import type { Verdict } from "../../../spike/src/protocol";
+import { CSS } from "../paleta";
+
+const AMBAR = CSS.ambar;
 
 /** Placa: ¿hay que mandar ya un CHECK correcto? Sí si al nivel le queda menos que lo que dura su animación (cota: 0,35 s por cuadro y 1,3 s al final) más 3 s de red. */
 export const adelantarCheck = (quedaMs: number, rs: readonly ({ cuadros: readonly unknown[] } | null)[]) =>
@@ -75,6 +78,12 @@ export interface Vista {
 export function aislar(el: Pick<EventTarget, "addEventListener">): void {
   // Solo las pulsaciones: si se cortan también las sueltas, el puntero de Phaser queda «pegado».
   for (const t of ["mousedown", "touchstart"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+}
+
+/** Cartel del marco: el toque es suyo (lo cierra y llama a `alCerrar`) y no pasa a lo de debajo. Los que se van solos lo dejaban pasar: elegía el cable de la placa o volteaba la pila (pruebas 16 y 17-dic). */
+export function cierraAlTocar(c: { hidden: boolean | string; onclick: unknown; style: { pointerEvents: string } }, alCerrar?: () => void): void {
+  c.style.pointerEvents = "auto"; // retos.css ya lo pone; aquí queda atado al cierre
+  c.onclick = () => { c.hidden = true; alCerrar?.(); };
 }
 
 export const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -155,8 +164,8 @@ export function dibujaResis(b: Bandas, sel: number, titulo: string) {
   ${cuerpo(1, "#6d5433")}${cuerpo(0, "#d9b77f")}${R(20, 5, 42, 2, "#f3ddb2")}${R(19, 20, 44, 2, "#b08a58")}${R(20, 22, 42, 1, "#8f6c40")}
   ${b.map((c, k) => { const x = 22 + 12 * k, s = sel === k, f = c === null ? "#fbf1dc" : COLORES[c]![1];
     return `${R(x, 4, 6, 20, f)}${c === null ? `${R(x, 4, 6, 1, "#5a4322")}${R(x, 23, 6, 1, "#5a4322")}<text x="${x + 3}" y="17" text-anchor="middle" font-size="7" fill="#4a3718">?</text>` : R(x, 4, 1, 20, "#fff3")}
-    ${s ? R(x - 2, 1, 10, 1, "#ffcf5c") + R(x - 2, 26, 10, 1, "#ffcf5c") + R(x - 2, 1, 1, 26, "#ffcf5c") + R(x + 7, 1, 1, 26, "#ffcf5c") : ""}
-    ${R(x - 3 - (k === 0 ? 12 : 0), 0, k === 1 ? 12 : 24, 28, "transparent", ` data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"`)}<text x="${x + 3}" y="31.6" text-anchor="middle" font-size="3.4" fill="${s ? "#ffcf5c" : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
+    ${s ? R(x - 2, 1, 10, 1, AMBAR) + R(x - 2, 26, 10, 1, AMBAR) + R(x - 2, 1, 1, 26, AMBAR) + R(x + 7, 1, 1, 26, AMBAR) : ""}
+    ${R(x - 3 - (k === 0 ? 12 : 0), 0, k === 1 ? 12 : 24, 28, "transparent", ` data-b="${k}" tabindex="0" role="button" aria-label="Franja ${k + 1}: ${c === null ? "sin pintar" : COLORES[c]![0]}"`)}<text x="${x + 3}" y="31.6" text-anchor="middle" font-size="3.4" fill="${s ? AMBAR : "#a6aec9"}">${["cifra", "cifra", "ceros"][k]}</text>`; }).join("")}
   ${R(55, 4, 3, 20, "#d4a017")}${R(55, 4, 1, 20, "#ffe27a")}`;
 }
 export function franjas(svg: SVGElement, elige: (k: number) => void, repinta: () => void) {

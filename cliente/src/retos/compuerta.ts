@@ -9,6 +9,7 @@
  * se manda la jugada al árbitro en el primer caso que falla o al acertarlos todos, y el árbitro la recalcula.
  * Grito: «Cartoon Scream 1» de tonsil5, CC0 (freesound.org/s/416840); public/sonidos/grito.mp3.
  */
+import { RAMPAS } from "../paleta";
 import { analizarCompuerta, debeAbrir, jugadaCompuerta, NIV_COMPUERTA, type EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { PRUEBA_CABINA_MS, PRUEBA_COMPUERTA_MS } from "../../../spike/src/arbiter/arbiter";
@@ -352,7 +353,7 @@ function placa(ps: string) {
       <rect class="anillo" x="${cx - 20}" y="${cy - 20}" width="40" height="40"/>
       <image class="tapa" href="${tapaPx(k, COL[k]!)}" x="${cx - 17}" y="${cy - 17}" width="34" height="34"/></g>`; }).join("");
   return `<g class="pl" role="img" aria-label="Power bank USB de 5 voltios: + arriba, − abajo">${[0, 1, 2, 3].map((i) => `<rect class="lq${i === 3 ? " pa" : ""}" x="${18 + i * 8}" y="216" width="6" height="8"/>`).join("")}</g>
-  <image id="halo" href="${haloPx()}" x="291" y="237" width="42" height="42" opacity="0"/>
+  <g id="halo" opacity="0">${haloPx(312, 258, 16)}</g>
   <g id="cond"></g>
   <image href="arte/piezas/resistencia/resistencia_220.png" x="294" y="192" width="36" height="28" transform="rotate(90 312 206)"/>
   <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="295" y="241" width="34" height="34"/>
@@ -376,7 +377,7 @@ const REJILLA = {
   tijera: [".XX.......X.", "X..X.....XX.", "X..X....XX..", ".XXXX..XX...", "....XXXX....", ".....XX.....", "....XXXX....", ".XXXX..XX...", "X..X....XX..", "X..X.....XX.", ".XX.......X.", "............"],
 };
 const PALETA: Record<keyof typeof REJILLA, Record<string, string>> = { cerrado: { X: "#ff7a66", h: "#ffb0a3", o: "#14182b" }, abierto: { X: "#6fd39a", h: "#c4f5da" }, dedo: { X: "currentColor", s: "currentColor" },
-  nave: { X: "#8a93b8", h: "#d8dee9", c: "#6cc8ff", l: "#ffcf3d", s: "#ff9b3d" }, puerta: { X: "#d8dee9", d: "#8a5a2b", h: "#b47a45", k: "#ffcf3d" },
+  nave: { X: "#8a93b8", h: "#d8dee9", c: "#6cc8ff", l: RAMPAS.ui.luz, s: "#ff9b3d" }, puerta: { X: "#d8dee9", d: "#8a5a2b", h: "#b47a45", k: RAMPAS.ui.luz },
   ok: { X: "currentColor" }, mal: { X: "currentColor" }, salta: { X: "currentColor" }, tijera: { X: "currentColor" } };
 export function pixel(nombre: keyof typeof REJILLA, clase = ""): string {
   const pal = PALETA[nombre]; let r = "";
@@ -513,7 +514,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
     // un solo texto en los 54 px: la orden (o, con el aviso «abre de más», la orden y el aviso sin la nave). Qué botón sigue pulsado lo enseña el botón (rótulo PULSADO, compuerta.css)
     if (orden) { const sub = ojo ? ojo.slice(0, ojo.indexOf(". ") + 1 || undefined) : null; $("llTxt").innerHTML = `<span class="o">${ciclo.hechas + 1}/${ciclo.total} · ${textoCaso(niv, ciclo.sit!.req)}</span>${sub ? "\n" + sub : ""}`; }
     else $("llTxt").textContent = agotado && (cab || modo === "asoma") ? "El cliente se fue enojado: ya no se puede cablear." : ojo ? ojo : modo === "asoma" ? (pocos ? "Faltan cables: sigue cableando." : "Falta completar el circuito: sigue cableando.") : !cab ? (modo === "probar" && ciclo.sit && estadoBotones(niv, ciclo.sit.req, ks.map(ap))) || (modo === "llegada" ? "¡Llegaron! " : "") + AYUDA_PRUEBA
-      : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : "Los astronautas llegan solos y prueban";
+      : !dur ? "Sin reloj: pulsa ¡YA ESTÁ! cuando el circuito esté listo." : "Los astronautas llegan y prueban"; // corto: a 320 de ancho el final («solos y prueban») tocaba la puerta
   }
   const relojDicho = () => { const d = ciclo.dur(); anunciar(d ? `Los astronautas llegan solos en ${Math.round(d / 1000)} segundos y prueban el circuito.` : "Sin reloj: pulsa ¡Ya está! cuando el circuito esté listo."); };
 

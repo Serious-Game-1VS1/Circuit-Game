@@ -1,3 +1,7 @@
 /* Voltaje TÉCNICO (boceto BOCETO-VOLTAJE-TECNICO.html): lo de Novato vive en voltaje.css (section.vt); aquí solo la gaveta de resistencias y la tabla. */
 .retos section.vtt .bandeja.res button{flex:0 1 64px;min-width:0;padding:0 2px;display:flex;align-items:center}
 .retos .capa .tabla{margin:6px 0}
+/* Paquete gráfico 17-dic (BOCETO-GRAFICOS-VOLTAJE-PLACA-MENU, M5): al fundirse algo, un destello y una sacudida de 2 px a saltos (0,25 s). Solo transform y filtro: no cambia medidas. */
+.retos section.vtt>svg.escena.golpe{animation:vtt-golpe .25s steps(1)}
+@keyframes vtt-golpe{0%{filter:brightness(2);transform:translateX(-2px)}25%,75%{transform:translateX(2px)}50%{transform:translateX(-2px)}}
+@media (prefers-reduced-motion:reduce){.retos section.vtt>svg.escena.golpe{animation:none}}

@@ -7,6 +7,7 @@
 import type * as Phaser from "phaser";
 import { corrientesReparacion, estLedRep, okN2, REP, type EjercicioVisto, type EstadoLedRep } from "../../../spike/src/engine/ejercicios";
 import type { Verdict, ZonaView } from "../../../spike/src/protocol";
+import { RAMPAS } from "../paleta";
 import { sonar } from "../audio";
 import { coma, ohmios, type Bandas, type Mesa, type Vista } from "./dibujo";
 import { abrirPintor, SIN_MAS } from "./pintor";
@@ -181,7 +182,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
   function ledSvg(r: ReturnType<typeof calcula>) {
     const [x, y] = L.led, e = quemado.led ? "quemado" : estLedRep(r.iLed), i = r.iLed;
     const halo = e === "quemado" || i < 0.0005 ? 0 : Math.min(1, Math.log10(i / 0.0005) / 1.7), fuerte = e === "brillante";
-    return `${haloSvg(x, y - 2, fuerte ? 40 : 14 + 18 * halo, "#ff5a4e", fuerte ? 0.6 : 0.55 * halo)}
+    return `${haloSvg(x, y - 2, fuerte ? 40 : 14 + 18 * halo, RAMPAS.led.luz, fuerte ? 0.6 : 0.55 * halo)}
     ${fuerte ? `${rayosSvg(x, y)}` : ""}
     ${pataSvg(`M${x - 4} ${y + 16}V${y + 26}H${x - 12}V${y + 34}M${x + 4} ${y + 16}V${y + 26}H${x + 12}V${y + 34}`)}
     <image href="${LEDPNG(e)}" x="${x - 18}" y="${y - 18}" width="36" height="36"/>

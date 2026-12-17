@@ -4,7 +4,7 @@
  */
 import * as Phaser from "phaser";
 import { colorDe } from "./colores";
-import { CSS, PALETA } from "./paleta";
+import { CSS, FUENTE_PIXEL, PALETA } from "./paleta";
 import { infoFusible } from "./colores";
 import { PIEZAS_CODIGO } from "./pixeles";
 import { ANIMACIONES, type Montaje, sprite, SPRITES } from "./sprites";
@@ -37,19 +37,21 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
   if (!s.cache.bitmapFont.exists(FUENTE_TITULO)) s.load.bitmapFont(FUENTE_TITULO, "ui/fuente_titulo.png", "ui/fuente_titulo.xml");
   s.load.setPath("");
   // Sin nada que cargar el preload no emite "complete": el aviso solo se crea si hay archivos en cola.
-  const aviso = s.load.list.size ? s.add.text(180, y, "Cargando taller… 0 %", { fontSize: "16px", color: CSS.niebla }).setOrigin(0.5) : null;
+  const aviso = s.load.list.size ? s.add.text(180, y, "Cargando taller… 0 %", { fontFamily: FUENTE_PIXEL, fontSize: "16px", color: CSS.niebla }).setOrigin(0.5) : null;
   const progreso = (f: number) => aviso?.setText(`Cargando taller… ${Math.round(f * 100)} %`);
   // Consejo de electrónica bajo el porcentaje, cambia cada ~3 s (setInterval: el reloj de la escena no corre durante el preload).
   let n = Math.floor(Math.random() * CONSEJOS.length);
-  const consejo = aviso ? s.add.text(180, y + 30, CONSEJOS[n]!, { fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
+  const consejo = aviso ? s.add.text(180, y + 30, CONSEJOS[n]!, { fontFamily: FUENTE_PIXEL, fontSize: "14px", color: CSS.ambar, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   // Multímetro dibujado con una flecha: para qué sirve (≤ 8 palabras); lo dibujado se destruye al terminar la carga.
   const mm = aviso ? s.add.graphics() : null;
   mm?.fillStyle(PALETA.pizarra, 1).fillRoundedRect(150, y + 96, 60, 38, 6).lineStyle(2, PALETA.ambar, 1).strokeRoundedRect(150, y + 96, 60, 38, 6)
     .lineStyle(2, PALETA.marfil, 1).beginPath().arc(180, y + 124, 14, Math.PI * 1.15, Math.PI * 1.85).strokePath().lineStyle(2, PALETA.coral, 1).lineBetween(180, y + 124, 188, y + 111)
     .fillStyle(PALETA.coral, 1).fillCircle(165, y + 130, 3).fillStyle(PALETA.noche, 1).fillCircle(195, y + 130, 3).lineStyle(2, PALETA.marfil, 1).strokeCircle(195, y + 130, 3)
     .fillStyle(PALETA.ambar, 1).fillTriangle(180, y + 142, 172, y + 154, 188, y + 154);
-  const uso = aviso ? s.add.text(180, y + 160, "Arrastra las piezas, prueba y observa qué pasa.", { fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
+  const uso = aviso ? s.add.text(180, y + 160, "Arrastra las piezas, prueba y observa qué pasa.", { fontFamily: FUENTE_PIXEL, fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   const rota = consejo && window.setInterval(() => consejo.setText(CONSEJOS[++n % CONSEJOS.length]!), 3000);
+  // La fuente puede llegar después del primer pintado: Phaser no repinta solo, se le vuelve a dar la familia.
+  void document.fonts?.load(`16px ${FUENTE_PIXEL}`).then(() => { for (const t of [aviso, consejo, uso]) if (t?.active) t.setFontFamily(FUENTE_PIXEL); });
   s.load.on("progress", progreso);
   if (rota) s.events.once("shutdown", () => clearInterval(rota)); // escena parada en pleno preload: "complete" no llega
   s.load.once("complete", () => {

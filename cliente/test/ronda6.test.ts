@@ -1,7 +1,9 @@
+// @ts-ignore el proyecto no trae @types/node (como en paleta.test.ts)
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { leccion, pista } from "../src/lab";
 import { rama } from "../../spike/src/engine/placa3";
-import { aislar } from "../src/retos/dibujo";
+import { aislar, cierraAlTocar } from "../src/retos/dibujo";
 import { guardarRegistro, ultimoAliasTest } from "../src/testAprendizaje";
 
 describe("ronda 6", () => {
@@ -12,6 +14,22 @@ describe("ronda 6", () => {
       const e = new Event(t); e.stopPropagation = () => void cortados.push(t); capa.dispatchEvent(e);
     }
     expect(cortados).toEqual(["mousedown", "touchstart"]); // las sueltas sí llegan: sin puntero pegado
+  });
+  it("tocar un cartel, también el que se va solo, lo cierra y no pasa a lo de debajo (17-dic: elegía el cable o volteaba la pila)", () => {
+    const c = { hidden: false, onclick: null as null | (() => void), style: { pointerEvents: "none" } };
+    let avisos = 0;
+    cierraAlTocar(c); // «NIVEL 2 DE 3»: sin `alCerrar`
+    expect(c.style.pointerEvents).toBe("auto"); // el toque es del cartel: no llega al tablero ni a la escena
+    c.onclick!();
+    expect(c.hidden).toBe(true);
+    c.hidden = false;
+    cierraAlTocar(c, () => avisos++); // el fijo avisa al taller (nivel superado: despacha ya)
+    c.onclick!();
+    expect([c.hidden, avisos]).toEqual([true, 1]);
+    // y la hoja de estilos no lo deshace: ningún cartel vuelve a dejar pasar el toque
+    const css: string = readFileSync(new URL("../src/retos/retos.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.retos \.cartel\{[^}]*pointer-events:auto/);
+    expect(css).not.toMatch(/\.cartel[^{}]*\{[^}]*pointer-events:none/);
   });
   it("lección 3: la primera pista da la fórmula, dice qué falla y deja el valor para después", () => {
     const l = leccion("resistencia")!, hechas = new Set([0, 1]), m = rama(["R:2200:9", "L:rojo:1"], 0);

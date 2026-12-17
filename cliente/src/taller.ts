@@ -14,7 +14,7 @@ import { ahoraJuego, pasoCuadro } from "./relojJuego";
 import { alTocar, compuerta } from "./retos/compuerta";
 import { compuertaMaestro } from "./retos/compuertaMaestro";
 import { compuertaTecnico } from "./retos/compuertaTecnico";
-import { aislar, buscador, CEROS, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
+import { aislar, buscador, CEROS, cierraAlTocar, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { tripulacion, type Tripulacion } from "./retos/accidentes";
 import { ALTAVOZ, BOMBILLA, elegirPista, enunciado, esperaLogro, logro, MARCO, moverNave, MUDO, naveSrc, NOMBRE, RONDA0, topPista } from "./retos/marco";
@@ -214,7 +214,7 @@ export class Taller extends Phaser.Scene {
     const te = tipo === "fallo" && c.offsetParent ? this.$("hudCuerpo").querySelector<HTMLElement>(".cpt #esc") : null;
     c.style.top = te ? "auto" : ll && c.offsetParent ? `${ll.getBoundingClientRect().top - c.offsetParent.getBoundingClientRect().top}px` : "";
     c.style.bottom = te ? `${c.offsetParent!.getBoundingClientRect().bottom - te.getBoundingClientRect().top + 2}px` : "";
-    c.onclick = fijo ? () => { c.hidden = true; alTocar?.(); } : null;
+    cierraAlTocar(c, fijo ? alTocar : undefined);
     const marca = (c.dataset.n = String(Number(c.dataset.n ?? 0) + 1));
     // tiempo real (no cuadros de Phaser): con el navegador a pocos fps, «NIVEL 2 DE 3» o «FALTA COMPLETAR» se quedaban encima de lo nuevo
     if (!fijo) window.setTimeout(() => { if (c.dataset.n === marca) c.hidden = true; }, tipo === "bien" ? EXITO_MS : Math.min(8000, Math.max(2400, detalle.length * 55))); // los largos («Falta completar…») se leen enteros

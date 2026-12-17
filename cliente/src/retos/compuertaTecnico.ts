@@ -6,6 +6,8 @@
  * Reutiliza de Novato (retos/compuerta.ts) los estilos, los colores, los tramos y la ruta de los cables; sin `costoPista`; sin botón TABLA.
  * Lo puro: test/compuertaTecnico.test.ts.
  */
+import { RAMPAS } from "../paleta";
+import { haloPx, PLACA_OSCURA, relieve } from "./compuertaPx";
 import { cerradosTecnico, circuitoTecnico, filaTabla, jugadaCompuerta, nivCompuertaTecnico, bornesCompuertaTecnico, type EjCompuertaTecnico, type FalloFila } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
@@ -89,7 +91,7 @@ export function pulsadorPx(k: string, [cx, cy]: readonly number[], nc: boolean, 
   const x = cx!, yy = cy!, r = nc ? 9 : 8;
   return `<g class="pul" data-p="${k}" tabindex="0" role="button" aria-label="Pulsador ${k}${nc ? ", normalmente cerrado" : ""}: mantenlo pulsado">
       <circle class="hit" cx="${x}" cy="${yy}" r="30"/><rect class="pide" x="${x - 29}" y="${yy - 29}" width="58" height="58"/>
-      ${cajaPx(x - 24, yy - 24, 48, 48, nc ? "#ffcf5c" : "#2a2f45", nc ? "#ffe9a8" : "#4a5580", nc ? "#b58a2a" : "#191d30")}
+      ${cajaPx(x - 24, yy - 24, 48, 48, nc ? RAMPAS.ui.luz : "#2a2f45", nc ? "#ffe9a8" : RAMPAS.casco.luz, nc ? "#b58a2a" : "#191d30")}
       ${[[-18, -18], [14, -18], [-18, 14], [14, 14]].map(([dx, dy]) => `<rect x="${x + dx!}" y="${yy + dy!}" width="4" height="4" fill="${nc ? "#5a4428" : "#8a93b8"}"/>`).join("")}
       <path class="anillo" d="${discoPx(x, yy, r + 1)}"/>
       <g class="tapa"><path d="${discoPx(x, yy, r)}" fill="${color}"/><rect x="${x - 9}" y="${yy - 11}" width="6" height="4" fill="#fff9"/>
@@ -103,14 +105,14 @@ function fondoPx(rele: boolean) {
   const cv = Object.assign(document.createElement("canvas"), { width: 168, height: 181 }), ctx = cv.getContext("2d");
   if (!ctx) return "";
   const g = lienzo(ctx);
-  g.caja(0, 0, 79, 75, "#1b2140", "#2a3260", "#12162c");
+  g.caja(0, 0, 79, 75, RAMPAS.casco.penumbra, "#2a3260", "#12162c");
   for (let i = 0; i < 3; i++) g.caja(2 + 26 * i, 13, 23, 54, "#232b52", "#303a6b", "#191f3d", "#12162c");
-  g.R(1, 69, 77, 5, "#2d3866"); g.R(1, 69, 77, 1, "#4a5580");
-  g.caja(15, 18, 49, 52, "#4a5580", "#8a93b8", "#343d63"); // marco de la puerta
-  g.caja(81, 0, 87, 75, "#0e1120", "#2d3866", "#080a14", "#4a5580"); // cuadro de la tabla
-  g.caja(0, 78, 168, 103, "#141a33", "#2a3360", "#080a14"); // placa
-  for (let yy = 83; yy < 178; yy += 6) for (let x = 4; x < 166; x += 6) { g.R(x, yy, 1, 1, "#05070f"); g.R(x + 1, yy + 1, 1, 1, "#2f3a6b"); }
-  const pila = (x: number, w: number, h: number) => { g.sombra(x, 92, w, h); g.caja(x, 92, w, h, "#2d3659", "#4a5580", "#1d2440"); g.R(x + 1, 104, w - 2, 1, "#1d2440"); g.R(x + 1, 92 + h - 13, w - 2, 1, "#1d2440"); g.caja(x + w / 2 - 5, 89, 10, 4, "#8a93b8", "#c0c7d1", "#5a6390"); };
+  g.R(1, 69, 77, 5, "#2d3866"); g.R(1, 69, 77, 1, RAMPAS.casco.luz);
+  g.caja(15, 18, 49, 52, RAMPAS.casco.luz, "#8a93b8", "#343d63"); // marco de la puerta
+  g.caja(81, 0, 87, 75, "#0e1120", "#2d3866", "#080a14", RAMPAS.casco.luz); // cuadro de la tabla
+  relieve(g, 0, 78, 168, 103, PLACA_OSCURA); // placa con relieve (boceto M1, versión oscura)
+  for (let yy = 83; yy < 178; yy += 6) for (let x = 4; x < 166; x += 6) { g.R(x, yy, 2, 1, "#05070f"); g.R(x, yy + 1, 2, 1, "#2f3a6b"); } // agujero hundido: oscuro arriba, labio claro abajo
+  const pila = (x: number, w: number, h: number) => { g.sombra(x, 92, w, h); g.caja(x, 92, w, h, "#2d3659", RAMPAS.casco.luz, "#1d2440"); g.R(x + 1, 104, w - 2, 1, "#1d2440"); g.R(x + 1, 92 + h - 13, w - 2, 1, "#1d2440"); g.caja(x + w / 2 - 5, 89, 10, 4, "#8a93b8", "#c0c7d1", "#5a6390"); };
   pila(7, 20, 64); if (rele) pila(138, 24, 42);
   return `<image href="${cv.toDataURL()}" x="0" y="-26" width="336" height="362"/>`;
 }
@@ -125,7 +127,7 @@ export function escena(f: string, nota: string, rele = false) {
     : f === "capsula" ? `<rect x="140" y="18" width="80" height="94" fill="#163826"/><rect x="146" y="60" width="68" height="40" fill="#24583b"/><path d="M160 44h30l-8-8M190 44l-8 8" stroke="#6fd39a" stroke-width="4" fill="none"/>`
     : `<rect x="140" y="18" width="80" height="94" fill="#10264a"/><rect x="148" y="30" width="64" height="26" fill="#2f6bd6"/><path d="M152 46l10-8 10 6 12-10 12 8 10-4" stroke="#bfe0ff" stroke-width="2" fill="none"/><rect x="152" y="72" width="56" height="10" fill="#1d3a6a"/>`;
   const humo = f === "capsula" ? HUMO.map((h, i) => `<image class="humo" href="${h}" x="${4 + i * 26}" y="${18 + (i % 2) * 12}" width="30" height="30"/>`).join("") : "";
-  const hoja = (id: string, x: number, raya: number) => `<g class="hoja" id="${id}">${cajaPx(x, 18, 40, 94, "#8a93b8", "#c0c7d1", "#5a6390")}<path d="M${raya} 20v90" stroke="#ffcf5c" stroke-width="6" stroke-dasharray="8 8"/></g>`;
+  const hoja = (id: string, x: number, raya: number) => `<g class="hoja" id="${id}">${cajaPx(x, 18, 40, 94, "#8a93b8", "#c0c7d1", "#5a6390")}<path d="M${raya} 20v90" stroke="${RAMPAS.ui.luz}" stroke-width="6" stroke-dasharray="8 8"/></g>`;
   return `${fondoPx(rele)}
   <text x="79" y="-10" text-anchor="middle" font-size="10" fill="#a6aec9">${nota}</text>
   <g transform="translate(-101 0)">
@@ -142,18 +144,18 @@ function placa(nivel: number, L: Lugar) {
   const N = nivCompuertaTecnico(nivel);
   const pul = [...N.p].map((k) => pulsadorPx(k, L.cen[k]!, N.nc.includes(k), COL[k]!)).join("");
   const fondo = `<text x="34" y="180" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="34" y="280" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
-  <text x="34" y="228" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 34 224)">5 V</text>`;
+  <text x="34" y="228" text-anchor="middle" font-size="13" fill="${RAMPAS.ui.luz}" transform="rotate(-90 34 224)">5 V</text>`;
   const resto = `${pul}<g id="simb"></g><g id="humos"></g><path id="temp" class="guia" d=""/><g id="bornes"></g>`;
-  if (!N.rele) return fondo + `<circle id="halo" cx="316" cy="253" r="20" fill="#ff5a4e" opacity="0"/><g id="fijos"></g><g id="cond"></g>
+  if (!N.rele) return fondo + `<g id="halo" opacity="0">${haloPx(316, 253, 16, RAMPAS.led.luz, RAMPAS.led.penumbra)}</g><g id="fijos"></g><g id="cond"></g>
   <image href="arte/piezas/resistencia/resistencia_220.png" x="298" y="176" width="36" height="28" transform="rotate(90 316 190)"/>
   <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="299" y="236" width="34" height="34"/>
   <text x="304" y="141" text-anchor="end" font-size="10" fill="#a6aec9">220 Ω</text>${resto}`;
   // relé: los cables van DEBAJO de su caja (si alguno no puede rodearla, no tapa la bobina ni el contacto)
   return fondo + `
   <text x="300" y="176" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="300" y="236" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
-  <text x="300" y="209" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 300 205)">12 V</text>
+  <text x="300" y="209" text-anchor="middle" font-size="13" fill="${RAMPAS.ui.luz}" transform="rotate(-90 300 205)">12 V</text>
   <g id="cond"></g>
-  <g opacity=".9">${cajaPx(172, 160, 82, 150, "#1d2440", "#3a4470", "#12162c", "#4a5580")}</g>
+  <g opacity=".9">${cajaPx(172, 160, 82, 150, "#1d2440", "#3a4470", "#12162c", RAMPAS.casco.luz)}</g>
   <text x="213" y="303" text-anchor="middle" font-size="10" fill="#a6aec9">RELÉ</text>
   <g id="fijos"></g>
   <path d="M200 234H232" stroke="#a6aec9" stroke-width="1.5" stroke-dasharray="3 3"/>
@@ -221,7 +223,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     for (let i = 0; i < 8; i++) h.push(`<rect class="renglon${i === vivo ? " vivo" : ""}${i === filaT ? " test" : ""}${i === filaMal ? " mal" : ""}" x="164" y="${-8 + i * 16}" width="170" height="16"/>`);
     h.push(`<path d="M244 -24V122M298 -24V122M164 -8H334" stroke="#2d3866" stroke-width="2"/>`);
     ks.forEach((k, j) => h.push(`<text x="${cx[j]}" y="-12" text-anchor="middle" font-size="14" fill="${COL[k]}">${k}</text>`));
-    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="13" fill="#ffcf5c">¿ABRE?</text><text x="316" y="-12" text-anchor="middle" font-size="13" fill="#a6aec9">✓/✗</text>`);
+    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="13" fill="${RAMPAS.ui.luz}">¿ABRE?</text><text x="316" y="-12" text-anchor="middle" font-size="13" fill="#a6aec9">✓/✗</text>`);
     for (let i = 0; i < 8; i++) {
       const yy = -8 + i * 16 + 12.5, req = filaTabla(i), si = N.regla(req), m = marcas[i];
       req.forEach((v, j) => h.push(`<text x="${cx[j]}" y="${yy}" text-anchor="middle" font-size="13" fill="${v ? "#f2ecdd" : "#8a93b8"}">${+v}</text>`));
@@ -264,7 +266,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     esc.classList.toggle("abierta", abre);
     esc.classList.toggle("bob", r.bob);
     esc.classList.toggle("humea", !!q);
-    if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? ".35" : "0"); }
+    if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? "1" : "0"); }
     for (const k of ks) $("cand" + k).setAttribute("aria-pressed", String(candado[k]));
     probarBtn.textContent = modo === "probar" && filaT >= 0 ? `FILA ${filaT + 1} DE 8` : "PROBAR";
     pintaTabla(modo === "cablear" ? pres.reduce((s, v) => s * 2 + +v, 0) : -1);

@@ -5,7 +5,7 @@
 .cpt #esc .renglon{fill:#0000}
 .cpt #esc .renglon.vivo{fill:#2d3866}
 .cpt #esc .renglon.test{fill:#3a4470;stroke:var(--aviso);stroke-width:2}
-.cpt #esc .renglon.mal{fill:#ff7a6633;stroke:var(--mal);stroke-width:2}
+.cpt #esc .renglon.mal{fill:#e0705f33;stroke:var(--mal);stroke-width:2}
 .cpt #esc #bobina{fill:#2d3866}
 .cpt #esc.bob #bobina{fill:#ffe27a}
 .cpt #esc #motor{fill:#2d3659}
@@ -15,7 +15,7 @@
 .cpt .rot { paint-order: stroke; stroke: #141a33; stroke-width: 3px; stroke-linejoin: miter; }
 /* pixel-art (estilo bancoPx): bordes duros, letra de píxel, cables con borde y brillo, botones con bisel */
 .cp.cpt #esc{border-radius:0}
-.cp.cpt #esc text{font-family:var(--titulo)}
+.cp.cpt #esc text{font-family:var(--cifras)}
 .cp.cpt #esc .cborde{fill:none;stroke:#0b0d16;stroke-width:10;pointer-events:none}
 .cp.cpt #esc .cable{stroke-width:6;stroke-linecap:butt;filter:none}
 .cp.cpt #esc .cbrillo{fill:none;stroke:#fff6;stroke-width:1;pointer-events:none}
@@ -35,11 +35,11 @@
   .cp.cpt .vistas button[aria-pressed=true]{background:var(--aviso);color:var(--noche);border-color:var(--aviso)}
   .cpt .celdas{display:flex;gap:2px;height:24px}
   .cpt.vtabla .celdas{display:none}
-  .cpt .celdas i{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;font:700 12px var(--texto);background:#14182b;border:1px solid #2a3155;color:var(--gris)}
+  .cpt .celdas i{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;font:700 12px var(--texto);background:#151a2c;border:1px solid #2a3155;color:var(--gris)}
   .cpt .celdas i.ok{color:var(--bien)}
   .cpt .celdas i.no{color:var(--mal)}
   .cpt .celdas i.vivo{border-color:var(--claro)}
   .cpt .celdas i.test{border-color:var(--aviso)}
-  .cpt .celdas i.mal{border-color:var(--mal);background:#ff7a6633}
+  .cpt .celdas i.mal{border-color:var(--mal);background:#e0705f33}
   .cpm .celdas:has(i:nth-child(9)) i{font-size:9px} /* rejilla 4×4: 16 celdas */
 }

@@ -2,12 +2,14 @@
  * Pixel-art del banco de voltaje (boceto propuestas/BOCETO-DIVISOR-ENTORNO.html, variante A «En la mano»): rejilla de 168×150 que el lienzo
  * amplía ×2 sin suavizar. Aquí solo se dibuja; lo que se toca y lo que cuenta vive en voltaje.ts (sus medidas son el doble de estas).
  */
+import { RAMPAS } from "../paleta";
 export const W = 168, H = 150;
+const UI = RAMPAS.ui, LED = RAMPAS.led, PLACA = RAMPAS.placa;
 export type Pt = readonly [number, number];
 type Par = readonly [string, string]; // color del cable y su brillo
 export const ROJO: Par = ["#d23b2f", "#ff8a7a"], NEGRO: Par = ["#2b2f40", "#5a6080"], NARANJA: Par = ["#ff8c2e", "#ffc28a"];
 /** Patas del potenciómetro: altura de la pata y colores de su cable. */
-export const PATA = { B: [40, "#c07cff", "#e2b8ff"], W: [62, "#ffcf3d", "#fff2b0"], A: [84, "#4ec96f", "#b6f2c4"] } as const;
+export const PATA = { B: [40, "#c07cff", "#e2b8ff"], W: [62, UI.luz, "#fff2b0"], A: [84, "#4ec96f", "#b6f2c4"] } as const;
 
 const FONT: Record<string, string> = {
   A: "010101111101101", B: "110101110101110", C: "011100100100011", D: "110101101101110", E: "111100110100111", F: "111100110100100",
@@ -66,6 +68,32 @@ export function lienzo(ctx: CanvasRenderingContext2D) {
 }
 export type Lienzo = ReturnType<typeof lienzo>;
 
+/** Halo pixel-art (boceto gráfico 17-dic, M2): anillo tramado (tablero de 1 px) entre los radios `r` − 3 y `r`; `f` alterna la trama y así late. Nada por encima de `yMin` (la pizarra). */
+export function halo(g: Lienzo, cx: number, cy: number, r: number, c: string, f: number, yMin = 17) {
+  const r2 = r * r, q2 = (r - 3) * (r - 3);
+  g.ctx.fillStyle = c;
+  for (let j = Math.max(-r, yMin - cy); j <= r; j++) for (let i = -r; i <= r; i++) { const d = i * i + j * j; if (d <= r2 && d > q2 && ((i + j + f) & 1)) g.ctx.fillRect(cx + i, cy + j, 1, 1); }
+}
+/** Trama 50 % (tablero de 1 px) en un rectángulo. */
+export function trama(g: Lienzo, x: number, y: number, w: number, h: number, c: string, f = 0) {
+  g.ctx.fillStyle = c;
+  for (let j = 0; j < h; j++) for (let i = (j + f) & 1; i < w; i += 2) g.ctx.fillRect(x + i, y + j, 1, 1);
+}
+/** Chispas del quemado (M8): 24 como mucho, en un arreglo fijo (sin basura por fotograma): x, y, vx, vy, vida. Saltan en arco, blancas y al final ámbar. */
+const N_CHISPAS = 24, CH = new Float32Array(N_CHISPAS * 5);
+export function chispazo(x: number, y: number) {
+  for (let i = 0, o = 0; i < N_CHISPAS; i++, o += 5) { CH[o] = x; CH[o + 1] = y; CH[o + 2] = Math.cos(i * 0.6) * (0.5 + (i % 3) * 0.5); CH[o + 3] = -1.2 - (i % 3) * 0.6; CH[o + 4] = 7 + (i % 6); }
+}
+/** Avanza un fotograma las chispas vivas y las pinta. */
+export function chispas(g: Lienzo) {
+  for (let o = 0; o < CH.length; o += 5) {
+    if (CH[o + 4]! <= 0) continue;
+    const v = --CH[o + 4]!, k = v > 4 ? 2 : 1;
+    CH[o]! += CH[o + 2]!; CH[o + 1]! += CH[o + 3]!; CH[o + 3]! += 0.28;
+    g.R(CH[o]!, CH[o + 1]!, k, k, v > 3 ? UI.brillo : UI.medio);
+  }
+}
+
 // ------------------------------------------------------------------ fondo: pizarra, mesa y protoboard (22 columnas en 50,28)
 const FILA = { "+": 33, a: 41, b: 45, c: 49, d: 53, e: 57, f: 65, g: 69, h: 73, i: 77, j: 81, "-": 88 } as const;
 /** Esquina (2×2) del agujero de la columna `i` y la fila `f`. Las columnas a–e y f–j están unidas por dentro; + y − son las líneas. */
@@ -79,9 +107,9 @@ export function fondo(g: Lienzo, l1: string, l2: string) {
     g.disc((rnd() * W) | 0, y + 6, 1, "#6a3f20");
   }
   g.R(0, 0, W, 16, "#6b4426"); g.R(1, 1, W - 2, 14, "#24453a"); g.R(1, 1, W - 2, 1, "#2f5a4b"); // pizarra con lo que enseña el nivel
-  g.txt(l1, 3, 2, "#f2ecdd"); g.txt(l2, 3, 9, "#ffcf3d");
+  g.txt(l1, 3, 2, "#f2ecdd"); g.txt(l2, 3, 9, UI.luz);
   const x0 = 50, y0 = 28, w = 96, h = 66;
-  g.sombra(x0, y0, w, h); g.caja(x0, y0, w, h, "#e9e4d6", "#fbf8ef", "#c9c2b0", "#6f6a5c");
+  g.sombra(x0, y0, w, h); g.caja(x0, y0, w, h, PLACA.luz, "#fbf8ef", PLACA.medio, "#6f6a5c");
   g.R(x0 + 3, y0 + 2, w - 6, 1, "#d8433a"); g.R(x0 + 3, y0 + 63, w - 6, 1, "#3a6fd1");
   g.R(x0 + 2, y0 + 32, w - 4, 3, "#cfc8b6"); g.R(x0 + 2, y0 + 32, w - 4, 1, "#b3ab97");
   for (let i = 0; i < 22; i++) for (const f of Object.keys(FILA) as (keyof typeof FILA)[]) { const [x, y] = hoyo(i, f); g.R(x, y, 2, 2, "#4a463d"); g.R(x, y, 1, 1, "#2b2822"); }
@@ -92,7 +120,7 @@ export function fondo(g: Lienzo, l1: string, l2: string) {
 function perilla(g: Lienzo, cx: number, cy: number, r: number, ang: number, div: number) { // mando marrón con raya amarilla hasta las marcas
   for (let k = 0; k <= div; k++) { const a = (-135 + (k * 270) / div) * RAD; g.R(cx + Math.round((r + 3) * Math.sin(a)), cy - Math.round((r + 3) * Math.cos(a)), 1, 1, "#cfe8ff"); }
   g.disc(cx + 1, cy + 2, r, "rgba(20,10,4,.5)"); g.disc(cx, cy, r, "#111"); g.disc(cx, cy, r - 1, "#6b4a2b"); g.disc(cx, cy, r - 3, "#8b6238"); g.disc(cx - 2, cy - 2, Math.max(1, r - 8), "#a37444");
-  const a = ang * RAD; for (let s = 1; s < r + 2; s++) g.R(cx + Math.round(s * Math.sin(a)), cy - Math.round(s * Math.cos(a)), 2, 2, "#ffd23f");
+  const a = ang * RAD; for (let s = 1; s < r + 2; s++) g.R(cx + Math.round(s * Math.sin(a)), cy - Math.round(s * Math.cos(a)), 2, 2, UI.luz);
   g.R(cx, cy, 2, 2, "#4a3118");
 }
 /** Cable de un borne de la izquierda (x 50, altura `y`) a un agujero. */
@@ -114,7 +142,7 @@ export function pot(g: Lienzo, giro: number, t: number, quemado: boolean) {
 /** Fuente de banco sin pantalla: la aguja (grados) sale del mismo voltaje del circuito. */
 export function fuente(g: Lienzo, ang: number) {
   g.sombra(2, 26, 44, 66); g.caja(2, 26, 44, 66, "#4b5563", "#7b8794", "#374151");
-  g.txt("FUENTE DC", 5, 29, "#ffd23f"); g.txt("0 A 12 V", 7, 85, "#cfe8ff");
+  g.txt("FUENTE DC", 5, 29, UI.luz); g.txt("0 A 12 V", 7, 85, "#cfe8ff");
   for (const v of [0, 3, 6, 9, 12]) { const a = (-135 + (v / 12) * 270) * RAD, s = String(v); g.txt(s, Math.round(23 + 20 * Math.sin(a) - (g.ancho(s) - 1) / 2), Math.round(57 - 20 * Math.cos(a) - 2), "#cfe8ff"); }
   perilla(g, 23, 57, 13, ang, 12);
   g.txt("+", 40, 36, "#ff8a8a"); g.txt("-", 40, 78, "#cfe8ff");
@@ -139,7 +167,7 @@ export function portapilas(g: Lienzo, slots: readonly (string | null)[]) {
 export function bateria(g: Lienzo) { // 9 V de pie, bornes arriba
   const x = 146, y = 38;
   g.sombra(x, y, 20, 34); g.caja(x, y, 20, 34, "#1f2433", "#3a4160", "#151926");
-  g.R(x + 1, y + 12, 18, 12, "#ffb02e"); g.R(x + 1, y + 12, 18, 1, "#ffd27a"); g.txt("9V", x + 6, y + 15, "#14182b");
+  g.R(x + 1, y + 12, 18, 12, "#ffb02e"); g.R(x + 1, y + 12, 18, 1, "#ffd27a"); g.txt("9V", x + 6, y + 15, "#151a2c");
   g.R(x + 1, y + 1, 18, 4, "#8a93a6"); g.R(x + 1, y + 1, 18, 1, "#c0c7d1");
   g.R(x + 3, y - 3, 5, 4, "#05070f"); g.R(x + 4, y - 2, 3, 2, "#c0c7d1"); g.R(x + 12, y - 3, 6, 4, "#05070f"); g.R(x + 13, y - 2, 4, 2, "#9aa9bf");
   g.txt("+", x + 4, y + 6, "#ff8a8a"); g.txt("-", x + 13, y + 6, "#cfe8ff");
@@ -169,7 +197,7 @@ const etiqueta = (g: Lienzo, s: string, c: string) => { const w = g.ancho(s) - 1
 /** Puente naranja entre la columna de la fuente y la de la carga; quitado, deja el hueco para medir la corriente en serie. */
 export function puente(g: Lienzo, puesto: boolean, fase: number, t: number) {
   const a = hoyo(3, "e"), b = hoyo(12, "e");
-  if (puesto) { g.cable(g.cub(a, [a[0] + 8, a[1] - 7], [b[0] - 8, b[1] - 7], b), NARANJA, fase); g.clavija(a, NARANJA[0]); g.clavija(b, NARANJA[0]); return etiqueta(g, "PUENTE", "#14182b"); }
+  if (puesto) { g.cable(g.cub(a, [a[0] + 8, a[1] - 7], [b[0] - 8, b[1] - 7], b), NARANJA, fase); g.clavija(a, NARANJA[0]); g.clavija(b, NARANJA[0]); return etiqueta(g, "PUENTE", "#151a2c"); }
   const x = 62, y = 53, w = 46, h = 9, d = Math.floor(t / 120), p = (i: number, px: number, py: number) => { if ((((i + d) % 6) + 6) % 6 < 3) g.R(px, py, 1, 1, "#ff5a4e"); };
   for (let i = 0; i < w; i++) { p(i, x + i, y); p(-i, x + i, y + h - 1); }
   for (let i = 0; i < h; i++) { p(-i, x, y + i); p(i, x + w - 1, y + i); }
@@ -177,32 +205,41 @@ export function puente(g: Lienzo, puesto: boolean, fase: number, t: number) {
   etiqueta(g, "ABIERTO", "#d8433a");
 }
 /** Agujero al que puede ir una pata del potenciómetro. */
-export const destino = (g: Lienzo, p: Pt) => { g.R(p[0] - 2, p[1] - 2, 6, 6, "#14182b"); g.R(p[0] - 1, p[1] - 1, 4, 4, "#ffd23f"); g.R(p[0], p[1], 2, 2, "#2b2822"); };
+export const destino = (g: Lienzo, p: Pt) => { g.R(p[0] - 2, p[1] - 2, 6, 6, "#151a2c"); g.R(p[0] - 1, p[1] - 1, 4, 4, UI.luz); g.R(p[0], p[1], 2, 2, "#2b2822"); };
 /** Módulo LED de pie en las columnas 12 (+) y 16 (−). */
-export function modulo(g: Lienzo, e: string) {
+export function modulo(g: Lienzo, e: string, f = 0) {
   const x = 96, y = 17, p1 = hoyo(12, "a"), p2 = hoyo(16, "a"), luz = e === "encendido" || e === "brillante";
   g.R(p1[0], y + 22, 2, p1[1] - y - 21, "#c0c7d1"); g.R(p2[0], y + 22, 2, p2[1] - y - 21, "#c0c7d1");
   g.caja(x, y, 28, 23, "#1f6b3a", "#2f8f52", "#164d2a", "#0d3a1e");
   g.R(x + 4, y + 15, 6, 3, "#20242c"); g.R(x + 5, y + 16, 4, 1, "#c8a46a"); // resistencia SMD
+  if (e === "brillante") halo(g, x + 14, y + 7, 15, LED.brillo, f >> 1); // late más deprisa: avisa que se pasa
+  if (luz) { halo(g, x + 14, y + 7, 11, LED.luz, f >> 2); halo(g, x + 14, y + 7, 7, LED.brillo, (f >> 2) + 1); }
+  else if (e === "tenue") halo(g, x + 14, y + 7, 7, LED.medio, 0);
+  g.R(p1[0] - 2, y + 18, 5, 3, "#1f6b3a"); g.R(p2[0] - 2, y + 17, 5, 3, "#1f6b3a"); // tras el halo y sobre un hueco del color de la tarjeta: el anillo tapaba las marcas (17-dic)
   g.txt("+", p1[0] - 1, y + 16, "#e8f5e0"); g.txt("-", p2[0] - 1, y + 16, "#e8f5e0");
-  for (const [r, a] of e === "brillante" ? [[13, 0.16], [10, 0.22], [7, 0.3]] : luz ? [[10, 0.16], [7, 0.25]] : e === "tenue" ? [[6, 0.16]] : []) g.disc(x + 14, y + 7, r!, `rgba(255,90,78,${a})`);
   g.disc(x + 14, y + 7, 4, "#05070f"); g.disc(x + 14, y + 7, 3, e === "quemado" ? "#2f2a2a" : e === "brillante" ? "#ff8a7a" : luz ? "#ff5a4e" : e === "tenue" ? "#c4413a" : "#8a2d27");
   if (e !== "quemado") g.R(x + 13, y + 5, 2, 1, luz ? "#ffd0c8" : "#c45a52");
   g.R(x + 11, y + 11, 7, 2, "#c0c7d1");
 }
-/** Foco en su portalámparas, en las mismas columnas; `brillo` relativo al nominal. */
-export function foco(g: Lienzo, e: string, brillo: number) {
+/** Foco en su portalámparas, en las mismas columnas; `brillo` relativo al nominal; `f`: fotograma (el halo late). */
+export function foco(g: Lienzo, e: string, brillo: number, f = 0) {
   const p1 = hoyo(12, "a"), p2 = hoyo(16, "a");
   g.R(p1[0], 38, 2, p1[1] - 37, "#c0c7d1"); g.R(p2[0], 38, 2, p2[1] - 37, "#c0c7d1");
-  if (brillo > 0) for (const [r, a] of [[15, 0.12], [11, 0.2]]) g.disc(111, 26, Math.round(r! * Math.min(brillo, 1.2)), `rgba(255,211,107,${a})`);
+  if (brillo > 0) { // halo de anillos tramados que crece con el voltaje y late en 2 fotogramas; va detrás del foco y de sus patas
+    const r = Math.round(9 + 8 * Math.min(brillo, 1.3)), mucho = e === "brillante", p = mucho ? f >> 1 : f >> 2;
+    if (brillo > 0.5) trama(g, 111 - r, 17, 2 * r + 1, 11, "rgba(255,211,107,.22)", p); // la luz tiñe lo que tiene cerca
+    if (mucho) halo(g, 111, 26, r + 4, UI.medio, p + 1);
+    halo(g, 111, 26, r, UI.luz, p);
+    if (brillo > 0.5) halo(g, 111, 26, r - 4, UI.brillo, p + 1);
+  }
   g.caja(102, 35, 20, 5, "#c9c5b8", "#eeebe2", "#9a968a");
   g.img(`arte/piezas/foco/foco_${e}.png`, 100.5, 15, 21, 21);
 }
 /** Ficha de la carga: lo que pide y las casillas que se marcan al medirlo. */
 export function ficha(g: Lienzo, x: number, y: number, l1: string, l2: string, okV: boolean, okI: boolean) {
-  g.sombra(x, y, 48, 26); g.caja(x, y, 48, 26, "#f3efe2", "#ffffff", "#d8d0bc", "#14182b");
-  g.txt("PIDE", x + 3, y + 3, "#14182b"); g.txt(l1, x + 3, y + 10, "#14182b"); g.txt(l2, x + 3, y + 18, "#14182b");
-  for (const [yy, ok] of [[y + 9, okV], [y + 17, okI]] as const) { g.R(x + 38, yy, 7, 7, "#14182b"); g.R(x + 39, yy + 1, 5, 5, ok ? "#4ec96f" : "#fff"); if (ok) { g.R(x + 40, yy + 3, 1, 1, "#fff"); g.R(x + 41, yy + 4, 1, 1, "#fff"); g.R(x + 42, yy + 2, 1, 2, "#fff"); } }
+  g.sombra(x, y, 48, 26); g.caja(x, y, 48, 26, "#f3efe2", "#ffffff", "#d8d0bc", "#151a2c");
+  g.txt("PIDE", x + 3, y + 3, "#151a2c"); g.txt(l1, x + 3, y + 10, "#151a2c"); g.txt(l2, x + 3, y + 18, "#151a2c");
+  for (const [yy, ok] of [[y + 9, okV], [y + 17, okI]] as const) { g.R(x + 38, yy, 7, 7, "#151a2c"); g.R(x + 39, yy + 1, 5, 5, ok ? "#4ec96f" : "#fff"); if (ok) { g.R(x + 40, yy + 3, 1, 1, "#fff"); g.R(x + 41, yy + 4, 1, 1, "#fff"); g.R(x + 42, yy + 2, 1, 2, "#fff"); } }
 }
 const PIEL = "#f1c27d", PIEL2 = "#d9a066", PIELB = "#7a4a26";
 /** Multímetro amarillo en la mano (palma detrás, dedos delante): pantalla, selector DCV · OFF · mA y los dos bornes abajo. */
@@ -211,12 +248,13 @@ export function multimetro(g: Lienzo, lect: string, unidad: string, modo: "off" 
   g.blob(g.lin([3, 140], [4, 110]), 4, PIEL2, PIELB);
   g.sombra(x, y, w, h); g.caja(x, y, w, h, "#e6b04b", "#f6cf7d", "#b5852f");
   g.R(x + 3, y + 3, w - 6, h - 5, "#05070f"); g.R(x + 4, y + 4, w - 8, h - 7, "#2b3350"); g.R(x + 4, y + 4, w - 8, 1, "#3c4670");
-  g.R(x + 3, y + 6, w - 6, 14, "#05070f"); g.R(x + 4, y + 7, w - 8, 12, on ? "#9fb59a" : "#6f7d6c"); g.R(x + 4, y + 7, w - 8, 1, on ? "#c2d6bc" : "#7f8d7c");
+  g.R(x + 3, y + 6, w - 6, 14, "#05070f"); g.R(x + 4, y + 7, w - 8, 12, on ? "#9bc27a" : "#6f8a5a"); g.R(x + 4, y + 7, w - 8, 1, on ? "#c4e3a0" : "#7f9a6a"); // LCD verde: encendida se ve encendida
+  if (on) { g.R(x + 4, y + 8, 1, 11, "#c4e3a0"); g.R(x + 4, y + 18, w - 8, 1, "#7fa862"); }
   if (on) { // cifras grandes si caben con su unidad en la pantalla; si no (lecturas largas en negativo), pequeñas
     const wu = g.ancho(unidad) - 1, k = g.ancho(lect, 2, 0.5) + wu <= 41 ? 2 : 1, fin = x + w - 5 - wu;
-    g.txt(unidad, fin, y + 14, "#14182b"); g.txt(lect, fin - g.ancho(lect, k, k === 2 ? 0.5 : 1), y + (k === 2 ? 9 : 14), "#14182b", k, k === 2 ? 0.5 : 1);
+    g.txt(unidad, fin, y + 14, "#151a2c"); g.txt(lect, fin - g.ancho(lect, k, k === 2 ? 0.5 : 1), y + (k === 2 ? 9 : 14), "#151a2c", k, k === 2 ? 0.5 : 1);
   }
-  const lab = (s: string, xx: number, yy: number, m: string) => g.txt(s, xx, yy, modo === m ? "#ffd23f" : "#c9d0e6");
+  const lab = (s: string, xx: number, yy: number, m: string) => g.txt(s, xx, yy, modo === m ? UI.luz : "#c9d0e6");
   lab("DCV", cx - 21, cy - 8, "V"); lab("OFF", cx - 6, cy - 15, "off"); lab("mA", cx + 12, cy - 8, "A");
   g.disc(cx, cy, 9, "#8a90b0"); g.disc(cx, cy, 8, "#151a2c");
   const a = { V: -50, off: 0, A: 50 }[modo] * RAD; for (let s = -2; s < 8; s++) g.R(cx + Math.round(s * Math.sin(a)) - 1, cy - Math.round(s * Math.cos(a)) - 1, 3, 3, "#f2ebdd");
@@ -235,5 +273,8 @@ export function punta(g: Lienzo, tip: Pt, ang: number, roja: boolean, cable: boo
   for (let s = 0; s <= 22; s += 0.5) { const [x, y] = P(s), w = an(s); g.R(x - Math.floor(w / 2), y - Math.floor(w / 2), w, w, s < 6 ? "#eef2f8" : s < 8 ? "#9aa9bf" : color); }
   for (let s = 9; s <= 21; s++) { const [x, y] = P(s); g.R(x - 1, y - 1, 1, 1, roja ? "#ff7a6a" : "#5a6080"); }
 }
-/** Humo negro (sprites del juego) sobre el punto dado. */
-export const humo = (g: Lienzo, x: number, y: number) => { for (let k = 0; k < 3; k++) g.img(`arte/fallos/humo_negro_${k}.png`, x - 7 + 4 * k, y - 7 - 4 * k, 12, 12, 0.85); };
+/** Humo negro (sprites del juego) sobre el punto dado; con `f` (fotograma) sube. */
+export const humo = (g: Lienzo, x: number, y: number, f = -1) => {
+  if (f < 0) { for (let k = 0; k < 3; k++) g.img(`arte/fallos/humo_negro_${k}.png`, x - 7 + 4 * k, y - 7 - 4 * k, 12, 12, 0.85); return; } // quieto (movimiento reducido)
+  for (let k = 0; k < 3; k++) { const p = (f + 4 * k) % 12; g.img(`arte/fallos/humo_negro_${p >> 2}.png`, x - 7 + 3 * k + (p & 1), y - 5 - p * 1.5, 12, 12, 0.9 - p * 0.05); } // tres volutas que suben y se deshacen
+};

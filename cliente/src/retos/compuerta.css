@@ -30,7 +30,7 @@
 .cp #esc .guia{fill:none;stroke:var(--aviso);stroke-width:3;stroke-dasharray:7 7;pointer-events:none}
 .cp #esc .b{fill:#d8dbe6;stroke:#05070f;stroke-width:2}
 .cp #esc .borne.sel .b{fill:var(--aviso)}
-.cp #esc .borne.dest .hit{fill:#ffcf3d33;stroke:var(--aviso);stroke-width:3} /* destino del cable que se arrastra: el aro asoma alrededor del dedo */
+.cp #esc .borne.dest .hit{fill:var(--aviso);fill-opacity:.2;stroke:var(--aviso);stroke-width:3} /* destino del cable que se arrastra: el aro asoma alrededor del dedo */
 .cp #esc .borne .hit,.cp #esc .pul .hit{fill:#0000}
 .cp #esc .borne:focus-visible .b{stroke:var(--aviso);stroke-width:4}
 .cp #esc .pul .tapa{transition:transform .05s}
@@ -65,7 +65,7 @@
 .cp #esc.humea .humo{opacity:.85}
 .cp #esc.choca.humea .humo{transform:scale(2.2)}
 .cp #esc .quitar{pointer-events:none}
-.cp #esc .quitar rect{fill:#14182bee;stroke:var(--aviso);stroke-width:2}
+.cp #esc .quitar rect{fill:#151a2cee;stroke:var(--aviso);stroke-width:2}
 .cp #esc .quitar text{fill:var(--aviso);font-size:20px;pointer-events:none} /* 20 px de la escena ≈ 13 px en pantalla a 360 de ancho: a 12 px no se leía (15-dic) */
 .cpn #esc .quitar text{font-size:14px} /* Novato: ~1 px por unidad */
 @media (prefers-reduced-motion:reduce){.cp #esc .corre,.cp #esc .estrellas,.retos:has(.cp)::before{animation:none}}
@@ -79,7 +79,7 @@
 /* con menos de ~510 px la escena no cede más y PULSAR A y B quedaban fuera sin scroll (360×500, 320×460): la escena encoge hasta 30 px */
 @media (max-height:540px){.cpn .escwrap{min-height:30px}}
 .cpn .escwrap>#esc{position:absolute;inset:0;width:100%;height:100%;min-height:0}
-.cpn .perd{position:absolute;left:70px;top:4px;font:700 13px var(--texto);color:var(--claro);background:#222a47e6;border:2px solid #4a5580;padding:2px 7px;pointer-events:none}
+.cpn .perd{position:absolute;left:70px;top:4px;font:700 13px var(--texto);color:var(--claro);background:#2b3350e6;border:2px solid #4a5580;padding:2px 7px;pointer-events:none}
 /* franja de llegada y cartel de fallo comparten un hueco de 54 px fijos: la placa no baja ni sube al fallar, impacientarse o acabar */
 .cpn .arriba{flex:none;position:relative;height:54px}
 .cpn .arriba>*{position:absolute;inset:0;box-sizing:border-box;overflow:hidden}
@@ -106,13 +106,13 @@
 .cpn .tira .vent{flex:1;min-width:0;overflow:hidden}
 .cpn .tira .pista{display:flex;transform:translateX(calc(-100% * var(--pag,0)));transition:transform .35s ease}
 .cpn .tira .pag{flex:0 0 100%;display:flex;gap:3px}
-.cpn .tira .pgs{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding-right:4px;min-width:24px;cursor:pointer}
+.cpn .tira .pgs{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;box-sizing:border-box;width:44px;margin-left:-20px;padding:0 4px 0 20px;cursor:pointer} /* 44 px tocables: los 20 de más se montan (transparentes) sobre la tira; los puntos no se mueven */
 .cpn .tira .pgs i{width:6px;height:6px;box-sizing:border-box;border:2px solid #8a95c0}
 .cpn .tira .pgs i.on{width:10px;height:10px;background:var(--aviso);border-color:var(--aviso)}
 @media (prefers-reduced-motion:reduce){.cpn .tira .pista{transition:none}}
-.cpn .tc{flex:1;min-width:0;height:48px;border:2px solid transparent;box-shadow:inset 2px 2px 0 #2a3155,inset -2px -2px 0 #05070f;background:#14182b;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:1px 5px;position:relative}
+.cpn .tc{flex:1;min-width:0;height:48px;border:2px solid transparent;box-shadow:inset 2px 2px 0 #2a3155,inset -2px -2px 0 #05070f;background:#151a2c;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:1px 5px;position:relative}
 .cpn .tc .pt{display:flex;gap:2px}
-.cpn .tc .pt i{width:20px;height:20px;border:2px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--titulo);font-style:normal;text-align:center;color:#a6aec9}
+.cpn .tc .pt i{width:20px;height:20px;border:2px solid #4a5580;box-sizing:border-box;font:700 14px/16px var(--titulo);font-style:normal;text-align:center;color:#9aa9bf}
 .cpn .tc .pt i.on{background:var(--c);border-color:#05070f;box-shadow:inset 2px 2px 0 #fff8,inset -2px -2px 0 #0004;color:#05070f}
 .cpn .tc>svg{width:24px;height:24px;display:block}
 .cpn .tc .mk{position:absolute;right:1px;top:0;width:12px;height:12px}
@@ -128,7 +128,7 @@
 .cpn .tc.act::after{content:"";position:absolute;left:3px;bottom:1px;height:4px;width:calc((100% - 6px) * var(--h,0));background:var(--bien)}
 .cpn .tc.ok{background:#1b3a33}.cpn .tc.ok .mk{color:var(--bien)}
 .cpn .tc.mal{background:#5a2030;border-color:var(--mal)}.cpn .tc.mal .mk{color:var(--mal)}
-.cpn .cartelf{display:flex;flex-direction:column;justify-content:center;padding:1px 8px;text-align:center;background:#14182bf5;border:3px solid var(--mal)}
+.cpn .cartelf{display:flex;flex-direction:column;justify-content:center;padding:1px 8px;text-align:center;background:#151a2cf5;border:3px solid var(--mal)}
 .cpn .cartelf[hidden]{display:none}
 .cpn .cartelf .tit{display:block;font:700 14px/1.1 var(--titulo);color:var(--mal)}
 .cpn .cartelf .txt{font:400 12px/1.2 var(--texto);color:var(--claro)}
@@ -159,7 +159,7 @@
 .cpn .fila #probar.salta{background:var(--panel);color:var(--aviso);border:2px solid var(--aviso);font-size:14px}
 /* pixel-art (compuertaPx.ts): todo en la rejilla de 2 unidades, bordes duros, sin curvas suaves ni desenfoques */
 .cpn #esc{shape-rendering:crispEdges}
-.cpn #esc text{font-family:var(--titulo)}
+.cpn #esc text{font-family:var(--cifras)}
 /* tramos fijos: pista metálica con borde; con corriente, rayas claras que avanzan a saltos de 2 píxeles de arte */
 .cpn #esc .cond{stroke:#c0c7d1;stroke-width:4;stroke-linecap:square}
 .cpn #esc .cond.borde{stroke:#0b0d16;stroke-width:8}
@@ -179,7 +179,7 @@
 .cpn #esc .pul .anillo{stroke-width:4}
 .cpn #esc .pul.flujo .anillo{filter:none}
 .cpn #esc .pul .pide{stroke-width:4}
-.cpn #esc .quitar text{font-family:var(--titulo)}
+.cpn #esc .quitar text{font-family:var(--cifras)}
 .cpn .fila #probar svg.ico{display:inline-block;width:14px;height:14px;vertical-align:-2px}
 .cpn #esc .borne .hit{fill:#0000}
 .cpn #esc .toca:focus-visible{stroke:#ffffffaa;stroke-width:12}
@@ -206,7 +206,7 @@
 /* doble toque en un borne (senalSoltado): aro rojo que se cierra y rótulo; no bloquea toques */
 .cp #esc .soltado{pointer-events:none}
 .cp #esc .soltado circle{fill:none;stroke:var(--mal);stroke-width:3;animation:cp-suelta .4s ease-in forwards}
-.cp #esc .soltado rect{fill:#14182b;stroke:none}
+.cp #esc .soltado rect{fill:#151a2c;stroke:none}
 .cp #esc .soltado text{fill:var(--mal);font-size:12px}
 @keyframes cp-suelta{to{transform:scale(.45);opacity:.5}}
 @media (prefers-reduced-motion:reduce){.cp #esc .soltado circle{animation:none}}

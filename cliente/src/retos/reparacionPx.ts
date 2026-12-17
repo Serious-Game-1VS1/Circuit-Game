@@ -3,7 +3,8 @@
  * izquierda. 1 píxel de arte = 2 unidades de la escena (viewBox 336×300 → 168×150). Aquí solo se dibuja (cada pieza, un PNG en caché para
  * un <image>; los cables, cuadrados); huecos, zonas táctiles y reglas siguen en reparacion.ts y reparacionTecnico.ts, con sus medidas.
  */
-import { cablePx, cuadros, sprite, tapaPx } from "./compuertaPx";
+import { RAMPAS } from "../paleta";
+import { cablePx, cuadros, haloPx, hoyoPx, PLACA_CLARA, relieve, sprite, tapaPx } from "./compuertaPx";
 import { COLORES, type Bandas } from "./dibujo";
 
 type P2 = readonly [number, number];
@@ -15,12 +16,12 @@ const img = (href: string, x: number, y: number, w: number, h: number, mas = "")
 /** Fondo fijo: pared de la sala con la mesa de la PC y la protoboard (bandas de + y −, agujeros hundidos). */
 export const fondoSvg = () => img(sprite("repFondo", 168, 150, (g) => {
   const { R } = g;
-  R(0, 0, 168, 48, TINTA); R(1, 1, 166, 46, "#1b2140");
-  for (let i = 0; i < 7; i++) { const x = 1 + 24 * i; g.caja(x, 3, 22, 36, "#232b52", "#2f3970", "#171c38", "#12162c"); for (const [a, b] of [[2, 2], [19, 2], [2, 33], [19, 33]]) R(x + a!, 3 + b!, 1, 1, "#4a5580"); }
-  R(1, 41, 166, 6, "#2d3866"); R(1, 41, 166, 1, "#4a5580"); R(1, 46, 166, 1, "#1d2547");
-  g.caja(0, 48, 168, 102, "#e9e4d6", "#fbf8ef", "#c9c2b0", "#14182b");
-  R(13, 74, 152, 9, "#f1d5cf"); R(13, 141, 152, 7, "#d3dcef");
-  for (let x = 21; x < 165; x += 6) for (let y = 89; y < 138; y += 6) { R(x, y, 2, 2, "#a39c88"); R(x, y, 1, 1, "#6f6a5c"); }
+  R(0, 0, 168, 48, TINTA); R(1, 1, 166, 46, RAMPAS.casco.penumbra);
+  for (let i = 0; i < 7; i++) { const x = 1 + 24 * i; g.caja(x, 3, 22, 36, "#232b52", RAMPAS.casco.medio, "#171c38", "#12162c"); for (const [a, b] of [[2, 2], [19, 2], [2, 33], [19, 33]]) R(x + a!, 3 + b!, 1, 1, RAMPAS.casco.luz); }
+  R(1, 41, 166, 6, "#2d3866"); R(1, 41, 166, 1, RAMPAS.casco.luz); R(1, 46, 166, 1, "#1d2547");
+  relieve(g, 0, 48, 168, 102, PLACA_CLARA); // boceto M1: bisel, tramado y agujeros hundidos (suaves: encima van rótulos y piezas)
+  R(13, 74, 152, 9, "#f1d5cf"); R(13, 74, 152, 1, "#e0645a"); R(13, 141, 152, 7, "#d3dcef"); R(13, 141, 152, 1, "#5a7ad8"); // líneas de + y −: banda y su raya de serigrafía
+  for (let x = 21; x < 165; x += 6) for (let y = 89; y < 138; y += 6) hoyoPx(g, x, y, RAMPAS.placa.penumbra, "#6f6a5c");
   for (const [x, y] of [[163, 53], [5, 53]]) { g.disc(x!, y!, 2, "#6f6a5c"); g.disc(x!, y!, 1, "#c0c7d1"); }
 }), 0, 0, 336, 300);
 
@@ -63,20 +64,17 @@ export function transSvg(c: P2, ok: boolean, malo = false) {
   }), c[0], c[1] - 8, 42, 52);
 }
 
-/** Resplandor de radio `r` (unidades) centrado en (x, y): dos anillos, sin degradado. */
-export function haloSvg(x: number, y: number, r: number, color: string, op: number) {
-  const p = Math.round(r / 2);
-  return op > 0.01 ? img(sprite(`repH${p}${color}`, 2 * p + 1, 2 * p + 1, (g) => { g.ctx.globalAlpha = 0.55; g.disc(p, p, p, color); g.ctx.globalAlpha = 1; g.disc(p, p, Math.round(p * 0.65), color); }), x - 2 * p - 1, y - 2 * p - 1, 4 * p + 2, 4 * p + 2, ` opacity="${op.toFixed(2)}"`) : "";
-}
+/** Resplandor de radio `r` (unidades) centrado en (x, y): el del LED que ilumina la placa (haloPx: anillos tramados en 2 fotogramas), con su opacidad. */
+export const haloSvg = (x: number, y: number, r: number, color: string, op: number) => (op > 0.01 ? `<g opacity="${op.toFixed(2)}">${haloPx(x, y, Math.round(r / 2), color, color)}</g>` : "");
 /** Rayos del LED que deslumbra, alrededor de (x, y). */
-export const rayosSvg = (x: number, y: number) => `<path d="${[[-34, -4, 8, 4], [26, -4, 8, 4], [-2, -34, 4, 8], [-24, -26, 4, 4], [-28, -30, 4, 4], [20, -26, 4, 4], [24, -30, 4, 4]].map(([a, b, w, h]) => `M${x + a!} ${y + b!}h${w}v${h}h${-w!}z`).join("")}" fill="#ffcf3d" stroke="${BORDE}" stroke-width="2" paint-order="stroke"/>`;
+export const rayosSvg = (x: number, y: number) => `<path d="${[[-34, -4, 8, 4], [26, -4, 8, 4], [-2, -34, 4, 8], [-24, -26, 4, 4], [-28, -30, 4, 4], [20, -26, 4, 4], [24, -30, 4, 4]].map(([a, b, w, h]) => `M${x + a!} ${y + b!}h${w}v${h}h${-w!}z`).join("")}" fill="${RAMPAS.ui.luz}" stroke="${BORDE}" stroke-width="2" paint-order="stroke"/>`;
 /** Ondas de calor que suben desde cada punto. */
 export const calorSvg = (...p: P2[]) => `<path class="calor" d="${p.map(([x, y]) => [[0, -2], [2, -4], [2, -6], [0, -8], [0, -10]].map(([a, b]) => `M${x + a!} ${y + b!}h2v2h-2z`).join("")).join("")}"/>`;
 /** Pata o alambre de una pieza (trazo recto): metal con borde. */
 export const pataSvg = (d: string) => `<path d="${d}" fill="none" stroke="${BORDE}" stroke-width="6"/><path d="${d}" fill="none" stroke="#c0c7d1" stroke-width="2"/>`;
 /** Pulsador: caja con 4 patas y su tapa amarilla (la tapa va en `.tapa`: se hunde al pulsar). */
-export const pulSvg = (cx: number, cy: number) => img(sprite("repPul", 23, 23, (g) => { g.caja(0, 0, 23, 23, "#2a2f45", "#4a5580", "#1a1d2b"); for (const [a, b] of [[2, 2], [19, 2], [2, 19], [19, 19]]) g.R(a!, b!, 2, 2, "#c0c7d1"); g.disc(11, 11, 9, TINTA); }), cx - 23, cy - 23, 46, 46)
-  + `<g class="tapa">${img(tapaPx("", "#ffcf5c"), cx - 17, cy - 17, 34, 34)}</g>`;
+export const pulSvg = (cx: number, cy: number) => img(sprite("repPul", 23, 23, (g) => { g.caja(0, 0, 23, 23, "#2a2f45", RAMPAS.casco.luz, "#1a1d2b"); for (const [a, b] of [[2, 2], [19, 2], [2, 19], [19, 19]]) g.R(a!, b!, 2, 2, "#c0c7d1"); g.disc(11, 11, 9, TINTA); }), cx - 23, cy - 23, 46, 46)
+  + `<g class="tapa">${img(tapaPx("", RAMPAS.ui.luz), cx - 17, cy - 17, 34, 34)}</g>`;
 /** Papel de una ficha (alto 30) con sombra dura. */
 export const papelSvg = (w: number, borde = TINTA) => `<rect x="2" y="2" width="${w}" height="30" fill="#0006"/><rect width="${w}" height="30" fill="#f3efe2" stroke="${borde}" stroke-width="${borde === TINTA ? 2 : 3}"/>`;
 

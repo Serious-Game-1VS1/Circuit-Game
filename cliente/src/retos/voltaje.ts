@@ -8,7 +8,7 @@ import { CARGAS, circuito, enBanda, FUSIBLE, montajeBase, P_POT, R_AMP, R_VOLT, 
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import * as px from "./bancoPx";
-import { coma, punto, type Mesa, type Vista } from "./dibujo";
+import { coma, punto, quieto, type Mesa, type Vista } from "./dibujo";
 import "./voltaje.css";
 
 // ------------------------------------------------------------------ datos del boceto (viewBox 336×300 = el doble de la rejilla de bancoPx)
@@ -262,6 +262,9 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   let R = medicion(E), ultimo: string | null = null, bienDesde = 0, hecho = false, paso = 0, avisoPuente = false, sobre = false;
   let gesto: { tipo: string; id: number; x0: number; y0: number; x: number; y: number; c?: Punta; dx?: number; dy?: number; k?: number; pata?: Pata; a?: number; t0: number; mov?: boolean } | null = null;
   const texto = (k: string | null) => { const d = k ? DIAG[k] : undefined; return typeof d === "function" ? d(niv) : d; };
+  /** Fotogramas desde el último fallo contado (boceto gráfico 17-dic, M5 y M8): 1 de destello, 3 de sacudida y la viñeta coral ~1 s; con chispas si algo se quemó en (x, y) de la rejilla. Solo pintura. */
+  let golpeN = 99;
+  const golpe = (x?: number, y?: number) => { golpeN = 0; if (x !== undefined && !quieto) px.chispazo(x, y!); };
 
   const FALLO: Record<string, [string, string]> = { // lo que ve el alumno cuando se cuenta: qué está mal, sin la respuesta
     vBajo: ["VOLTAJE BAJO", `El ${carga.nombre} recibe menos voltaje del que pide.`],
@@ -297,6 +300,8 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       const r = R, flujo = Math.abs(r.iL) > 0.0005 || Math.abs(r.iExtra) > 0.0005, f = (flujo && !E.quemada) || (E.modo === "A" && Math.abs(r.iExtra) > 0.0005);
       const fase = f ? Math.floor(t / 45) : -1, e = estCarga(E, r), k = clave(E), on = E.modo !== "off", lect = r.lect ?? 0;
       const puntas = (cable: boolean) => { for (const c of ["k", "r"] as const) { const q = posSonda(c); px.punta(g, [q.x / 2, q.y / 2], q.ang, c === "r", cable); } };
+      const fr = quieto ? 0 : Math.floor(t / 62), n = golpeN++, sacude = !quieto && n > 0 && n < 4; // fr: fotograma de halos y humo
+      if (sacude) { g.ctx.save(); g.ctx.translate(n & 1 ? 1 : -1, 0); } // 1 px de rejilla = 2 px de pantalla, a saltos
       g.ctx.drawImage(capaFondo, 0, 0, px.W, px.H);
       px.multimetro(g, !on ? "" : coma(lect, E.modo === "V" ? 2 : 1), E.modo === "V" ? "V" : "mA", E.modo);
       puntas(true); // los cables de las puntas pasan por debajo de las piezas: no tapan la ficha ni las pilas
@@ -315,14 +320,19 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       }
       px.puente(g, E.puente, (f && E.puente) || (flujo && !E.puente) ? fase : -1, t);
       const p = carga.tipo === "foco" ? r.vL ** 2 / carga.vnom ** 2 : r.iL / 0.009; // brillo relativo al nominal
-      if (carga.tipo === "foco") px.foco(g, e, E.quemada || p < 0.04 ? 0 : Math.min(1.3, p)); else px.modulo(g, e);
-      if (E.quemada) px.humo(g, 111, 16);
-      if (E.potQ) px.humo(g, 23, 48);
+      if (carga.tipo === "foco") px.foco(g, e, E.quemada || p < 0.04 ? 0 : Math.min(1.3, p), fr); else px.modulo(g, e, fr);
+      const fh = quieto ? -1 : fr >> 1;
+      if (E.quemada) px.humo(g, 111, 16, fh);
+      if (E.potQ) px.humo(g, 23, 48, fh);
       // ficha: lo que pide la pieza; el cuadro se marca cuando lo mides
       const corto = (s: string) => s.replace(/ (V|mA)/, "$1");
       px.ficha(g, niv === 1 ? 1 : 119, niv === 1 ? 40 : 122, `${corto(carga.tag[0])} ${carga.mar}`, corto(carga.tag[1]), E.fV === k, E.fI === k);
-      if (t - E.pop < 1600) px.humo(g, 34, 96);
+      if (t - E.pop < 1600) px.humo(g, 34, 96, fh);
       puntas(false);
+      px.chispas(g);
+      if (sacude) g.ctx.restore();
+      if (n === 0 && !quieto) g.R(0, 0, px.W, px.H, "rgba(255,246,201,.8)"); // un solo fotograma de destello
+      else if (n < 16) { const c = "#e0705f", f = quieto ? 0 : n & 1; px.trama(g, 0, 0, px.W, 3, c, f); px.trama(g, 0, px.H - 3, px.W, 3, c, f); px.trama(g, 0, 3, 3, px.H - 6, c, f + 1); px.trama(g, px.W - 3, 3, 3, px.H - 6, c, f + 1); } // viñeta coral tramada
     }
     // lo que el dedo tapa: un aro en el punto donde caerá la punta o la pata, y la pila que se lleva
     const gm = gesto?.mov ? gesto : null, id = gm?.tipo === "sonda" ? snapSonda(niv, gm.x, gm.y, E.sonda[gm.c === "r" ? "k" : "r"]) : null, dp = gm?.tipo === "pata" ? destinoPata(gm.x, gm.y) : null;
@@ -342,22 +352,22 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaVoltaje(E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
-    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS, "fallo"); mesa.fallo("fusible", true); return true; }
+    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; golpe(34, 100); sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS, "fallo"); mesa.fallo("fusible", true); return true; }
     E.calor = !E.quemada && sePasa(niv, r) ? E.calor + dt : 0;
-    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = sobre = true; E.calor = 0; E.fV = E.fI = null; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!, "fallo"); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
-    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
+    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = sobre = true; E.calor = 0; E.fV = E.fI = null; golpe(111, 24); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!, "fallo"); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
+    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; golpe(23, 55); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number, dt: number) {
     if (verifica(E, r)) sonar("beep");
     const mal = sostenido(E, r, dt, !!gesto);
-    if (mal) { sonar("rechazo"); cartel(...FALLO[mal]!, "fallo"); mesa.fallo(mal); }
+    if (mal) { golpe(); sonar("rechazo"); cartel(...FALLO[mal]!, "fallo"); mesa.fallo(mal); }
     const k = clave(E), enPuente = diagnostico(E, r) === "aPuente";
     if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", textoPuente(carga.nombre), "fallo"); // explica los ~1,5 mA
     avisoPuente = enPuente;
     if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s === "+" || s === "-").length;
-      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; cartel("MIDE POCO", "Una pila empuja al revés y se calienta.", "fallo"); mesa.fallo("reves"); }
+      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; golpe(); cartel("MIDE POCO", "Una pila empuja al revés y se calienta.", "fallo"); mesa.fallo("reves"); }
     }
     if (niv === 2 && E.modo === "V" && !E.puente && nodo(E, E.sonda.r) === "p" && nodo(E, E.sonda.k) === "g" && Math.abs((r.lect ?? 0) - 3) < 0.4) E.sinCarga = true; // midió la salida sin el módulo
     if (medido(E)) { bienDesde ||= t; if (t - bienDesde > 700) { hecho = true; sonar("correcto"); mandar(); } } else bienDesde = 0;

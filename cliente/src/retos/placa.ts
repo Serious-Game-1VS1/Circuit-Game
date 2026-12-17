@@ -150,7 +150,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     quema(q) { // en el momento, como en el laboratorio: se ve quemada, se avisa por qué y cuenta como quemada (sin «Sin quemadas»)
       for (const x of q) { quemas.set(x.id, porQue(x.id, x.amps, m.piezas.some((y) => tipoDe(y.id) === "R"))); if (L) quemasX.set(x.id, textoQuemada(m, v, x, t.abiertos())); }
       const w = quemas.get(q[0]!.id)!;
-      sonar("quemada");
+      sonar("quemada"); for (const x of q) t.chispazo(x.id); t.golpe(); // chispas en lo que se quemó, destello y sacudida (solo pintura)
       mesa.cartel(w.titulo, L ? quemasX.get(q[0]!.id)!.replace(/^¡[^!]*! /, "") : `${w.hecho.split(": ")[1]!.replace(/^./, (c) => c.toUpperCase())} ${w.causa}`);
       for (const x of q) mesa.fallo(quemas.get(x.id)!.motivo, true);
       if (!X) mesa.pistaNueva(); // en Experto la pista se paga: no se ofrece sola
@@ -161,7 +161,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
   const dueño = tableroDe(escena, ctl), t = dueño.t;
   const activo = () => vivo === dueño && dueño.ctl === ctl && escena.sys.isActive();
   const quitarIdea = () => { dueño.idea?.destroy(); dueño.idea = undefined; };
-  quitarIdea(); t.incidente(null); t.resaltar(null);
+  quitarIdea(); t.incidente(null); t.resaltar(null); t.tormenta(false);
   // solo en desarrollo: las pruebas en el navegador cambian la placa y tocan sus agujeros (no viaja nada secreto: es lo que ya ve el jugador)
   if (import.meta.env.DEV && typeof window !== "undefined") Object.assign(window, { __placa: { t, ctl, e, get m() { return m; }, decodificar, codificar, FILAS_NAVE, get medidas() { return medidas; }, pantalla: (h: string) => { const c = coordHoyo(h), w = t.c.getWorldTransformMatrix().transformPoint(c.x, c.y), r = escena.game.canvas.getBoundingClientRect(), k = r.width / escena.scale.gameSize.width; return [r.left + w.x * k, r.top + w.y * k]; } } });
 
@@ -339,7 +339,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     if (t.abiertos().length) return aviso("El interruptor está apagado: tócalo para encenderlo.", true);
     av = null; sonar("clic"); quitarIdea(); mesa.quitarFallo();
     const fallo = (r: RevisionExperto, de: PlantillaNave) => {
-      mesa.fallo(r.falla ?? "mal", r.falla === "ledQuema" || r.falla === "corto");
+      mesa.fallo(r.falla ?? "mal", r.falla === "ledQuema" || r.falla === "corto"); t.golpe();
       guiaDe = de; ultimaPista = "";
       const f = r.falla === "tormenta" ? (r.golpes?.foco.length ? "serie" : r.golpes?.apagon.length ? "fuga" : "motor") : r.falla ?? ""; // la cuenta de lo que falló
       fallaVista = f; // Maestro: la 1.ª pista dice la zona (tras la tormenta, la del golpe que falló)
@@ -358,8 +358,8 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       const tor = e.incidentes.includes("tormenta") ? rev("tormenta") : null;
       if (!tor?.falla && MA && e.ficha) { const ff = fallaFicha(m, v, e.ficha); if (ff) { t.incidente(null); fallaVista = ff; mesa.fallo(ff); return mesa.cartel("NO CUMPLE LA FICHA", porQueMaestro(ff)!); } }
       if (!tor?.falla) return enviar();
-      aviso("Prueba: la tormenta, los tres incidentes seguidos.");
-      animar(tor, () => fallo(tor, "tormenta"));
+      aviso("Prueba: la tormenta, los tres incidentes seguidos."); t.tormenta(true);
+      animar(tor, () => { t.tormenta(false); fallo(tor, "tormenta"); });
     });
   }
 
@@ -374,7 +374,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     const fallo = (r: RevisionNave, de: PlantillaNave) => {
       const listo = de === p && pasos[k]!.check && k < pasos.length - 1 && cumple(p, k, m, v, []);
       if (listo) { confirmados.add(k); mesa.accidente?.("listo"); }
-      else mesa.fallo(r.falla ?? "mal", r.falla === "ledQuema" || r.falla === "corto"); // cuenta como fallo; ver la fuga del paso 2 es parte del nivel
+      else { mesa.fallo(r.falla ?? "mal", r.falla === "ledQuema" || r.falla === "corto"); t.golpe(); } // cuenta como fallo; ver la fuga del paso 2 es parte del nivel
       guiaDe = de;
       const x = guia().pista;
       ultimaPista = "";
@@ -392,8 +392,8 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       if (k < pasos.length - 1) { confirmados.add(k); mesa.accidente?.("listo"); aviso(`¡Paso ${k + 1} listo!`); return pintar(); }
       const tor = e.incidentes.includes("tormenta") ? revisarNave("tormenta", m, v) : null; // el árbitro también la juzga: si no la aguanta, se ve aquí
       if (!tor?.falla) return enviar();
-      aviso("¡Llega la tormenta!");
-      animar(tor, () => fallo(tor, "tormenta"));
+      aviso("¡Llega la tormenta!"); t.tormenta(true); // lluvia y relámpago sobre la placa mientras dura la animación
+      animar(tor, () => { t.tormenta(false); fallo(tor, "tormenta"); });
     });
   }
   boton.onclick = () => { if (L) probar(); };
@@ -425,8 +425,8 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       pintar();
       if (!e.incidentes.includes("tormenta") || MA) return; // Maestro: la tormenta ya se vio en el CHECK
       // cierre del nivel 3: los tres golpes seguidos sobre la placa aprobada; al acabar, sigue sola (o antes, si tocan el cartel)
-      aviso("¡Llega la tormenta!");
-      animar(L ? rev("tormenta") : revisarNave("tormenta", m, v), () => { aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
+      aviso("¡Llega la tormenta!"); t.tormenta(true);
+      animar(L ? rev("tormenta") : revisarNave("tormenta", m, v), () => { t.tormenta(false); aviso("¡La nave aguanta y despega!"); raiz.closest(".retos")?.querySelector<HTMLElement>("#hudCartel.fijo")?.click(); });
   }
   /** Bahía: nombre, enunciado (la «?» abre el texto entero si no cabe en 2 renglones) y cartel de nivel. */
   const info = MA ? { nombre: `${NOMBRE_MAESTRO[e.nivel] ?? "PLACA"} · MAESTRO`, meta: META_MA(e), sub: `${META_MA(e)} Tienes ${gratis} medidas gratis (MEDIR); cada una de más cuesta 10 s.`, costoPista: 30 }

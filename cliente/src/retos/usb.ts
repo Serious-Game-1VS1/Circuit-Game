@@ -2,6 +2,7 @@
  * PC con puerto USB y cable que el jugador ARRASTRA (ratón o tacto) hasta el módulo USB del circuito. Enchufado: piloto encendido y 5 V.
  * Se dibuja dentro de un <svg> del reto (coordenadas de su viewBox). La geometría pura se prueba en test/usb.test.ts.
  */
+import { RAMPAS } from "../paleta";
 import { cablePx, rejilla } from "./compuertaPx";
 import { TOQUE_PX } from "./gestos";
 
@@ -28,7 +29,7 @@ export const pcSvg = (pc: Punto, on: boolean, lectura = "USB conectado") => `<g 
 /** Curva corta del boceto de reparación (el cable cae desde la PC sin cruzar la placa). */
 export const curvaUsb = (pc: Punto, x: number, y: number) => `M${pc.x},${pc.y} C${pc.x + 30},${pc.y + 4} ${x + 30},${y - 52} ${x},${y - 22}`;
 /** Módulo USB del circuito: ranura en `puerto` y piloto verde si hay corriente; `pide` lo enmarca parpadeando. */
-export const moduloSvg = (puerto: Punto, on: boolean, pide = false) => `<g transform="translate(${puerto.x} ${puerto.y})" shape-rendering="crispEdges">${pide ? `<rect class="pide" x="-28" y="-14" width="56" height="40" fill="none" stroke="#ffcf5c" stroke-width="2.5" stroke-dasharray="6 5"/>` : ""}<rect x="-22" y="-8" width="44" height="30" fill="#233a5c" stroke="#05070f" stroke-width="3"/><rect x="-12" y="-5" width="24" height="8" fill="#05070f"/><rect x="14" y="12" width="6" height="6" fill="${on ? "#5cff8a" : "#3a4660"}"/>${T(-4, 17, "USB", "#9fb0e6", 9)}</g>`;
+export const moduloSvg = (puerto: Punto, on: boolean, pide = false) => `<g transform="translate(${puerto.x} ${puerto.y})" shape-rendering="crispEdges">${pide ? `<rect class="pide" x="-28" y="-14" width="56" height="40" fill="none" stroke="${RAMPAS.ui.luz}" stroke-width="2.5" stroke-dasharray="6 5"/>` : ""}<rect x="-22" y="-8" width="44" height="30" fill="#233a5c" stroke="#05070f" stroke-width="3"/><rect x="-12" y="-5" width="24" height="8" fill="#05070f"/><rect x="14" y="12" width="6" height="6" fill="${on ? "#5cff8a" : "#3a4660"}"/>${T(-4, 17, "USB", "#9fb0e6", 9)}</g>`;
 const enchufe = (x: number, y: number, r: number, pulso: boolean) => `<g data-usb transform="translate(${x} ${y})"><rect x="-10" y="-22" width="20" height="16" fill="#9aa3b2" stroke="#111" stroke-width="2.5" pointer-events="none"/><rect x="-7" y="-6" width="14" height="6" fill="#e5e7eb" stroke="#111" stroke-width="1.5" pointer-events="none"/>${pulso ? `<rect x="${-r}" y="${-12 - r}" width="${2 * r}" height="${2 * r}" fill="none" stroke="#ffd23f" stroke-width="3" stroke-dasharray="6 4" pointer-events="none"/>` : ""}<circle cx="0" cy="-12" r="${r}" fill="#0000" style="cursor:grab;touch-action:none"/></g>`;
 
 export interface OpcionesUsb {

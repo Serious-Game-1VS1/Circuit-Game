@@ -5,6 +5,7 @@
  * N3 foco con transistor y resistencia de base. Cuando queda bien se manda la jugada y el árbitro recalcula. Pistas como en Novato
  * (sin `costoPista`). La placa usa los estilos de Novato (reparacion.css); la gaveta, reparacionTecnico.css. Lo puro: test/reparacionTecnico.test.ts.
  */
+import { RAMPAS } from "../paleta";
 import type * as Phaser from "phaser";
 import { CAPS_TEC, corrFoco, estFoco, estLedTec, iBaseTec, iLedDe, okTau, tauDe, TEC, veces, type ColorLedTec, type EjReparacionTecnico, type EstadoLedTec } from "../../../spike/src/engine/ejercicios";
 import type { Verdict, ZonaView } from "../../../spike/src/protocol";
@@ -73,7 +74,7 @@ type Diag = keyof typeof DIAG;
 const DE_R: Partial<Record<Diag, "R1" | "R2">> = { quemado: "R1", brillante: "R1", tenue: "R1", apagado: "R1", qQuemado: "R2", falta: "R2", justo: "R2", mucha: "R2" };
 const TITULO: Partial<Record<Diag, string>> = { quemado: "¡SE QUEMÓ!", qQuemado: "¡SE QUEMÓ!", capMal: "¡CAPACITOR CALIENTE!" };
 const NOMBRE = { R: "Resistencias", C: "Capacitores", Q: "Transistor" }, DETALLE = { R: "gaveta", C: "gaveta", Q: "NPN BC547" };
-const LED_ARTE: Record<ColorLedTec, { hue: number; halo: string }> = { rojo: { hue: 0, halo: "#ff5a4e" }, verde: { hue: 115, halo: "#5af07a" }, azul: { hue: 215, halo: "#5aa8ff" } };
+const LED_ARTE: Record<ColorLedTec, { hue: number; halo: string }> = { rojo: { hue: 0, halo: RAMPAS.led.luz }, verde: { hue: 115, halo: "#5af07a" }, azul: { hue: 215, halo: "#5aa8ff" } };
 
 /** La jugada de lo puesto (formato del motor). */
 export function jugada(nivel: number, p: Piezas): string {
@@ -209,7 +210,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     const tv = tauVigente(tauVisto, piezas.C);
     if (niv === 1 && (fade || tv !== null)) { // reloj de la descarga: cuenta hasta que la corriente baja a un tercio (τ)
       const t = tv ?? (ahora - fade!.t) / 1000;
-      h += `<rect x="160" y="168" width="72" height="22" fill="#10142a" stroke="${tv === null ? "#4a5580" : okTau(tv) ? "#4ec96f" : "#ff5a4e"}" stroke-width="2"/>${T(196, 184, (tv === null ? "t " : "τ ") + coma(t, 2) + " s", "#ffe27a", 11)}${fade ? T(196, 202, Math.round(100 * r.iLed / fade.i0) + " % de corriente", TXT, 9) : ""}`; // el LED sigue encendido pasado τ: se ve que ahí va por el 37 %
+      h += `<rect x="160" y="168" width="72" height="22" fill="#10142a" stroke="${tv === null ? RAMPAS.casco.luz : okTau(tv) ? "#4ec96f" : "#ff5a4e"}" stroke-width="2"/>${T(196, 184, (tv === null ? "t " : "τ ") + coma(t, 2) + " s", "#ffe27a", 11)}${fade ? T(196, 202, Math.round(100 * r.iLed / fade.i0) + " % de corriente", TXT, 9) : ""}`; // el LED sigue encendido pasado τ: se ve que ahí va por el 37 %
     }
     if (piezas.R1?.fija) h += ficha(158, 240, "R fija", ohmios(piezas.R1.ohm), 44); // la del N2 ya viene puesta: su valor es un dato, no hay que recordarlo del nivel anterior
     cir.innerHTML = h;

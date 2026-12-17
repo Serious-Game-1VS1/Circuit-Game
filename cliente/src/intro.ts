@@ -8,10 +8,11 @@ import { anim, cargarArte, img, letras, marco, toque } from "./arte";
 import { desbloquear, sonar } from "./audio";
 import { crearChispa } from "./chispa";
 import { ultimoAlias } from "./perfil";
-import { zonaToque } from "./menuTactil";
 
 const W = 360;
 export const EMPEZAR_Y = 580;
+/** Alto de las zonas táctiles (px de diseño): 44 px reales con el lienzo a ×0,738 (375×553 con muesca); con 52 quedaban en 38,4. El dibujo no cambia. */
+const TOQUE_BAJO = 60;
 
 /** Sin parámetro, siempre; solo ?intro=0 la omite (los guiones de QA lo usan). */
 export function mostrarIntro(search: string): boolean {
@@ -40,7 +41,7 @@ export class Intro extends Phaser.Scene {
     };
     this.add.rectangle(W - 6, 6, 88, 44, PALETA.noche, 0.85).setOrigin(1, 0).setStrokeStyle(2, PALETA.pizarra).setDepth(101);
     letras(this, W - 50, 20, "SALTAR", 2, PALETA.marfil).setOrigin(0.5, 0).setDepth(102);
-    toque(this, W - 50, 28, 88, zonaToque(44), salir).setDepth(103); // siempre visible, zona táctil ≥ 44 px reales
+    toque(this, W - 50, 30, 88, TOQUE_BAJO, salir).setDepth(103); // siempre visible, zona táctil ≥ 44 px reales
     // Una sola pantalla (V4-02): fondo del taller, pod averiado con humo sobre la bahía, Chispa con UNA frase y EMPEZAR.
     img(this, 0, 0, "fondo_taller", 4).setOrigin(0);
     anim(this, W / 2, 330, "bahia", 4);
@@ -50,6 +51,6 @@ export class Intro extends Phaser.Scene {
     crearChispa(this, 96, 520, 5, "normal", { lado: "der", ancho: 200 }).decir("Soy Chispa. Arreglemos naves antes que tu rival.", 3600000);
     marco(this, W / 2, EMPEZAR_Y, "boton_primario", 328, 52, 4); // y 580: 34 px de aire abajo (a 604 quedaban 10)
     letras(this, W / 2, EMPEZAR_Y, "EMPEZAR", 3, PALETA.noche).setOrigin(0.5);
-    toque(this, W / 2, EMPEZAR_Y, 328, zonaToque(52), salir).setDepth(100);
+    toque(this, W / 2, EMPEZAR_Y, 328, TOQUE_BAJO, salir).setDepth(100);
   }
 }

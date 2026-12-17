@@ -23,3 +23,15 @@ export const PALETA: Record<keyof typeof BASE, number> = BASE;
 
 /** Misma paleta como cadenas CSS (Text de Phaser, DOM). */
 export const CSS = Object.fromEntries(Object.entries(BASE).map(([k, v]) => [k, `#${v.toString(16).padStart(6, "0")}`])) as Record<keyof typeof BASE, string>;
+
+/** Rampas por material (boceto «Ligera» L5, 17-dic): 5 tonos con cambio de matiz. En CSS: `--placa-luz`, `--led-sombra`… (retos.css). */
+export const RAMPAS = {
+  placa: { sombra: "#5c4f3e", penumbra: "#a89f88", medio: "#c9c2b0", luz: "#e9e4d6", brillo: "#fffaf0" },
+  casco: { sombra: "#0b0e1c", penumbra: "#1b2140", medio: "#2f3970", luz: "#4a5580", brillo: "#9aa6c8" },
+  led: { sombra: "#3a0a20", penumbra: "#8a1f2a", medio: "#d8342b", luz: "#ff7a5b", brillo: "#ffe0b8" },
+  ui: { sombra: "#4a2a10", penumbra: "#a86a00", medio: "#ffb000", luz: "#ffd23f", brillo: "#fff3b0" },
+  pantalla: { sombra: "#0a1a3a", penumbra: "#1a4a8a", medio: "#2f8ad9", luz: "#6cd0ff", brillo: "#e0fbff" },
+} as const;
+
+/** Tipografía pixel del DOM y de los textos sueltos de Phaser (index.html la carga con @font-face). */
+export const FUENTE_PIXEL = '"Pixelify Sans", "Courier New", monospace';

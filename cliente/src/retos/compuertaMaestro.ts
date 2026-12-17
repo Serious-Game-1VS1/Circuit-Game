@@ -6,6 +6,8 @@
  * Reutiliza del Técnico la puerta, el símbolo NA/NC, el tope de cables y sus estilos (.cpt); de Novato, tramos y ruta de los cables.
  * Lo puro: test/compuertaMaestro.test.ts.
  */
+import { RAMPAS } from "../paleta";
+import { haloPx } from "./compuertaPx";
 import { bornesCompuertaMaestro, cambiosMaestro, cerradosMaestro, circuitoMaestro, corridaMaestro, debeMaestro, filasMaestro, informeAveria, jugadaMaestro, nivCompuertaMaestro, pulsadosMaestro, textosMaestro, topeMaestro, averiaDe, type EjCompuertaMaestro, type FilaMaestro } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
@@ -91,17 +93,17 @@ export const ncTexto = (nc: ReadonlySet<string>) => [..."ABE"].filter((k) => nc.
 const HUMO = [0, 1, 2, 3].map((i) => `arte/fallos/humo_negro_${i}.png`);
 function placa(rele: boolean) {
   const fondo = `<text x="34" y="180" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="34" y="280" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
-  <text x="34" y="228" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 34 224)">5 V</text>`;
+  <text x="34" y="228" text-anchor="middle" font-size="13" fill="${RAMPAS.ui.luz}" transform="rotate(-90 34 224)">5 V</text>`;
   const resto = `<g id="puls"></g><g id="simb"></g><g id="humos"></g><path id="temp" class="guia" d=""/><g id="bornes"></g>`;
-  if (!rele) return fondo + `<circle id="halo" cx="316" cy="253" r="20" fill="#ff5a4e" opacity="0"/><g id="fijos"></g><g id="cond"></g>
+  if (!rele) return fondo + `<g id="halo" opacity="0">${haloPx(316, 253, 16, RAMPAS.led.luz, RAMPAS.led.penumbra)}</g><g id="fijos"></g><g id="cond"></g>
   <image href="arte/piezas/resistencia/resistencia_220.png" x="298" y="176" width="36" height="28" transform="rotate(90 316 190)"/>
   <image id="led" href="arte/piezas/led/led_rojo_apagado.png" x="299" y="236" width="34" height="34"/>
   <text x="304" y="141" text-anchor="end" font-size="10" fill="#a6aec9">220 Ω</text>${resto}`;
   return fondo + `
   <text x="300" y="176" text-anchor="middle" font-size="16" fill="#ff7a66">+</text><text x="300" y="236" text-anchor="middle" font-size="16" fill="#a6aec9">−</text>
-  <text x="300" y="209" text-anchor="middle" font-size="13" fill="#ffcf5c" transform="rotate(-90 300 205)">12 V</text>
+  <text x="300" y="209" text-anchor="middle" font-size="13" fill="${RAMPAS.ui.luz}" transform="rotate(-90 300 205)">12 V</text>
   <g id="cond"></g>
-  <g opacity=".9">${cajaPx(166, 160, 96, 150, "#1d2440", "#3a4470", "#12162c", "#4a5580")}</g>
+  <g opacity=".9">${cajaPx(166, 160, 96, 150, "#1d2440", "#3a4470", "#12162c", RAMPAS.casco.luz)}</g>
   <text x="214" y="303" text-anchor="middle" font-size="10" fill="#a6aec9">RELÉ</text>
   <g id="fijos"></g>
   <path d="M194 234H252" stroke="#a6aec9" stroke-width="1.5" stroke-dasharray="3 3"/>
@@ -159,7 +161,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     h.push(`<path d="M244 -24V${-8 + nFilas * 16}M298 -24V${-8 + nFilas * 16}M164 -8H334" stroke="#2d3866" stroke-width="2"/>`);
     if (sec) h.push(`<text x="179" y="-12" text-anchor="middle" font-size="11" fill="#a6aec9">PASO</text>`);
     ks.forEach((k, j) => h.push(`<text x="${cx[j]}" y="-12" text-anchor="middle" font-size="14" fill="${COLM[k]}">${k}</text>`));
-    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="12" fill="#ffcf5c">${sec ? "¿GIRA?" : "¿ABRE?"}</text><text x="316" y="-12" text-anchor="middle" font-size="${informe.length ? 8 : 13}" fill="#a6aec9">${informe.length ? "INFORME" : "✓/✗"}</text>`);
+    h.push(`<text x="271" y="-12" text-anchor="middle" font-size="12" fill="${RAMPAS.ui.luz}">${sec ? "¿GIRA?" : "¿ABRE?"}</text><text x="316" y="-12" text-anchor="middle" font-size="${informe.length ? 8 : 13}" fill="#a6aec9">${informe.length ? "INFORME" : "✓/✗"}</text>`);
     for (let i = 0; i < nFilas; i++) {
       const yy = -8 + i * 16 + 12.5, req = pulsadosMaestro(niv, i), si = debeMaestro(niv, i), m = marcas[i];
       if (sec) h.push(`<text x="179" y="${yy}" text-anchor="middle" font-size="13" fill="#a6aec9">${i + 1}</text>`);
@@ -204,7 +206,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     esc.classList.toggle("abierta", abre);
     esc.classList.toggle("bob", r.bob);
     esc.classList.toggle("humea", !!q);
-    if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? ".35" : "0"); }
+    if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? "1" : "0"); }
     for (const k of ks) { const b = $("cand" + k); b.setAttribute("aria-pressed", String(candado[k])); b.querySelector("small")!.textContent = nc.has(k) ? "NC" : ""; }
     if (averia) $("pieza").setAttribute("aria-pressed", String(cambiaPieza));
     probarBtn.textContent = modo === "probar" && filaT >= 0 ? `${N.rele ? "PASO" : ks.length === 4 ? "CASILLA" : "FILA"} ${filaT + 1} DE ${nFilas}` : "PROBAR";

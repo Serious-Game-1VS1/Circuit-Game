@@ -55,7 +55,7 @@
 .retos .tripu.sinchispa .pieza i{display:none}
 .retos .tripu .c1,.retos .tripu .c2{left:0}
 .retos .tripu .camilla{position:absolute;left:0;bottom:40px;width:108px;height:7px;background:#c8ccdc;border:2px solid #140f1f}
-.retos .tripu .camilla::after{content:"";position:absolute;left:47px;top:-2px;width:8px;height:2px;background:#ff7a66}
+.retos .tripu .camilla::after{content:"";position:absolute;left:47px;top:-2px;width:8px;height:2px;background:#e0705f}
 .retos .tripu .bang{position:absolute;left:60px;bottom:64px;width:18px;height:20px;background:#fff;border:2px solid #140f1f;font:900 15px/16px ui-monospace,Consolas,monospace;color:#140f1f;text-align:center}
 .retos .tripu .rayo{position:absolute;left:calc(56% - 50px);bottom:52px;width:26px;height:14px;animation:tripuRayo .8s steps(1) infinite}
 .retos .tripu .rayo svg{display:block;width:100%;height:100%}

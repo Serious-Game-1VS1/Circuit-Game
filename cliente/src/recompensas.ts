@@ -5,7 +5,9 @@
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
-import { img, letras, marco } from "./arte";
+import { anim, img, letras, marco } from "./arte";
+import { crearChispa } from "./chispa";
+import { CONSEJOS } from "./vista";
 import type { Mecanica } from "../../spike/src/engine/ejercicios";
 import { filasHabilidades, filasInsignias, filasNaves, resumenLogros } from "./logros";
 import { progresoRango, type Eventos, type Perfil } from "./perfil";
@@ -36,6 +38,7 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   const raiz = s.add.container(0, 0).setDepth(PROFUNDIDAD);
   if (s.textures.exists("capa_cielo_movil")) raiz.add(s.add.image(0, 0, "capa_cielo_movil").setOrigin(0).setScale(4));
   raiz.add(s.add.rectangle(W / 2, H / 2, W, H, PALETA.noche, 0.8).setInteractive()); // tapa y bloquea lo de abajo
+  const trasPaneles = raiz.length; // el confeti cae aquí: sobre el fondo y por detrás de paneles y textos (17-dic: tapaba el XP y las habilidades)
   const txt = (x: number, y: number, t: string, k: number, color = PALETA.marfil, ancho = W - 48) => {
     const l = letras(s, x, y, t, k, color).setOrigin(0.5, 0).setCenterAlign().setMaxWidth(ancho).setDropShadow(1, 1, PALETA.noche, 1);
     raiz.add(l); return l;
@@ -45,11 +48,15 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   // Resumen
   const r = progresoRango(perfil.xp);
   raiz.add(marco(s, W / 2, 112, "panel_oscuro", 328, 124, 2));
-  txt(W / 2, 62, `+${ev.xp} XP`, 4, VERDE);
+  // Paquete gráfico 17-dic (M10): el XP cuenta hacia arriba y la barra se llena a saltos; sin XP no se pinta un «+0 XP» en grande.
+  const xpT = ev.xp ? txt(W / 2, 62, `+${ev.xp} XP`, 4, VERDE) : txt(W / 2, 70, "SIN XP ESTA VEZ", 2.5, GRIS);
+  if (ev.xp && !reducido) s.tweens.addCounter({ from: 0, to: ev.xp, duration: 700, onUpdate: (tw) => { if (xpT.active) xpT.setText(`+${Math.round(tw.getValue() ?? ev.xp)} XP`); } });
   txt(W / 2, 104, ev.rango ? `¡NUEVO RANGO: ${r.actual}!` : `RANGO: ${r.actual}`, 2, ev.rango ? AMBAR : PALETA.marfil);
   const ancho = 296, lleno = r.siguiente ? r.n / r.m : 1;
   raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, ancho, 12, PALETA.pizarra).setOrigin(0, 0.5));
-  raiz.add(s.add.rectangle(W / 2 - ancho / 2, 138, Math.max(2, ancho * lleno), 12, PALETA.salvia).setOrigin(0, 0.5));
+  const barra = s.add.rectangle(W / 2 - ancho / 2, 138, Math.max(2, ancho * lleno), 12, PALETA.salvia).setOrigin(0, 0.5);
+  raiz.add([barra, s.add.rectangle(W / 2 - ancho / 2, 133, ancho, 2, PALETA.marfil, 0.25).setOrigin(0, 0.5)]); // raya de luz arriba, como el resto de marcos pixel
+  if (ev.xp && !reducido) { barra.scaleX = 0; s.tweens.add({ targets: barra, scaleX: 1, duration: 700, ease: "Stepped", easeParams: [12] }); }
   txt(W / 2, 152, r.siguiente ? `${r.n}/${r.m} XP hacia ${r.siguiente}` : "Rango máximo", 2, GRIS);
 
   // Tarjetas: el revelado solo cambia el alpha, con setTimeout real.
@@ -58,7 +65,22 @@ export function panelRecompensas(s: Phaser.Scene, ev: Eventos, perfil: Perfil, o
   let y = 206;
   const lista = s.add.container(0, 0);
   raiz.add(lista);
-  tarjetasRecompensa(ev).forEach((c, k) => {
+  // Sin novedades: en vez de una tarjeta sola sobre un fondo vacío, Chispa da un consejo en el centro.
+  const nada = !ev.modo && !ev.naves.length && !ev.insignias.length && !ev.habilidades.some((c) => c.estrellas || c.antes);
+  if (nada) {
+    txt(W / 2, 226, "SIN NOVEDADES: SIGUE PRACTICANDO", 2, GRIS);
+    const ch = crearChispa(s, 96, 400, 5, "normal", { lado: "der", ancho: 200 }); // misma colocación que en la intro: el bocadillo cabe a su derecha
+    ch.cont.setDepth(PROFUNDIDAD + 1);
+    ch.decir(CONSEJOS[Math.floor(Math.random() * CONSEJOS.length)]!, 3600000);
+    raiz.once("destroy", () => ch.destruir());
+  }
+  // Confeti del kit cuando hay algo que celebrar: 10 piezas que caen dos veces (~4 s) y se van; no tapa los botones ni recibe toques.
+  if (!reducido && (ev.xp > 0 || !nada)) for (let i = 0; i < 10; i++) {
+    const c = anim(s, (i * 97 + 20) % (W - 96), -100, "confeti", 2);
+    raiz.addAt(c, trasPaneles);
+    s.tweens.add({ targets: c, y: 520, duration: 1700 + (i % 4) * 280, delay: i * 140, repeat: 1, onComplete: () => c.destroy() });
+  }
+  (nada ? [] : tarjetasRecompensa(ev)).forEach((c, k) => {
     const caja = s.add.container(0, 0);
     const titulo = letras(s, 36, y + 10, c.titulo, 2, c.destacada ? PALETA.noche : PALETA.marfil).setMaxWidth(288);
     const detalle = c.detalle ? letras(s, 36, y + 32, c.detalle, c.detalle.length > 100 ? 1.25 : c.detalle.length > 60 ? 1.5 : 2, c.destacada ? 0x3a2a10 : GRIS).setMaxWidth(288) : null;

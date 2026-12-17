@@ -67,6 +67,22 @@ export function menu(s: Phaser.Scene, net: Net) {
     c.fillStyle = g; c.fillRect(0, 0, 4, 640); t.refresh();
   }
   s.add.image(0, 0, "cielo_suave").setOrigin(0).setDisplaySize(360, 640);
+  // Estrellas en movimiento (boceto gráfico 17-dic, M3): capas a 3 velocidades en lo alto del cielo, tras las montañas; las grandes titilan en dos tandas.
+  // Texturas por código (180×110 a escala 2, se repiten cada 180), se apagan hacia el atardecer; son 4 TileSprite con un tween: sin trabajo por fotograma. Quietas con movimiento reducido.
+  const tEstrellas: Phaser.Tweens.Tween[] = [];
+  ([[40, 1, 0x8f86b8, 240000], [24, 1, PALETA.niebla, 120000], [5, 2, PALETA.marfil, 60000], [5, 2, PALETA.marfil, 60000]] as const).forEach(([n, tam, color, ms], k) => {
+    const clave = `estrellas_${k}`;
+    if (!s.textures.exists(clave)) {
+      const t = s.textures.createCanvas(clave, 180, 110)!, c = t.getContext();
+      c.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+      for (let i = 0; i < n; i++) { const y = (i * 61 * (k + 2) + 7 + k * 23) % 108; c.globalAlpha = 1 - y / 135; c.fillRect((i * 97 * (k + 2) + 13 + k * 41) % 178, y, tam, tam); }
+      t.refresh(); t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    const capa = s.add.tileSprite(0, 0, 180, 110, clave).setOrigin(0).setScale(2);
+    if (reducido) return;
+    tEstrellas.push(s.tweens.add({ targets: capa, tilePositionX: 180, duration: ms, repeat: -1 }));
+    if (k > 1) tEstrellas.push(s.tweens.add({ targets: capa, alpha: 0.35, duration: 700, delay: (k - 2) * 700, yoyo: true, repeat: -1, ease: "Stepped", easeParams: [2] }));
+  });
   const lejana = s.add.tileSprite(0, 24, 90, 200, "capa_lejana_movil").setOrigin(0).setScale(4).setAlpha(0.8); // más abajo y más tenue (20-nov)
   if (!reducido) s.tweens.add({ targets: lejana, tilePositionX: 180, duration: 90000, repeat: -1 }); // 180 px de textura = un período
 
@@ -92,7 +108,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   if (!C) letras(s, W / 2, 100, "Repara el pod. Entiende el circuito.", 2, CIAN).setOrigin(0.5, 0);
 
   // --- Nave sobre la bahía ---
-  const NY = cn(214, 252);
+  const NY = cn(236, 252); // 17-dic: 22 px más abajo (queda 7 px sobre el riel); a 214 la franja «UNIRSE A CLASE» (125-155) tapaba la cabina
   if (!C) anim(s, W / 2, 218, "bahia", 4);
   const nave = s.add.sprite(0, 0, "pod1_cometa_reparado_0").setOrigin(0.5, 1).setScale(2);
   const humo = anim(s, -64, -62, "humo", 3);
@@ -171,6 +187,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   s.events.once("shutdown", () => document.removeEventListener("visibilitychange", comprobar));
   const abrir = (c: Phaser.GameObjects.Container | null) => {
     const antes = abierto;
+    for (const t of tEstrellas) if (c) t.pause(); else t.resume(); // con un panel encima el cielo no se mueve
     abierto?.setVisible(false);
     if (abierto === pSalas && c !== pSalas) { consulta++; net.dejarDeListar(); } // fuera de ELEGIR SALA no queda conexión de lobby abierta
     abierto = c;
@@ -499,24 +516,26 @@ export function menu(s: Phaser.Scene, net: Net) {
   const elegir = panel(24, 580, "ELIGE TU NAVE");
   let siguiente: (() => void) | null = null, previo: Phaser.GameObjects.Container | null = null, rivalBot = false, soloTu = false;
   const conNave = (fn: () => void, bot = false, practica = false) => { siguiente = fn; previo = abierto; rivalBot = bot; soloTu = practica; refrescar(); abrir(elegir); };
-  const infoElegir = letras(s, W / 2, 322, "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
+  // Compacto: filas, EMPEZAR y VOLVER con zona de 60 (44 px reales a k 0,738); el bloque «tu nave» sube para caber.
+  const infoElegir = letras(s, W / 2, cn(322, 374), "", 2, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();
   const filasElegir = NAVES.map((n, k) => {
-    const y = 84 + k * 46;
-    const m = marco(s, W / 2, y, "boton_secundario", 296, 44, 4);
+    const y = cn(84, 96) + k * cn(46, 61);
+    const m = marco(s, W / 2, y, "boton_secundario", 296, cn(44, 58), 4);
     const dibujo = s.add.image(60, y, `${chasis(k + 1)}_reparado_0`).setScale(0.5);
     const nombre = letras(s, 96, y - 15, n.nombre.toUpperCase(), 2, PALETA.marfil);
     const estado = letras(s, 96, y + 1, "", 1.5, GRIS); // 1,5 sube a 2 (MIN_K): en y+4 tocaba el borde de abajo
     const candado = s.add.image(310, y, "icono_candado").setScale(1.5);
-    const z = s.add.zone(W / 2, y, 296, zonaToque(44)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
+    const z = s.add.zone(W / 2, y, 296, cn(zonaToque(44), 60)).setInteractive({ useHandCursor: true }).on("pointerdown", sono(() => tocarNave(k, infoElegir)));
     elegir.add([m, dibujo, nombre, estado, candado, z]);
     return { m, dibujo, estado, candado };
   });
-  const vsTu = s.add.image(86, 380, "pod1_cometa_reparado_0").setScale(0.75), vsRival = s.add.image(274, 380, "pod1_cometa_reparado_0").setScale(0.75);
-  const vsTuT = letras(s, 86, 410, "", 1.5, CIAN).setOrigin(0.5, 0), vsRivalT = letras(s, 274, 410, "", 1.5, ROJO).setOrigin(0.5, 0);
-  const vsLetra = letras(s, W / 2, 380, "VS", 3, AMBAR).setOrigin(0.5);
+  const VY = cn(380, 412);
+  const vsTu = s.add.image(86, VY, "pod1_cometa_reparado_0").setScale(0.75), vsRival = s.add.image(274, VY, "pod1_cometa_reparado_0").setScale(0.75);
+  const vsTuT = letras(s, 86, VY + cn(30, 18), "", 1.5, CIAN).setOrigin(0.5, 0), vsRivalT = letras(s, 274, VY + cn(30, 18), "", 1.5, ROJO).setOrigin(0.5, 0);
+  const vsLetra = letras(s, W / 2, VY, "VS", 3, AMBAR).setOrigin(0.5);
   elegir.add([infoElegir, vsTu, vsRival, vsLetra, vsTuT, vsRivalT]);
-  elegir.add(boton(W / 2, 500, 296, 48, "EMPEZAR", true, () => { const fn = siguiente; siguiente = null; abrir(previo); fn?.(); }, 2.5));
-  elegir.add(boton(W / 2, 556, 296, 32, "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
+  elegir.add(boton(W / 2, cn(500, 498), 296, cn(48, 60), "EMPEZAR", true, () => { const fn = siguiente; siguiente = null; abrir(previo); fn?.(); }, 2.5));
+  elegir.add(boton(W / 2, cn(556, 564), 296, cn(32, 60), "VOLVER", false, () => { siguiente = null; abrir(previo); }, 2));
 
   // Tu nave: solo se eligen las desbloqueadas; las otras llevan candado y al tocarlas dicen cómo conseguirlas.
   const infoNave = letras(s, W / 2, ya(368, 227), "", 1.5, GRIS).setOrigin(0.5, 0).setMaxWidth(296).setCenterAlign();

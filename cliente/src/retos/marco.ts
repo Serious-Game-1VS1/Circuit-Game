@@ -1,4 +1,5 @@
 /** Marco de la partida v3 (boceto BOCETO-CARRERA-v3): cabecera, carrera TÚ/rival, bahía con la nave y el objetivo, notificación de pista y el hueco del reto. */
+import { CSS } from "../paleta";
 import type { EjercicioVisto } from "../../../spike/src/engine/ejercicios";
 
 export const NOMBRE: Record<EjercicioVisto["tipo"], string> = { compuerta: "COMPUERTA", reparacion: "REPARACIÓN", voltaje: "VOLTAJE", placa: "PLACA" };
@@ -41,7 +42,7 @@ const NAVES = ["pod1_cometa", "pod2_burbuja", "pod3_aguijon", "pod4_yunque", "po
 export const naveSrc = (n: number, k: "carrera_0" | "reparado_0") => `arte/pods/${NAVES[(n - 1) % 5]}/${NAVES[(n - 1) % 5]}_${k}.png`;
 
 /** Icono pixel-art de la barra (la fuente no trae emojis y los del sistema no son pixel): una letra por píxel, «.» vacío. */
-const TINTA: Record<string, string> = { c: "#f2ecdd", r: "#ff7a66", y: "#ffcf5c", o: "#b8862b", w: "#fff8e2", g: "#a6aec9" };
+const TINTA: Record<string, string> = { c: "#f2ecdd", r: "#ff7a66", y: CSS.ambar, o: "#b8862b", w: "#fff8e2", g: "#a6aec9" };
 export const iconoPx = (filas: readonly string[]) => `<svg class="px" viewBox="0 0 ${filas[0]!.length} ${filas.length}" shape-rendering="crispEdges" aria-hidden="true">${filas.flatMap((f, y) => [...f].map((k, x) => TINTA[k] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${TINTA[k]}"/>` : "")).join("")}</svg>`;
 const CONO = ["....c", "...cc", "..ccc", "cccccc", "cccccc", "cccccc", "cccccc", "..ccc", "...cc", "....c"];
 export const ALTAVOZ = iconoPx(CONO.map((f, y) => f.padEnd(6, ".") + ["......", "...c..", ".c..c.", "..c..c", "..c..c", "..c..c", "..c..c", ".c..c.", "...c..", "......"][y]!));

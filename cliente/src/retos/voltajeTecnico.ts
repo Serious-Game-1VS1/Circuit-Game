@@ -8,6 +8,7 @@ import type * as Phaser from "phaser";
 import { bancoTecnico, cargasDe, enBandaT, FUSIBLE, jugadaPilas, R_9V, R_AMP, R_VOLT, sePasaT, type Elem, type EjVoltajeTecnico, type HuecoT, type ResultadoT } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
+import { CSS } from "../paleta";
 import { bandasDe, coma, COLORES, ohmios, punto, tornillo, type Mesa, type Vista } from "./dibujo";
 import { botonGaveta, cortado, FUNDIDO_FUS, gestoPila, HUECO, pasoMedir, SUBE, textoPuente, pistaPuntas, rota, toqueDial, toquePunta } from "./voltaje";
 import "./voltaje.css";
@@ -181,20 +182,22 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     <g></g></svg>
     <div class="bandeja${niv === 2 ? " res" : ""}" aria-label="${niv === 2 ? "Gaveta de resistencias" : "Repuestos"}"></div></section>`;
   const svg = raiz.querySelector<SVGSVGElement>("svg.escena")!, cir = svg.querySelector("g")!;
+  /** El fallo se siente (boceto gráfico 17-dic, M5): destello y sacudida de 2 px en CSS (voltajeTecnico.css); solo pintura. */
+  const golpe = () => { svg.classList.remove("golpe"); void svg.getBoundingClientRect(); svg.classList.add("golpe"); };
 
   // ---------------------------------------------------------------- dibujo
   const tramo = (d: string, c: string, f: boolean, t: number) => `<path class="cond" d="${d}" stroke="#05070f" stroke-opacity=".6" stroke-width="7"/><path class="cond" d="${d}" stroke="${c}" stroke-width="4.5"/>` + (f ? `<path class="corre" d="${d}" stroke-dashoffset="${(-(t / 32) % 14).toFixed(1)}"/>` : "");
   const hoyo = (x: number, y: number) => `<circle class="agujero" cx="${x}" cy="${y}" r="4.5"/>`;
   // la aguja llega hasta las marcas y tiene punta: corta y sin punta se leía al revés (en 0 V parecía marcar 3–4 V)
   const perillaSvg = (cx: number, cy: number, r: number, ang: number, marcas: string) => `${marcas}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#6b4a2b" stroke="#111" stroke-width="4"/>
-    <g transform="rotate(${ang.toFixed(1)} ${cx} ${cy})"><circle cx="${cx}" cy="${cy}" r="${r - 7}" fill="#8b6238" stroke="#4a3118" stroke-width="3"/><path d="M${cx} ${cy - 3}V${cy - r - 1}" stroke="#ffd23f" stroke-width="4"/><path d="M${cx - 4} ${cy - r + 5}L${cx} ${cy - r - 3}L${cx + 4} ${cy - r + 5}Z" fill="#ffd23f"/><circle cx="${cx}" cy="${cy}" r="3" fill="#4a3118"/></g>`;
+    <g transform="rotate(${ang.toFixed(1)} ${cx} ${cy})"><circle cx="${cx}" cy="${cy}" r="${r - 7}" fill="#8b6238" stroke="#4a3118" stroke-width="3"/><path d="M${cx} ${cy - 3}V${cy - r - 1}" stroke="${CSS.ambar}" stroke-width="4"/><path d="M${cx - 4} ${cy - r + 5}L${cx} ${cy - r - 3}L${cx + 4} ${cy - r + 5}Z" fill="#ffd23f"/><circle cx="${cx}" cy="${cy}" r="3" fill="#4a3118"/></g>`;
   const marca = (cx: number, cy: number, r1: number, r2: number, f: number, w = 2) => { const a = (-135 + f * 270) * Math.PI / 180, s = Math.sin(a), c = Math.cos(a); return `<path d="M${(cx + r1 * s).toFixed(1)} ${(cy - r1 * c).toFixed(1)}L${(cx + r2 * s).toFixed(1)} ${(cy - r2 * c).toFixed(1)}" stroke="#cfe8ff" stroke-width="${w}"/>`; };
   function fuenteSvg() {
     let m = "";
     for (let v = 0; v <= 12; v++) m += marca(56, 50, 29, v % 3 ? 32 : 34, v / 12, v % 3 ? 1.5 : 2.5);
     for (const v of [0, 3, 6, 9, 12]) { const a = (-135 + v / 12 * 270) * Math.PI / 180; m += T((56 + 41 * Math.sin(a)).toFixed(1), (50 - 41 * Math.cos(a) + 3).toFixed(1), v, "#cfe8ff", 9); }
     return `<rect x="6" y="4" width="324" height="84" fill="#4b5563" stroke="#111827" stroke-width="3"/><rect x="9" y="7" width="318" height="3" fill="#7b8794"/>
-      ${T(108, 17, "FUENTE DC · 0 A 12 V", "#ffd23f", 11, "start")}${T(248, 17, "sin pantalla", "#a6aec9", 8, "start")}${tornillo(322, 14)}${tornillo(322, 80)}
+      ${T(108, 17, "FUENTE DC · 0 A 12 V", CSS.ambar, 11, "start")}${T(248, 17, "sin pantalla", "#a6aec9", 8, "start")}${tornillo(322, 14)}${tornillo(322, 80)}
       ${perillaSvg(56, 50, 26, aguja(E), m)}${["−", "+"].map((s, k) => `<rect x="${BOTON[k]}" y="${BOTON_Y}" width="${BOTON_L}" height="${BOTON_L}" rx="4" fill="#2b3350" stroke="#111827" stroke-width="2"/>${T(BOTON[k]! + BOTON_L / 2, BOTON_Y + 37, s, "#ffd23f", 28)}`).join("")}
       <circle cx="150" cy="72" r="7" fill="#c2332b" stroke="#cfd6df" stroke-width="2"/><circle cx="316" cy="72" r="7" fill="#111" stroke="#cfd6df" stroke-width="2"/>
       ${T(150, 60, "+", "#ff8a8a", 13)}${T(316, 60, "−", "#cfe8ff", 13)}${T(306, 87, "SALIDA", "#cfe8ff", 9, "end")}`;
@@ -254,7 +257,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   function multimetroSvg(r: Medida, t: number) {
     const ang = { off: 0, V: -50, A: 50 }[E.modo], on = E.modo !== "off", lect = r.lect ?? 0;
     const txt = !on ? "" : E.modo === "V" ? coma(lect, 2) : coma(lect, 1), unidad = E.modo === "V" ? "V" : E.modo === "A" ? "mA" : "";
-    const lab = (x: number, y: number, s: string, m: Modo) => T(x, y, s, E.modo === m ? "#ffd23f" : "#c9d0e6", 8);
+    const lab = (x: number, y: number, s: string, m: Modo) => T(x, y, s, E.modo === m ? CSS.ambar : "#c9d0e6", 8);
     return `<rect x="8" y="146" width="90" height="148" rx="6" fill="#e6b04b" stroke="#05070f" stroke-width="2"/><rect x="13" y="151" width="80" height="138" rx="3" fill="#2b3350"/>
       <rect x="16" y="155" width="74" height="32" fill="${on ? "#9fb59a" : "#6f7d6c"}" stroke="#05070f"/>${T(80, 178, txt, "#14182b", 16, "end")}${T(88, 185, unidad, "#14182b", 7, "end")}
       ${lab(53, 201, "OFF", "off")}${lab(24, 212, "DCV", "V")}${lab(83, 212, "mA", "A")}
@@ -303,8 +306,8 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
   const mandar = () => { const j = jugadaTecnico(ej, E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
     const d = danos(ej, E, r, dt);
-    if (d === "fusible") { E.pop = t; sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS); mesa.fallo("fusible", true); return true; }
-    if (d === "fundido") { sobre = true; sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
+    if (d === "fusible") { E.pop = t; golpe(); sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS); mesa.fallo("fusible", true); return true; }
+    if (d === "fundido") { sobre = true; golpe(); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!); mesa.fallo("fundido", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number) {
