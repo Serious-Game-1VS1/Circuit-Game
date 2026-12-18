@@ -37,7 +37,9 @@ describe("accidentes de los astronautas", () => {
     expect(ESCENAS[ACCIDENTES.placa.listo!].pose).toBe("celebrate");
     expect(decidir("placa", "listo", "celebra", false)).toBe("celebra"); // cada paso cumplido se celebra
     expect(decidir("placa", "apagon", "apagon", false)).toBe("apagon"); // cada prueba vuelve a apagar
-    for (const m of ["listo", "apagon", "motor"]) for (const t of ["voltaje", "reparacion", "compuerta"]) expect(decidir(t, m, null, false)).toBeNull(); // solo en placa
+    for (const m of ["listo", "apagon", "motor"]) for (const t of ["voltaje", "reparacion"]) expect(decidir(t, m, null, false)).toBeNull(); // solo en placa
+    expect(decidir("compuerta", "listo", null, false)).toBe("celebra"); // la compuerta Novato también celebra el nivel
+    for (const m of ["apagon", "motor"]) expect(decidir("compuerta", m, null, false)).toBeNull();
     for (const k of ["electro", "tizne", "apagon", "viento", "celebra"] as const) expect(Number.isFinite(ESCENAS[k].ms)).toBe(true); // se van solas: no detienen nada
   });
 

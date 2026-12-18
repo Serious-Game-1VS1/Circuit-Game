@@ -263,7 +263,8 @@ export class Taller extends Phaser.Scene {
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
     this.$("hudPista").classList.remove("nueva");
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
-    this.tripu?.quitar(); this.tripu = tripulacion(this.raiz!.querySelector<HTMLElement>(".bahia")!, e.tipo);
+    this.tripu?.quitar(); // compuerta Técnico y Maestro: aún sin astronautas
+    this.tripu = e.tipo === "compuerta" && (esTecnico(e) || esMaestro(e)) ? null : tripulacion(this.raiz!.querySelector<HTMLElement>(".bahia")!, e.tipo);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
     this.$("hudTabla").textContent = this.vista.tabla ? "MEDIR" : "COLORES"; // el botón dice lo que abre (voltaje: cómo medir)
     this.$("hudTabla").hidden = !!this.vista.sinTabla;

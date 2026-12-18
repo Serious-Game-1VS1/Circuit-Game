@@ -10,7 +10,7 @@ import { quieto } from "./dibujo";
 import { ESTADOS_ACC, type Antena } from "./posesAccidente";
 
 export type Accidente = "chispazo" | "pot" | "quema" | "fusible" | "brilla" | "tenue" | "oscuro" | "sobrecarga" | "electro" | "tizne" | "apagon" | "viento" | "celebra";
-type Tipo = "voltaje" | "placa" | "reparacion";
+type Tipo = "voltaje" | "placa" | "reparacion" | "compuerta";
 
 /** motivo (de mesa.fallo, marcaPista() o marca()) → accidente, por mecánica: el mismo motivo no se ve igual en todas. */
 export const ACCIDENTES: Record<Tipo, Record<string, Accidente>> = {
@@ -21,6 +21,7 @@ export const ACCIDENTES: Record<Tipo, Record<string, Accidente>> = {
   placa: { corto: "electro", sinFusible: "chispazo", fusibleLejos: "chispazo", fusibleNormal: "fusible", fusible: "fusible", fusibleTodo: "fusible", ledQuema: "tizne", resistencia: "tizne",
     ledMucho: "brilla", ledPoco: "tenue", focos: "oscuro", led: "oscuro", serie: "oscuro", apagon: "apagon", motor: "viento", listo: "celebra" },
   reparacion: { quemado: "quema", brillante: "brilla", tenue: "tenue", apagado: "oscuro", qQuemado: "chispazo", tenueBase: "tenue", sinRestar: "tenue" },
+  compuerta: { listo: "celebra" }, // solo Novato (taller.ts)
 };
 
 type Estado = keyof typeof ESTADOS | keyof typeof ESTADOS_ACC;
@@ -91,7 +92,7 @@ export interface Tripulacion {
   quitar(): void;
 }
 
-/** Monta los astronautas en la bahía; null si la mecánica no tiene accidentes aquí (la compuerta lleva los suyos). */
+/** Monta los astronautas en la bahía; null si la mecánica no tiene accidentes aquí. */
 export function tripulacion(bahia: HTMLElement, tipo: string): Tripulacion | null {
   if (!(tipo in ACCIDENTES)) return null;
   const capa = document.createElement("div"), base = `tripu tripu-${tipo}`;

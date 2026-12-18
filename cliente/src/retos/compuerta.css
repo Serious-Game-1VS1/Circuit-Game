@@ -215,7 +215,7 @@
    Con ≥ 601 px de alto no cambia nada. ---- */
 @media (max-height:600px){
   .retos:has(.cp) .bahia{height:auto;min-height:40px;display:flex;align-items:center;padding:2px 12px;background:#1a1f3a;border-top:0;border-bottom:3px solid var(--aviso)}
-  .retos:has(.cp) .bahia .nave,.retos:has(.cp) .bahia .placa{display:none}
+  .retos:has(.cp) .bahia :is(.nave,.placa,.tripu){display:none}
   .retos:has(.cp) .objetivo{position:static;padding:0;background:none;line-height:1.15}
   .retos:has(.cp) .objetivo small{display:inline;margin-left:8px}
   .retos:has(.cp) .tiempo[style*="hidden"]{display:none}
