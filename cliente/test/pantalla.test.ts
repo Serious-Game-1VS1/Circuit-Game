@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoVivo, despachable, inicial, textoRechazo, reducir, reloj, textoFin, textoRival, textoTu, validarEntrada, xNave } from "../src/pantalla";
+import { avisoLeido, avisoVivo, despachable, inicial, textoRechazo, reducir, reloj, textoFin, textoRival, textoTu, validarEntrada, xNave } from "../src/pantalla";
 import { PROTOCOL_VERSION, type ServerMsg } from "../../spike/src/protocol";
 
 describe("start tras una práctica", () => {
@@ -133,5 +133,15 @@ describe("carrera en la cabecera", () => {
   it("la nave avanza de la salida a la meta sin salirse del carril", () => {
     expect([xNave(0), xNave(1), xNave(5), xNave(9), xNave(-1)]).toEqual([52, 92, 250, 250, 52]);
     expect(xNave(1, 1)).toBe(250);
+  });
+});
+
+describe("aviso del menú", () => {
+  it("cambiar de panel lo da por leído; montar el menú o quedarse en el mismo, no", () => {
+    const main = null, codigo = {};
+    expect(avisoLeido(true, codigo, main)).toBe(true); // VOLVER tras «El código tiene 6 letras o números»
+    expect(avisoLeido(true, main, codigo)).toBe(true); // abrir LOGROS o JUGAR con un aviso en el menú
+    expect(avisoLeido(true, codigo, codigo)).toBe(false);
+    expect(avisoLeido(false, main, codigo)).toBe(false); // el menú abre un panel al montarse: el aviso aún no se vio
   });
 });

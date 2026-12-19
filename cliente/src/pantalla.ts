@@ -84,6 +84,9 @@ export function inicial(): Pantalla {
 export const despachable = (p: Pantalla | undefined): boolean => 
   !!p && p.fase === "taller" && !p.despachando && !!p.pod?.zonas.every((z) => z.reparada);
 
+/** Cambiar de panel da el aviso por leído: hay que borrarlo del estado o el menú lo repinta al volver. Al montar el menú no (aún no se ha visto). */
+export const avisoLeido = (montado: boolean, antes: unknown, despues: unknown) => montado && antes !== despues;
+
 export const normalizarCodigo = (c: string) => c.trim().toUpperCase();
 
 /** null si se puede entrar; si no, el aviso a mostrar. */

@@ -13,7 +13,7 @@ import { sonar } from "../audio";
 import { aislar, bandasDe, coma, COLORES, ohmios, type Bandas, type Mesa, type Vista } from "./dibujo";
 import { curvaUsb, montarUsb, type Usb } from "./usb";
 import { botonBandeja, gestoPieza, huecoTocado, modoBajo, zonaToque } from "./gestos";
-import { franjaMal, pasoReparacion, PATAS_Q, PORQUE_R } from "./reparacion";
+import { firmaAviso, franjaMal, pasoReparacion, PATAS_Q, PORQUE_R } from "./reparacion";
 import { SIN_MAS } from "./pintor";
 import { calorSvg, capSvg, fondoSvg, haloSvg, papelSvg, pataSvg, pngFijo, pulSvg, rayosSvg, resisSvg, transSvg, tramoPx, TXT } from "./reparacionPx";
 import "./reparacion.css";
@@ -129,7 +129,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
   if (niv === 1) piezas.R1 = { ohm: S.r2, b: bandasDe(S.r2), fija: true };
   let pulsado: number | "tecla" | false = false, fade: { t: number; i0: number; tau: number } | null = null, tauVisto: TauVisto | null = null;
   const quemado = { led: false, q: false, cap: false }, pico = { led: 0, q: 0 };
-  let firma = ""; // piezas cuando salió `ultimoTxt`: si cambiaron, el aviso viejo ya no es el momento
+  let vigente = () => false; // ¿sigue como estaba lo que comentó `ultimoTxt`? Si cambió, el aviso viejo ya no es el momento
   let ultimoTxt = "", avisado = "", bienDesde = 0, hecho = false, puestas = 0, lastILed = 0, ahora = performance.now();
   let capEn = 0, girado: string | null = null, usb: Usb, lectura = "", gaveta: HTMLElement | null = null;
   const tareas: { en: number; f: () => void }[] = [];
@@ -154,7 +154,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
     const h = DE_R[k], r = h && piezas[h]; // con una R de por medio, qué franja mirar (sin decir los ohmios: se leen)
     const txt = DIAG[k] + extra + (h && r ? franjaMal(r.ohm, h === "R1" ? (TEC.V - S.vf) / S.iled : (TEC.V - TEC.VBE) / (2.5 * S.ifoco / TEC.BETA), false) : "");
     if (ultimoTxt !== txt) { ultimoTxt = txt; mesa.pistaNueva(); }
-    firma = JSON.stringify(piezas);
+    const antes = firmaAviso(DE_R[k], piezas); vigente = () => firmaAviso(DE_R[k], piezas) === antes;
     if (avisado !== txt) { avisado = txt; mesa.cartel(TITULO[k] ?? "REVISA", txt); if (k !== "quemado" && k !== "qQuemado") mesa.fallo(k, k === "capMal"); } // las quemadas las cuenta quema()
   }
 
@@ -382,7 +382,7 @@ export function reparacionTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _e
       mesa.cartel("REVISA", v === "mal" && niv === 1 ? DIAG.capReves : "No quedó bien: revisa los ohmios y hacia dónde mira cada pieza; luego vuelve a enchufar.");
     },
     pista: (n) => pistaTec(S, n),
-    diagnostico: () => pasoReparacion({ falta: activo()?.t, ultimo: JSON.stringify(piezas) === firma ? ultimoTxt || null : null, usb: usb.conectado(), pulsar: niv === 2 && pulsado === false }),
+    diagnostico: () => pasoReparacion({ falta: activo()?.t, ultimo: vigente() ? ultimoTxt || null : null, usb: usb.conectado(), pulsar: niv === 2 && pulsado === false }),
     nombre: L.nom, sub: L.sub,
     logro: () => ({ titulo: "¡REPARADO!", ...[ // con las cifras logradas (boceto)
       () => ({ texto: `(5 − ${numero(S.vf)}) V ÷ ${numero(S.iled)} A = ${Math.round((TEC.V - S.vf) / S.iled)} Ω. Con ${ohmios(piezas.R1!.ohm)} pasan ${fmA(iLedDe(S.vf, piezas.R1!.ohm))} mA.`, nota: PORQUE_R }),

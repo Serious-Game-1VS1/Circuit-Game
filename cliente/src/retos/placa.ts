@@ -130,6 +130,20 @@ let aprobado: { nivel: number; m: Montaje3; modo: EjPlacaVisto["modo"] } | null 
 let verToda = false;
 /** Con la placa entera, agujeros a menos de esto (px de pantalla entre columnas) piden la lupa: 375×553 con muesca, 11,4; 320×460, 12,4; 375×667, 17,2 (sin lupa). */
 const LUPA_PX = 15, PASO_COL = 26;
+/** Lupa: la zona ampliada (`z`; null: placa entera) y si va el botón VER TODA / VER ZONA: solo cuando hay una zona que ampliar. */
+export const vistaLupa = (puede: boolean, zona: number | null, verToda: boolean) => ({ boton: puede && zona !== null, z: puede && !verToda ? zona : null });
+
+/** Lo que dice la tira en cada golpe de un incidente: se funde un foco, apagón, vuelve la energía y corto del motor. */
+const GOLPES = {
+  pasos: ["¡Se fundió un foco! ¿Qué pasa con el otro?", "¡Se cortó la energía!", "Volvió la energía.", "¡El motor hizo corto!"],
+  sinPasos: ["Prueba: se funde un foco.", "Prueba: apagón.", "Volvió la energía.", "Prueba: el motor hace corto."],
+  /** La tormenta que se repite con la nave ya aprobada: no debe leerse como un fallo. */
+  aprobada: ["Tormenta: se funde un foco. El otro sigue.", "Tormenta: apagón. Tu nave aguanta.", "Tormenta: vuelve la energía.", "Tormenta: el motor hace corto. Actúa el fusible."],
+};
+export function dichoIncidente(antes: CuadroNave["e"], e: CuadroNave["e"], modo: keyof typeof GOLPES): string | null {
+  const k = !antes.fundido && e.fundido ? 0 : !antes.sinPila && e.sinPila ? 1 : antes.sinPila && !e.sinPila ? 2 : !antes.motorCorto && e.motorCorto ? 3 : -1;
+  return GOLPES[modo][k] ?? null;
+}
 
 function tableroDe(escena: Phaser.Scene, ctl: Ctl) {
   if (vivo) { vivo.ctl = ctl; return vivo; }
@@ -374,7 +388,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     // corto, la guía animada, el nivel superado) se ve entero; si la PISTA o lo quemado está en otra zona, la lupa va allí.
     const puede = !hecho && zonaNivel !== null && t.conLupa &&(PASO_COL * s) / k < LUPA_PX;
     if (puede) { const z = zonaLupa(foco, t.zonasAVer()); if (z !== null) foco = z; }
-    const z = !puede || verToda || hecho || animando || tocaSeguir || conIdea || t.enAlerta() ? null : zonaLupa(foco, t.zonasAVer());
+    const { z, boton: hayToda } = vistaLupa(puede && !(animando || tocaSeguir || conIdea || t.enAlerta()), zonaLupa(foco, t.zonasAVer()), verToda);
     if (z === null) t.c.setScale(s).setPosition((x0 - cr.left) * k + (w - ANCHO_T * s) / 2 + X0 * s, (y0 - cr.top) * k + 4 * s);
     else {
       const [a, b] = bordesZona(z), pad = 6, sz = Math.max(s, Math.min(1, w / ANCHO_T, (piso - 6 - (y0 - cr.top) * k) / (b - a + 2 * pad)));
@@ -387,7 +401,8 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
     }
     t.ventana(z === null ? null : [bordesZona(z)[0] - 6, bordesZona(z)[1] + 6]);
     const rotulo = verToda ? "VER\nZONA" : "VER\nTODA";
-    if (toda.hidden === puede || toda.textContent !== rotulo) { toda.hidden = !puede; toda.textContent = rotulo; tira.classList.toggle("lupa", puede); }
+    if (toda.hidden === hayToda || toda.textContent !== rotulo) { toda.hidden = !hayToda; toda.textContent = rotulo; }
+    tira.classList.toggle("lupa", puede); // la tira no cambia de alto al esconder el botón: la placa no salta
     t.ubicarGaveta((x0 - cr.left) * k + (w - GAV3.ancho * gs) / 2, gy, gs);
   }
   /** Texto de la tira (3 renglones de 11 px como mucho); si pasa de 2 renglones de 12 px, en letra estrecha (`largo`, placa.css). */
@@ -470,8 +485,7 @@ export function placa(raiz: HTMLElement, z: ZonaView, mesa: Mesa, escena: Phaser
       // adorno de la bahía: se va la pila (a oscuras) y arranca el motor (viento); no cuenta ni espera
       if (!antes.sinPila && c.e.sinPila) mesa.accidente?.("apagon");
       else if (k === 1 && !c.e.sinPila && m.piezas.some((q) => tipoDe(q.id) === "M" && luce(c, q.id, v))) mesa.accidente?.("motor");
-      const dicho = L ? (!antes.fundido && c.e.fundido ? "Prueba: se funde un foco." : !antes.sinPila && c.e.sinPila ? "Prueba: apagón." : antes.sinPila && !c.e.sinPila ? "Volvió la energía." : !antes.motorCorto && c.e.motorCorto ? "Prueba: el motor hace corto." : null)
-        : !antes.fundido && c.e.fundido ? "¡Se fundió un foco! ¿Qué pasa con el otro?" :!antes.sinPila && c.e.sinPila ? "¡Se cortó la energía!" : antes.sinPila && !c.e.sinPila ? "Volvió la energía." : !antes.motorCorto && c.e.motorCorto ? "¡El motor hizo corto!" : null;
+      const dicho = dichoIncidente(antes, c.e, hecho ? "aprobada" : L ? "sinPasos" : "pasos");
       antes = c.e;
       t.incidente(c);
       if (dicho) aviso(dicho);

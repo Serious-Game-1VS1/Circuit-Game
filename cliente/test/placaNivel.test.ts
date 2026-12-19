@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("phaser", () => ({ Scene: class {} })); // lógica pura: el motor no corre en Node
 import { TableroNave } from "../src/tableroNave";
-import { gestoMano, META_NOVATO, PASO_NOVATO, pistaNovato, porQue, seQuito, sitioMano } from "../src/retos/placa";
+import { dichoIncidente, gestoMano, META_NOVATO, PASO_NOVATO, pistaNovato, porQue, seQuito, sitioMano } from "../src/retos/placa";
 import { cumple } from "../../spike/src/engine/guiaNave";
 import { elegirPista } from "../src/retos/marco";
 
@@ -20,6 +20,12 @@ describe("placa: lo de un nivel no pasa al siguiente (prueba 15-dic)", () => {
 });
 
 describe("placa: textos", () => {
+  it("la tormenta que se repite con la nave aprobada no se lee como un fallo", () => {
+    expect(dichoIncidente({}, { sinPila: true }, "pasos")).toBe("¡Se cortó la energía!");
+    expect(dichoIncidente({}, { sinPila: true }, "aprobada")).toBe("Tormenta: apagón. Tu nave aguanta.");
+    expect(dichoIncidente({ sinPila: true }, {}, "aprobada")).toBe("Tormenta: vuelve la energía.");
+    expect(dichoIncidente({ sinPila: true }, { sinPila: true }, "aprobada")).toBeNull();
+  });
   it("LED quemado con la resistencia puesta en paralelo: no dice que falta la resistencia", () => {
     expect(porQue("L:rojo:1", 5, true).causa).toMatch(/no está en su camino/);
     expect(porQue("L:rojo:1", 5).causa).toMatch(/Le falta una resistencia/);

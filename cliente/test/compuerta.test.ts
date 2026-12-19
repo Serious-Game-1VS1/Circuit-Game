@@ -3,6 +3,7 @@ import { cerradosCompuerta, debeAbrir, evaluarEjercicio, fallaCompuerta, jugadaC
 import { duracionReloj, fijarModoReloj, reiniciarAccesibilidad, relojDeAprender } from "../src/accesibilidad";
 import { analizarCompuerta, NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
 import { candidatosCompuerta } from "../../spike/src/engine/ejercicios/compuerta";
+import { pistaNovato } from "../src/retos/compuertaAviso";
 import { avisoDeMas, pistaCables, borneCerca, CABLES_NIVEL, faltaCompuerta, cableable, Ciclo, LEYENDA, quien, colaPrueba, completo, conectar, diagnostico, HOLD_MS, LLEGADA_MS, ASOMA_MS, PAUSA_MS, textoCaso, estadoBotones, tocarBorne, TOPE_CABLES } from "../src/retos/compuerta";
 
 describe("compuerta (lógica pura de la pantalla)", () => {
@@ -68,6 +69,12 @@ describe("compuerta (lógica pura de la pantalla)", () => {
     // 3 líneas del globo de pista a 360 px (medido en pantalla: hasta ~135 caracteres)
     for (let n = 0; n < 3; n++) for (const r of colaPrueba(n)) for (const l of [true, false]) for (const rep of [false, true]) { const d = diagnostico(n, r, l, rep); expect(d.length, d).toBeLessThanOrEqual(135); }
     for (let n = 0; n < 3; n++) { expect(pistaCables(n, [])!).not.toMatch(/[ABC][12]/); expect(pistaCables(n, [])!.length).toBeLessThanOrEqual(135); } // nunca dice qué bornes unir
+  });
+  it("la 2.ª pista dice la regla que tocó (Y u O) y qué comprobar, sin nombrar la solución", () => {
+    expect(pistaNovato(0, 2)).toMatch(/^La regla es A Y B\..*¿se cuela alguna vez\?$/);
+    expect(pistaNovato(1, 2)).toMatch(/^La regla es A O B\..*¿llega las dos veces\?$/);
+    for (const n of [0, 1, 2]) for (const k of [1, 2, 3]) { const t = pistaNovato(n, k); expect(t).not.toMatch(/serie|paralelo|[ABC][12]/i); expect(t.length).toBeLessThanOrEqual(135); }
+    expect(pistaNovato(2, 2)).toBe(NIV_COMPUERTA[2].pistas[1]); // CABINA no cambia
   });
   it("el caso avisa «(suelta …)» si pide soltar un pulsador que sigue pulsado; cabe en el botón", () => {
     expect(textoCaso(2, [false, true, true], [true, true, false])).toBe("PULSA B Y C (suelta A) → CERRADA");

@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("phaser", () => ({ Scene: class {} })); // lógica pura: el motor no corre en Node
+import { vistaLupa } from "../src/retos/placa";
 import { NAVE_REF, zonaFila } from "../../spike/src/engine/placa3";
 import { zonaLupa, zonasDe } from "../src/placaNave";
 
@@ -16,5 +18,11 @@ describe("lupa de pantallas bajas (BOCETO-BORNES-PLACA-Q2, problema 2, B)", () =
     expect(zonaLupa(2, [0])).toBe(0);
     expect(zonaLupa(0, [0, 2])).toBeNull();
     expect(zonaLupa(null, [])).toBeNull();
+  });
+  it("el botón VER TODA / VER ZONA solo va si hay una zona que ampliar: con la placa entera a la fuerza, no", () => {
+    expect(vistaLupa(true, 0, false)).toEqual({ boton: true, z: 0 });
+    expect(vistaLupa(true, 0, true)).toEqual({ boton: true, z: null }); // pidió VER TODA: el botón dice VER ZONA
+    expect(vistaLupa(false, 0, false)).toEqual({ boton: false, z: null }); // prueba en curso o fallida, idea, corto
+    expect(vistaLupa(true, null, false)).toEqual({ boton: false, z: null }); // lo marcado está en varias zonas
   });
 });

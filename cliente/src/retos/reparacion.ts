@@ -92,6 +92,8 @@ const DE_R1: Partial<Record<Diag, "R1" | "R2">> = { quemado: "R1", brillante: "R
 /** El aviso con lo que puso el jugador (qué franja revisar). */
 export const decir = (k: Diag, p: Piezas) => { const h = DE_R1[k], r = h && p[h]; return DIAG[k] + (r ? franjaMal(r.ohm, BUENO[h]) : ""); };
 type Diag = keyof typeof DIAG;
+/** Lo que comenta un aviso: mientras siga igual, PISTA lo repite. Los de ohmios miran solo su resistencia `r` (el transistor quemado se cambia y la causa sigue); «caliente» (`malo`) se pasa solo y no es un cambio. La comparte el Técnico. */
+export const firmaAviso = (r: "R1" | "R2" | undefined, p: { R1?: unknown; R2?: unknown }) => JSON.stringify(r ? p[r] : p, (c, v) => (c === "malo" ? undefined : v));
 /** Nivel 2, al quitar el USB sin apagado lento: sin capacitor no se habla de polaridad (aún no hay nada que girar). */
 export const sinCarga = (c?: { ok: boolean }): Diag => c ? "golpe" : "sinCap";
 /** Cierre del nivel: la regla que explica los avisos de «se quemó» y «brilla poco». */
@@ -169,7 +171,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
 
   const piezas: Piezas = {};
   let pulsado: number | "tecla" | false = false, quemado = { led: false, q: false, cap: false }, fade: { t: number; i0: number; tau: number; bien: boolean } | null = null;
-  let firma = ""; // piezas cuando salió `ultimo`: si cambiaron, el aviso viejo ya no es el momento
+  let vigente = () => false; // ¿sigue como estaba lo que comentó `ultimo`? Si cambió, el aviso viejo ya no es el momento
   let ultimo: string | null = null, avisado: string | null = null, bienDesde = 0, hecho = false, puestas = 0, pico = { led: 0, q: 0 }, lastILed = 0, ahora = performance.now();
   let capEn = 0, durFade = 0, girado: string | null = null, usb: Usb, logrado = { iLed: 0, ib: 0 };
   const sec = raiz.querySelector<HTMLElement>(".repa")!;
@@ -203,7 +205,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
     if (!k) return;
     const txt = decir(k, piezas);
     if (ultimo !== txt) { ultimo = txt; mesa.pistaNueva(); }
-    firma = JSON.stringify(piezas);
+    const antes = firmaAviso(DE_R1[k], piezas); vigente = () => firmaAviso(DE_R1[k], piezas) === antes;
     if (avisado !== txt) { avisado = txt; mesa.accidente?.(k); tarjeta(k); if (k !== "quemado" && k !== "qQuemado") mesa.fallo(k, k === "capMal"); } // las quemadas las cuenta quema()
   }
   /** Primero se ve en la placa y en el hangar (comedia); luego la tarjeta, al pie: no tapa ni la una ni la otra. */
@@ -427,7 +429,7 @@ export function reparacion(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: 
       mesa.cartel("REVISA", "No quedó bien: revisa los ohmios y hacia dónde mira cada pieza; luego vuelve a enchufar.");
     },
     pista: (n) => L.pistas[n - 1] ?? SIN_MAS,
-    diagnostico: () => pasoReparacion({ falta: activo()?.t, ultimo: JSON.stringify(piezas) === firma ? ultimo : null, usb: usb.conectado(), pulsar: niv === 2 && pulsado === false }),
+    diagnostico: () => pasoReparacion({ falta: activo()?.t, ultimo: vigente() ? ultimo : null, usb: usb.conectado(), pulsar: niv === 2 && pulsado === false }),
     nombre: L.nom, sub: L.sub,
     logro: () => ({ titulo: "¡REPARADO!", texto: [ // con las cifras logradas (boceto) y la regla aprendida: la tarjeta común solo enseña `texto`
       () => `${ohmios(piezas.R1!.ohm)} deja pasar unos ${mA((REP.V - REP.VLED) / piezas.R1!.ohm)} mA: el LED brilla sin quemarse. ${PORQUE_R}`,

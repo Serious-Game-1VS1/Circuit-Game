@@ -188,6 +188,10 @@ export class TableroNave {
   /** Ranura que muestra la vista previa al arrastrar desde la gaveta: ahí cae la pieza (antes se recalculaba al soltar y a veces caía en otra columna). */
   private vista: { f: number; c: number } | null = null;
   private readonly voltsT: Phaser.GameObjects.BitmapText;
+  /** Placa oscura bajo el voltaje: sin ella, un cable que pasa por debajo lo dejaba ilegible. */
+  private readonly voltsF: Phaser.GameObjects.Rectangle;
+  /** Cartel de ¡CORTO!: encima del sombreado de las zonas, de la tormenta y del voltaje. */
+  private readonly cortoC: Phaser.GameObjects.Container;
   private readonly tabs: { g: Gaveta; fondo: Phaser.GameObjects.NineSlice; t: Phaser.GameObjects.BitmapText; zona: Phaser.GameObjects.Zone }[];
   private readonly slots: { fondo: Phaser.GameObjects.NineSlice; zona: Phaser.GameObjects.Zone; dib: Phaser.GameObjects.Container; nombre: Phaser.GameObjects.BitmapText; id: string | null; clave: string }[];
   private readonly ayuda: Phaser.GameObjects.BitmapText;
@@ -217,6 +221,8 @@ export class TableroNave {
     s.time.addEvent({ delay: 110, loop: true, callback: () => this.pintarEnergia() }); // se borra solo al apagar la escena
     this.piezasC = s.add.container(0, 0);
     this.voltsT = letras(s, RIEL_MAS + 9, ALTO3 - 6, "", 1.5, PALETA.marfil).setOrigin(0, 1).setDropShadow(1, 1, OSCURO, 1); // abajo, junto al «+» de la barra: arriba pisaba sus agujeros (14-dic)
+    this.voltsF = s.add.rectangle(RIEL_MAS + 7, ALTO3 - 4, 1, 1, OSCURO, 0.92).setOrigin(0, 1);
+    this.cortoC = s.add.container(0, 0);
     this.zona = s.add.zone(-10, Y0 - 8, ANCHO3 + 20, ALTO_FILAS + 16).setOrigin(0).setInteractive({ useHandCursor: true });
     this.zona.on("pointerdown", (p: Phaser.Input.Pointer) => this.bajar(p));
     s.input.on("pointermove", (p: Phaser.Input.Pointer) => this.mover(p));
@@ -269,7 +275,7 @@ export class TableroNave {
     this.lupa = s.add.container(0, 0).setVisible(false); // fuera del tablero (depth 0, como el panel) para poder subirla sobre el velo de la guía
     this.puenteT = letras(s, 0, 0, "< PUENTE", 1.5, PALETA.ambar).setOrigin(0, 0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false);
     this.zonasT = ZONAS.map((z) => letras(s, 0, 0, z.nombre, 1.5, PALETA.marfil).setOrigin(0.5).setDropShadow(1, 1, OSCURO, 1).setVisible(false));
-    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, ...this.tramas, this.zonasG, ...this.zonasT, this.puenteT, this.voltsT, this.nubeT, this.fxG, this.zona, this.globo]);
+    this.c.add([this.fondo, ...signos, this.unidasG, this.marcas, this.cablesG, this.piezasC, this.energiaG, this.pistaG, ...this.tramas, this.zonasG, ...this.zonasT, this.puenteT, this.voltsF, this.voltsT, this.nubeT, this.fxG, this.cortoC, this.zona, this.globo]);
     this.g.add([...this.tabs.flatMap((t) => [t.fondo, t.t, t.zona]), ...this.slots.flatMap((sl) => [sl.fondo, sl.dib, sl.nombre, sl.zona]), this.ayuda, this.menu]);
   }
 
@@ -302,6 +308,7 @@ export class TableroNave {
     if ((this.mascara?.clave ?? "") === clave && !!this.ventanaY === !!v) return;
     this.ventanaY = v;
     this.zona.setPosition(-10, v ? v[0] : Y0 - 8).setSize(ANCHO3 + 20, v ? v[1] - v[0] : ALTO_FILAS + 16);
+    this.voltsF.setVisible(!v);
     this.voltsT.setVisible(!v); // con la lupa, al pie de la zona pisaba los agujeros de la barra (Técnico lo dice en la tira)
     if (v) {
       this.mascara ??= (() => { const g = this.s.make.graphics({}, false); return { g, f: this.c.enableFilters().filters!.external.addMask(g, false, this.s.cameras.main, "world"), clave: "" }; })();
@@ -394,6 +401,8 @@ export class TableroNave {
     const s = this.s, m = this.m;
     const inc = this.inc, sinPila = !!inc?.e.sinPila;
     this.voltsT.setText(sinPila ? "0 V" : textoVolts(this.volts));
+    this.voltsF.setSize(this.voltsT.width + 4, this.voltsT.height + 2).setOrigin(0, 1);
+    this.cortoC.removeAll(true);
     this.piezasC.removeAll(true);
     const flujo = this.ultimo = inc ?? corrientes3({ ...m, piezas: m.piezas.filter((p) => !this.abierto(p.id) && !this.quemadas.has(p.id)) }, this.volts), quemado = this.estado === "quemado", pasa = (id: string) => !quemado && Math.abs(flujo.piezas[id] ?? 0) > 1e-3; // quemado: se corta, sin «ON»
     // Tiras unidas: rojo = al +, azul = al −, verde = unidas entre sí (así se ve la conexión aunque no haya energía todavía)
@@ -444,7 +453,7 @@ export class TableroNave {
         if (r) this.piezasC.add(t.setPosition(r.x, r.y)); else t.destroy();
       }
     }
-    if (flujo.corto) this.piezasC.add([s.add.rectangle(CANAL, ALTO3 - 28, 316, 36, PALETA.coral, 0.96).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 28, inc || this.zonas === undefined ? "¡CORTO!" : "¡CORTO! Pide PISTA", 2, OSCURO).setOrigin(0.5)]);
+    if (flujo.corto) this.cortoC.add([s.add.rectangle(CANAL, ALTO3 - 40, 316, 36, PALETA.coral).setStrokeStyle(2, OSCURO), letras(s, CANAL, ALTO3 - 40, inc || this.zonas === undefined ? "¡CORTO!" : "¡CORTO! Pide PISTA", 2, OSCURO).setOrigin(0.5)]);
     this.cablesG.clear();
     for (const [i, k] of m.cables.entries()) {
       const r = ruta(k[0], k[1], m, i).map(({ x, y }) => new Phaser.Math.Vector2(x, y)), A = r[0]!, B = r.at(-1)!;

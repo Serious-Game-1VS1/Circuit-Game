@@ -1,7 +1,7 @@
 /** Mecánica «reparacion»: la jugada que se manda y el aviso que sale con lo puesto (la física es la del motor). */
 import { describe, expect, it } from "vitest";
 import { corrientesReparacion, evaluarReparacion } from "../../spike/src/engine/ejercicios";
-import { decir, DIAG, diagnostico, FALLO, franjaMal, jugada, NIV, pasoReparacion, PASOS_BASE, PASOS_LED, PATAS_Q, PORQUE_R, sinCarga, type Piezas } from "../src/retos/reparacion";
+import { decir, DIAG, diagnostico, FALLO, firmaAviso, franjaMal, jugada, NIV, pasoReparacion, PASOS_BASE, PASOS_LED, PATAS_Q, PORQUE_R, sinCarga, type Piezas } from "../src/retos/reparacion";
 import { esperaLogro, topPista } from "../src/retos/marco";
 import { nuevoPintor, pistaPintor, SIN_MAS } from "../src/retos/pintor";
 import { elegirPista, RONDA0 } from "../src/retos/marco";
@@ -168,5 +168,22 @@ describe("prueba de aprendizaje del 15-dic, 2.ª pasada", () => {
     expect(NIV[1]!.pistas[1]).toMatch(/µF.*tamaño/);
     expect(PASOS_LED[1]).toMatch(/mA \(milésimas de amperio\)/); // las del pintor son las que se ven siempre (la 1.ª del nivel se salta si hay diagnóstico)
     expect(PASOS_LED[2]).toMatch(/Ohmios \(Ω\).*cuánto frena/);
+  });
+});
+
+describe("PISTA repite el aviso mientras siga lo que comentó", () => {
+  it("el capacitor al enfriarse no cuenta como cambio; girarlo, sí", () => {
+    const p: Piezas = { R1: R(330), C: { ok: false, malo: true } }, antes = firmaAviso(undefined, p);
+    p.C!.malo = false;
+    expect(firmaAviso(undefined, p)).toBe(antes);
+    p.C!.ok = true;
+    expect(firmaAviso(undefined, p)).not.toBe(antes);
+  });
+  it("transistor quemado: con uno nuevo la causa sigue en la resistencia de la base; al repintarla, no", () => {
+    const p: Piezas = { R1: R(220), Q: { ok: true }, R2: R(47) }, antes = firmaAviso("R2", p);
+    delete p.Q; p.Q = { ok: false };
+    expect(firmaAviso("R2", p)).toBe(antes);
+    p.R2 = R(3000);
+    expect(firmaAviso("R2", p)).not.toBe(antes);
   });
 });

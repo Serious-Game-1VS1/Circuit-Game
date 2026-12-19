@@ -18,7 +18,7 @@ import type { DificultadBot } from "./contraBot";
 import { anim, letras, marco } from "./arte";
 import { alternarSilencio, desbloquear, silenciado, sonar, pintarAltavoz } from "./audio";
 import { aliasDeAlumno, bienvenida, cargarPerfil, DESC_MECANICA, guardarPerfil, INSIGNIAS, naveElegida, naveRival, NAVES, navesDesbloqueadas, NOMBRE_MECANICA, preferenciasSolo, progresoRango, recordarAlias, ultimoAlias } from "./perfil";
-import { validarEntrada, type Pantalla } from "./pantalla";
+import { avisoLeido, validarEntrada, type Pantalla } from "./pantalla";
 import { codigoSesion, validAlias } from "../../spike/src/protocol";
 import { claseDeUrl, guardarMiClase, jugarSinClase, miClase, obtenerClase, salirDeClase, sinClase, type InfoClase, type MiClase } from "./clase";
 import { cargarInforme, LECCIONES } from "./lab";
@@ -178,6 +178,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   };
   const etiqueta = (c: Phaser.GameObjects.Container, x: number, y: number, t: string) => c.add(letras(s, x, y, t, 2, GRIS));
   let abierto: Phaser.GameObjects.Container | null = null;
+  let montado = false;
   let pCodClase: Phaser.GameObjects.Container | null = null, pAlias: Phaser.GameObjects.Container | null = null; // pasos de la clase que muestran un campo HTML
   // Versión a la vista y recarga sola si el sitio publicó otra (solo aquí, en el menú y sin paneles abiertos).
   letras(s, 6, 6, `v ${VERSION}`, 1, PALETA.marfil).setAlpha(0.7);
@@ -200,6 +201,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (!juego || c !== antes) aviso.setText(""); // el error de JUGAR no sigue visible en otros paneles
     if (placaAviso.visible) placaAviso.setVisible(!!aviso.text).setPosition(W / 2, aviso.y - 4); // la placa sigue al texto o se va con él
     if (!c) chispa.cont.setVisible(!aviso.text);
+    if (net.estado.aviso && avisoLeido(montado, antes, c)) net.limpiarAviso();
   };
 
   // Duelo: código de sala + alias. Los campos HTML son uno por entrada, sobre el canvas.
@@ -733,6 +735,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   else if (compartida) abrirCompartida();
   else if (volverAJugar.multi) abrir(multi);
   volverAJugar.multi = false;
+  montado = true;
 
   return {
     refrescar,

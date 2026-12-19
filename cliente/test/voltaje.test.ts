@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltaje, FUSIBLE } from "../../spike/src/engine/ejercicios";
-import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, snapSonda, sostenido, verifica, zonaApagada, type Estado } from "../src/retos/voltaje";
+import { aguja, avisaReves, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, snapSonda, sostenido, verifica, zonaApagada, type Estado } from "../src/retos/voltaje";
 import { decidir } from "../src/retos/accidentes";
 import { enunciado } from "../src/retos/marco";
 
@@ -216,5 +216,25 @@ describe("voltaje Novato: ayudas y comedia", () => {
     expect(decidir("prueba", "vBajo", null, false)).toBe("tenue");
     expect(decidir("prueba", "fundido", null, false)).toBe("sobrecarga");
     expect(decidir("voltaje", "listo", null, false)).toBeNull();
+  });
+});
+
+describe("pilas al revés y puntas al revés (prueba 18-dic)", () => {
+  const banco = (slots: Estado["slots"], sonda: Estado["sonda"] = { r: "F1", k: "M-" }) => Object.assign(nuevoEstado(1), { slots, sonda, modo: "V" });
+  const dx = (E: Estado) => diagnostico(E, medicion(E));
+  it("con las puntas bien y lectura negativa por las pilas, habla de las pilas; sin pilas al revés, de las puntas", () => {
+    const E = banco(["-", "-", "+", "0"]);
+    expect(medicion(E).lect!).toBeLessThan(-1);
+    expect(dx(E)).toBe("reves");
+    expect(dx(banco(["+", "+", "+", "0"], { r: "M-", k: "F1" }))).toBe("negativo");
+  });
+  it("corregir las pilas una a una no vuelve a avisar ni aprueba; girar otra al revés, sí avisa", () => {
+    const E = banco(["-", "-", "+", "0"]), avisa = () => avisaReves(E, E.slots.join(""), E.slots.filter((s) => s === "-").length);
+    expect(avisa()).toBe(true);
+    E.slots = ["+", "-", "+", "0"];
+    expect(avisa()).toBe(false);
+    expect(verifica(E, medicion(E))).toBeNull();
+    E.slots = ["+", "-", "-", "0"];
+    expect(avisa()).toBe(true);
   });
 });

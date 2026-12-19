@@ -10,7 +10,7 @@ import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import { CSS } from "../paleta";
 import { bandasDe, coma, COLORES, ohmios, punto, tornillo, type Mesa, type Vista } from "./dibujo";
-import { botonGaveta, cortado, FUNDIDO_FUS, gestoPila, HUECO, pasoMedir, SUBE, textoPuente, pistaPuntas, rota, toqueDial, toquePunta } from "./voltaje";
+import { avisaReves, botonGaveta, cortado, FUNDIDO_FUS, gestoPila, HUECO, pasoMedir, SUBE, textoPuente, pistaPuntas, rota, toqueDial, toquePunta } from "./voltaje";
 import "./voltaje.css";
 import "./voltajeTecnico.css";
 
@@ -80,7 +80,7 @@ type Punta = "r" | "k";
 export interface Estado {
   nivel: number; vraw: number; vset: number; slots: HuecoT[]; rr: (number | null)[]; puente: boolean; quemada: boolean;
   modo: Modo; fusOk: boolean; sonda: Record<Punta, string | null>; calor: number; fV: string | null; fI: string | null; lecV: number; lecI: number;
-  pop: number; toco: boolean; avisoRev?: string; vCal?: number; tCorto?: number;
+  pop: number; toco: boolean; avisoRev?: string; nRev?: number; vCal?: number; tCorto?: number;
 }
 /** El banco como lo encuentra el jugador: fuente a 0, las pilas sorteadas (la gastada entre ellas) y la gaveta sin poner. */
 export const nuevoEstado = (e: EjVoltajeTecnico): Estado => ({ nivel: e.nivel, vraw: 0, vset: 0,
@@ -317,7 +317,7 @@ export function voltajeTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _esce
     avisoPuente = enPuente;
     if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.some((s) => s?.t === "pila" && s.s < 0) && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s?.t === "pila").length;
-      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; cartel("MIDE POCO", "Una pila empuja al revés y se calienta."); mesa.fallo("reves"); }
+      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1 && avisaReves(E, k, E.slots.filter((s) => s?.t === "pila" && s.s < 0).length)) { cartel("MIDE POCO", "Una pila empuja al revés y se calienta."); mesa.fallo("reves"); }
     }
     if (medido(ej, E)) { bienDesde ||= t; if (t - bienDesde > 700) { hecho = true; sonar("correcto"); mandar(); } } else bienDesde = 0;
   }

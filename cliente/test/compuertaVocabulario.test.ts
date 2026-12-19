@@ -2,12 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { NIV_COMPUERTA } from "../../spike/src/engine/ejercicios";
 import { avisoDeMas, colaPrueba, diagnostico, LEYENDA, quien, textoCaso } from "../src/retos/compuerta";
+import { pistaNovato } from "../src/retos/compuertaAviso";
 
 /** Todos los textos de Novato que se pueden importar sin DOM: los de cada nivel y cada caso. */
 function textos(): string[] {
   const t: string[] = [LEYENDA];
   for (const [n, nv] of NIV_COMPUERTA.entries()) {
-    t.push(nv.nom, nv.sub, nv.logro, nv.meta, ...nv.pistas);
+    t.push(nv.nom, nv.sub, nv.logro, nv.meta, ...[1, 2, 3].map((k) => pistaNovato(n, k)));
     for (const r of colaPrueba(n)) {
       t.push(textoCaso(n, r), textoCaso(n, r, r.map(() => true)), quien(n, r), quien(n, r, false));
       for (const luz of [true, false]) t.push(diagnostico(n, r, luz), diagnostico(n, r, luz, true), avisoDeMas(n, r, luz) ?? "");

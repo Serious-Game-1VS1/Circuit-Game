@@ -10,6 +10,9 @@
 .retos section.vt .bandeja button small:empty{display:none}
 .retos section.vt .bandeja button.no{opacity:.35}
 .retos section.vt>svg.escena{flex:1 1 0;min-height:0;height:auto;touch-action:none}
+/* Chrome pinta contorno a un SVG con foco aunque venga de un toque: fuera, salvo con teclado (:focus-visible lo conserva) */
+.retos section.vt svg.escena:focus{outline:none}
+.retos section.vt svg.escena:focus-visible{outline:3px solid var(--aviso);outline-offset:-3px}
 .retos .vt svg image{image-rendering:pixelated}
 .retos .vt svg text{font-family:monospace;font-weight:700}
 .retos .vt .cond{fill:none;stroke-linecap:round;stroke-linejoin:round}

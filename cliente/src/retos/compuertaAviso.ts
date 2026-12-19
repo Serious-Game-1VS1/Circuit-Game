@@ -20,6 +20,16 @@ export const IDEA = [
   "Con un solo pulsador (A o B) ya debe abrir: ¿comparten camino?",
   "Abre un piloto (A o B) con C (NC) suelto: ¿quién comparte camino?",
 ] as const;
+/** La 2.ª de ESCLUSA y ALARMA va según su regla (la del motor confundía): qué comprobar, sin decir cómo unir. CABINA usa las del motor. */
+const PISTA2 = [
+  "La regla es A Y B. Sigue la corriente pulsando solo A y luego solo B: ¿se cuela alguna vez?",
+  "La regla es A O B. Sigue la corriente pulsando solo A y luego solo B: ¿llega las dos veces?",
+];
+/** Pista n (desde 1) del nivel Novato; pasada la última, se repite. */
+export function pistaNovato(nivel: number, n: number): string {
+  const p = NIV_COMPUERTA[nivel]!.pistas;
+  return (n === 2 && PISTA2[nivel]) || p[Math.min(n, p.length) - 1]!;
+}
 /** Por qué está mal que la puerta abra (`luz`) o no abra en el caso `req`: la regla (Y/O) y qué hizo la corriente; sin punto final, sin decir qué unir
  *  ni nombrar la solución (serie o paralelo): eso lo dice el logro al superar el nivel (prueba del 15-dic). */
 export function porQue(nivel: number, req: readonly boolean[], luz: boolean): string {

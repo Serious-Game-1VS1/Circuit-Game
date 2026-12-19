@@ -16,7 +16,7 @@ import { PRUEBA_CABINA_MS, PRUEBA_COMPUERTA_MS } from "../../../spike/src/arbite
 import { cargarArchivo, sonar, sonarArchivo } from "../audio";
 import { duracionReloj, quedanSegundos } from "../accesibilidad";
 import type { EstadoAstro } from "./astronautas";
-import { avisoCompuerta, IDEA, lista, porQue, quien } from "./compuertaAviso";
+import { avisoCompuerta, IDEA, lista, pistaNovato, porQue, quien } from "./compuertaAviso";
 import { casosDePagina, paginas, paginaVisible, POR_PAGINA, textoPagina } from "./compuertaTira";
 import { sinDatos, sufijoCompuerta } from "./compuertaDatos";
 import { bornePx, cablePx, fondoPx, guiaPx, haloPx, rejilla, tapaPx } from "./compuertaPx";
@@ -745,7 +745,7 @@ export function compuerta(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena?: 
       if (!agotado) { agotado = true; arrastre = null; sel = null; $("temp").setAttribute("d", ""); pintaSit(); }
       return ciclo.modo === "llegada" || ciclo.modo === "probar" || ciclo.modo === "pausa";
     },
-    pista: (n) => L.pistas[Math.min(n, L.pistas.length) - 1]!,
+    pista: (n) => pistaNovato(niv, n),
     // el momento: lo que falló en la prueba o, cableando, qué camino falta (con todo pulsado aún no conduce)
     diagnostico: () => (ciclo.fallo ? diagnostico(niv, ciclo.fallo.req, ciclo.fallo.luz, (ciclo.veces[clave(ciclo.fallo.req)] ?? 0) > 1) : !cableable(ciclo.modo) ? null : pistaCables(niv, cables)),
     margen: niv >= 2 ? PRUEBA_CABINA_MS : PRUEBA_COMPUERTA_MS, // el mismo margen oculto del árbitro: para la cuenta atrás tras el 0

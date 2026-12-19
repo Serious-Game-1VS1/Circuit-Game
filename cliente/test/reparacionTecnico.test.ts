@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CAPS_TEC, estLedTec, evaluarReparacionTecnico, iLedDe, okTau, sortearReparacionTecnico, tauDe, veces, type EjReparacionTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
 import { DIAG, diagN3, jugada, NIV, pistaTec, tauVigente } from "../src/retos/reparacionTecnico";
+import { firmaAviso } from "../src/retos/reparacion";
 import { corrFoco } from "../../spike/src/engine/ejercicios";
 
 const S = sortearReparacionTecnico(mulberry32(11), 0), e = (n: number): EjReparacionTecnico => ({ ...S, nivel: n });
@@ -84,5 +85,16 @@ describe("arreglos de la prueba del 15-dic", () => {
     const L = NIV[2]!, [x, y] = L.tagQ!, [fx] = L.foco!, [qx, qy] = L.huecos[0]!.c!;
     expect(x + 52).toBeLessThanOrEqual(fx - 12); // a la izquierda del foco y del cable que baja de él
     expect(x + 52 <= qx + 6 || y >= qy + 10).toBe(true); // el humo sale desde (qx + 6, qy − 20…+10)
+  });
+});
+
+describe("PISTA repite el aviso mientras siga lo que comentó (prueba 18-dic)", () => {
+  it("capacitor enfriado: mismo aviso; transistor nuevo tras quemarse: la base sigue mal", () => {
+    const p = { R1: R(330), C: { uf: 1000, ok: false, malo: true } }, antes = firmaAviso(undefined, p);
+    p.C.malo = false;
+    expect(firmaAviso(undefined, p)).toBe(antes);
+    const q: { Q?: { ok: boolean }; R2: ReturnType<typeof R> } = { Q: { ok: true }, R2: R(39) }, base = firmaAviso("R2", q);
+    delete q.Q; q.Q = { ok: false };
+    expect(firmaAviso("R2", q)).toBe(base);
   });
 });

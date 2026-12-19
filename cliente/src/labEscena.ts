@@ -62,16 +62,16 @@ export class Ruta extends Phaser.Scene {
     this.centro(14, "RUTA PROTOBOARD", 3, AVISO);
     this.centro(46, "Aprende armando y midiendo", 1.5, GRIS);
     LECCIONES.forEach((l, i) => {
-      const y = 80 + i * 35, r = inf[l.id], toca = i === sig;
+      const y = 80 + i * 34, r = inf[l.id], toca = i === sig;
       marco(this, W / 2, y, toca ? "boton_primario" : "boton_secundario", 340, 33, 3);
       this.txt(22, y - 8, `${i + 1}. ${l.titulo}`, 2, toca ? PALETA.noche : CLARO, 250);
       if (r?.hecha) this.add.image(330, y, "icono_pasa").setScale(1.6);
       else if (toca) this.txt(338, y - 6, "JUGAR", 1.5, PALETA.noche).setOrigin(1, 0);
-      toque(this, W / 2, y, 340, 35, () => { sonar("clic"); this.abrir(i); });
+      toque(this, W / 2, y, 340, 34, () => { sonar("clic"); this.abrir(i); });
     });
-    this.centro(524, t.hechas ? `Hechas ${t.hechas}/${LECCIONES.length}` : "Se aprende armando,\nmidiendo y corrigiendo.", 1.5, t.hechas ? BIEN : GRIS);
-    this.boton(W / 2, 566, 332, "MI INFORME", () => this.ir({ vista: "informe" }), false, 44);
-    this.boton(W / 2, 612, 332, "VOLVER AL MENÚ", () => this.scene.start("Entrar"), false, 44);
+    this.centro(508, t.hechas ? `Hechas ${t.hechas}/${LECCIONES.length}` : "Se aprende armando,\nmidiendo y corrigiendo.", 1.5, t.hechas ? BIEN : GRIS);
+    this.boton(W / 2, 567, 332, "MI INFORME", () => this.ir({ vista: "informe" }), false, 44);
+    this.boton(W / 2, 613, 332, "VOLVER AL MENÚ", () => this.scene.start("Entrar"), false, 44);
   }
 
   private practica(i: number) {

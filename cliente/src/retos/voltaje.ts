@@ -82,7 +82,7 @@ const PNG = {
 type Punta = "r" | "k";
 export interface Estado extends Montaje {
   vraw: number; traw: number; modo: Modo; fusOk: boolean; sonda: Record<Punta, string | null>; calor: number;
-  fV: string | null; fI: string | null; lecV: number; lecI: number; sinCarga: boolean; pop: number; toco: boolean; avisoRev?: string;
+  fV: string | null; fI: string | null; lecV: number; lecI: number; sinCarga: boolean; pop: number; toco: boolean; avisoRev?: string; nRev?: number;
   /** Montaje con el que se giró la perilla; error que se está sosteniendo (`sostenido`) y los ya contados. */
   girado?: string; mal: string | null; malT: number; contados: string[];
 }
@@ -177,8 +177,8 @@ export function diagnostico(E: Estado, r: Medida): string | null {
   if (E.potQ) return "potQ"; // una pieza quemada va antes que cualquier otro diagnóstico: la pista habla de eso
   if (E.quemada) return "fundido";
   if (E.nivel === 1 && E.slots.some((s) => !s)) return "hueco"; // antes que «negativo»: el hueco explica la lectura (p. ej. −3,00 V)
+  if (E.nivel === 1 && E.slots.includes("-")) return "reves"; // antes que «negativo»: con pilas al revés el «−» puede salir con las puntas bien puestas
   if ((E.modo === "V" && lect < -0.05) || (E.modo === "A" && lect < -0.5)) return "negativo";
-  if (E.nivel === 1 && E.slots.includes("-")) return "reves";
   if (E.nivel === 2) { const n = Object.values(E.cab).filter(Boolean).length; if (n === 2 && e !== "apagado") return "dosPatas"; if (n === 3 && !divisor(E)) { if (e !== "apagado") return "salida"; if (E.puente) return "fija"; } }
   const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join();
   if (E.modo === "V" && !E.puente && par === "p,x") return "vSerie";
@@ -237,6 +237,12 @@ export function sostenido(E: Estado, r: Medida, dt: number, enGesto = false): st
   if (E.contados.includes(id)) return null;
   E.contados.push(id);
   return m;
+}
+/** Se midió el montaje `k` con `n` pilas al revés: ¿es un fallo nuevo? No si hay menos que en la medida anterior (las está corrigiendo una a una). La comparte el Técnico. */
+export function avisaReves(E: { avisoRev?: string; nRev?: number }, k: string, n: number): boolean {
+  const antes = E.nRev;
+  E.avisoRev = k; E.nRev = n;
+  return antes === undefined || n >= antes;
 }
 /** Marca el voltaje o la corriente de la carga si la lectura de ahora los comprueba; devuelve qué marcó. */
 export function verifica(E: Estado, r: Medida): "V" | "A" | null {
@@ -423,7 +429,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     avisoPuente = enPuente;
     if (!fallando && niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s === "+" || s === "-").length;
-      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; golpe(); falla("MIDE POCO", "Una pila empuja al revés y se calienta.", true); mesa.fallo("reves"); }
+      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1 && avisaReves(E, k, E.slots.filter((s) => s === "-").length)) { golpe(); falla("MIDE POCO", "Una pila empuja al revés y se calienta.", true); mesa.fallo("reves"); }
     }
     if (niv === 2 && E.modo === "V" && !E.puente && nodo(E, E.sonda.r) === "p" && nodo(E, E.sonda.k) === "g" && Math.abs((r.lect ?? 0) - 3) < 0.4) E.sinCarga = true; // midió la salida sin el módulo
     if (medido(E)) { bienDesde ||= t; if (t - bienDesde > 700) { hecho = true; sonar("correcto"); mandar(); } } else bienDesde = 0;

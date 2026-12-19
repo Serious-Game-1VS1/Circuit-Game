@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cargasDe, evaluarVoltajeTecnico, sortearVoltajeTecnico, type EjVoltajeTecnico } from "../../spike/src/engine/ejercicios";
 import { mulberry32 } from "../../spike/src/engine/generador";
 import { aguja, danos, diagnostico, estCarga, girar, jugadaTecnico, medicion, medido, nuevoEstado, verifica, type Estado } from "../src/retos/voltajeTecnico";
+import { avisaReves } from "../src/retos/voltaje";
 
 const ej = (nivel: number, s = 3): EjVoltajeTecnico => sortearVoltajeTecnico(mulberry32(s), nivel);
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
@@ -111,5 +112,17 @@ describe("voltaje Técnico N1: pista por tramos de V/V_nominal, aguja y mA junto
     E.puente = false;
     { const m = medicion(e, E); expect(Math.abs(m.lect! - m.iL * 1000)).toBeLessThan(0.3); expect(m.iL).toBeGreaterThan(cargasDe(e)[0]!.inom * 0.85); }
     expect(diagnostico(e, E, medicion(e, E))).not.toBe("aPuente");
+  });
+});
+
+describe("«MIDE POCO» mientras se corrigen las pilas (prueba 18-dic)", () => {
+  it("corregir una a una no repite el aviso; girar otra al revés, sí", () => {
+    const E = nuevoEstado(ej(1));
+    const gira = (k: number) => { const s = E.slots[k]; if (s?.t === "pila") s.s = s.s > 0 ? -1 : 1; };
+    const avisa = () => avisaReves(E, JSON.stringify(E.slots), E.slots.filter((s) => s?.t === "pila" && s.s < 0).length);
+    const [a, b] = E.slots.flatMap((s, k) => (s?.t === "pila" ? [k] : []));
+    gira(a!); gira(b!); expect(avisa()).toBe(true);
+    gira(a!); expect(avisa()).toBe(false);
+    gira(a!); expect(avisa()).toBe(true);
   });
 });
