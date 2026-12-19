@@ -308,7 +308,9 @@ export class Arbiter {
     this.sabAzar = mulberry32((semilla ^ 0x5ab07a6e) >>> 0);
     this.mejAzar = mulberry32((semilla ^ 0x3e7a0a5d) >>> 0);
     if (this.ejercicios && !this.podsFijos && !this.oleadas) {
-      this.pods = this.podsB = generarPartida(semilla, this.mecanica, this.modo);
+      this.pods = generarPartida(semilla, this.mecanica, this.modo);
+      // compuerta Novato: cada jugador (también el bot) lleva su propio orden de AND y OR
+      this.podsB = this.mecanica === "compuerta" && this.modo === "aprendiz" && !this.practica ? generarPartida(semilla, this.mecanica, this.modo, true) : this.pods;
       return;
     }
     if (this.proto && !this.podsFijos && !this.oleadas) {

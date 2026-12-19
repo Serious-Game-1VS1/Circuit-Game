@@ -1,7 +1,7 @@
 /** Auditoría táctil de la compuerta (15-dic): qué gana bajo el dedo (borne, cable o pulsador) y los botones con castigo. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bornesCompuertaMaestro, bornesCompuertaTecnico } from "../../spike/src/engine/ejercicios";
-import { alSoltar, CEN, EJE_PUL, PERP_PUL, POS, pulsadorEn, queToca, queTocaEn } from "../src/retos/compuerta";
+import { alSoltar, ARMA_MS, ARMADO, probarEnDos, CEN, EJE_PUL, PERP_PUL, POS, pulsadorEn, queToca, queTocaEn } from "../src/retos/compuerta";
 import { LUGAR_M, rutaMae } from "../src/retos/compuertaMaestro";
 import { LUGAR, rutaTec } from "../src/retos/compuertaTecnico";
 
@@ -50,20 +50,24 @@ describe("pulsador bajo el dedo (F3)", () => {
 
 describe("Técnico y Maestro: todo cable tiene un tramo ancho donde tocarlo lo quita, también los cortos (F2)", () => {
   const MIN = 16;
-  const prueba = (bornes: readonly string[], pos: Record<string, readonly number[]>, r: (a: string, b: string) => number[][]) => {
+  const prueba = (bornes: readonly string[], pos: Record<string, readonly number[]>, r: (a: string, b: string) => number[][], rB = 16) => {
     const malos: string[] = [];
     for (const a of bornes) for (const b of bornes) {
       if (a >= b) continue;
       // tramo del cable (unidades de la escena) donde un toque sobre él lo quita: antes, ~4 px en los cortos
       const pts = [[...pos[a]!], ...r(a, b), [...pos[b]!]], p = Array.from({ length: 201 }, (_, i) => bez(pts, i / 200));
       let largo = 0;
-      for (let i = 1; i < p.length; i++) { const q = queTocaEn(bornes, pos, [pts], p[i]![0]!, p[i]![1]!, 16, 24); if (q && "cable" in q) largo += Math.hypot(p[i]![0]! - p[i - 1]![0]!, p[i]![1]! - p[i - 1]![1]!); }
+      for (let i = 1; i < p.length; i++) { const q = queTocaEn(bornes, pos, [pts], p[i]![0]!, p[i]![1]!, rB, 24); if (q && "cable" in q) largo += Math.hypot(p[i]![0]! - p[i - 1]![0]!, p[i]![1]! - p[i - 1]![1]!); }
       if (largo < MIN) malos.push(`${a}-${b} ${largo.toFixed(0)}`);
     }
     return malos;
   };
   it("Técnico", () => { for (const n of [0, 1, 2]) expect(prueba(bornesCompuertaTecnico(n), LUGAR[n]!.pos, (a, b) => rutaTec(n, a, b)), `nivel ${n}`).toEqual([]); }, 60_000);
   it("Maestro", () => { for (const n of [0, 1, 2]) expect(prueba(bornesCompuertaMaestro(n), LUGAR_M[n]!.pos, (a, b) => rutaMae(n, a, b)), `nivel ${n}`).toEqual([]); }, 60_000);
+  // regla A (BORNE_PX): a 320×460 el borne llega a 22 px / 0,774 = 28,4 unidades; los cables cortos siguen teniendo dónde quitarlos
+  it("con el borne de 44 px (rB 28,4)", () => { for (const n of [0, 1, 2]) {
+    expect(prueba(bornesCompuertaTecnico(n), LUGAR[n]!.pos, (a, b) => rutaTec(n, a, b), 28.4), `Técnico ${n}`).toEqual([]);
+    expect(prueba(bornesCompuertaMaestro(n), LUGAR_M[n]!.pos, (a, b) => rutaMae(n, a, b), 28.4), `Maestro ${n}`).toEqual([]); } }, 120_000);
   it("a 10 unidades (9 px) de un borne con cable gana el borne", () => {
     const pos = LUGAR[0]!.pos, pts = [[...pos.P!], ...rutaTec(0, "P", "A1"), [...pos.A1!]];
     for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; expect(queTocaEn(["P", "A1"], pos, [pts], pos.A1![0] + 10 * Math.cos(a), pos.A1![1] + 10 * Math.sin(a), 16, 24)).toEqual({ borne: "A1" }); }
@@ -83,5 +87,20 @@ describe("alSoltar: botones con castigo (F5)", () => {
     expect(n).toBe(1);
     b.disabled = false; b.onclick!(ev({ detail: 0 })); // teclado
     expect(n).toBe(2);
+  });
+});
+
+describe("probarEnDos: PROBAR en dos toques (boceto BOCETO-BORNES-PLACA-Q2, 3 B)", () => {
+  it("el 1.er toque solo arma; el 2.º en 2 s lanza; pasado el tiempo se desarma sin lanzar", () => {
+    vi.useFakeTimers();
+    let t = 0, n = 0; const cls = new Set<string>();
+    const b = { onpointerdown: null, onpointerup: null, onclick: null, disabled: false, textContent: "PROBAR", classList: { toggle: (c: string, on: boolean) => (on ? cls.add(c) : cls.delete(c), on) },
+      getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 48 }) } as unknown as HTMLButtonElement;
+    const armado = probarEnDos(b, () => n++, () => t), toca = () => b.onclick!({ detail: 0 } as never);
+    toca(); expect([n, armado(), b.textContent, cls.has("arma")]).toEqual([0, true, ARMADO, true]);
+    t = 1500; toca(); expect([n, armado(), b.textContent, cls.has("arma")]).toEqual([1, false, "PROBAR", false]);
+    toca(); t = 1500 + ARMA_MS; vi.advanceTimersByTime(ARMA_MS); expect([n, armado(), b.textContent, cls.has("arma")]).toEqual([1, false, "PROBAR", false]);
+    toca(); expect(n).toBe(1); // tras desarmarse vuelve a pedir dos toques
+    vi.useRealTimers();
   });
 });

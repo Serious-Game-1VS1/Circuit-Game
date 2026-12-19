@@ -17,6 +17,8 @@ import { compuertaTecnico } from "./retos/compuertaTecnico";
 import { aislar, buscador, CEROS, cierraAlTocar, creaTabla, DEFS, type Mesa, type Vista } from "./retos/dibujo";
 import type { Vista as Lamparas } from "./vista";
 import { tripulacion, type Tripulacion } from "./retos/accidentes";
+import { ponTarjeta } from "./retos/resultado";
+import { COMEDIA_MS, trasComedia } from "./retos/entornos";
 import { ALTAVOZ, BOMBILLA, elegirPista, enunciado, esperaLogro, logro, MARCO, moverNave, MUDO, naveSrc, NOMBRE, RONDA0, topPista } from "./retos/marco";
 import { placa } from "./retos/placa";
 import { reparacion } from "./retos/reparacion";
@@ -30,7 +32,7 @@ import "./retos/retos.css";
 import type { Verdict, ZonaView } from "../../spike/src/protocol";
 
 /** Lo que se ve el circuito funcionando antes de despachar el nivel (la nave avanza un tramo). */
-const EXITO_MS = 2600;
+const EXITO_MS = 2600, ACIERTO_MS = 4000;
 /** Si una jugada no recibe respuesta en este tiempo, se vuelve a mandar. */
 const SIN_RESPUESTA_MS = 5000;
 /** Segundos del límite del nivel con los que sale el aviso «queda poco». */
@@ -87,7 +89,7 @@ export class Taller extends Phaser.Scene {
     // recargar o cerrar a mitad de partida la pierde: el navegador pregunta antes (en el móvil, un cambio de app no dispara esto)
     const avisa = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", avisa);
-    this.events.once("shutdown", () => { window.removeEventListener("beforeunload", avisa); this.tripu?.quitar(); this.tripu = undefined; this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; });
+    this.events.once("shutdown", () => { window.removeEventListener("beforeunload", avisa); this.tripu?.quitar(); this.tripu = undefined; this.raiz?.remove(); this.raiz = undefined; this.vista = undefined; this.scale.updateBounds(); });
     this.pintar(this.net.estado);
   }
 
@@ -208,8 +210,8 @@ export class Taller extends Phaser.Scene {
     c.innerHTML = `${titulo}<small></small>${nota ? "<small></small>" : ""}`;
     [detalle, nota].forEach((t, k) => { if (t) c.querySelectorAll("small")[k]!.textContent = t; });
     c.className = `cartel ${tipo}${fijo ? " fijo" : ""}`; c.hidden = false;
-    // compuerta Novato: el cartel empieza en la franja de llegada (encima de la puerta), nunca más abajo: a 360×640 tapaba los bornes de arriba
-    const ll = this.$("hudCuerpo").querySelector<HTMLElement>(".cpn #llegada:not([hidden])");
+    // compuerta Novato: el cartel empieza en la franja de llegada (encima de la placa), nunca más abajo: a 360×640 tapaba los bornes de arriba
+    const ll = this.$("hudCuerpo").querySelector<HTMLElement>(".cpn .arriba"); // no #llegada: se oculta al fallar, y en pantalla alta la franja ya no está donde dice el CSS
     // compuerta Técnico y Maestro: el fallo crece hacia arriba desde el borde de la escena (tapa la nave de la bahía, que es adorno); antes tapaba las filas de la tabla que hay que mirar
     const te = tipo === "fallo" && c.offsetParent ? this.$("hudCuerpo").querySelector<HTMLElement>(".cpt #esc") : null;
     c.style.top = te ? "auto" : ll && c.offsetParent ? `${ll.getBoundingClientRect().top - c.offsetParent.getBoundingClientRect().top}px` : "";
@@ -241,6 +243,7 @@ export class Taller extends Phaser.Scene {
         this.tripu?.accidente(motivo); // adorno: después de contar, sin esperar a nada
       },
       accidente: (motivo) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}` && !z.reparada) this.tripu?.accidente(motivo); },
+      cuadrilla: (e) => { if (this.clave === `${this.net.estado.pod?.numero}-${z.zona}`) this.tripu?.estado(e); },
     };
   }
 
@@ -262,12 +265,12 @@ export class Taller extends Phaser.Scene {
     for (const f of this.raiz!.querySelectorAll(".fantasma")) f.remove(); // la copia de una pieza que se arrastraba al cambiar de nivel vive fuera del cuerpo: sin esto se quedaba pegada
     this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
     this.$("hudPista").classList.remove("nueva");
+    this.tripu?.quitar(); // antes que la vista: la compuerta les dice cómo están al dibujarse
+    this.tripu = !("modo" in e) && e.tipo !== "placa" ? null : tripulacion(this.raiz!.querySelector<HTMLElement>(".bahia")!, e.tipo); // Novato lleva los suyos en su entorno (retos/entornos.ts)
     this.vista = crear(cuerpo, z, this.mesaDe(z), this);
-    this.tripu?.quitar(); // compuerta Técnico y Maestro: aún sin astronautas
-    this.tripu = e.tipo === "compuerta" && (esTecnico(e) || esMaestro(e)) ? null : tripulacion(this.raiz!.querySelector<HTMLElement>(".bahia")!, e.tipo);
     this.$("hudTabla").setAttribute("aria-label", this.vista.tabla?.titulo ?? "Tabla de colores");
     this.$("hudTabla").textContent = this.vista.tabla ? "MEDIR" : "COLORES"; // el botón dice lo que abre (voltaje: cómo medir)
-    this.$("hudTabla").hidden = !!this.vista.sinTabla;
+    this.$("hudTabla").hidden = !!this.vista.sinTabla || e.tipo === "compuerta"; // en la compuerta no se leen resistencias
     const costo = this.vista.costoPista, bp = this.$("hudPista"), rotulo = `${BOMBILLA}${costo ? `+${costo} s` : "PISTA"}`; // Experto: el botón avisa lo que cuesta
     if (bp.innerHTML !== rotulo) { bp.innerHTML = rotulo; if (costo) bp.setAttribute("aria-label", `Pista: cuesta ${costo} s`); else bp.removeAttribute("aria-label"); }
     // la META queda siempre a la vista en la bahía
@@ -296,10 +299,21 @@ export class Taller extends Phaser.Scene {
     }
     if (z.reparada && !this.despacharEn) {
       const l = this.vista?.logro?.() ?? { titulo: "¡NIVEL SUPERADO!", texto: logro(z.reto) };
-      this.despacharEn = ahoraJuego() + esperaLogro(l, EXITO_MS); // con nota, da tiempo a leerla y sigue solo (tocarla lo adelanta)
       this.$("hudCapa").hidden = this.$("hudAviso").hidden = true;
       this.$("hudPista").classList.remove("nueva");
-      this.cartel(l.titulo, l.texto, "bien", l.nota, () => { this.despacharEn = ahoraJuego(); });
+      const seccion = this.$("hudCuerpo").querySelector<HTMLElement>("section[data-tarjeta]"), seguir = () => { this.despacharEn = ahoraJuego(); };
+      // los entornos de nave enseñan primero su comedia (se salta tocando) y después la tarjeta o el cartel
+      const comedia = this.$("hudCuerpo").querySelector("section[data-comedia]") ? COMEDIA_MS : 0, clave = this.clave;
+      const tras = (f: () => void) => { if (comedia) trasComedia(() => { if (this.clave === clave) f(); }); else f(); };
+      if (seccion) { // tarjeta común (retos/resultado.ts): sigue sola a los 4 s o con su botón
+        const ms = ACIERTO_MS + Number(seccion.dataset.tarjeta); // ms de más: la placa deja ver su tormenta
+        this.despacharEn = ahoraJuego() + comedia + ms; this.$("hudCartel").hidden = true;
+        const boton = p.pod.numero < p.total ? "SIGUIENTE NIVEL" : "VER RESULTADO";
+        tras(() => { ponTarjeta(seccion, { tipo: "acierto", titulo: l.titulo, porque: l.texto, boton, autoMs: ms, alTocar: seguir }); });
+      } else {
+        this.despacharEn = ahoraJuego() + comedia + esperaLogro(l, EXITO_MS); // con nota, da tiempo a leerla y sigue solo (tocarla lo adelanta)
+        tras(() => this.cartel(l.titulo, l.texto, "bien", l.nota, seguir));
+      }
       this.tripu?.accidente("listo"); // placa: los astronautas celebran (adorno; las demás mecánicas no tienen ese motivo)
     }
     this.pintarVivo(p);

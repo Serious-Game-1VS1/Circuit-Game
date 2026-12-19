@@ -43,7 +43,8 @@ export const fondoPx = (cen: readonly (readonly number[])[]) => sprite(`placa${c
   R(84, 77, 4, 82, P.medio); R(84, 77, 1, 82, P.penumbra);
   for (let x = 36; x <= 146; x += 5) if (x < 83 || x > 88) for (let y = 80; y <= 156; y += 5) hoyoPx(g, x, y);
   for (const [x, y] of [[5, 77], [163, 77], [5, 163], [163, 163]]) { g.disc(x!, y!, 3, "#6f6a5c"); g.disc(x!, y!, 2, "#c0c7d1"); R(x! - 1, y!, 3, 1, "#4a463d"); }
-  g.txt("220Ω", 126, 76, "#14182b");
+  R(34, 76, 80, 1, L.medio); R(34, 81, 80, 1, "#3a6fd1"); g.txt("+", 29, 74, L.medio); g.txt("-", 29, 79, "#3a6fd1"); // líneas de alimentación
+  g.txt("220Ω", 117, 74, "#14182b", 2);
   // power bank (13 px más abajo que en la escena entera, para que su + quede bajo el borne P): + arriba y − abajo, 4 LED (los encendidos son del SVG), «5V» y la boca USB
   const o = 13;
   g.sombra(5, 79 + o, 24, 63);

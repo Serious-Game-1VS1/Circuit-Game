@@ -1,8 +1,8 @@
 /**
  * Aviso «abre de más / no abre» de la compuerta Novato durante la prueba: con los pulsadores pulsados ahora, ¿la puerta hace lo que pide
- * la regla? Solo informa: no es un intento, no manda jugada y no dice qué cable poner. Física y regla, las del motor (analizarCompuerta, debeAbrir).
+ * la regla? Solo informa: no es un intento, no manda jugada y no dice qué cable poner. Física y regla, las del motor (analizarCompuerta, cerradosCompuerta, debeAbrir).
  */
-import { analizarCompuerta, debeAbrir, NIV_COMPUERTA } from "../../../spike/src/engine/ejercicios";
+import { analizarCompuerta, cerradosCompuerta, debeAbrir, NIV_COMPUERTA } from "../../../spike/src/engine/ejercicios";
 
 export const lista = (l: string[], y = " y ") => (l.length > 1 ? l.slice(0, -1).join(", ") + y + l.at(-1) : l[0]!);
 /** «Con solo A pulsado» / «Con A y B pulsados» / «Sin pulsar nada» (con = false: «Solo A pulsado»…). Aquí y no en compuerta.ts: sin importación circular. */
@@ -18,18 +18,21 @@ export function quien(nivel: number, req: boolean[], con = true): string {
 export const IDEA = [
   "La regla pide A Y B a la vez: ¿un solo camino o dos?",
   "Con un solo pulsador (A o B) ya debe abrir: ¿comparten camino?",
-  "Un piloto (A o B) y además C: ¿quién comparte camino?",
+  "Abre un piloto (A o B) con C (NC) suelto: ¿quién comparte camino?",
 ] as const;
 /** Por qué está mal que la puerta abra (`luz`) o no abra en el caso `req`: la regla (Y/O) y qué hizo la corriente; sin punto final, sin decir qué unir
  *  ni nombrar la solución (serie o paralelo): eso lo dice el logro al superar el nivel (prueba del 15-dic). */
 export function porQue(nivel: number, req: readonly boolean[], luz: boolean): string {
   const n = req.filter(Boolean).length;
   if (!luz) return nivel === 1 && n === 1 ? "Con uno debe bastar (A O B) y este solo no puede"
-    : nivel === 2 && n === 2 ? "Con C basta un piloto (A O B) y este no puede" : "Así debe pasar corriente y se corta";
+    : nivel === 2 && n === 1 ? "Un piloto (A O B) debe bastar y este no puede" : "Así debe pasar corriente y se corta";
   if (!req.some(Boolean)) return "Así no debe pasar corriente";
-  if (nivel === 2) return req[2] ? "La corriente no cruzó ningún piloto (A O B)" : "La corriente no cruzó C, que hace falta siempre";
+  if (nivel === 2) return "La corriente rodeó C (pulsado, debe cortar)";
   return "La corriente esquivó el suelto (regla A Y B)";
 }
+
+/** Título de la tarjeta de fallo: «ABRIÓ CON SOLO A» / «NO ABRIÓ CON A Y B» (la tarjeta lo pone en mayúsculas). */
+export const tituloFallo = (nivel: number, req: boolean[], luz: boolean) => `${luz ? "Abrió" : "No abrió"} ${quien(nivel, req).replace(/ pulsados?$/, "").replace(/^./, (c) => c.toLowerCase())}`;
 
 /** Texto del aviso con los pulsadores `req` (en el orden del nivel) y la puerta abierta (`luz`) o cerrada: qué pasa y por qué; null si cumple la regla. */
 export function avisoDeMas(nivel: number, req: boolean[], luz: boolean): string | null {
@@ -43,5 +46,5 @@ export function avisoDeMas(nivel: number, req: boolean[], luz: boolean): string 
 export function avisoCompuerta(nivel: number, cables: readonly (readonly [string, string])[], pulsados: readonly string[], caso: readonly boolean[] | null | undefined): string | null {
   const req = [...NIV_COMPUERTA[nivel]!.p].map((k) => pulsados.includes(k));
   if (!caso || req.some((x, i) => x !== caso[i])) return null;
-  return avisoDeMas(nivel, req, analizarCompuerta(cables, pulsados).luz);
+  return avisoDeMas(nivel, req, analizarCompuerta(cables, cerradosCompuerta(nivel, req)).luz);
 }

@@ -1,6 +1,7 @@
 /**
  * Mecánica «compuerta» (boceto propuestas/BOCETO-COMPUERTA.html): cables entre bornes para que la puerta abra según la regla de pulsadores.
- * Nivel 0 ESCLUSA (A y B), 1 ALARMA (A o B), 2 CABINA ((A o B) y C).
+ * Nivel 0 ESCLUSA (A y B), 1 ALARMA (A o B), 2 CABINA ((A o B) y no C, con C normalmente cerrado).
+ * `nivel` es la compuerta, no el número de pod: la partida sortea por jugador cuál de las dos primeras va antes (sorteoEjercicios.ts).
  * Jugada `c:P-A1,A2-B1,B2-N`: cables «X-Y» separados por coma, bornes P, N, A1, A2, B1, B2 (y C1, C2 solo en el nivel 2), máx. 12 cables.
  * Física: cables y pulsadores cerrados forman un grafo; la puerta abre si P (+5 V) llega a N (la R de 220 Ω siempre está: nunca hay corto).
  */
@@ -11,25 +12,28 @@ export interface EjCompuerta { tipo: "compuerta"; nivel: number }
 export type JugadaCompuerta = [Borne, Borne][];
 
 export const MAX_CABLES = 12;
-/** Datos de cada nivel del boceto: pulsadores, regla de apertura y textos. */
+/** Datos de cada nivel del boceto: pulsadores (`nc`: los normalmente cerrados), regla de apertura (sobre lo PULSADO) y textos. */
 export const NIV_COMPUERTA = [
-  { nom: "ESCLUSA", sub: "La puerta da al espacio.", p: "AB", regla: ([a, b]: boolean[]) => !!(a && b), fondo: "espacio",
+  { nom: "ESCLUSA", sub: "La puerta da al espacio.", p: "AB", nc: "", regla: ([a, b]: boolean[]) => !!(a && b), fondo: "espacio",
     logro: "En serie hacen falta los dos pulsadores: si sueltas uno, el camino se corta.", aprende: "Aprendiste: en serie = Y. Hacen falta todos.",
-    meta: "Abre solo con A y B a la vez.",
+    meta: "La puerta abre solo con A y B a la vez.",
     pistas: ["Debe abrir solo si A y B están pulsados a la vez.", "¿Abre con uno solo? Entonces la corriente tiene otro camino.", "Al soltar cualquiera de los dos, el camino debe cortarse."] },
-  { nom: "ALARMA", sub: "Hay humo: la salida debe abrir con cualquiera.", p: "AB", regla: ([a, b]: boolean[]) => !!(a || b), fondo: "capsula",
+  { nom: "ALARMA", sub: "Hay humo: la salida debe abrir con cualquiera.", p: "AB", nc: "", regla: ([a, b]: boolean[]) => !!(a || b), fondo: "capsula",
     logro: "En paralelo basta un pulsador: cada uno cierra su propio camino.", aprende: "Aprendiste: en paralelo = O. Basta uno.",
-    meta: "Abre con A, con B o con los dos.",
+    meta: "Humo: la salida abre con A, con B o con los dos.",
     pistas: ["Aquí basta un pulsador para abrir.", "¿Hacen falta los dos? Entonces la corriente los cruza seguidos.", "A cada pulsador le hace falta un camino que no dependa del otro."] },
-  { nom: "CABINA", sub: "Un piloto (A o B) y el ingeniero (C).", p: "ABC", regla: ([a, b, c]: boolean[]) => !!((a || b) && c), fondo: "cabina",
-    logro: "A y B en paralelo, y ese conjunto en serie con C: (A o B) y C.", aprende: "Aprendiste: serie (Y) y paralelo (O) se combinan en un mismo circuito.",
-    meta: "Abre con C y un piloto: A o B.",
-    pistas: ["Abre si pulsa un piloto (A o B) y además el ingeniero (C).", "¿Abre sin C? Entonces hay un camino que no cruza C.", "¿Hacen falta A y B a la vez? Un solo piloto debería bastar."] },
+  { nom: "CABINA", sub: "Un piloto (A o B) abre. C, si se pulsa, bloquea.", p: "ABC", nc: "C", regla: ([a, b, c]: boolean[]) => !!((a || b) && !c), fondo: "cabina",
+    logro: "A y B en paralelo, y ese conjunto en serie con C, que es NC: (A o B) y no C.", aprende: "Aprendiste: NC (normalmente cerrado) deja pasar hasta que lo pulsas; así hace de NO.",
+    meta: "La cabina abre con un piloto (A o B) si C está suelto.",
+    pistas: ["Abre con un piloto (A o B) y C suelto. C es NC: suelto deja pasar; pulsado, corta.", "¿Abre con C pulsado? Entonces hay un camino que no cruza C.", "¿Hacen falta A y B a la vez? Un solo piloto debería bastar."] },
 ] as const;
 const niv = (nivel: number) => NIV_COMPUERTA[Math.max(0, Math.min(2, nivel))]!;
 /** Pulsadores del nivel (A, B y, en el 2, C). */
 export const pulsadores = (nivel: number): string => niv(nivel).p;
 const bornes = (nivel: number): Borne[] => ["P", "N", ...[...pulsadores(nivel)].flatMap((p) => [`${p}1`, `${p}2`] as Borne[])];
+/** Letras de los contactos cerrados con los pulsadores `req` pulsados (orden de `p`): un NA cierra al pulsarlo; un NC (en `nc`), al soltarlo. */
+export const contactosCerrados = (p: string, nc: string, req: readonly boolean[]): string[] => [...p].filter((k, j) => (nc.includes(k) ? !req[j] : req[j]));
+export const cerradosCompuerta = (nivel: number, req: readonly boolean[]) => contactosCerrados(niv(nivel).p, niv(nivel).nc, req);
 /** ¿Debe abrir con estos pulsadores pulsados (en el orden de `pulsadores`)? */
 export const debeAbrir = (nivel: number, req: boolean[]) => niv(nivel).regla(req);
 /** Los 2^k casos de pulsadores del nivel (bit i = pulsador i). */
@@ -64,9 +68,8 @@ export function analizarCompuerta(cables: readonly (readonly [string, string])[]
 
 /** Primer caso (en el orden de `casosCompuerta`) en que la puerta no hace lo que pide la regla; null si cumple todos. */
 export function fallaCompuerta(nivel: number, cables: readonly (readonly [string, string])[]): { req: boolean[]; luz: boolean } | null {
-  const p = [...pulsadores(nivel)];
   for (const req of casosCompuerta(nivel)) {
-    const luz = analizarCompuerta(cables, p.filter((_, i) => req[i])).luz;
+    const luz = analizarCompuerta(cables, cerradosCompuerta(nivel, req)).luz;
     if (luz !== debeAbrir(nivel, req)) return { req, luz };
   }
   return null;

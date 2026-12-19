@@ -3,6 +3,7 @@ import * as Phaser from "phaser";
 import { letras, marco, resistenciaBandas, toque } from "./arte";
 import { sonar } from "./audio";
 import { bandas, colorDe } from "./colores";
+import { ALTO_MIN } from "./menuTactil";
 import { PALETA } from "./paleta";
 
 export function boton(s: Phaser.Scene, x: number, y: number, w: number, t: string, fn: () => void, primario = true, h = 44, k = 2) {
@@ -60,5 +61,7 @@ export const tablaColores = (s: Phaser.Scene, alCerrar: () => void) => capa(s, (
     o.push(resistenciaBandas(s, 48, y + 12, 4, nombres), letras(s, 102, y, titulo, 2).setMaxWidth(250));
   ejemplo(418, "4 BANDAS: 470 Ω 10%\n2 cifras, ceros, tol.", bandas(470));
   ejemplo(488, "5 BANDAS: 470 Ω 1%\n3 cifras, mult., tol.", ["amarillo", "violeta", "negro", "negro", "marrón"]);
-  return [...o, ...boton(s, 180, 600, 220, "CERRAR", cerrar).todo];
+  const b = boton(s, 180, 600, 220, "CERRAR", cerrar);
+  b.z.setSize(220, ALTO_MIN); // 44 px reales con el lienzo encogido
+  return [...o, ...b.todo];
 }, alCerrar);

@@ -231,7 +231,7 @@ export function menu(s: Phaser.Scene, net: Net) {
   const multi = panel(8, 624, "MULTIJUGADOR");
   const pSalas = panel(8, 624, "ELEGIR SALA"), pCodigo = panel(8, 624, "TENGO UN CÓDIGO"), pCrear = panel(8, 624, "CREAR SALA");
   const PANELES_JUEGO = [modos, solo, multi, pSalas, pCodigo, pCrear];
-  const AVISO_Y = new Map([[modos, 338], [multi, 470], [pSalas, 532], [pCodigo, 286], [pCrear, 442], [solo, 362]]); // en SOLITARIO comparte hueco con la línea del modo (la placa del aviso la tapa)
+  const AVISO_Y = new Map([[modos, 338], [multi, 528], [pSalas, 532], [pCodigo, 286], [pCrear, 442], [solo, 362]]); // en SOLITARIO comparte hueco con la línea del modo (la placa del aviso la tapa)
   type Cont = Phaser.GameObjects.Container;
   /** Chevron «›» (dir 1) o «‹» (-1) dibujado: la fuente pixel no trae esos glifos. */
   const flecha = (cx: number, cy: number, dir: 1 | -1, color: number) => s.add.graphics().lineStyle(4, color).beginPath().moveTo(cx - 4 * dir, cy - 8).lineTo(cx + 4 * dir, cy).lineTo(cx - 4 * dir, cy + 8).strokePath();
@@ -337,6 +337,9 @@ export function menu(s: Phaser.Scene, net: Net) {
   tarjeta(multi, G.multi.sala, "ELEGIR SALA", "Mira las salas abiertas", () => abrir(pSalas));
   tarjeta(multi, G.multi.codigo, "TENGO UN CÓDIGO", "Código de sala de 6 letras", () => abrir(pCodigo));
   tarjeta(multi, G.multi.crear, "CREAR SALA", "Elige pod y espera a tu rival", () => abrir(pCrear));
+  // Clase del docente desde aquí (opcional: las salas siguen abiertas a todos); el texto lo pone pintarFranja y al terminar se vuelve aquí.
+  const claseT = tarjeta(multi, G.multi.clase, "UNIRSE A CLASE", "", () => { alCerrar = volverMulti; if (miClase()) verMiClase(); else pedirCodigo(); });
+  const volverMulti = () => abrir(multi);
   volver(multi, modos);
 
   // ELEGIR SALA: filtro de pod con flechas, hasta 4 tarjetas y paginación; se consulta cada 4 s solo mientras este panel está abierto.
@@ -486,8 +489,12 @@ export function menu(s: Phaser.Scene, net: Net) {
   let pag = 0;
   const txtPriv = s.add.text(W / 2, 80, TEXTO_PRIVACIDAD[0]!, { fontFamily: "Courier New, monospace", fontSize: "12px", color: CSS.marfil, wordWrap: { width: 296 }, lineSpacing: 4 }).setOrigin(0.5, 0);
   privacidad.add(txtPriv);
-  privacidad.add(boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5));
-  privacidad.add(boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5));
+  const sig = boton(W / 2, 500, 296, 44, "SIGUIENTE", true, () => { pag = (pag + 1) % TEXTO_PRIVACIDAD.length; txtPriv.setText(TEXTO_PRIVACIDAD[pag]!); }, 2.5);
+  const vol = boton(W / 2, 556, 296, 44, "VOLVER", false, () => abrir(null), 2.5);
+  // zonas de 60 sin pisarse (los dibujos, a 56 entre sí, no se mueven): 468-528 y 530-590
+  sig.z.setSize(296, 60).y = 498;
+  vol.z.setSize(296, 60).y = 560;
+  privacidad.add([...sig, ...vol]);
 
   // Aprender: la Ruta Protoboard (lecciones), la tabla de colores, práctica con selector de pod y VOLVER.
   const jugar = () => { recordarAlias(quien()); return quien(); }; // la Ruta guarda el avance con este alias
@@ -551,8 +558,10 @@ export function menu(s: Phaser.Scene, net: Net) {
   aprender.add(infoNave);
   aprender.add(boton(W / 2, ya(420, 350), 296, cn(40, 64), "PRACTICAR", false, () => conNave(() => { relojDeAprender(true); void net.practicar(jugar(), mec, modoRed(modoDe(mec))); }, true, true)));
   // El reloj de la compuerta Novato (normal, más tiempo o sin reloj) solo se ajusta y vale aquí: en JUGAR siempre el normal (11/14/20 s).
-  aprender.add(boton(123, ya(466, 418), 182, AB, "COLORES", false, () => tablaColores(s, () => {}), 2));
-  aprender.add(boton(274, ya(466, 418), 108, AB, "RELOJ", false, abrirAjusteReloj, 2));
+  // COLORES solo con un pod que lee resistencias (refrescar); sin él, RELOJ ocupa toda la fila.
+  const bColores = boton(123, ya(466, 418), 182, AB, "COLORES", false, () => tablaColores(s, () => {}), 2);
+  const bReloj = boton(274, ya(466, 418), 108, AB, "RELOJ", false, abrirAjusteReloj, 2);
+  aprender.add([...bColores, ...bReloj]);
   if (conTest) aprender.add(boton(W / 2, ya(512, 484), 296, AB, "TEST DE APRENDIZAJE", false, () => { abrir(null); abrirTest(alias() || ultimoAlias(), (a) => cargarPerfil(a).partidas); }, 2));
   aprender.add(boton(W / 2, conTest ? ya(560, 550) : ya(520, 484), 296, AB, "VOLVER", false, () => abrir(null)));
 
@@ -593,6 +602,10 @@ export function menu(s: Phaser.Scene, net: Net) {
     vsTu.setX(x); vsTuT.setX(x); vsLetra.setVisible(!soloTu);
     if (soloTu) { vsRival.setVisible(false); vsRivalT.setText(""); }
     pintarBot();
+    const conColores = mec === "placa" || mec === "reparacion" || (mec === "voltaje" && modoDe(mec) === "tecnico");
+    bColores.m.setVisible(conColores); bColores.l.setVisible(conColores); bColores.z.input!.enabled = conColores;
+    const rx = conColores ? 274 : W / 2, rw = conColores ? 108 : 296;
+    bReloj.m.setX(rx).setSize(rw / bReloj.m.scaleX, bReloj.m.height); bReloj.l.setX(rx); bReloj.z.setX(rx).setSize(rw, bReloj.z.height);
     fichaPod.setText(`POD (toca): ${nombrePod(mec)}`);
     textoSel.setText(`Práctica: 3 niveles\n${descPod(mec)}`);
     return pf;
@@ -609,6 +622,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     const m = miClase();
     franjaT.setText(m ? `CLASE: ${m.nombreClase ?? m.codigo} · ${m.nombre}` : "UNIRSE A CLASE").setTint(m ? CIAN : PALETA.marfil);
     if (m && franjaT.width > FRANJA.w - 16) franjaT.setText(`${m.codigo} · ${aliasDeAlumno(m)}`); // nombres largos: lo corto siempre cabe
+    claseT.poner(m ? "TU CLASE" : "UNIRSE A CLASE", m ? `${m.codigo} · ${aliasDeAlumno(m)}` : "Con el código de tu docente");
   };
   let pasoC: Cont | null = null, seguirAlias: (() => void) | null = null, alCerrar: (() => void) | null = null, consultaClase = 0;
   /** Muestra el paso `c` (null = cierra y vuelve al menú). Con clase, el alias es el nombre de la lista y no se edita (se cambia saliendo de la clase). */
@@ -640,7 +654,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     claseIn.value = valor;
     fila(c, G.codigo.entrar, "ENTRAR", true, () => void validar(claseIn.value));
     txt(c, G.codigo.entrar.y + G.codigo.entrar.h + 14, error, ROJO);
-    fila(c, VOLVER, "VOLVER", false, preguntar);
+    fila(c, VOLVER, "VOLVER", false, alCerrar === volverMulti ? () => ponerPaso(null) : preguntar);
     ponerPaso(c, "codigo");
   }
   async function validar(crudo: string) {
@@ -693,7 +707,7 @@ export function menu(s: Phaser.Scene, net: Net) {
     if (!m) return preguntar();
     const c = panel(8, 330, "TU CLASE");
     txt(c, 56, `${nombreDe(m.codigo, m)}\nERES: ${m.nombre}`, CIAN);
-    txt(c, 116, "Tus duelos en línea llegan a tu docente con este nombre.", GRIS);
+    txt(c, 116, "Tus duelos y partidas en solitario llegan a tu docente.", GRIS);
     // Al salir también se borra el alias: en un equipo compartido el siguiente alumno no hereda ni la clase ni el nombre.
     fila(c, { y: 190, h: 60 }, "SALIR DE LA CLASE", false, () => { salirDeClase(); aliasIn.value = ""; recordarAlias(""); preguntar(); }, ROJO);
     fila(c, { y: 262, h: 60 }, "VOLVER", false, () => ponerPaso(null));

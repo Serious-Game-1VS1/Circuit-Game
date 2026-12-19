@@ -8,6 +8,10 @@
 .cp .fila #probar{margin-left:24px;position:relative}
 .cp .fila #probar::before{content:"";position:absolute;left:-17px;top:0;bottom:0;border-left:3px dotted #4a5580;pointer-events:none}
 .cpt .fila #probar,.cpm .fila #probar{border:3px solid var(--aviso)}
+/* PROBAR armado (dos toques, probarEnDos): amarillo, 2 líneas y una barrita que se vacía en ARMA_MS */
+.cp .fila #probar.arma{background:var(--aviso);color:var(--noche);font-size:11px;line-height:1.15;white-space:pre-line;padding:0 2px 8px}
+.cp .fila #probar.arma::after{content:"";position:absolute;left:5px;right:5px;bottom:5px;height:4px;background:var(--noche);transform-origin:left;animation:arma 2s linear forwards;pointer-events:none}
+@keyframes arma{to{transform:scaleX(0)}}
 .cp img{-webkit-user-drag:none;-webkit-touch-callout:none}
 .cp .fila button{margin:0;min-height:48px}
 .cp .fila .cand{flex:none;width:58px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--panel);color:var(--claro);border:3px solid var(--c);font:700 18px var(--titulo)}
@@ -68,6 +72,7 @@
 .cp #esc .quitar rect{fill:#151a2cee;stroke:var(--aviso);stroke-width:2}
 .cp #esc .quitar text{fill:var(--aviso);font-size:20px;pointer-events:none} /* 20 px de la escena ≈ 13 px en pantalla a 360 de ancho: a 12 px no se leía (15-dic) */
 .cpn #esc .quitar text{font-size:14px} /* Novato: ~1 px por unidad */
+.cpn #esc .nc{fill:var(--mal);font:700 11px var(--texto);stroke:#05070f;stroke-width:3;paint-order:stroke}
 @media (prefers-reduced-motion:reduce){.cp #esc .corre,.cp #esc .estrellas,.retos:has(.cp)::before{animation:none}}
 
 /* ---- Novato (.cpn, boceto BOCETO-COMPUERTA-v3): reloj de llegada, tira de la regla, cartel de fallo en el flujo, protoboard verde,
@@ -80,10 +85,7 @@
 @media (max-height:540px){.cpn .escwrap{min-height:30px}}
 .cpn .escwrap>#esc{position:absolute;inset:0;width:100%;height:100%;min-height:0}
 .cpn .perd{position:absolute;left:70px;top:4px;font:700 13px var(--texto);color:var(--claro);background:#2b3350e6;border:2px solid #4a5580;padding:2px 7px;pointer-events:none}
-/* franja de llegada y cartel de fallo comparten un hueco de 54 px fijos: la placa no baja ni sube al fallar, impacientarse o acabar */
-.cpn .arriba{flex:none;position:relative;height:54px}
-.cpn .arriba>*{position:absolute;inset:0;box-sizing:border-box;overflow:hidden}
-.cpn .llegada{display:flex;align-items:center;gap:8px;padding:3px 8px;border-radius:0;background:var(--panel);border-left:5px solid var(--bien);--p:0}
+.cpn .llegada{flex:none;display:flex;align-items:center;gap:8px;min-height:54px;padding:3px 8px;border-radius:0;background:var(--panel);border-left:5px solid var(--bien);--p:0}
 .cpn .llegada[hidden]{display:none}
 .cpn .llegada .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .cpn .llegada .txt{font:700 13px/1.15 var(--texto);color:var(--claro)}
@@ -93,7 +95,6 @@
 .cpn .llegada .via i svg{display:block;width:36px;height:36px}
 .cpn .llegada .via .puerta{right:0}
 .cpn .llegada .via .nave3{left:calc((100% - 72px) * var(--p));transition:left .1s linear}
-.cpn .llegada.abre .via .puerta svg{filter:drop-shadow(0 0 4px var(--bien)) brightness(1.25)} /* la puerta se ilumina cuando el circuito la abre */
 .cpn .llegada.ya{border-left-color:#ff5a4e}
 .cpn .llegada.ya .via{color:#ff5a4e}
 .cpn .llegada.ya .via .nave3{filter:drop-shadow(0 0 5px currentColor)}
@@ -128,10 +129,13 @@
 .cpn .tc.act::after{content:"";position:absolute;left:3px;bottom:1px;height:4px;width:calc((100% - 6px) * var(--h,0));background:var(--bien)}
 .cpn .tc.ok{background:#1b3a33}.cpn .tc.ok .mk{color:var(--bien)}
 .cpn .tc.mal{background:#5a2030;border-color:var(--mal)}.cpn .tc.mal .mk{color:var(--mal)}
-.cpn .cartelf{display:flex;flex-direction:column;justify-content:center;padding:1px 8px;text-align:center;background:#151a2cf5;border:3px solid var(--mal)}
+.cpn .cartelf{flex:none;padding:4px 10px 5px;text-align:center;background:#14182bf5;border:3px solid var(--mal);box-shadow:4px 4px #000a}
 .cpn .cartelf[hidden]{display:none}
-.cpn .cartelf .tit{display:block;font:700 14px/1.1 var(--titulo);color:var(--mal)}
-.cpn .cartelf .txt{font:400 12px/1.2 var(--texto);color:var(--claro)}
+.cpn .cartelf .tit{display:block;font:700 15px var(--titulo);color:var(--mal)}
+.cpn .cartelf .txt{font:400 13px/1.25 var(--texto);color:var(--claro);margin:1px 0 4px}
+.cpn .cartelf .vuelve{font:400 12px var(--texto);color:var(--gris);margin-top:3px}
+.cpn .cartelf .esp{display:flex;gap:6px;font:700 12px var(--texto);color:var(--gris)}
+.cpn .cartelf .esp span{flex:1;padding:2px 4px;background:#14182b88}
 .cpn .cartelf b.ab,.cpn .cartelf b.ce{padding:0 5px;white-space:nowrap;color:var(--noche)}
 .cpn .cartelf b.ab{background:var(--bien)}.cpn .cartelf b.ce{background:var(--mal)}
 /* aviso «abre de más / no abre» en la barra de llegada (sin mover el tablero) */
@@ -140,20 +144,14 @@
 .cpn .llegada.ojo .txt{font-size:12px;line-height:1.2}
 .cpn .fila .cand .dedo{width:24px;height:24px;transition:transform .08s}
 .cpn .fila .cand[aria-pressed=true] .dedo{transform:translateY(2px)} /* fijo: la mano baja 2 px, además del color */
-.cpn .fila #probar{font-size:16px}
-.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:13px;line-height:1.15;padding:0 2px;white-space:nowrap} /* 2 líneas dentro de los 48 px (a 15 px se salía de la caja); la 2.ª avisa antes de tocar que cuenta como fallo */
-.cpn .fila #probar.corta small{display:block;font:400 11px/1.15 var(--texto);color:var(--mal)}
-.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta{font-size:11px;padding:0 4px;white-space:normal}
-.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta small{font-size:10px}
-@media (max-width:350px){.cpn .fila #probar.corta{font-size:11px}.cpn .fila #probar.corta svg.ico{display:none}} /* a 320 de ancho el botón mide 140 px (104 en CABINA) */ /* CABINA (3 pulsadores): el botón mide ~140 px a 360 de ancho; así caben las 2 líneas */
-.cpn .fila:has(.cand:nth-of-type(3)) .cand{width:48px} /* con los 32 px de hueco, las 2 líneas de CORTAR no cabían: las manos ceden 10 px (48×48) */
+.cpn .fila{gap:6px}
+.cpn .fila #probar{font-size:16px;margin-left:0}
+.cpn .fila #probar::before{display:none}
+.cpn .fila #probar.corta{background:var(--panel);color:var(--aviso);border:3px solid var(--aviso);font-size:15px;line-height:1.15;white-space:pre-line} /* 2.ª línea: avisa antes de tocar que cuenta como fallo */
+.cpn .fila:has(.cand:nth-of-type(3)) #probar.corta{font-size:11px;padding:0 4px} /* CABINA (3 pulsadores): el botón mide ~140 px a 360 de ancho; así caben las 2 líneas */
 .cpn .fila #probar.corta:disabled{opacity:.45;color:var(--aviso);background:var(--panel);border:3px solid var(--aviso)} /* 0,7 s: un doble toque no corta la prueba recién empezada */
-.cpn .llegada .txt.orden{font:700 12px/1.2 var(--texto);white-space:pre-line}
-.cpn .llegada .txt.orden .o{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 14px/1.15 var(--titulo);color:var(--aviso)}
-/* qué botón está pulsado lo enseña el botón (antes era una 2.ª línea en la franja, que se montaba sobre la orden) */
-.cpn .fila .cand{position:relative}
-.cpn .fila .cand[aria-pressed=true]::after{content:"PULSADO";position:absolute;top:-8px;left:50%;transform:translateX(-50%);padding:0 3px;background:var(--aviso);color:var(--noche);font:700 9px/11px var(--texto)} /* la orden del caso en grande; debajo, el aviso o el estado de los botones */
-.cpn .fila #probar:disabled:not(.corta){line-height:1.1;font-size:14px} /* CORTAR, desactivado 0,7 s, guarda su letra: a 14 px se salía de la caja */
+.cpn .llegada .txt.orden{font:700 14px/1.15 var(--titulo);color:var(--aviso);white-space:pre-line}
+.cpn .fila #probar:disabled{line-height:1.1;font-size:14px}
 .cpn .fila #probar[hidden]{display:none}
 .cpn .fila #probar.ya{background:var(--aviso)}
 .cpn .fila #probar.salta{background:var(--panel);color:var(--aviso);border:2px solid var(--aviso);font-size:14px}
@@ -202,6 +200,7 @@
   .cpn #esc .late,.cpn #esc .fase,.cpn #esc .corre{animation:none!important}
   .cpn #esc .late,.cpn #esc .fase.f0{opacity:1}
   .cpn .fila .cand.toca{animation:none!important}
+  .cpn #esc.alarma #alarma{animation:none!important;opacity:.35}
 }
 /* doble toque en un borne (senalSoltado): aro rojo que se cierra y rótulo; no bloquea toques */
 .cp #esc .soltado{pointer-events:none}
@@ -215,7 +214,12 @@
    Con ≥ 601 px de alto no cambia nada. ---- */
 @media (max-height:600px){
   .retos:has(.cp) .bahia{height:auto;min-height:40px;display:flex;align-items:center;padding:2px 12px;background:#1a1f3a;border-top:0;border-bottom:3px solid var(--aviso)}
-  .retos:has(.cp) .bahia :is(.nave,.placa,.tripu){display:none}
+  .retos:has(.cp) .bahia :is(.nave,.placa,.tripu:not(.vacio,.susto,.choca,.gana)){display:none}
+  .retos:has(.cp) .bahia .tripu :is(.et,em){display:none}
+  /* la comedia de un fallo (~3-4 s) ocupa la línea del enunciado, con astronautas y puerta a su alto: la placa y los botones no pierden nada */
+  .retos:has(.cp) .bahia .tripu{z-index:4;background:#1a1f3a}
+  .retos:has(.cp) .bahia .tripu img{bottom:0;width:min(34px,100cqh);height:min(34px,100cqh)}
+  .retos:has(.cp) .bahia .tripu .puerta{display:block;bottom:0;left:calc(32% - 22px);width:44px;height:calc(100% - 2px)}
   .retos:has(.cp) .objetivo{position:static;padding:0;background:none;line-height:1.15}
   .retos:has(.cp) .objetivo small{display:inline;margin-left:8px}
   .retos:has(.cp) .tiempo[style*="hidden"]{display:none}
@@ -232,3 +236,5 @@
   .cpn .tc{height:44px}
   .cpn .ley{display:none}
 }
+/* tablet o ventana alta y ancha: la columna se ensancha y la placa crece con ella */
+@media (min-height:900px) and (min-width:560px){.retos:has(.cpn) :is(header,main,.bahia,.tiempo){max-width:520px}}

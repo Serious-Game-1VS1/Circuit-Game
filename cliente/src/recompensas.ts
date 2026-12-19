@@ -5,6 +5,7 @@
 import { PALETA, CSS } from "./paleta";
 import * as Phaser from "phaser";
 import { sonar } from "./audio";
+import { ALTO_MIN } from "./menuTactil";
 import { anim, img, letras, marco } from "./arte";
 import { crearChispa } from "./chispa";
 import { CONSEJOS } from "./vista";
@@ -172,7 +173,7 @@ export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
   const cuerpo = s.add.container(0, 0); raiz.add(cuerpo);
   const pestanas = paginas.map(([nombre], k) => {
     const x = 66 + k * 114, fondo = marco(s, x, 84, "boton_secundario", 108, 44), t = letras(s, x, 84, nombre, 2).setOrigin(0.5);
-    raiz.add([fondo, t, s.add.zone(x, 84, 108, 44).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); ver(k); })]);
+    raiz.add([fondo, t, s.add.zone(x, 84, 108, ALTO_MIN).setInteractive({ useHandCursor: true }).on("pointerdown", () => { sonar("clic"); ver(k); })]);
     return { fondo, t };
   });
   const ver = (k: number) => {
@@ -199,6 +200,6 @@ export function panelLogros(s: Phaser.Scene, perfil: Perfil) {
   if (dom) dom.style.display = "none";
   const cerrar = () => { sonar("clic"); raiz.destroy(); if (dom) dom.style.display = antes; };
   raiz.add([marco(s, W / 2, 590, "boton_primario", W - 32, 48), letras(s, W / 2, 590, "CONTINUAR", 2.5, PALETA.noche).setOrigin(0.5),
-    s.add.zone(W / 2, 590, W - 32, 48).setInteractive({ useHandCursor: true }).on("pointerdown", cerrar)]);
+    s.add.zone(W / 2, 590, W - 32, ALTO_MIN).setInteractive({ useHandCursor: true }).on("pointerdown", cerrar)]);
   s.events.once("shutdown", () => { if (dom) dom.style.display = antes; });
 }

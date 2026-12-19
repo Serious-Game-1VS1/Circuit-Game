@@ -18,7 +18,7 @@
 .retos .tripu.on:not(.chispa,.pot) .lampara{display:block}
 .retos .tripu .lampara i{display:block;margin:0 auto;width:2px;height:var(--techo,32px);background:#626a88}
 .retos .tripu .lampara b{display:block;width:18px;height:15px;background:#ffe9a8;border:2px solid #140f1f;border-radius:6px 6px 3px 3px;transition:background .6s}
-.retos .tripu .lampara em{position:absolute;left:50%;top:calc(var(--techo,32px) + 15px);width:150px;height:110px;transform:translateX(-50%);background:radial-gradient(closest-side,#ffe9a888,#ffe9a800);opacity:.45;transition:opacity .8s,transform .8s}
+.retos .tripu .lampara em{border:0;padding:0;bottom:auto;position:absolute;left:50%;top:calc(var(--techo,32px) + 15px);width:150px;height:110px;transform:translateX(-50%);background:radial-gradient(closest-side,#ffe9a888,#ffe9a800);opacity:.45;transition:opacity .8s,transform .8s}
 .retos .tripu.brilla .lampara b{background:#fffbe8}
 .retos .tripu.brilla .lampara em{opacity:.95;transform:translateX(-50%) scale(1.5)}
 .retos .tripu.tenue .lampara b{background:#9a7a3a}
@@ -62,3 +62,81 @@
 @keyframes tripuRayo{50%{transform:scaleY(-1)}}
 .retos .tripu.sobre.chispa .humo{left:calc(56% + 2px);bottom:56px}
 @media (max-height:700px){.retos .tripu .camilla{bottom:34px}.retos .tripu .bang{bottom:58px}.retos .tripu .rayo{bottom:46px}.retos .tripu.sobre.chispa:not(.tripu-placa) .humo{bottom:50px}}
+/* compuerta Novato: puerta de la bahía entre los dos astronautas; solo aparece en la comedia de un fallo. --dx = de cada astronauta a la puerta (32 % del ancho) */
+.retos .tripu-compuerta{container-type:size}
+.retos .tripu .puerta{display:none;position:absolute;left:calc(32% - 30px);bottom:30px;width:60px;height:min(64px,calc(100% - 30px));border:4px solid #8a93b8;border-bottom:0;overflow:hidden;background:#2b3350}
+.retos .tripu:is(.vacio,.susto,.choca) .puerta{display:block}
+/* Novato (.fija): la puerta grande de la bahía, siempre a la vista, hace lo que hace el circuito (.abre); A a su izquierda, B (y C) a la derecha */
+.retos .tripu-compuerta .a1{left:14px}
+.retos .tripu-compuerta .a2{left:calc(56% - 34px)}
+.retos .tripu-compuerta .a3{position:absolute;left:calc(56% + 14px)}
+.retos .tripu-compuerta.fija .puerta{display:block;left:calc(32% - min(48px,13cqw));width:min(96px,26cqw);height:min(130px,calc(100cqh - 80px))}
+.retos .tripu-compuerta.fija.espacio .puerta{background:radial-gradient(1.5px 1.5px at 30% 25%,#fff 50%,#0000),radial-gradient(1px 1px at 72% 60%,#cfe 50%,#0000),radial-gradient(2px 2px at 45% 80%,#9cf 50%,#0000),#05070f}
+.retos .tripu-compuerta.fija .puerta i{transition:translate .3s ease-out}
+.retos .tripu-compuerta.fija.abre .puerta i{translate:-100% 0;animation:none} /* ya abierta: la comedia no la cierra para volver a abrirla */
+.retos .tripu-compuerta.fija.abre .puerta i+i{translate:100% 0}
+.retos .tripu .et{position:absolute;bottom:77px;width:18px;height:18px;margin-left:13px;box-sizing:border-box;border:2px solid var(--c);background:#151a2c;color:var(--c);font:700 12px/14px var(--titulo);text-align:center}
+.retos .tripu .et.pulsa{background:var(--c);color:#05070f}
+.retos .tripu-compuerta :is(img,.et){transition:transform .9s steps(9),opacity .9s,margin .1s}
+.retos .tripu-compuerta .pulsa{margin-bottom:8px}
+.retos .tripu-compuerta .fuera{opacity:0;transform:translateX(140px)}
+.retos .tripu-compuerta .a1.fuera{transform:translateX(-70px)}
+.retos .tripu em{position:absolute;bottom:96px;left:8px;padding:1px 6px;background:#151a2c;border:2px solid var(--aviso);color:var(--claro);font:700 12px var(--titulo);font-style:normal;opacity:0}
+.retos .tripu.vb em{left:calc(56% - 40px)}
+.retos .tripu.vacio .grito{animation:tripuGrito 4.2s steps(1) both}
+.retos .tripu.vacio .llega{animation:tripuLlega 4.2s steps(1) both}
+@keyframes tripuGrito{8%{opacity:1}45%,100%{opacity:0}}
+@keyframes tripuLlega{0%{opacity:0}60%,100%{opacity:1}}
+/* acierto: cruzan la puerta y saltan */
+.retos .tripu-compuerta.gana .a1{--dx:calc(32cqw - 54px)}
+.retos .tripu-compuerta.gana .a2{--dx:calc(29px - 24cqw)}
+.retos .tripu-compuerta.gana .puerta{display:block}
+.retos .tripu-compuerta.gana .puerta i{translate:-100% 0}
+.retos .tripu-compuerta.gana .puerta i+i{translate:100% 0}
+.retos .tripu-compuerta.gana :is(.a1,.a2){animation:tripuCruza 3s ease-in-out both}
+@keyframes tripuCruza{35%{translate:var(--dx) 0}50%{translate:var(--dx) -18px}65%{translate:var(--dx) 0}80%{translate:var(--dx) -12px}100%{translate:var(--dx) 0}}
+.retos .tripu .puerta i{position:absolute;top:0;bottom:0;left:0;width:50%;background:#626a88;border:2px solid #140f1f}
+.retos .tripu .puerta i+i{left:50%}
+.retos .tripu.vacio .puerta{background:radial-gradient(1.5px 1.5px at 30% 25%,#fff 50%,#0000),radial-gradient(1px 1px at 72% 60%,#cfe 50%,#0000),radial-gradient(2px 2px at 45% 80%,#9cf 50%,#0000),#05070f}
+.retos .tripu:is(.vacio,.susto) .puerta i{translate:-100% 0;animation:tripuHoja .3s ease-out backwards}
+.retos .tripu:is(.vacio,.susto) .puerta i+i{translate:100% 0}
+@keyframes tripuHoja{from{translate:0 0}}
+.retos .tripu.va .a1,.retos .tripu.choca .a1{--dx:calc(32cqw - 36px);--g:-20deg}
+.retos .tripu.vb .a2,.retos .tripu.choca .a2{--dx:calc(11px - 24cqw);--g:20deg}
+/* vacío: sale girando por la puerta y el reemplazo cae del techo */
+.retos .tripu.va .a1,.retos .tripu.vb .a2{animation:tripuVacio 4.2s ease-in both}
+@keyframes tripuVacio{8%{translate:0 0;rotate:0deg;scale:1;opacity:1}32%{translate:var(--dx) -20px;rotate:720deg;scale:.15;opacity:0}55%{translate:0 -180px;rotate:0deg;scale:1;opacity:0}72%{translate:0 0;opacity:1}}
+/* choca: van a la puerta, rebotan y vuelven (se paran a un cuerpo de la hoja: --dx menos 45 px) */
+.retos .tripu.choca .a1{--dx:calc(32cqw - 82px)}
+.retos .tripu.choca .a2{--dx:calc(57px - 24cqw)}
+.retos .tripu.choca :is(img,.et){animation:tripuChoca 2.6s ease-in-out both}
+@keyframes tripuChoca{30%{translate:var(--dx) 0;rotate:0deg}40%{translate:calc(var(--dx)*.4) -12px;rotate:var(--g)}52%{translate:calc(var(--dx)*.4) 0;rotate:var(--g)}80%{translate:0 0;rotate:0deg}}
+/* voltaje Novato (.tripu-prueba): sin nave; los astronautas prueban la batería de un pod y la lámpara hace lo que hace el foco del banco (section.vt[data-foco]) */
+.retos .bahia:has(.tripu-prueba) .nave{display:none}
+.retos .tripu-prueba .lampara{display:block;left:calc(30% - 13px);width:26px}
+.retos .tripu-prueba .lampara b{position:relative;width:26px;height:22px;border-radius:9px 9px 4px 4px}
+.retos .tripu-prueba .lampara em{top:calc(var(--techo,32px) + 22px)}
+.retos .tripu-prueba .bateria{position:absolute;left:calc(56% + 16px);bottom:30px;width:40px;height:30px}
+.retos .tripu-prueba .bateria svg{display:block;width:100%;height:100%}
+.retos:has(section.vt[data-foco=apagado]) .tripu-prueba .lampara b{background:#2a2f45;border-color:#8a93b8}
+.retos:has(section.vt[data-foco=apagado]) .tripu-prueba .lampara em{opacity:0}
+.retos:has(section.vt[data-foco=tenue]) .tripu-prueba .lampara b{background:#9a7a3a}
+.retos:has(section.vt[data-foco=tenue]) .tripu-prueba .lampara em{opacity:.2}
+.retos:has(section.vt[data-foco=encendido]) .tripu-prueba .lampara em{opacity:.8}
+.retos:has(section.vt[data-foco=brillante]) .tripu-prueba .lampara b{background:#fffbe8}
+.retos:has(section.vt[data-foco=brillante]) .tripu-prueba .lampara em{opacity:1;transform:translateX(-50%) scale(1.5)}
+/* reventada: el culote con el vidrio roto y las astillas alrededor */
+.retos:has(section.vt:is([data-foco=fundido],[data-foco=quemado])) .tripu-prueba .lampara b{background:#8a93b8;border-color:#140f1f;clip-path:polygon(0 100%,0 30%,18% 60%,34% 25%,52% 68%,70% 35%,84% 62%,100% 38%,100% 100%)}
+.retos:has(section.vt:is([data-foco=fundido],[data-foco=quemado])) .tripu-prueba .lampara em{opacity:0}
+.retos:has(section.vt:is([data-foco=fundido],[data-foco=quemado])) .tripu-prueba .lampara::after{content:"";position:absolute;left:11px;top:calc(var(--techo,32px) + 8px);width:4px;height:4px;
+  box-shadow:-24px -2px #fff6c0,22px -4px #c8ccdc,-17px 16px #c8ccdc,19px 15px #fff6c0,-30px 24px #c8ccdc,31px 22px #c8ccdc,3px 27px #fff6c0}
+/* sobrecarga: un solo destello y la lámpara revienta a los 0,35 s (con movimiento reducido ya sale rota). La pieza del suelo sobra: la que falla es la lámpara */
+.retos .tripu-prueba.sobre .pieza b{display:none}
+.retos .tripu-prueba.sobre .sombra{animation:prueba-destello .45s .35s}
+.retos .tripu-prueba.sobre .lampara b{animation:prueba-revienta .35s}
+.retos .tripu-prueba.sobre .lampara::after{animation:prueba-astillas .5s .35s ease-out backwards}
+@keyframes prueba-destello{0%{background:#fff;opacity:.9}100%{background:#fff;opacity:0}}
+@keyframes prueba-revienta{0%,99%{background:#fff;clip-path:none;box-shadow:0 0 16px 8px #fff6c0}}
+@keyframes prueba-astillas{from{transform:scale(.2);opacity:0}}
+@media (max-height:700px){.retos .tripu-prueba .bateria{bottom:24px}}
+@media (prefers-reduced-motion:reduce){.retos .tripu-prueba .lampara::after{animation:none!important}}

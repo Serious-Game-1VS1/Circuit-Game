@@ -51,7 +51,7 @@ export function cargarArte(s: Phaser.Scene, y = 320) {
   const uso = aviso ? s.add.text(180, y + 160, "Arrastra las piezas, prueba y observa qué pasa.", { fontFamily: FUENTE_PIXEL, fontSize: "14px", color: CSS.ambarClaro, align: "center", wordWrap: { width: 300 } }).setOrigin(0.5, 0) : null;
   const rota = consejo && window.setInterval(() => consejo.setText(CONSEJOS[++n % CONSEJOS.length]!), 3000);
   // La fuente puede llegar después del primer pintado: Phaser no repinta solo, se le vuelve a dar la familia.
-  void document.fonts?.load(`16px ${FUENTE_PIXEL}`).then(() => { for (const t of [aviso, consejo, uso]) if (t?.active) t.setFontFamily(FUENTE_PIXEL); });
+  void document.fonts?.load(`16px ${FUENTE_PIXEL}`, "a B25") /* con "B25" baja también Claras.ttf */.then(() => { for (const t of [aviso, consejo, uso]) if (t?.active) t.setFontFamily(FUENTE_PIXEL); });
   s.load.on("progress", progreso);
   if (rota) s.events.once("shutdown", () => clearInterval(rota)); // escena parada en pleno preload: "complete" no llega
   s.load.once("complete", () => {

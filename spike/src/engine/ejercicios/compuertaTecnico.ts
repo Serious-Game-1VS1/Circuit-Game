@@ -11,7 +11,7 @@
  * Veredicto: el de la primera fila que falla («se quema» o «mal»); «correcto» si cumple las 8. La pantalla usa `filaQueFalla` igual.
  */
 import type { Rnd, Veredicto } from "./comun.js";
-import { analizarCompuerta, leerCables } from "./compuerta.js";
+import { analizarCompuerta, contactosCerrados, leerCables } from "./compuerta.js";
 
 export interface EjCompuertaTecnico { tipo: "compuerta"; modo: "tecnico"; nivel: number }
 type Cables = readonly (readonly [string, string])[];
@@ -54,10 +54,7 @@ export function bornesCompuertaTecnico(nivel: number): string[] {
 /** Fila i de la tabla (0..7): A es el bit alto (000 … 111). */
 export const filaTabla = (i: number): boolean[] => [!!(i & 4), !!(i & 2), !!(i & 1)];
 /** Contactos cerrados con estos pulsadores pulsados: NA pulsados y NC sueltos. */
-export const cerradosTecnico = (nivel: number, req: readonly boolean[]): string[] => {
-  const L = nivCompuertaTecnico(nivel);
-  return [...L.p].filter((k, j) => (L.nc.includes(k) ? !req[j] : req[j]));
-};
+export const cerradosTecnico = (nivel: number, req: readonly boolean[]) => contactosCerrados(nivCompuertaTecnico(nivel).p, nivCompuertaTecnico(nivel).nc, req);
 
 export type QuemaCompuerta = { que: "fuentes" } | { que: "bobina" } | { que: "pulsador"; k: string };
 /**

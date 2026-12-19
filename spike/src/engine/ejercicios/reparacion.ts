@@ -11,7 +11,7 @@ export interface EjReparacion { tipo: "reparacion"; nivel: number }
 export interface JugadaReparacion { r1: number; c?: "+" | "-"; q?: string; r2?: number }
 
 /** Cifras de laboratorio: USB 5 V, LED rojo 2 V, BC547 (β 100; al revés ~1), 2200 µF; base 1k-22k (0,2-4,3 mA). */
-export const REP = { V: 5, VLED: 2, VBE: 0.7, VCESAT: 0.2, BETA: 100, BETA_REVES: 1, C_UF: 2200, RB_MIN: 1000, RB_MAX: 22000, QUEMA: 0.05 } as const;
+export const REP = { V: 5, VLED: 2, VBE: 0.7, VCESAT: 0.2, BETA: 100, BETA_REVES: 1, C_UF: 2200, RB_MIN: 1000, RB_MAX: 22000, R1_MAX: 300, QUEMA: 0.05 } as const;
 export type EstadoLedRep = "quemado" | "brillante" | "encendido" | "tenue" | "apagado";
 /** Estado del LED por su corriente (A). 5-25 mA: bien; 25-50 mA: brilla de más y se calienta; > 50 mA: se quema. */
 export const estLedRep = (i: number): EstadoLedRep => i > REP.QUEMA ? "quemado" : i > 0.025 ? "brillante" : i >= 0.005 ? "encendido" : i >= 0.0005 ? "tenue" : "apagado";
@@ -52,13 +52,15 @@ export function evaluarReparacion(e: EjReparacion, jugada: string): Veredicto | 
   if (!j) return null;
   const { iLed, ib } = corrientesReparacion(e.nivel, j);
   if (iLed > REP.QUEMA || ib > REP.QUEMA) return "se quema";
-  const bien = e.nivel === 0 ? estLedRep(iLed) === "encendido"
+  // niveles 0 y 2: además, R1 ≤ 300 Ω (con más no llega a los ~15 mA del LED; 330 Ω es la cuenta sin restar sus 2 V). La pantalla usa este mismo tope.
+  const luz = estLedRep(iLed) === "encendido" && j.r1 <= REP.R1_MAX;
+  const bien = e.nivel === 0 ? luz
     : e.nivel === 1 ? j.c === "+" && okN2(iLed)
-    : j.q === "CBE" && j.r2! >= REP.RB_MIN && j.r2! <= REP.RB_MAX && estLedRep(iLed) === "encendido";
+    : j.q === "CBE" && j.r2! >= REP.RB_MIN && j.r2! <= REP.RB_MAX && luz;
   return bien ? "correcto" : "mal";
 }
 
-const SOLUCION = ["r:R1=330", "r:R1=330;C=+", "r:R1=330;Q=CBE;R2=4700"];
+const SOLUCION = ["r:R1=220", "r:R1=330;C=+", "r:R1=220;Q=CBE;R2=4700"];
 
 export function candidatosReparacion(e: EjReparacion): string[] {
   return [SOLUCION[e.nivel]!, "r:R1=0", "r:R1=10000"];

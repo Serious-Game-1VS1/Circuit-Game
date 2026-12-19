@@ -21,7 +21,7 @@
 /* Novato: el banco es un lienzo pixel-art (bancoPx.ts) y encima el SVG transparente que recibe los gestos; los dos encajan igual en el hueco */
 .retos section.vt>.banco{position:relative;flex:1 1 0;min-height:0}
 .retos section.vt>.banco>*{position:absolute;inset:0;width:100%;height:100%}
-.retos section.vt>.banco canvas{object-fit:contain;image-rendering:pixelated}
+.retos section.vt>.banco canvas{object-fit:contain;object-position:bottom;image-rendering:pixelated}
 .retos section.vt>.banco svg.escena{background:none}
 /* carteles de falla: su borde de abajo apenas entra en el banco y crecen hacia la bahía; centrados arriba del banco tapaban la fuente, la perilla y la ficha (prueba 15-dic) */
 .retos:has(section.vt) .cartel.fallo{top:auto;bottom:calc(100% - 304px)}
@@ -31,4 +31,9 @@
 .retos .vt .lleva{pointer-events:none;opacity:.9}
 .retos .vt svg image{pointer-events:none;-webkit-user-drag:none}
 /* pantallas bajas (Chrome con barra, 560 px): la gaveta vacía no reserva sitio; las fichas siguen enteras (con el valor visible); el HUD conserva sus 44 px */
+/* pantallas altas: sobra alto, así que la gaveta vacía tampoco reserva sitio (el banco queda abajo y no cambia de tamaño al abrirse) */
+@media (min-height:760px){.retos section.vt:not(.vtt) .bandeja.vacia{display:none}}
 @media (max-height:600px){.retos section.vt .bandeja.vacia{display:none}.retos:has(section.vt) .barra button{min-height:44px}}
+/* nivel 1: velo sobre lo que no toca ahora (sigue usable) y la flecha de la mano que enseña a girar */
+.retos .vt .velo{fill:#05070f99;pointer-events:none}
+.retos .vt .giro{fill:none;stroke:var(--aviso);stroke-width:3;stroke-dasharray:6 4;pointer-events:none}

@@ -1,7 +1,7 @@
 /** Mecánica «reparacion»: la jugada que se manda y el aviso que sale con lo puesto (la física es la del motor). */
 import { describe, expect, it } from "vitest";
 import { corrientesReparacion, evaluarReparacion } from "../../spike/src/engine/ejercicios";
-import { decir, DIAG, diagnostico, franjaMal, jugada, NIV, pasoReparacion, PASOS_BASE, PASOS_LED, PATAS_Q, PORQUE_R, sinCarga, type Piezas } from "../src/retos/reparacion";
+import { decir, DIAG, diagnostico, FALLO, franjaMal, jugada, NIV, pasoReparacion, PASOS_BASE, PASOS_LED, PATAS_Q, PORQUE_R, sinCarga, type Piezas } from "../src/retos/reparacion";
 import { esperaLogro, topPista } from "../src/retos/marco";
 import { nuevoPintor, pistaPintor, SIN_MAS } from "../src/retos/pintor";
 import { elegirPista, RONDA0 } from "../src/retos/marco";
@@ -22,8 +22,24 @@ describe("jugada", () => {
   it("lo que el cliente da por bueno el árbitro también", () => {
     expect(ev(0, { R1: R(220) })).toBe("correcto");
     expect(ev(1, { R1: R(1000), C: { ok: true } })).toBe("correcto");
-    expect(ev(2, { R1: R(330), Q: { ok: true }, R2: R(4700) })).toBe("correcto");
+    expect(ev(2, { R1: R(220), Q: { ok: true }, R2: R(4700) })).toBe("correcto");
     expect(ev(2, { R1: R(330), Q: { ok: true }, R2: R(47) })).toBe("se quema");
+  });
+  it("una sola regla: el árbitro (y el bot) aprueba justo los ohmios que la pantalla no rechaza", () => {
+    for (const nivel of [0, 1, 2]) {
+      for (let ohm = 60; ohm <= 1500; ohm++) {
+        const p: Piezas = { R1: R(ohm), ...(nivel === 1 && { C: { ok: true } }), ...(nivel === 2 && { Q: { ok: true }, R2: R(4700) }) };
+        const pantalla = diagnostico(nivel, p, corrientesReparacion(nivel, { r1: ohm, q: "CBE", r2: 4700 }).iLed) === null;
+        expect(ev(nivel, p) === "correcto", `nivel ${nivel}, ${ohm} Ω`).toBe(pantalla);
+      }
+    }
+  });
+});
+
+describe("tarjeta de fallo", () => {
+  it("cada aviso tiene la suya y no dice hacia dónde mover los ohmios", () => {
+    expect(Object.keys(FALLO).sort()).toEqual(Object.keys(DIAG).sort());
+    for (const [, porque] of Object.values(FALLO)) expect(porque("9")).not.toMatch(/(más|menos) ohmios|Ω|franja 3/i);
   });
 });
 

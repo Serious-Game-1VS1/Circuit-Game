@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("phaser", () => ({ Scene: class {} })); // lógica pura: el motor no corre en Node
 import { TableroNave } from "../src/tableroNave";
-import { MAS_NOVATO, META_NOVATO, porQue, seQuito } from "../src/retos/placa";
+import { gestoMano, META_NOVATO, PASO_NOVATO, pistaNovato, porQue, seQuito, sitioMano } from "../src/retos/placa";
+import { cumple } from "../../spike/src/engine/guiaNave";
 import { elegirPista } from "../src/retos/marco";
 
 describe("placa: lo de un nivel no pasa al siguiente (prueba 15-dic)", () => {
@@ -42,8 +43,49 @@ describe("placa: tira de arriba (boceto táctil 16-dic)", () => {
     expect(seQuito(m0, { ...m0, piezas: [{ ...m0.piezas[0]!, c: 7 }] })).toBe(false);
     expect(seQuito(m0, { ...m0, piezas: [{ ...m0.piezas[0]!, g: true }] })).toBe(false);
   });
-  it("el enunciado de Novato 2 cabe en 2 renglones y su «?» en 3 renglones de 11 px (≤ 120 caracteres)", () => {
-    expect(META_NOVATO.nave2!.length).toBeLessThanOrEqual(74);
-    expect(MAS_NOVATO.nave2!.length).toBeLessThanOrEqual(120);
+  it("el enunciado de Novato cabe en 2 renglones (≤ 74 caracteres)", () => {
+    for (const t of Object.values(META_NOVATO)) expect(t.length).toBeLessThanOrEqual(74);
+  });
+});
+
+describe("placa Novato: la pista no regala la respuesta", () => {
+  const PIEZAS = /resistencia|capacitor|diodo|puente|DIODOS|OTROS|serie|paralelo/i;
+  const x = { tipo: "falta" as const, hecho: "Falta un diodo.", texto: "Falta el diodo: arrástralo encima del puente.", marca: { piezas: ["C:1"], cables: [2], tiras: ["3I"] }, idea: "diodo" as const };
+  it("antes de dos fallos pregunta, sin señalar ni dibujar; después nombra y señala", () => {
+    const antes = pistaNovato(x, "nave1", 0, false);
+    expect(antes.texto).toMatch(/^¿/);
+    expect([antes.idea, antes.marca.piezas, antes.marca.cables]).toEqual([null, [], []]);
+    expect(pistaNovato({ ...x, tipo: "serie" }, "nave1", 2, false).texto).toBe("Si un foco se funde, ¿por dónde pasa la corriente del otro?");
+    expect(pistaNovato(x, "nave1", 0, true)).toEqual({ texto: x.texto, marca: x.marca, idea: "diodo" });
+  });
+  it("apagón: ni con dos fallos dice qué poner ni dónde", () => {
+    for (const k of [0, 1, 2]) for (const insiste of [false, true]) {
+      const r = pistaNovato(x, "nave2", k, insiste);
+      expect(r.texto).not.toMatch(PIEZAS);
+      expect([r.idea, r.marca.cables, r.marca.tiras]).toEqual([null, [], []]);
+    }
+    for (const t of [META_NOVATO.nave2!, ...PASO_NOVATO.nave2!]) expect(t).not.toMatch(PIEZAS);
+  });
+});
+
+describe("placa Novato nivel 1: la mano", () => {
+  const x = { armado: false, cableo: false, abierto: false, apagado: false, que: "falta" as const };
+  it("un gesto cada vez: poner, cable, nada mientras cablea y probar cuando solo falta el interruptor", () => {
+    expect(gestoMano(x)).toBe("poner");
+    expect(gestoMano({ ...x, abierto: true })).toBe("poner"); // el interruptor recién puesto entra apagado
+    expect(gestoMano({ ...x, armado: true, abierto: true })).toBe("cable");
+    expect(gestoMano({ ...x, armado: true, cableo: true, abierto: true })).toBeNull(); // el resto del cableado es suyo
+    expect(gestoMano({ ...x, armado: true, cableo: true, abierto: true, apagado: true })).toBe("probar");
+    expect(gestoMano({ ...x, armado: true, cableo: true, abierto: true, que: "sola" })).toBe("probar");
+    expect(gestoMano({ ...x, armado: true, cableo: true, que: "pedir" })).toBe("probar"); // encendido antes de tiempo: apagar y encender
+  });
+  it("los sitios que señala no dejan los focos en paralelo y el nivel se completa desde ellos", () => {
+    let m = { piezas: [] as { id: string; f: number; c: number; g: boolean }[], cables: [] as [string, string][] };
+    for (const id of ["F:1:1", "F:1:2", "S:int:1"]) m = { ...m, piezas: [...m.piezas, { id, ...sitioMano(m, id)!, g: false }] };
+    expect(m.piezas.map((q) => [q.f, q.c])).toEqual([[1, 7], [1, 2], [0, 6]]);
+    expect(cumple("nave1", 0, m, 9, [])).toBe(true);
+    // el cable de la mano (+ → pata libre del interruptor) y el resto, que pone el jugador
+    m = { ...m, cables: [["+0", "0,5"], ["1,5", "1,0"], ["2,5", "-0"], ["2,0", "-1"]] };
+    expect(cumple("nave1", 2, m, 9, [])).toBe(true);
   });
 });

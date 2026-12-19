@@ -11,7 +11,8 @@ import { haloPx, PLACA_OSCURA, relieve } from "./compuertaPx";
 import { cerradosTecnico, circuitoTecnico, filaTabla, jugadaCompuerta, nivCompuertaTecnico, bornesCompuertaTecnico, type EjCompuertaTecnico, type FalloFila } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { ARMADO, BORNE_PX, probarEnDos, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, estrellas, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { motivoBahia } from "./accidentes";
 import type { Mesa, Vista } from "./dibujo";
 import { lienzo } from "./bancoPx";
 import "./compuertaTecnico.css";
@@ -170,7 +171,7 @@ function placa(nivel: number, L: Lugar) {
 
 /**
  * Pantalla baja (≤ 600 px de alto; boceto BOCETO-COMPUERTA-PANTALLA-BAJA, opción C; también el Maestro): pestañas PLACA | TABLA que cambian el
- * viewBox del mismo SVG, y sobre la placa una tira de celdas ✓/✗ (solo lectura). En pantallas altas el CSS las oculta y el viewBox es el de siempre.
+ * viewBox del mismo SVG; el avance ✓ va en la pestaña («TABLA 3/8»; la tira de celdas ya no se ve, boceto BOCETO-BORNES-PLACA-Q2). En pantallas altas el CSS las oculta y el viewBox es el de siempre.
  */
 export const VISTAS = `<div class="vistas"><button id="vPlaca">PLACA</button><button id="vTabla">TABLA</button></div><div class="celdas" id="celdas" aria-hidden="true"></div>`;
 /** Tapa lo que asoma fuera del viewBox de la pestaña (la escena se centra con «meet» y enseñaba un trozo de la otra mitad). */
@@ -192,9 +193,10 @@ export function vistasBajas(raiz: HTMLElement, esc: SVGSVGElement, n: number) {
   alTocar(q("vTabla"), () => { tabla = true; sonar("clic"); pon(); });
   pon();
   return (marca: (i: number) => boolean | null | undefined, clase: (i: number) => string, cuenta = "") => {
-    let mal = 0, h = "";
-    for (let i = 0; i < n; i++) { const m = marca(i); if (m === false) mal++; h += `<i class="${m == null ? "" : m ? "ok " : "no "}${clase(i)}">${i + 1}${m == null ? "" : m ? "✓" : "✗"}</i>`; }
-    const c = q("celdas"), t = `TABLA${mal ? ` · ✗ ${mal}` : ""}${cuenta ? ` · ${cuenta.toLowerCase()}` : ""}`;
+    let mal = 0, ok = 0, h = "";
+    for (let i = 0; i < n; i++) { const m = marca(i); if (m === false) mal++; if (m) ok++; h += `<i class="${m == null ? "" : m ? "ok " : "no "}${clase(i)}">${i + 1}${m == null ? "" : m ? "✓" : "✗"}</i>`; }
+    // la tira ya no se ve en PLACA (boceto BOCETO-BORNES-PLACA-Q2, problema 1 B): el avance va en la pestaña, «TABLA 3/8»
+    const c = q("celdas"), t = `TABLA ${ok}/${n}${mal ? ` · ✗ ${mal}` : ""}${cuenta ? ` · ${cuenta.toLowerCase()}` : ""}`;
     if (c.innerHTML !== h) c.innerHTML = h;
     if (q("vTabla").textContent !== t) q("vTabla").textContent = t;
   };
@@ -264,11 +266,12 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     $("humos").innerHTML = q ? `<image href="${HUMO[3]}" x="${hx - 20}" y="${hy - 46}" width="36" height="36"/><image href="${HUMO[2]}" x="${hx - 2}" y="${hy - 58}" width="28" height="28"/>` : "";
     for (const g of esc.querySelectorAll<SVGGElement>(".pul")) { const k = g.dataset.p!; g.classList.toggle("on", ap(k)); g.classList.toggle("flujo", camino.has("s" + k)); }
     esc.classList.toggle("abierta", abre);
+    mesa.cuadrilla?.({ letras: ks.join("").slice(0, 2), pulsados: pres.slice(0, 2), abre, presentes: true, espacio: N.fondo === "espacio", fija: false });
     esc.classList.toggle("bob", r.bob);
     esc.classList.toggle("humea", !!q);
     if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? "1" : "0"); }
     for (const k of ks) $("cand" + k).setAttribute("aria-pressed", String(candado[k]));
-    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `FILA ${filaT + 1} DE 8` : "PROBAR";
+    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `FILA ${filaT + 1} DE 8` : armado() ? ARMADO : "PROBAR";
     pintaTabla(modo === "cablear" ? pres.reduce((s, v) => s * 2 + +v, 0) : -1);
   }
 
@@ -293,6 +296,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     mesa.probar(jugadaCompuerta(cables)); // el árbitro recalcula: «mal» o «se quema»
     esc.classList.add(r.abre ? "alarma" : "choca"); if (r.abre && N.fondo === "espacio") esc.classList.add("succion");
     sonar(r.quema ? "quemada" : "rechazo"); mesa.pistaNueva();
+    mesa.accidente?.(motivoBahia(!!r.quema, r.abre, N.fondo === "espacio", req));
     luego(() => {
       esc.classList.remove("alarma", "choca", "succion");
       const primera = !quitar; if (primera) quitar = 1;
@@ -324,7 +328,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     // El borne gana a ≤ 16; el cable, a ≤ 24 de su curva (~22 px)
     const pt = punto(ev), kp = pulsadorEn(U.cen, ks, ...pt, 26, 30) ?? t?.dataset.p;
     if (kp) { ev.preventDefault(); toques[kp]!.add(ev.pointerId); esc.querySelector(`[data-p="${kp}"]`)?.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaTec(niv, a, b), U.pos[b]!]), ...pt, 16, 24);
+    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaTec(niv, a, b), U.pos[b]!]), ...pt, Math.max(16, BORNE_PX / esc.getScreenCTM()!.a), 24);
     if (!q) { if (sel) { sel = null; pinta(); } return; } // toque en vacío: suelta el borne elegido
     ev.preventDefault();
     if ("cable" in q) return quita(q.cable);
@@ -358,7 +362,7 @@ export function compuertaTecnico(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
   });
   esc.addEventListener("keyup", (ev) => { const k = (ev.target as SVGElement).dataset?.p; if (k) { toques[k]!.delete("tecla"); pinta(); } });
   for (const k of ks) alTocar($<HTMLElement>("cand" + k), () => { if (modo !== "cablear") return; candado[k] = !candado[k]; sonar(candado[k] ? "elegir" : "clic"); pinta(); });
-  alSoltar(probarBtn, probar); // al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
+  const armado = probarEnDos(probarBtn, probar); // dos toques; al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
   pinta();
 
   return {

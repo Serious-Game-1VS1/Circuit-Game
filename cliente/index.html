@@ -10,6 +10,8 @@
       /* Pixelify Sans (SIL OFL 1.1, public/fuentes/OFL.txt): títulos, botones y HUD (--titulo en retos.css).
          Se declara solo en 400 y sin negrita sintética: en 700 la «C» se cierra a 12-13 px y se lee «O» (COLORES, CHECK). */
       @font-face { font-family: "Pixelify Sans"; src: url("/fuentes/PixelifySans.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+      /* B, 2 y 5 con forma clásica (en Pixelify se leían G, 8 y S): scripts/fuente-claras.py. Va después para ganar en esos caracteres. */
+      @font-face { font-family: "Pixelify Sans"; src: url("/fuentes/Claras.ttf") format("truetype"); unicode-range: U+32, U+35, U+42; font-weight: 400; font-display: swap; }
       html { font-synthesis: style; }
       html, body {
         margin: 0;

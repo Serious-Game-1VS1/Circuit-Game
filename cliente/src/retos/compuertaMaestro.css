@@ -3,7 +3,7 @@
 .cpm .fila #pieza{flex:none;width:56px;padding:0 2px;background:var(--panel);color:var(--claro);border:3px solid #4a5580;font:700 12px/1.1 var(--texto)}
 .cpm .fila #pieza[aria-pressed=true]{border-color:var(--aviso);color:var(--aviso)}
 /* a 320 px de ancho PROBAR (83 px) se salía por la derecha: manos de 44 y PROBAR sin icono */
-@media (max-width:350px){.cpm .fila .cand{width:44px}.cpm .fila #pieza{width:48px}.cpm .fila #probar{font-size:13px;padding:0 4px}.cpm .fila #probar svg.ico{display:none}}
+@media (max-width:350px){.cpm .fila .cand{width:44px}.cpm .fila #pieza{width:48px;padding:0;font-size:11px}.cpm .fila #probar{font-size:13px;padding:0 4px}.cpm .fila #probar svg.ico{display:none}.cp.cpm .fila #probar.arma{font-size:10px;padding:0 0 8px}}
 .cpm #esc .celda{fill:#1d2440;stroke:#2d3866;stroke-width:1.5}
 .cpm #esc .celda.vivo{stroke:#f2ebdd;stroke-width:2.5}
 .cpm #esc .celda.ok{fill:#79c28d44}

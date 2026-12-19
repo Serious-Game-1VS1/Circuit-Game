@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluarVoltaje, FUSIBLE } from "../../spike/src/engine/ejercicios";
-import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, snapSonda, sostenido, verifica, type Estado } from "../src/retos/voltaje";
+import { aguja, diagnostico, divisor, estCarga, girar, jugadaVoltaje, medicion, medido, nuevoEstado, snapSonda, sostenido, verifica, zonaApagada, type Estado } from "../src/retos/voltaje";
+import { decidir } from "../src/retos/accidentes";
 import { enunciado } from "../src/retos/marco";
 
 /** Mide voltaje en la carga (F1–F2, en paralelo) y corriente con el multímetro en lugar del puente (P1–P2). */
@@ -194,5 +195,26 @@ describe("enunciado fijo", () => {
   it("usa la META y, si el reto no la trae, el sub del cartel de nivel", () => {
     expect(enunciado({ meta: "meta", sub: "sub" })).toBe("meta");
     expect(enunciado({ sub: "sub" })).toBe("sub");
+  });
+});
+
+describe("voltaje Novato: ayudas y comedia", () => {
+  it("nivel 1: se apaga lo que no toca, sin delatar el valor antes de medirlo", () => {
+    const E = nuevoEstado(0);
+    expect(zonaApagada(E)).toBe("medidor"); // primero la perilla
+    girar(E, 0.5);
+    expect(zonaApagada(E)).toBeNull(); // 6 V sin medir: nada cambia
+    Object.assign(E, { modo: "V", sonda: { r: "F1", k: "F2" } });
+    verifica(E, medicion(E));
+    expect(zonaApagada(E)).toBe("fuente"); // voltaje medido: falta la corriente
+    E.fusOk = false;
+    expect(zonaApagada(E)).toBeNull();
+    expect(zonaApagada(nuevoEstado(1))).toBeNull();
+  });
+  it("la prueba del pod celebra y se entrecierra; el Técnico queda como estaba", () => {
+    expect(decidir("prueba", "listo", null, false)).toBe("celebra");
+    expect(decidir("prueba", "vBajo", null, false)).toBe("tenue");
+    expect(decidir("prueba", "fundido", null, false)).toBe("sobrecarga");
+    expect(decidir("voltaje", "listo", null, false)).toBeNull();
   });
 });

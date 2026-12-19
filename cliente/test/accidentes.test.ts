@@ -27,6 +27,7 @@ describe("accidentes de los astronautas", () => {
     expect(decidir("voltaje", "fundido", "sobrecarga", true)).toBeNull(); // marcaPista y mesa.fallo del mismo instante
     expect(decidir("voltaje", "fundido", "sobrecarga", false)).toBe("sobrecarga"); // otra quemada más tarde sí se ve
     expect(decidir("reparacion", "quemado", null, false)).toBe("quema"); // reparación queda como estaba
+    expect(ESCENAS[ACCIDENTES.reparacion.reparado!].ant).toBe("hot"); // al reparar celebran con la antena encendida
   });
 
   it("placa (variante B): dos astronautas de comedia", () => {
@@ -40,6 +41,7 @@ describe("accidentes de los astronautas", () => {
     for (const m of ["listo", "apagon", "motor"]) for (const t of ["voltaje", "reparacion"]) expect(decidir(t, m, null, false)).toBeNull(); // solo en placa
     expect(decidir("compuerta", "listo", null, false)).toBe("celebra"); // la compuerta Novato también celebra el nivel
     for (const m of ["apagon", "motor"]) expect(decidir("compuerta", m, null, false)).toBeNull();
+    for (const m of ["vacioA", "vacioB", "susto", "choca"] as const) expect(ESCENAS[decidir("compuerta", m, null, false)!].puerta).toBeTruthy(); // cada fallo de la prueba tiene su comedia
     for (const k of ["electro", "tizne", "apagon", "viento", "celebra"] as const) expect(Number.isFinite(ESCENAS[k].ms)).toBe(true); // se van solas: no detienen nada
   });
 

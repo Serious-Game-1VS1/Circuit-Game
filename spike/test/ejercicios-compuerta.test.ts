@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analizarCompuerta, candidatosCompuerta, casosCompuerta, evaluarEjercicio, fallaCompuerta, leerCompuerta } from "../src/engine/ejercicios";
+import { analizarCompuerta, candidatosCompuerta, casosCompuerta, cerradosCompuerta, debeAbrir, evaluarEjercicio, fallaCompuerta, leerCompuerta } from "../src/engine/ejercicios";
 
 const ej = (nivel: number) => ({ tipo: "compuerta", nivel }) as const;
 const ev = (nivel: number, j: string) => evaluarEjercicio(ej(nivel), j);
@@ -20,6 +20,14 @@ describe("compuerta: física real (unión de nodos, 2^k casos)", () => {
     expect(ev(2, "c:P-A1,P-B1,A2-N,B2-N")).toBe("mal"); // abre sin C
     expect(ev(0, "c:P-N")).toBe("mal");
     expect(ev(0, "c:")).toBe("mal");
+  });
+  it("CABINA = (A o B) y no C, con C normalmente cerrado: conduce sin pulsar", () => {
+    const sol: [string, string][] = [["P", "A1"], ["P", "B1"], ["A2", "C1"], ["B2", "C1"], ["C2", "N"]];
+    expect(fallaCompuerta(2, sol)).toBeNull();
+    expect(debeAbrir(2, [true, false, false])).toBe(true);
+    expect(debeAbrir(2, [true, false, true])).toBe(false);
+    expect(cerradosCompuerta(2, [false, false, false])).toEqual(["C"]);
+    expect(fallaCompuerta(2, [["P", "A1"], ["P", "B1"], ["A2", "N"], ["B2", "N"]])).toEqual({ req: [true, false, true], luz: true }); // sin C: pulsarlo no corta
   });
   it("puente que salta un pulsador: abre con uno solo", () => {
     expect(fallaCompuerta(0, [["P", "A1"], ["A2", "B1"], ["B2", "N"], ["A1", "A2"]])).toEqual({ req: [false, true], luz: true });

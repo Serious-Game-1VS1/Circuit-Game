@@ -3,7 +3,7 @@
  * rieles de 22 agujeros. La placa clásica de la Ruta (4 filas de 58 px) sigue en placa3.ts; de ahí se toma lo que no depende de las filas.
  * shortcut: geometría duplicada de placa3.ts (no parametrizada por filas) para no tocar la Ruta; unificar si se retira la placa clásica.
  */
-import { FILAS_NAVE as FILAS, COLUMNAS, MITAD, ZONAS, nodoDe, patas, puedeCable, puedePoner, reservado, tipoDe as tipo, zonaFila, zonaTipo, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
+import { FILAS_NAVE as FILAS, COLUMNAS, MITAD, ZONAS, nodoDe, patas, puedeCable, puedePoner, reservado, tipoDe as tipo, zonaFila, zonaHoyo, zonaTipo, type Hoyo, type Montaje3, type Puesta } from "../../spike/src/engine/placa3";
 import type { TipoPista } from "../../spike/src/engine/guiaNave";
 import { ANCHO3, CANAL, RIEL_MAS, RIEL_MENOS, VACIO, colX, ocupados, type P2 } from "./placa3";
 
@@ -86,6 +86,20 @@ export function focoEnSerie(m: Montaje3, id: string): string | null {
   const mias = patas(p).map(nodoDe);
   return m.piezas.find((q) => q.id !== id && tipo(q.id) === "F" && patas(q).map(nodoDe).filter((n) => mias.includes(n)).length === 1)?.id ?? null;
 }
+/** Zonas de lo que hay que ver: piezas (las quemadas, las de la PISTA), cables y tiras marcados. Una barra entera (+ o −) pasa por las tres. */
+export function zonasDe(m: Montaje3, mk: { piezas: readonly string[]; cables: readonly number[]; tiras: readonly string[] }): number[] {
+  return [...new Set([
+    ...mk.piezas.flatMap((id) => m.piezas.filter((p) => p.id === id).map((p) => zonaFila(p.f))),
+    ...mk.cables.flatMap((i) => (m.cables[i] ?? []).map(zonaHoyo)),
+    ...mk.tiras.flatMap((n) => (n === "+" || n === "-" ? ZONAS.map((_, z) => z) : [zonaFila(Number(n.slice(0, -1)))])),
+  ])];
+}
+/**
+ * Lupa de pantallas bajas (BOCETO-BORNES-PLACA-Q2, problema 2, opción B): zona que se ve ampliada, o null = la placa entera.
+ * `foco`: la zona que se venía viendo (al empezar, la del nivel); `ver`: zonas de lo que hay que ver (`zonasDe`). Si cae en una sola zona,
+ * la lupa va ahí (y se queda); en varias, la placa entera.
+ */
+export const zonaLupa = (foco: number | null, ver: readonly number[]): number | null => (ver.length === 0 ? foco : ver.length === 1 ? ver[0]! : null);
 /** Hoyos donde cabe la pieza `id` (sus dos patas): los que se marcan con anillo verde al elegirla o arrastrarla. */
 export function hoyosPara(m: Montaje3, id: string, zonas?: number): Set<Hoyo> {
   const out = new Set<Hoyo>();

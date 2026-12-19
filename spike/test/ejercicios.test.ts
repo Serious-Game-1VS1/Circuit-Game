@@ -9,12 +9,24 @@ describe("sorteo", () => {
   it("cada mecánica: 3 pods con niveles 0, 1, 2, resolubles con un candidato y deterministas", () => {
     for (const m of MECANICAS) for (let s = 1; s <= (m === "placa" ? 20 : 200); s++) {
       const pods = generarPartida(s, m);
-      expect(pods.map((p) => [p.numero, p.zonas[0]!.circuito, p.zonas[0]!.ej!.nivel])).toEqual([[1, m, 0], [2, m, 1], [3, m, 2]]);
+      expect(pods.map((p) => [p.numero, p.zonas[0]!.circuito])).toEqual([[1, m], [2, m], [3, m]]);
+      const niveles = pods.map((p) => p.zonas[0]!.ej!.nivel);
+      expect(m === "compuerta" ? [...niveles].sort() : niveles).toEqual([0, 1, 2]); // compuerta Novato: AND y OR en orden sorteado
       for (const { zonas: [z] } of pods) {
         expect(evaluarEjercicio(z!.ej!, `${z!.solucion}#7`), `${m}/${s}`).toBe("correcto");
         expect(candidatos(visto(z!.ej!))).toContain(z!.solucion);
       }
       expect(generarPartida(s, m)).toEqual(pods);
+    }
+  });
+  it("compuerta Novato: cada jugador sortea AND/OR (juegan las mismas, a veces coinciden); CABINA siempre al final", () => {
+    const orden = (s: number, rival: boolean) => generarPartida(s, "compuerta", "aprendiz", rival).map((p) => p.zonas[0]!.ej!.nivel).join("");
+    const vistos = new Set<string>();
+    for (let s = 1; s <= 200; s++) vistos.add(`${orden(s, false)}-${orden(s, true)}`);
+    expect([...vistos].sort()).toEqual(["012-012", "012-102", "102-012", "102-102"]);
+    for (let s = 1; s <= 20; s++) {
+      const a = new Arbiter(() => {}, { semilla: s, mecanica: "compuerta", ejercicios: true });
+      expect([a.pods, a.podsB].map((ps) => ps.map((p) => p.zonas[0]!.ej!.nivel).join(""))).toEqual([orden(s, false), orden(s, true)]);
     }
   });
   it("la placa no deja viajar la solución ni las trampas; los niveles son los de la nave (Luces, Apagón, Arranque + tormenta)", () => {
@@ -34,7 +46,7 @@ describe("gramática", () => {
     expect(evaluarEjercicio(ej("compuerta", 2), "c:P-C1")).toBe("mal");
   });
   it("reparacion: R1 siempre; C solo en el nivel 1; Q y R2 solo en el 2", () => {
-    expect(evaluarEjercicio(ej("reparacion", 0), "r:R1=330")).toBe("correcto");
+    expect(evaluarEjercicio(ej("reparacion", 0), "r:R1=220")).toBe("correcto");
     expect(evaluarEjercicio(ej("reparacion", 1), "r:R1=330")).toBe("mal"); // sin capacitor: hueco vacío
     expect(evaluarEjercicio(ej("reparacion", 2), "r:R1=330;Q=EBC;R2=1000")).toBe("mal");
     for (const p of ["r:", "r:C=+", "r:R1=330;C=+", "r:R1=330;R1=220", "r:R1=x"]) expect(evaluarEjercicio(ej("reparacion", 0), p), p).toBeNull();

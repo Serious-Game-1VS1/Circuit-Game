@@ -1,6 +1,7 @@
 /**
  * Sorteo de la partida (protocolo 5): UNA mecánica con sus 3 niveles seguidos (pod 1 = nivel 0, pod 2 = nivel 1, pod 3 = nivel 2).
  * El rival juega los mismos pods (`podsB = pods` en el árbitro). Sin variación de valores, como los bocetos (la placa también es fija: la nave).
+ * Excepción, compuerta Novato: AND y OR (niveles 0 y 1) salen en orden sorteado por jugador (`rival` = la estación B); los dos juegan las mismas.
  */
 import { candidatos, evaluarEjercicio, modoPartida, NIVELES_PARTIDA, visto, type Ejercicio, type Mecanica, type ModoPartida } from "./ejercicios/index.js";
 import { sortearCompuerta } from "./ejercicios/compuerta.js";
@@ -43,12 +44,13 @@ const voltsDe = (e: Ejercicio): number => ("volts" in e ? e.volts : e.tipo === "
  * La placa "tecnico" usa el sorteo por partida del Experto (con un solo fusible válido) dentro de las zonas del Novato (placaTecnico.ts).
  * La placa "maestro": `sortearMaestro` (las averías y la ficha sobre un sorteo Experto).
  */
-export function generarPartida(semilla: number, mecanica: Mecanica, modo: ModoPartida = "aprendiz"): Pod[] {
+export function generarPartida(semilla: number, mecanica: Mecanica, modo: ModoPartida = "aprendiz", rival = false): Pod[] {
   const rnd = mulberry32((semilla ^ 0x1f83d9ab) >>> 0), m = modoPartida(mecanica, modo);
   const placaTec = m === "tecnico" && mecanica === "placa", experto = m === "experto" || placaTec ? sortearExperto(rnd, placaTec) : null;
   const maestro = m === "maestro" && mecanica === "placa" ? sortearMaestro(rnd) : null;
+  const giro = mecanica === "compuerta" && m === "aprendiz" && mulberry32((semilla ^ (rival ? 0x2b5f1c3d : 0x64c1a9e7)) >>> 0)() < 0.5;
   return Array.from({ length: NIVELES_PARTIDA }, (_, i) => {
-    const ej = maestro ? maestro[i]! : experto ? (placaTec ? sortearPlacaTecnico : sortearPlacaExperto)(experto, i) : sorteaEjercicio(m === "tecnico" || m === "maestro" ? mulberry32((semilla ^ 0x7ec41c0) >>> 0) : rnd, mecanica, i, m), zona = i % 4;
+    const ej = maestro ? maestro[i]! : experto ? (placaTec ? sortearPlacaTecnico : sortearPlacaExperto)(experto, i) : sorteaEjercicio(m === "tecnico" || m === "maestro" ? mulberry32((semilla ^ 0x7ec41c0) >>> 0) : rnd, mecanica, giro && i < 2 ? 1 - i : i, m), zona = i % 4;
     // Experto, placa Técnico y Maestro: la referencia del sorteo (probar todos los candidatos costaría ~0,3 s por sala; el test comprueba que aprueba)
     const jugadas = ej.tipo === "placa" && ej.modo ? [`${ej.solucion}!${ej.opciones.filter((o) => o[0] === "S").join(",")}`] : candidatos(visto(ej));
     const solucion = jugadas.find((p) => evaluarEjercicio(ej, p) === "correcto") ?? jugadas[0]!;

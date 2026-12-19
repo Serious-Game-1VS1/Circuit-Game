@@ -60,7 +60,7 @@ const mulberry32 = (a: number) => () => {
  * el jugador es A y el bot es B. Cumple Transport, así que Net lo trata como un duelo (rival, reloj, carrera, podio).
  * El bot solo ve lo que ve un jugador (PodView y resultados): nunca la solución, y la usa con la misma API (`handle`).
  * Todo el tiempo sale de `now`: con `now` inyectado y `tick()` a mano la partida es determinista por semilla.
- * Sin sala, CSV ni docente: nadie llama a `arbiter.toCsv()`.
+ * Sin sala. Con clase del docente, al terminar Net manda la partida del alumno (envioSolo.ts lee `arbiter.toCsv()`); sin clase no sale nada.
  */
 export class ContraBotTransport implements Transport {
   onMessage: Transport["onMessage"] = () => {};

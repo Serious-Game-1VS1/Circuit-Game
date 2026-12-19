@@ -22,16 +22,18 @@
 .retos.con-lienzo .objetivo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;line-height:13px}
 .retos.con-lienzo .bahia .mas{position:absolute;right:4px;top:0;z-index:4;width:44px;height:44px;min-height:0;margin:0;padding:0;border-radius:0;border:2px solid #4a5580;background:var(--panel);color:var(--aviso);box-shadow:2px 2px #000;font:700 22px var(--titulo)}
 /* carteles (y la pista, que en esta bahía baja no cabe) bajo la bahía y la barra de tiempo: tapan arriba de la placa hasta tocarlos, pero nunca el enunciado (13-dic) */
-.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:calc(env(safe-area-inset-top,0px) + 189px)} /* 17-dic: con muesca (relleno de .retos) quedaban 47 px altos, sobre la tira */
+.retos.con-lienzo .cartel,.retos.con-lienzo .cartel.fallo{top:calc(env(safe-area-inset-top,0px) + var(--sala,0px) + 189px)} /* 17-dic: con muesca (relleno de .retos) quedaban 47 px altos, sobre la tira */
 /* 14-dic: empiezan bajo la tira del paso (16-dic: de 40, a 189 con el carril del rival); en la práctica la cabecera mide 14 px menos */
-.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:calc(env(safe-area-inset-top,0px) + 175px)}
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel{top:calc(env(safe-area-inset-top,0px) + var(--sala,0px) + 175px)}
 /* 17-dic: el de nivel superado con nota («Ahora la tormenta: mira tu placa») crece hacia ARRIBA desde el borde de la placa: tapa la bahía (el enunciado ya está cumplido), nunca la tormenta */
-.retos.con-lienzo .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - 189px)}
-.retos.con-lienzo:has(.car.rival[hidden]) .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - 175px)}
+.retos.con-lienzo .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - var(--sala,0px) - 189px)}
+.retos.con-lienzo:has(.car.rival[hidden]) .cartel.bien.fijo{top:auto;bottom:calc(100% - env(safe-area-inset-top,0px) - var(--sala,0px) - 175px)}
 /* 14-dic: sin franja inferior; 16-dic: la franja (bandeja o Girar · Quitar) y las pestañas vuelven, en el lienzo y a tamaño real. La tira bajo la barra de paciencia mide 40 fijos y
    lleva el paso, los avisos, la PISTA (✕ de 44 × 44, la zona señalada late en la placa) o «Quitado · DESHACER» (100 × 44). El botón CHECK, solo en los modos sin pasos. */
 .retos.con-lienzo>main{pointer-events:none;padding:2px 6px 2px}
-.retos .pl{gap:2px}
+.retos .pl{gap:2px;position:relative}
+.retos .pl .res{position:relative;pointer-events:auto}
+.retos .pl .guia{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .retos .pl .hueco{flex:1 1 0;min-height:0}
 .retos .pl .tira{flex:none;position:relative;height:40px}
 .retos .pl .tira>div{position:absolute;inset:0;display:flex;gap:6px;align-items:center;padding:0 5px 0 6px;background:var(--noche);border:2px solid #4a5580;box-shadow:3px 3px #000a}
@@ -50,3 +52,20 @@
 .retos .pl .tira.pis p::before{content:"PISTA · ";color:var(--aviso)}
 .retos .pl .tira.pis[data-tipo=meta] p::before{content:"ENUNCIADO · "}
 .retos .pl .tira.pis :is(.chk,.des){display:none}
+/* 18-dic, lupa de pantallas bajas (BOCETO-BORNES-PLACA-Q2, problema 2, opción B): la tira pasa a 44 y lleva VER TODA / VER ZONA (zona táctil de 50 con su ::after) */
+.retos .pl .tira.lupa{height:44px}
+.retos .pl .tira.lupa button{min-height:38px}
+.retos .pl .tira .toda{width:52px;white-space:pre-line;padding:0 2px;font:700 12px/1.1 var(--titulo);background:var(--panel);color:var(--claro)}
+.retos .pl .tira.pis .toda{display:none}
+/* 18-dic, sala de máquinas de Novato (boceto 3, retos/maquinas.ts): en la bahía queda solo «NIVEL n · zona» (la tira del paso dice la misión) y la escena sustituye a
+   los astronautas sueltos. `--sala`: lo que sobra bajo la placa (0 en pantallas bajas, donde la escena se compacta en los 50 px de siempre). */
+/* pantalla alta: Phaser centraba el lienzo 360×640 y dejaba una franja vacía bajo las pestañas; aquí se apoya abajo (placa.ts avisa a Phaser con updateBounds) */
+body:has(.retos.con-lienzo .pl[data-sala]) #juego{display:flex;flex-direction:column;justify-content:flex-end;background:#151a2c} /* el mismo azul del lienzo: sin costura en los márgenes */
+body:has(.retos.con-lienzo .pl[data-sala]) #juego>canvas{margin-top:0!important}
+.retos .bahia .maquinas{display:none}
+.retos.con-lienzo:has(.pl[data-sala]) .bahia{height:calc(50px + var(--sala,0px));background:#3a241d}
+.retos:has(.pl[data-sala]) .bahia .maquinas{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.retos .bahia .maquinas canvas{display:block;image-rendering:pixelated}
+.retos .bahia .maquinas em{position:absolute;top:2px;padding:0 6px;background:#0d1122;border:2px solid #ff7a66;color:#fff;font:400 14px/18px var(--titulo);font-style:normal;white-space:nowrap}
+.retos:has(.pl[data-sala]) .bahia :is(.objetivo small,.tripu){display:none}
+.retos.con-lienzo:has(.pl[data-sala]) .objetivo{right:auto}

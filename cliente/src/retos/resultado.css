@@ -1,0 +1,18 @@
+/* Tarjeta de fallo/acierto y ayudas comunes (resultado.ts). */
+.retos .res{flex:none;display:flex;flex-direction:column;gap:5px;box-sizing:border-box;padding:6px 10px;text-align:center;background:#151a2c;border:3px solid var(--mal)}
+.retos .res-acierto{border-color:var(--bien)}
+.retos .res b{font:700 15px/1.15 var(--titulo);color:var(--mal);text-transform:uppercase}
+.retos .res-acierto b{color:var(--bien)}
+.retos .res p{margin:0;font:400 13px/1.25 var(--texto);color:var(--claro)}
+.retos .res button{margin:0;width:100%;min-height:44px}
+.retos .res i{display:block;height:4px;background:var(--bien);transform-origin:left;animation:res-cuenta var(--ms) linear forwards}
+@keyframes res-cuenta{to{transform:scaleX(0)}}
+.retos .con-tarjeta>[data-cede]{display:none}
+/* lo que no toca ahora (sigue usable): se apaga para que la zona que toca destaque */
+.retos .atenuado{opacity:.4;transition:opacity .3s}
+.retos svg .mano{pointer-events:none}
+.retos svg.sobre{position:absolute!important;left:0;top:0;width:1px!important;height:1px!important;margin:0!important;overflow:visible!important;pointer-events:none;z-index:3}
+.retos svg .vaiven .mano>g{animation-direction:alternate}
+.retos svg .mano>g{animation:res-mano 1.8s ease-in-out infinite}
+@keyframes res-mano{0%,15%{transform:translate(0,0)}75%,100%{transform:translate(var(--dx),var(--dy))}}
+@media (prefers-reduced-motion:reduce){.retos svg .mano>g{animation:none;transform:translate(calc(var(--dx) / 2),calc(var(--dy) / 2))}.retos .res i{display:none}}

@@ -11,8 +11,9 @@ import { haloPx } from "./compuertaPx";
 import { bornesCompuertaMaestro, cambiosMaestro, cerradosMaestro, circuitoMaestro, corridaMaestro, debeMaestro, filasMaestro, informeAveria, jugadaMaestro, nivCompuertaMaestro, pulsadosMaestro, textosMaestro, topeMaestro, averiaDe, type EjCompuertaMaestro, type FilaMaestro } from "../../../spike/src/engine/ejercicios";
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
-import { alSoltar, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
+import { ARMADO, BORNE_PX, probarEnDos, alTocar, borneCerca, marcaDestino, pulsadorEn, queTocaEn, senalSoltado, CABLES, COL, rutaCable, tocarBorne, tramo } from "./compuerta";
 import { bornePx, cablePx, cajaPx, conectarTec, escena, LUGAR, motorPx, pulsadorPx, simb, TAPA, TOPE_CABLES_TEC, VISTAS, vistasBajas } from "./compuertaTecnico";
+import { motivoBahia } from "./accidentes";
 import type { Mesa, Vista } from "./dibujo";
 import "./compuertaTecnico.css";
 import "./compuertaMaestro.css";
@@ -204,12 +205,13 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     $("humos").innerHTML = q ? `<image href="${HUMO[3]}" x="${hx - 20}" y="${hy - 46}" width="36" height="36"/><image href="${HUMO[2]}" x="${hx - 2}" y="${hy - 58}" width="28" height="28"/>` : "";
     for (const g of esc.querySelectorAll<SVGGElement>(".pul")) { const k = g.dataset.p!; g.classList.toggle("on", ap(k)); g.classList.toggle("flujo", camino.has("s" + k)); g.classList.toggle("pide", cambiaPieza); }
     esc.classList.toggle("abierta", abre);
+    mesa.cuadrilla?.({ letras: ks.join("").slice(0, 2), pulsados: pres.slice(0, 2), abre, presentes: true, espacio: N.fondo === "espacio", fija: false });
     esc.classList.toggle("bob", r.bob);
     esc.classList.toggle("humea", !!q);
     if (!N.rele) { $("led").setAttribute("href", abre ? "arte/piezas/led/led_rojo_brillante.png" : "arte/piezas/led/led_rojo_apagado.png"); $("halo").setAttribute("opacity", abre ? "1" : "0"); }
     for (const k of ks) { const b = $("cand" + k); b.setAttribute("aria-pressed", String(candado[k])); b.querySelector("small")!.textContent = nc.has(k) ? "NC" : ""; }
     if (averia) $("pieza").setAttribute("aria-pressed", String(cambiaPieza));
-    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `${N.rele ? "PASO" : ks.length === 4 ? "CASILLA" : "FILA"} ${filaT + 1} DE ${nFilas}` : "PROBAR";
+    probarBtn.textContent = modo === "probar" && filaT >= 0 ? `${N.rele ? "PASO" : ks.length === 4 ? "CASILLA" : "FILA"} ${filaT + 1} DE ${nFilas}` : armado() ? ARMADO : "PROBAR";
     $("cuenta").textContent = N.maxCables ? `CABLES ${cables.length}/${N.maxCables}` : N.maxCambios ? `CAMBIOS ${cambiosMaestro(ej, cables, ncTexto(nc))}/${N.maxCambios}` : "";
     pintaTabla(modo === "cablear" && !N.rele ? pres.reduce((s, v) => s * 2 + +v, 0) : -1);
   }
@@ -236,6 +238,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     mesa.probar(jugada()); // el árbitro recalcula: «mal» o «se quema» (y resta 15 s si hay cuenta atrás)
     esc.classList.add(f.abre ? "alarma" : "choca"); if (f.abre && N.fondo === "espacio") esc.classList.add("succion");
     sonar(f.quema ? "quemada" : "rechazo"); mesa.pistaNueva();
+    mesa.accidente?.(motivoBahia(!!f.quema, f.abre, N.fondo === "espacio", f.req));
     luego(() => {
       esc.classList.remove("alarma", "choca", "succion");
       const primera = !quitar; if (primera) quitar = 1;
@@ -277,7 +280,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     if (kp) ev.preventDefault();
     if (kp && cambiaPieza) return cambia(kp);
     if (kp) { toques[kp]!.add(ev.pointerId); esc.querySelector(`[data-p="${kp}"]`)?.setPointerCapture?.(ev.pointerId); sonar("clic"); pinta(); return; }
-    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaMae(niv, a, b), U.pos[b]!]), ...pt, 16, 24);
+    const q = queTocaEn(bornes, U.pos, cables.map(([a, b]) => [U.pos[a]!, ...rutaMae(niv, a, b), U.pos[b]!]), ...pt, Math.max(16, BORNE_PX / esc.getScreenCTM()!.a), 24);
     if (!q) { if (sel) { sel = null; pinta(); } return; }
     ev.preventDefault();
     if ("cable" in q) return quita(q.cable);
@@ -317,7 +320,7 @@ export function compuertaMaestro(raiz: HTMLElement, z: ZonaView, mesa: Mesa): Vi
     cambiaPieza = !cambiaPieza; sonar("clic"); pinta();
     if (cambiaPieza) mesa.cartel("TOCA UNA PIEZA", "Pasa de NA a NC o al revés. Cuenta como un cambio.", "info");
   });
-  alSoltar(probarBtn, probar); // al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
+  const armado = probarEnDos(probarBtn, probar); // dos toques; al soltar dentro: responde al segundo dedo y deslizar fuera lo cancela
   pintaPuls(); pinta();
 
   return {

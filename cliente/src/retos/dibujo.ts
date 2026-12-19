@@ -35,6 +35,8 @@ export interface Mesa {
   fallo(motivo: string, quema?: boolean): void;
   /** Aviso en vivo (no cuenta como fallo): los astronautas de la bahía hacen su accidente, si tiene (retos/accidentes.ts). Solo adorno. */
   accidente?(motivo: string): void;
+  /** Compuerta: la puerta y los astronautas de la bahía siguen a la placa. Solo adorno. */
+  cuadrilla?(e: import("./accidentes").EscenaCompuerta): void;
   /** Milisegundos que le quedan al nivel (Infinity sin cuenta atrás). */
   quedaMs?(): number;
   /** Hay cuenta atrás del nivel (1v1 y bot; la práctica no): el Maestro de compuerta avisa del −15 s por PROBAR fallido. */
@@ -86,6 +88,8 @@ export function cierraAlTocar(c: { hidden: boolean | string; onclick: unknown; s
   c.onclick = () => { c.hidden = true; alCerrar?.(); };
 }
 
+/** Botón de la tarjeta o cartel de fallo (modo Novato); el porqué va aparte. */
+export const REINTENTAR = "INTENTAR DE NUEVO";
 export const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const coma = (n: number, d: number) => n.toFixed(d).replace(".", ",");
 export const voltios = (v: number) => coma(v, v % 1 ? 1 : 0);

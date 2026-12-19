@@ -8,7 +8,9 @@ import { CARGAS, circuito, enBanda, FUSIBLE, montajeBase, P_POT, R_AMP, R_VOLT, 
 import type { ZonaView } from "../../../spike/src/protocol";
 import { sonar } from "../audio";
 import * as px from "./bancoPx";
-import { coma, punto, quieto, type Mesa, type Vista } from "./dibujo";
+import { coma, punto, quieto, type Mesa, type Vista, REINTENTAR } from "./dibujo";
+import { manoSvg, ponTarjeta, primeraVez, toqueSvg } from "./resultado";
+import { energia, entorno, trasComedia } from "./entornos";
 import "./voltaje.css";
 
 // ------------------------------------------------------------------ datos del boceto (viewBox 336×300 = el doble de la rejilla de bancoPx)
@@ -246,6 +248,34 @@ export function verifica(E: Estado, r: Medida): "V" | "A" | null {
   return null;
 }
 export const medido = (E: Estado) => !E.quemada && E.fV === clave(E) && E.fI === clave(E);
+/** Nivel 1: la zona que no toca ahora y se apaga (sigue usable), o null. No depende de si el voltaje es el bueno hasta que el alumno lo mide. */
+export const zonaApagada = (E: Estado): "medidor" | "fuente" | null => (E.nivel !== 0 || !E.fusOk ? null : E.quemada || E.vset < 1 ? "medidor" : E.fV === clave(E) ? "fuente" : null);
+const VELO = { medidor: "M0 188H336V300H0z", fuente: "M2 50H94V186H2z" }; // multímetro y puntas · fuente con su perilla
+/** La mano que enseña a girar la perilla: del rótulo de la izquierda hacia arriba (sentido del reloj). */
+const MANO = `<path class="giro" d="M17 115A30 30 0 0 1 47 85M41 80l7 5l-7 6"/>${manoSvg([19, 115], [47, 87])}`;
+/** El giro en los dos sentidos: al ajustar, la mano no dice si hay que subir o bajar. */
+const VAIVEN = `<g class="vaiven">${MANO}<path class="giro" d="M11 108l6 7l5-8"/></g>`;
+export type GestoBanco = { t: "girar" | "ajustar" | "puente" } | { t: "dial"; m: "V" | "A" } | { t: "punta"; c: Punta; a: string };
+/** Novato nivel 1, la mano: el siguiente gesto según lo que hay en el banco (voltaje y después corriente); null = ninguno. Nunca da el voltaje, y su
+ *  orden no funde el fusible ni cuenta un fallo (una punta al + con la otra en el − sería un corto al pasar a mA). */
+export function gestoBanco(E: Estado): GestoBanco | null {
+  if (E.nivel !== 0 || E.quemada || !E.fusOk) return null;
+  if (!E.girado) return { t: "girar" };
+  const k = clave(E), en = (c: Punta) => nodo(E, E.sonda[c]);
+  const lleva = (c: Punta, a: string, b: string): GestoBanco => ({ t: "punta", c, a: E.sonda[c === "r" ? "k" : "r"] === a ? b : a });
+  if (E.fV !== k) {
+    if (E.modo !== "V") return { t: "dial", m: "V" };
+    if (!E.puente) return { t: "puente" };
+    if (en("r") !== "x" && en("r") !== "p") return lleva("r", "F1", "P2");
+    return en("k") !== "g" ? lleva("k", "M-", "F2") : { t: "ajustar" };
+  }
+  if (E.fI === k) return null;
+  if (E.puente) return { t: "puente" };
+  const par = [en("r"), en("k")].sort().join();
+  if (E.modo !== "A") return par === "g,p" ? lleva(en("r") === "p" ? "r" : "k", "F1", "P2") : { t: "dial", m: "A" };
+  if (en("k") !== "x") return lleva("k", "P2", "F1");
+  return en("r") !== "p" ? lleva("r", "P1", "S+") : null;
+}
 /** Una vuelta de perilla: `d` en fracción de la vuelta útil (0..1 = de tope a tope). Devuelve si pasó una marca (para el clic). */
 export function girar(E: Estado, d: number): boolean {
   E.girado = estructura(E);
@@ -265,24 +295,34 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   /** Fotogramas desde el último fallo contado (boceto gráfico 17-dic, M5 y M8): 1 de destello, 3 de sacudida y la viñeta coral ~1 s; con chispas si algo se quemó en (x, y) de la rejilla. Solo pintura. */
   let golpeN = 99;
   const golpe = (x?: number, y?: number) => { golpeN = 0; if (x !== undefined && !quieto) px.chispazo(x, y!); };
+  /** `fallando` = desde el fallo hasta su botón el banco no se toca ni cuenta nada más; `suave` = fallo sin chispazo (en la sala de energía solo se va la luz). */
+  let fallando = false, suave = false, quitarTarjeta = () => {}, manoPuesta = "";
+  const conMano = niv === 0 && primeraVez("cs-mano-voltaje");
+  /** Se ve en el banco y en la sala de energía (comedia) y después el porqué con una sola instrucción; `fuerte` = con chispazo. */
+  const falla = (titulo: string, porque: string, fuerte = false) => {
+    mesa.cerrarPistas?.(); mesa.quitarFallo(); gesto = null; fallando = true; suave = !fuerte;
+    quitarTarjeta = trasComedia(() => { quitarTarjeta = ponTarjeta(seccion, { tipo: "fallo", titulo, porque, boton: REINTENTAR, alTocar: () => { quitarTarjeta(); fallando = false; } }); });
+  };
 
-  const FALLO: Record<string, [string, string]> = { // lo que ve el alumno cuando se cuenta: qué está mal, sin la respuesta
+  const FALLO: Record<string, [string, string]> = { // la tarjeta cuando se cuenta: qué está mal (sin la respuesta)
     vBajo: ["VOLTAJE BAJO", `El ${carga.nombre} recibe menos voltaje del que pide.`],
     vAlto: ["VOLTAJE ALTO", `El ${carga.nombre} recibe más voltaje del que pide.`],
     pilas: ["PILAS MAL COMBINADAS", "Las pilas no suman el voltaje que pide el foco."],
     divisor: ["DIVISOR MAL ARMADO", "Así el potenciómetro no reparte bien el voltaje de la batería."],
     negativo: ["PUNTAS AL REVÉS", "El multímetro marca negativo."],
-    vSerie: ["PUNTAS MAL PUESTAS", DIAG.vSerie as string],
+    vSerie: ["PUNTAS MAL PUESTAS", "En DCV casi no pasa corriente: en el lugar del puente, el multímetro corta el circuito."],
     aPuente: ["PUNTAS MAL PUESTAS", `En mA junto al puente, mides el puente y no el ${carga.nombre}.`],
   };
   const cartel = (titulo: string, detalle: string, _tipo: "fallo") => { mesa.cerrarPistas?.(); mesa.cartel(titulo, detalle); }; // el de fallo queda fijo hasta tocarlo; la pista abierta era de antes y se cierra: no se enciman
-  const marcaPista = (k: string | null) => { if (!k || k === "vBien" || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); if (k !== "fundido") mesa.accidente?.(k); }; // «fundido» solo lanza su accidente al quemarse (mesa.fallo): si vuelve como diagnóstico no es otra sobrecarga // vBien: el punto rojo delataría que ya está bien
+  const marcaPista = (k: string | null) => { if (!k || k === "vBien" || ultimo === k || !E.toco) return; ultimo = k; mesa.pistaNueva(); }; // la comedia solo con un fallo contado (mesa.fallo) // vBien: el punto rojo delataría que ya está bien
 
-  raiz.innerHTML = `<section class="vt"><div class="banco"><canvas width="${2 * px.W}" height="${2 * px.H}" aria-hidden="true"></canvas>
-    <svg class="escena" viewBox="0 0 336 300" tabindex="0" aria-label="Banco de pruebas: flechas giran la perilla; V, O y A ponen el dial del multímetro en DCV, OFF o mA; P quita o pone el puente"></svg></div>
-    <div class="bandeja" aria-label="Repuestos"></div></section>`;
+  raiz.innerHTML = `<section class="vt" data-tarjeta data-comedia><div class="banco"><canvas width="${2 * px.W}" height="${2 * px.H}" aria-hidden="true"></canvas>
+    <svg class="escena" viewBox="0 0 336 300" preserveAspectRatio="xMidYMax meet" tabindex="0" aria-label="Banco de pruebas: flechas giran la perilla; V, O y A ponen el dial del multímetro en DCV, OFF o mA; P quita o pone el puente"></svg></div>
+    <div class="bandeja" aria-label="Repuestos" data-cede></div></section>`;
+  const seccion = raiz.querySelector<HTMLElement>("section.vt")!;
   const svg = raiz.querySelector<SVGSVGElement>("svg.escena")!; // capa de los gestos: el dibujo va en el lienzo de debajo
-  svg.innerHTML = `<circle class="diana" r="22" display="none"/><g class="lleva" display="none"></g>`; // dónde caerá lo que se arrastra, y la pila en la mano
+  svg.innerHTML = `<path class="velo"/><g class="ensena"></g><circle class="diana" r="22" display="none"/><g class="lleva" display="none"></g>`; // lo que no toca, la mano, dónde caerá lo que se arrastra y la pila en la mano
+  const velo = svg.querySelector<SVGElement>(".velo")!, ensena = svg.querySelector<SVGElement>(".ensena")!;
   const diana = svg.querySelector<SVGElement>(".diana")!, lleva = svg.querySelector<SVGElement>(".lleva")!;
   const destinoPata = (x: number, y: number) => { const [dst, d] = (Object.entries(DPOS) as [Destino, [number, number]][]).map(([k, q]) => [k, Math.hypot(q[0] - x, q[1] - y)] as const).sort((a, b) => a[1] - b[1])[0]!; return d < 28 ? dst : null; };
   const lienzoDe = (cv: HTMLCanvasElement) => { const c = cv.getContext("2d"); if (!c) return null; c.imageSmoothingEnabled = false; c.scale(2, 2); return px.lienzo(c); };
@@ -295,7 +335,23 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     const s = E.sonda[c]; if (s) { const p = SNAPS[niv]![s]!; return { x: p[0], y: p[1], ang: p[3] ?? ANG }; }
     const p = PARK[niv]![c]; return { x: p[0], y: p[1], ang: p[2] ?? ANG };
   }
+  function manoDe(m: GestoBanco): string {
+    if (m.t === "girar") return MANO;
+    if (m.t === "ajustar") return VAIVEN;
+    if (m.t === "dial") return toqueSvg(ROTULO[m.m]);
+    if (m.t === "puente") return toqueSvg([171, 112]);
+    if (m.t !== "punta") return "";
+    // se coge por abajo del mango (más arriba, con las puntas juntas se cogía la otra); con el dedo la punta va por encima: la mano acaba más abajo
+    const q = posSonda(m.c), p = SNAPS[niv]![m.a]!, dedo = matchMedia("(pointer: coarse)").matches ? [18, SUBE] : [16, 32];
+    return manoSvg([q.x + 16, q.y + 32], [p[0] + dedo[0]!, p[1] + dedo[1]!]);
+  }
   function pinta(t: number) {
+    seccion.dataset.foco = estCarga(E, R); // la lámpara de la bahía (accidentes.css) hace lo que hace el foco del banco
+    const toca = conMano && !hecho ? gestoBanco(E) : null; // con la mano, se apaga lo que ese gesto no usa (sigue usable)
+    const zona = hecho ? null : !toca ? zonaApagada(E) : toca.t === "girar" ? "medidor" : toca.t === "ajustar" ? null : "fuente";
+    velo.setAttribute("d", zona ? VELO[zona] : "");
+    const mano = toca && !fallando && !gesto ? manoDe(toca) : "";
+    if (mano !== manoPuesta) ensena.innerHTML = manoPuesta = mano; // solo al cambiar: reescribirla reiniciaría su animación
     if (g) {
       const r = R, flujo = Math.abs(r.iL) > 0.0005 || Math.abs(r.iExtra) > 0.0005, f = (flujo && !E.quemada) || (E.modo === "A" && Math.abs(r.iExtra) > 0.0005);
       const fase = f ? Math.floor(t / 45) : -1, e = estCarga(E, r), k = clave(E), on = E.modo !== "off", lect = r.lect ?? 0;
@@ -352,22 +408,22 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   // ---------------------------------------------------------------- reglas: daños, diagnóstico, verificación
   const mandar = () => { const j = jugadaVoltaje(E); if (j) mesa.probar(j); };
   function fisica(r: Medida, dt: number, t: number) {
-    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; golpe(34, 100); sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); cartel("FUSIBLE FUNDIDO", FUNDIDO_FUS, "fallo"); mesa.fallo("fusible", true); return true; }
+    if (E.modo === "A" && E.fusOk && Math.abs(r.iExtra) > FUSIBLE) { E.fusOk = false; E.pop = t; golpe(34, 100); sonar("fusible"); navigator.vibrate?.(120); ultimo = null; marcaPista("fusible"); falla("FUSIBLE FUNDIDO", "En mA, a los dos lados de una pieza se hace un corto: el fusible se fundió para salvar al multímetro. No se cambia con las puntas puestas.", true); mesa.fallo("fusible", true); return true; }
     E.calor = !E.quemada && sePasa(niv, r) ? E.calor + dt : 0;
-    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = sobre = true; E.calor = 0; E.fV = E.fI = null; golpe(111, 24); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); cartel(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", texto("fundido")!, "fallo"); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
-    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; golpe(23, 55); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); cartel("¡SE QUEMÓ!", texto("potQ")!, "fallo"); mesa.fallo("potQ", true); return true; }
+    if (E.calor > (carga.tipo === "foco" ? 0.3 : 0.4)) { E.quemada = sobre = true; E.calor = 0; E.fV = E.fI = null; golpe(111, 24); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("fundido"); falla(niv < 2 ? "¡SE FUNDIÓ!" : "¡SE QUEMÓ!", `Al ${carga.nombre} le llegó más voltaje del que pide: brilló de más y ${niv < 2 ? "reventó" : "se quemó"}.`, true); mesa.fallo("fundido", true); return true; } // el árbitro cuenta el fallo y la quemada
+    if (niv === 2 && !E.potQ && Math.max(0, ...r.potP) > P_POT) { E.potQ = true; golpe(23, 55); sonar("quemada"); navigator.vibrate?.(180); ultimo = null; marcaPista("potQ"); falla("¡SE QUEMÓ!", "Por el potenciómetro pasó demasiada corriente y echó humo.", true); mesa.fallo("potQ", true); return true; }
     return false;
   }
   function comprueba(r: Medida, t: number, dt: number) {
     if (verifica(E, r)) sonar("beep");
-    const mal = sostenido(E, r, dt, !!gesto);
-    if (mal) { golpe(); sonar("rechazo"); cartel(...FALLO[mal]!, "fallo"); mesa.fallo(mal); }
+    const mal = sostenido(E, r, dt, !!gesto || fallando);
+    if (mal) { golpe(); sonar("rechazo"); falla(...FALLO[mal]!, mal === "vAlto"); mesa.fallo(mal); }
     const k = clave(E), enPuente = diagnostico(E, r) === "aPuente";
-    if (enPuente && !avisoPuente) cartel("MIDE EL PUENTE", textoPuente(carga.nombre), "fallo"); // explica los ~1,5 mA
+    if (enPuente && !avisoPuente && !fallando) cartel("MIDE EL PUENTE", textoPuente(carga.nombre), "fallo"); // explica los ~1,5 mA
     avisoPuente = enPuente;
-    if (niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
+    if (!fallando && niv === 1 && E.modo === "V" && !E.slots.includes(null) && E.slots.includes("-") && E.avisoRev !== k) { // midió toda la fila (o el foco) y marca poco
       const par = [nodo(E, E.sonda.r), nodo(E, E.sonda.k)].sort().join(), n = E.slots.filter((s) => s === "+" || s === "-").length;
-      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; golpe(); cartel("MIDE POCO", "Una pila empuja al revés y se calienta.", "fallo"); mesa.fallo("reves"); }
+      if ((par === "g,p" || (par === "g,x" && E.puente)) && Math.abs(r.lect ?? 0) < n * 1.5 - 1) { E.avisoRev = k; golpe(); falla("MIDE POCO", "Una pila empuja al revés y se calienta.", true); mesa.fallo("reves"); }
     }
     if (niv === 2 && E.modo === "V" && !E.puente && nodo(E, E.sonda.r) === "p" && nodo(E, E.sonda.k) === "g" && Math.abs((r.lect ?? 0) - 3) < 0.4) E.sinCarga = true; // midió la salida sin el módulo
     if (medido(E)) { bienDesde ||= t; if (t - bienDesde > 700) { hecho = true; sonar("correcto"); mandar(); } } else bienDesde = 0;
@@ -378,7 +434,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   const angulo = (p: DOMPoint, k: [number, number, number]) => Math.atan2(p.x - k[0], k[1] - p.y) * 180 / Math.PI;
   const gira = (d: number) => { if (girar(E, d)) sonar("paso"); };
   svg.addEventListener("pointerdown", (ev) => {
-    if (hecho || gesto) return;
+    if (hecho || fallando || gesto) return;
     const p = punto(svg, ev), sube = ev.pointerType === "mouse" ? 0 : SUBE; E.toco = true;
     const toma = (g: Partial<NonNullable<typeof gesto>> & { tipo: string }) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); gesto = { x: p.x, y: p.y, ...g, id: ev.pointerId, x0: p.x, y0: p.y, t0: ev.timeStamp }; };
     // la punta más cercana, con margen de dedo a lo largo del mango; más allá del metal (donde están las pilas) no se agarra (prueba 15-dic: al coger la punta se arrastraban las pilas)
@@ -420,7 +476,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
   svg.addEventListener("pointerup", suelta);
   svg.addEventListener("pointercancel", (ev) => { if (gesto && ev.pointerId === gesto.id) gesto = null; }); // gesto del sistema: nada cambia (la pata ya movida queda suelta)
   svg.addEventListener("keydown", (ev) => { // teclado: flechas = perilla, V/O/A = dial, P = puente
-    if (hecho) return;
+    if (hecho || fallando) return;
     const d = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 } as Record<string, number>)[ev.key];
     const m = ({ v: "V", o: "off", a: "A" } as Record<string, Modo>)[ev.key];
     if (d && KNOB[niv]) gira(d * (niv === 0 ? 0.1 / 12 : 0.01)); else if (m) E.modo = m; else if (ev.key === "p") E.puente = !E.puente; else return;
@@ -437,7 +493,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     fus: ["Fusible", "multímetro", `<rect x="-14" y="-6" width="28" height="12" rx="3" fill="#cfe8ff44" stroke="#9aa9bf"/><path d="M-12 0h24" stroke="#c0c7d1"/><rect x="-20" y="-7" width="7" height="14" fill="url(#metal)"/><rect x="13" y="-7" width="7" height="14" fill="url(#metal)"/>`],
   };
   function usar(t: string, p?: DOMPoint) {
-    if (hecho) return;
+    if (hecho || fallando) return;
     E.toco = true;
     if (t === "pila" || t === "falsa") {
       let k = p && p.y > PILAS.y0 - 16 && p.y < PILAS.y1 + 16 ? Math.floor((p.x - PILAS.x) / 50) : E.slots.indexOf(null);
@@ -446,7 +502,7 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       E.slots[k] = t === "pila" ? "+" : "0"; mesa.sonar("pieza"); return;
     }
     const no = reponer(E, t);
-    if (no) { sonar("rechazo"); if (no[2]) mesa.fallo(no[2]); return cartel(no[0], no[1], "fallo"); }
+    if (no) { sonar("rechazo"); if (!no[2]) return cartel(no[0], no[1], "fallo"); falla(no[0], no[1]); return mesa.fallo(no[2]); }
     mesa.quitarFallo(); // el cartel de la pieza rota (o «saca las puntas») ya quedó atendido
     mesa.sonar("pieza");
   }
@@ -458,6 +514,9 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
     bandeja.append(b);
   }
   pinta(performance.now());
+  const lienzoBanco = seccion.querySelector<HTMLCanvasElement>(".banco canvas")!;
+  // el banco va apoyado abajo de su hueco (object-fit): la sala llega hasta donde empieza el dibujo, no hasta el borde del hueco
+  const sala = entorno(seccion, () => { const r = lienzoBanco.getBoundingClientRect(); return r.top + Math.max(0, r.height - (r.width * lienzoBanco.height) / lienzoBanco.width); });
 
   return {
     cuadro(dt, ahora) {
@@ -468,6 +527,8 @@ export function voltaje(raiz: HTMLElement, z: ZonaView, mesa: Mesa, _escena: Pha
       if (!hecho) { marcaPista(diagnostico(E, R)); comprueba(R, ahora, d); }
       if (sobre && cortado(E.quemada, R.vL, carga.vnom)) { sobre = false; mesa.accidente?.("corte"); } // adorno: se llevan al astronauta en camilla
       pinta(ahora);
+      // la batería de la sala enseña la perilla (nivel 1); en los otros dos, el voltaje solo cuando ya se logró: medirlo es el reto
+      sala(energia, { m: hecho ? 2 : fallando ? 1 : 0, suave, valor: niv === 0 ? `${Math.round(E.vset)} V` : hecho ? `${String(carga.vnom).replace(".", ",")} V` : "? V", foco: estCarga(E, R).replace("quemado", "fundido") });
     },
     veredicto(v) {
       if (v !== "correcto" && hecho) { hecho = false; bienDesde = 0; E.fV = E.fI = null; } // el árbitro no lo dio por bueno: a medir otra vez

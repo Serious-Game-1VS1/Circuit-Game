@@ -25,7 +25,7 @@ export const VOLVER = f(566, 60); // siempre abajo, al alcance del pulgar
 /** Franjas táctiles de cada panel (sin ALIAS ni VOLVER). Las listas de 4 salas y de opciones son tuplas. */
 export const GEOM = {
   modos: { solo: f(120, 60), multi: f(186, 60), cancelar: f(252, 60) },
-  multi: { rapida: f(120, 84), sala: f(210, 76), codigo: f(292, 76), crear: f(374, 76) },
+  multi: { rapida: f(120, 84), sala: f(210, 76), codigo: f(292, 76), crear: f(374, 76), clase: f(456, 60) },
   salas: { filtro: f(120, 60), filas: [f(186, 64), f(256, 64), f(326, 64), f(396, 64)] as const, pagina: f(466, 60) },
   codigo: { sala: f(144, 60), entrar: f(210, 60) }, // el paso «CÓDIGO DE CLASE» (inicio.ts) reutiliza estas dos franjas en su propio panel
   crear: { pod0: f(144, 60), pod1: f(210, 60), modo: f(302, 60), crear: f(368, 60) },

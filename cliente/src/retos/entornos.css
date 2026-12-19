@@ -1,0 +1,23 @@
+/* Entornos de nave (entornos.ts): el lienzo va detrás de todo, desde la bahía hasta la mesa. */
+.retos canvas.entorno{position:absolute;z-index:-1;pointer-events:none;image-rendering:pixelated}
+.retos:has(canvas.entorno)>.bahia{background:none;border-color:transparent}
+.retos:has(canvas.entorno)>.bahia>:is(.nave,.placa,.tripu){display:none}
+.retos:has(canvas.entorno) .objetivo{background:#0d1122e6}
+/* en partida, la paciencia del cliente sube bajo la cabecera: la escena queda de una pieza (bahía y reto seguidos) */
+.retos:has(canvas.entorno)>header{order:-2}
+.retos:has(canvas.entorno)>.tiempo:not([style*="hidden"]){order:-1}
+/* pintor abierto: la escena queda a la vista encima de él; la mesa se esconde (y no atiende toques) */
+.retos main:has(>.pintor:not(.gaveta))>section>:not(canvas.entorno){visibility:hidden}
+/* Compuerta: la bahía se queda en su rótulo y la puerta gana ese alto (la placa sigue abajo, con el mismo tamaño) */
+.retos:has(.cpn canvas.entorno)>.bahia{display:flex;height:auto;min-height:0;padding:4px 6px}
+.retos:has(.cpn canvas.entorno)>.bahia>.objetivo{position:static}
+/* el dibujo de la mesa no llena su hueco: lo que sobra deja ver la escena (en Voltaje el SVG de los gestos ya es transparente) */
+.retos section[data-comedia] :is(#esc,#repEsc){background:none}
+@media (max-height:600px){.retos:has(.repa canvas.entorno) .objetivo{width:fit-content}}
+/* la mano y la tarjeta ponen la sección en relative: sin esto `main` recorta el entorno que sube hasta la bahía */
+.retos>main:has(canvas.entorno){overflow:visible}
+/* duelo en pantalla baja: la segunda pista no le quita tamaño a la mesa (sale del aire de `main` y, en Voltaje, del adorno) */
+@media (max-height:600px){
+  .retos:has(.car.rival:not([hidden]))>main:has(:is(.repa,.vt) canvas.entorno){padding-top:2px;padding-bottom:5px}
+  .retos:has(.car.rival:not([hidden])):has(.vt canvas.entorno)>.bahia{height:112px}
+}

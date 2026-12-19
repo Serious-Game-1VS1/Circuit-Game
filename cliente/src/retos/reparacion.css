@@ -36,7 +36,7 @@
 /* pantalla muy baja (320×568): sin la línea del título, para acabar encima del enchufe puesto */
 @media (max-height:600px){.retos:has(.repa) .cartel.fallo{top:250px;font-size:0}}
 /* rótulos oscuros sobre la protoboard: filo claro para leerse encima de agujeros y cables */
-.retos .repa #repCir text[fill="#151a2c"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}
+.retos .repa #repCir text[fill="#14182b"]{paint-order:stroke;stroke:#e9e4d6;stroke-width:3px;stroke-linejoin:round}
 /* PANTALLA BAJA (BOCETO-REPARACION-MENU-PANTALLA-BAJA, opción B). gestos.ts (modoBajo) pone .bajo con menos de 620 px de alto útil: el hangar se
    pliega a una franja de 44 px con el título y el objetivo (queda un astronauta, a 2×) y la bandeja a una fila de 56 px; lo ganado es para la placa */
 .retos:has(.repa.bajo) .bahia{height:auto;min-height:44px;border-width:2px;background-size:100% auto;background-position:center 70%}
